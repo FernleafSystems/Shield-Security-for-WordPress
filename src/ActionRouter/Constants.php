@@ -110,6 +110,7 @@ class Constants {
 		Actions\SecurityAdminLogin::class,
 		Actions\SecurityAdminRequestRemoveByEmail::class,
 		Actions\SecurityAdminRemove::class,
+		Actions\ShieldCentralCreatePairingToken::class,
 		Actions\ScansAttemptRecovery::class,
 		Actions\ScansCheck::class,
 		Actions\ScansFileLockerAction::class,
