@@ -115,6 +115,9 @@ abstract class AbstractShieldProvider extends AbstractOtpProvider {
 				'is_enforced'   => __( 'This setting is enforced by your security administrator.', 'wp-simple-firewall' ),
 				'provider_name' => $this->getProviderName(),
 				'remove_label'  => __( 'Remove', 'wp-simple-firewall' ),
+				'not_set_up'    => __( 'Not set up.', 'wp-simple-firewall' ),
+				'copy'          => __( 'Copy', 'wp-simple-firewall' ),
+				'copied'        => __( 'Copied!', 'wp-simple-firewall' ),
 			],
 		];
 	}

@@ -22,10 +22,14 @@ class MfaGoogleAuthToggle extends MfaUserConfigBase {
 		/** @var GoogleAuth $provider */
 		$provider = $available[ GoogleAuth::ProviderSlug() ];
 
-		$result = empty( $otp ) ? $provider->removeGA() : $provider->activateGA( $otp );
+		// Only a request with no code at all removes the app: "0" is a code, if a wrong one.
+		$result = $otp === '' ? $provider->removeGA() : $provider->activateGA( $otp );
 
+		// The profile section shows the outcome in place: a refused code under the code box, anything else by drawing
+		// the section again.
 		$this->response()->setPayload( [
-			'message' => $result->success ? $result->msg_text : $result->error_text,
+			'message'    => $result->success ? $result->msg_text : $result->error_text,
+			'show_toast' => false,
 		] )->setPayloadSuccess( (bool)( $result->success ) );
 	}
 }

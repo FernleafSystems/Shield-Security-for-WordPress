@@ -11,15 +11,11 @@ export class ProviderBase extends BaseAutoExecComponent {
 
 	/**
 	 * The section is drawn again once the request is done, as most requests change what it shows.
-	 * @param keepFormOnFailure leaves it as it is after a request that was refused, where drawing it again would
-	 *                          replace what the user is in the middle of (see ProviderGA).
 	 */
-	sendReq( params, launcher = null, keepFormOnFailure = false ) {
-		let wasRefused = false;
+	sendReq( params, launcher = null ) {
 		return ( new AjaxService() )
 		.send( params, false, true )
 		.then( ( resp ) => {
-			wasRefused = resp?.success !== true;
 			const message = typeof resp?.data?.message === 'string' ? resp.data.message : '';
 			if ( message.length > 0 && resp?.data?.show_toast !== false ) {
 				return mfaAlert( {
@@ -31,11 +27,7 @@ export class ProviderBase extends BaseAutoExecComponent {
 			}
 			return resp;
 		} )
-		.finally( () => {
-			if ( !( keepFormOnFailure && wasRefused ) ) {
-				this.profileRenderer.render.call( this.profileRenderer );
-			}
-		} );
+		.finally( () => this.profileRenderer.render.call( this.profileRenderer ) );
 	};
 
 	container() {

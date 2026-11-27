@@ -28,16 +28,12 @@ class BackupCodes extends AbstractShieldProviderMfaDB {
 	}
 
 	public function getJavascriptVars() :array {
-		$record = \current( $this->loadMfaRecords() );
 		return Services::DataManipulation()->mergeArraysRecursive(
 			parent::getJavascriptVars(),
 			[
-				'ajax'  => [
+				'ajax' => [
 					'profile_backup_codes_gen' => ActionData::Build( MfaBackupCodeAdd::class ),
 					'profile_backup_codes_del' => ActionData::Build( MfaBackupCodeDelete::class ),
-				],
-				'flags' => [
-					'has_backup_code' => !empty( $record ),
 				],
 			]
 		);
@@ -48,34 +44,32 @@ class BackupCodes extends AbstractShieldProviderMfaDB {
 		return Services::DataManipulation()->mergeArraysRecursive(
 			parent::getUserProfileFormRenderData(),
 			[
+				'flags'   => [
+					'has_other_method' => $this->hasOtherMethod(),
+				],
 				'strings' => [
-					'button_gen_code'       => __( 'Generate ONE-Time Backup 2FA Login Code', 'wp-simple-firewall' ),
-					'button_del_code'       => __( 'Delete Login Backup Code', 'wp-simple-firewall' ),
-					'not_available'         => __( 'Backup login codes are not available if you do not have any other two-factor authentication modes active.', 'wp-simple-firewall' ),
-					'description_code'      => __( 'Click to generate a backup login code for your two-factor authentication.', 'wp-simple-firewall' ),
-					'description_code_ext1' => sprintf( '%s: %s',
-						__( 'Important', 'wp-simple-firewall' ),
-						__( 'This code will be displayed only once and you may use it to verify your login only once.', 'wp-simple-firewall' )
-						.' '.__( 'Store it somewhere safe.', 'wp-simple-firewall' ) ),
-					'description_code_ext2' => __( 'Generating a new code will replace your existing code.', 'wp-simple-firewall' ),
-					'label_enter_code'      => __( 'Create Backup 2FA Login Code', 'wp-simple-firewall' ),
-					'title'                 => __( 'Backup Login Code', 'wp-simple-firewall' ),
-					/* translators: %s: name of the authentication method */
-					'cant_add_other_user'   => sprintf( __( "Sorry, %s may not be added to another user's account.", 'wp-simple-firewall' ), 'Backup Codes' ),
-					/* translators: %s: name of the authentication method */
-					'cant_remove_admins'    => sprintf( __( "Sorry, %s may only be removed from another user's account by a Security Administrator.", 'wp-simple-firewall' ), __( 'Backup Codes', 'wp-simple-firewall' ) ),
-					/* translators: %s: plugin name */
-					'provided_by'           => sprintf( __( 'Provided by %s', 'wp-simple-firewall' ),
-						self::con()->labels->Name ),
-					'generated_at'          => sprintf( '%s: %s', __( 'Code Generated', 'wp-simple-firewall' ),
-						empty( $record ) ? '' : Services::Request()
-														->carbon()
-														->setTimestamp( $record->created_at )
-														->diffForHumans()
-					),
+					'title'       => __( 'Backup Login Code', 'wp-simple-firewall' ),
+					/* translators: %s: date */
+					'created_on'  => sprintf( __( 'Created on %s.', 'wp-simple-firewall' ),
+						empty( $record ) ? '' : Services::WpGeneral()->getTimeStringForDisplay( $record->created_at, false ) ),
+					'button_gen'  => __( 'Generate backup code', 'wp-simple-firewall' ),
+					'desc_code'   => __( "A one-time code to log in with if you can't use your other methods.", 'wp-simple-firewall' ),
+					'needs_other' => __( 'Available once another method is set up.', 'wp-simple-firewall' ),
+					'your_code'   => __( 'Your backup code is:', 'wp-simple-firewall' ),
+					'save_it'     => __( "Save it somewhere safe. You won't be able to see it again.", 'wp-simple-firewall' ),
 				],
 			]
 		);
+	}
+
+	/**
+	 * A backup code counts for nothing on its own, so it's offered only beside a method that does.
+	 */
+	private function hasOtherMethod() :bool {
+		return !empty( \array_filter(
+			self::con()->comps->mfa->getProvidersActiveForUser( $this->getUser() ),
+			fn( $provider ) :bool => $provider->isProviderStandalone()
+		) );
 	}
 
 	public function getFormField() :array {
