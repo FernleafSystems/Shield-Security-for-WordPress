@@ -20,16 +20,12 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 	}
 
 	/**
-	 * @return array{
-	 *   options:array{
-	 *     sync_state:list<array{label:string,value:string}>,
-	 *     status_key:list<array{label:string,value:string}>,
-	 *     queue_status_key:list<array{label:string,value:string}>
-	 *   }
-	 * }
+	 * The filters drawn above the table. This table draws its own, and sends what's selected in the field the
+	 * standard filter panes use.
+	 * @see BuildSearchPanesData::build()
 	 */
 	protected function getSearchPanesData() :array {
-		return $this->getSearchPanesDataBuilder()->build();
+		return $this->getSearchPanesDataBuilder()->build( $this->selectedFilters() );
 	}
 
 	protected function countTotalRecords() :int {
@@ -52,11 +48,8 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 	 *   url_display:string,
 	 *   profile:string,
 	 *   status:string,
-	 *   status_key:string,
 	 *   queue_status:string,
-	 *   queue_status_key:string,
 	 *   sync_status:string,
-	 *   sync_state:string,
 	 *   actions:string,
 	 *   updated_at:int
 	 * }>
@@ -69,18 +62,15 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 			$syncStatus = $statusBuilder->build( $record );
 
 			return [
-				'rid'              => $record->id,
-				'url'              => esc_html( $record->url ),
-				'url_display'      => $this->urlDisplayHtml( $record ),
-				'profile'          => $this->profileLabelForRecord( $record, $profileLabels ),
-				'status'           => $statusBuilder->registrationHtml( $record->status ),
-				'status_key'       => $record->status,
-				'queue_status'     => $statusBuilder->queueHtml( $record->queue_status ),
-				'queue_status_key' => $record->queue_status,
-				'sync_status'      => $syncStatus[ 'summary_html' ],
-				'sync_state'       => $syncStatus[ 'state_key' ],
-				'actions'          => $this->actionsHtml( $record->id, $syncStatus[ 'state_key' ] ),
-				'updated_at'       => $record->updated_at,
+				'rid'          => $record->id,
+				'url'          => esc_html( $record->url ),
+				'url_display'  => $this->urlDisplayHtml( $record ),
+				'profile'      => $this->profileLabelForRecord( $record, $profileLabels ),
+				'status'       => $statusBuilder->registrationHtml( $record->status ),
+				'queue_status' => $statusBuilder->queueHtml( $record->queue_status ),
+				'sync_status'  => $syncStatus[ 'summary_html' ],
+				'actions'      => $this->actionsHtml( $record->id, $syncStatus[ 'state_key' ] ),
+				'updated_at'   => $record->updated_at,
 			];
 		}, $records ) );
 	}
@@ -124,33 +114,13 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 	}
 
 	/**
-	 * @return array{
-	 *   sync_state?:list<string>,
-	 *   status_key?:list<string>,
-	 *   queue_status_key?:list<string>
-	 * }
+	 * @return array{sync_state?:list<string>,queue_status_key?:list<string>}
 	 */
 	protected function validateSearchPanes( array $searchPanes ) :array {
-		$statusBuilder = $this->statusBuilder();
 		$validated = [];
-
-		foreach ( $searchPanes as $column => $values ) {
-			$values = \is_array( $values ) ? $values : [];
-			switch ( $column ) {
-				case 'sync_state':
-					$validated[ $column ] = $statusBuilder->validStateKeys( $values );
-					break;
-				case 'status_key':
-					$validated[ $column ] = $statusBuilder->validRegistrationStatuses( $values );
-					break;
-				case 'queue_status_key':
-					$validated[ $column ] = $statusBuilder->validQueueStatuses( $values );
-					break;
-				default:
-					break;
-			}
+		foreach ( $searchPanes as $filter => $values ) {
+			$validated[ $filter ] = $this->statusBuilder()->validFilterValues( (string)$filter, \is_array( $values ) ? $values : [] );
 		}
-
 		return \array_filter( $validated );
 	}
 
@@ -159,26 +129,20 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 	 */
 	protected function buildWheresFromSearchParams() :array {
 		$wheres = [];
-		$statusBuilder = $this->statusBuilder();
-
-		foreach ( \array_filter( $this->table_data[ 'searchPanes' ] ?? [] ) as $column => $selected ) {
-			$selected = \is_array( $selected ) ? $selected : [];
-			switch ( $column ) {
-				case 'sync_state':
-					$wheres[] = $statusBuilder->sqlWhereForStates( $selected );
-					break;
-				case 'status_key':
-					$wheres[] = $statusBuilder->sqlWhereForRegistrationStatuses( $selected );
-					break;
-				case 'queue_status_key':
-					$wheres[] = $statusBuilder->sqlWhereForQueueStatuses( $selected );
-					break;
-				default:
-					break;
-			}
+		foreach ( $this->selectedFilters() as $filter => $values ) {
+			$wheres[] = $this->statusBuilder()->sqlWhereForFilter( (string)$filter, $values );
 		}
-
 		return \array_values( \array_filter( $wheres ) );
+	}
+
+	/**
+	 * What the request has selected in each filter. By the time anything reads this, the base class has kept only
+	 * the values each filter accepts.
+	 * @return array<string,list<string>>
+	 */
+	private function selectedFilters() :array {
+		$selected = $this->table_data[ 'searchPanes' ] ?? [];
+		return \is_array( $selected ) ? $selected : [];
 	}
 
 	private function searchText() :string {

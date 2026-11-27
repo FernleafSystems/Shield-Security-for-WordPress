@@ -669,6 +669,37 @@ class SiteRepository {
 	}
 
 	/**
+	 * How many rows meet each of the given conditions, answered in a single query. Every count is zero when the
+	 * table can't be read.
+	 * @param non-empty-array<string,non-empty-string> $conditions SQL conditions, each under the key its count is
+	 *                                                             reported back by
+	 * @return array<string,int> a count for every key given
+	 */
+	public function countRowsByCondition( array $conditions ) :array {
+		$dbh = $this->dbOrNull();
+		$counts = \array_fill_keys( \array_keys( $conditions ), 0 );
+		if ( !( $dbh instanceof SitesDB ) || !$dbh->isReady() ) {
+			return $counts;
+		}
+
+		$selects = [];
+		foreach ( \array_values( $conditions ) as $index => $condition ) {
+			$selects[] = \sprintf( 'SUM(CASE WHEN (%s) THEN 1 ELSE 0 END) AS `c%d`', $condition, $index );
+		}
+		$rows = Services::WpDb()->selectCustom(
+			\sprintf( 'SELECT %s FROM `%s`', \implode( ',', $selects ), $dbh->getTable() )
+		);
+		// An empty table sums to NULL, which counts as zero.
+		$found = \is_array( $rows ) ? \reset( $rows ) : false;
+		if ( \is_array( $found ) ) {
+			foreach ( \array_keys( $conditions ) as $index => $key ) {
+				$counts[ $key ] = (int)$found[ 'c'.$index ];
+			}
+		}
+		return $counts;
+	}
+
+	/**
 	 * @return Record[]
 	 */
 	public function selectFilteredRows(

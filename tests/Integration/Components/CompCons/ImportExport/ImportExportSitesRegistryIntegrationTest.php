@@ -844,7 +844,6 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			'sync_state' => [ SiteSyncStatusBuilder::STATE_PENDING ],
 		] );
 		$this->assertSame( [ $row->id ], \array_column( $pending[ 'data' ], 'rid' ) );
-		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $pending[ 'data' ][ 0 ][ 'sync_state' ] );
 		$problem = $this->retrieveImportExportSitesTableData( 'queue-controller-existing', [
 			'sync_state' => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
 		] );
@@ -3617,11 +3616,11 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 1, (int)$problem[ 'recordsFiltered' ] );
 		$this->assertSame( [ $ids[ 'problem' ] ], \array_column( $problem[ 'data' ], 'rid' ) );
 
-		$deleted = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
-			'status_key' => [ SitesDB::STATUS_DELETED ],
+		$removed = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
+			'sync_state' => [ SiteSyncStatusBuilder::STATE_INACTIVE ],
 		] );
-		$this->assertSame( 1, (int)$deleted[ 'recordsFiltered' ] );
-		$this->assertSame( [ $ids[ 'deleted' ] ], \array_column( $deleted[ 'data' ], 'rid' ) );
+		$this->assertSame( 1, (int)$removed[ 'recordsFiltered' ] );
+		$this->assertSame( [ $ids[ 'deleted' ] ], \array_column( $removed[ 'data' ], 'rid' ) );
 
 		$queued = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED ],
@@ -3641,8 +3640,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$invalid = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
 			'sync_state'       => [ 'bad-state' ],
-			'status_key'       => [ 'bad-status' ],
 			'queue_status_key' => [ 'bad-queue' ],
+			'unknown_filter'   => [ SitesDB::STATUS_DELETED ],
 		] );
 		$allIds = \array_column( $invalid[ 'data' ], 'rid' );
 		\sort( $allIds );
@@ -3650,6 +3649,75 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		\sort( $expectedAll );
 		$this->assertSame( 4, (int)$invalid[ 'recordsFiltered' ] );
 		$this->assertSame( $expectedAll, $allIds );
+	}
+
+	public function test_table_filters_offer_only_the_statuses_sites_have() :void {
+		$empty = $this->retrieveImportExportSitesTableData( '', [] );
+		$this->assertSame( [
+			'sync_state'       => [],
+			'queue_status_key' => [],
+		], $this->filterOptionValues( $empty ) );
+		$this->assertSame( 0, $empty[ 'searchPanes' ][ 'total' ] );
+
+		// One working, one problem and one pending site, and one removed site.
+		$this->seedSearchPaneImportExportSites();
+
+		$expected = [
+			'sync_state'       => [
+				SiteSyncStatusBuilder::STATE_PROBLEM,
+				SiteSyncStatusBuilder::STATE_PENDING,
+				SiteSyncStatusBuilder::STATE_WORKING,
+				SiteSyncStatusBuilder::STATE_INACTIVE,
+			],
+			'queue_status_key' => [ SitesDB::QUEUE_IDLE, SitesDB::QUEUE_QUEUED ],
+		];
+		$table = $this->retrieveImportExportSitesTableData( '', [] );
+		$this->assertSame( $expected, $this->filterOptionValues( $table ) );
+		// Each option carries how many sites choosing it finds, out of the total: every site is in one sync state
+		// and one queue status.
+		$this->assertSame( 4, $table[ 'searchPanes' ][ 'total' ] );
+		$this->assertSame( [ 1, 1, 1, 1 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ], 'count' ) );
+		$this->assertSame( [ 2, 2 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'queue_status_key' ], 'count' ) );
+		// The sync states and the total also carry their number in words, for screen readers.
+		foreach ( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ] as $state ) {
+			$this->assertStringContainsString( (string)$state[ 'count' ], $state[ 'count_label' ] );
+			$this->assertNotSame( (string)$state[ 'count' ], $state[ 'count_label' ] );
+		}
+		$this->assertStringContainsString( '4', $table[ 'searchPanes' ][ 'total_label' ] );
+		$this->assertNotSame( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ][ 0 ][ 'count_label' ], $table[ 'searchPanes' ][ 'total_label' ] );
+
+		// What's offered and counted doesn't narrow with the search or with another filter's selection.
+		$narrowed = $this->retrieveImportExportSitesTableData( 'sync-pane-filter-pending', [
+			'sync_state' => [ SiteSyncStatusBuilder::STATE_PENDING ],
+		] );
+		$this->assertSame( $table[ 'searchPanes' ], $narrowed[ 'searchPanes' ] );
+	}
+
+	public function test_table_filter_keeps_a_selected_status_no_site_has() :void {
+		$this->seedSearchPaneImportExportSites();
+
+		$table = $this->retrieveImportExportSitesTableData( '', [
+			'sync_state'       => [ SiteSyncStatusBuilder::STATE_NEVER_SYNCED ],
+			'queue_status_key' => [ SitesDB::QUEUE_WAITING_EXPORT, 'bad-queue' ],
+		] );
+		$options = $this->filterOptionValues( $table );
+		$this->assertSame( [ 2, 2, 0 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'queue_status_key' ], 'count' ) );
+
+		$this->assertContains( SiteSyncStatusBuilder::STATE_NEVER_SYNCED, $options[ 'sync_state' ] );
+		$this->assertSame(
+			[ SitesDB::QUEUE_IDLE, SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_WAITING_EXPORT ],
+			$options[ 'queue_status_key' ]
+		);
+	}
+
+	/**
+	 * @return array<string,list<string>>
+	 */
+	private function filterOptionValues( array $table ) :array {
+		return \array_map(
+			static fn( array $options ) :array => \array_column( $options, 'value' ),
+			$table[ 'searchPanes' ][ 'options' ]
+		);
 	}
 
 	private function repo() :SiteRepository {

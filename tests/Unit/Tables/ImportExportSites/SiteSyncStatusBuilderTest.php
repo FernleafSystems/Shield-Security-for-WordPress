@@ -422,11 +422,8 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			'actions',
 			'profile',
 			'queue_status',
-			'queue_status_key',
 			'rid',
 			'status',
-			'status_key',
-			'sync_state',
 			'sync_status',
 			'updated_at',
 			'url',
@@ -450,7 +447,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] as $removedKey ) {
 			$this->assertArrayNotHasKey( $removedKey, $row );
 		}
-		$this->assertSame( SiteSyncStatusBuilder::STATE_WORKING, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_WORKING, $row );
 		$this->assertSame( 'https://contract.example.com', $row[ 'url' ] );
 		$this->assertStringContainsString( 'https://contract.example.com', $row[ 'url_display' ] );
 		$this->assertStringContainsString( 'data-import-export-site-import-id="secret-import-id"', $row[ 'url_display' ] );
@@ -494,7 +491,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 		$row = $rows[ 0 ];
 
-		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_PROBLEM, $row );
 		$this->assertStringContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-rid="123"', $row[ 'actions' ] );
@@ -512,7 +509,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] );
 		$row = $rows[ 0 ];
 
-		$this->assertSame( $expectedState, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( $expectedState, $row );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		if ( $expectRepairAction ) {
 			$this->assertStringContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
@@ -527,32 +524,36 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( [
 			'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
-			'status_key'       => [ SitesDB::STATUS_ACTIVE ],
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_PENDING_INVITE ],
 		], $builder->exportValidateSearchPanes( [
 			'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM, 'bad-state', [ 'nested-bad-state' ] ],
-			'status_key'       => [ SitesDB::STATUS_ACTIVE, 'bad-status', [ 'nested-bad-status' ] ],
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_PENDING_INVITE, 'bad-queue', [ 'nested-bad-queue' ] ],
 			'unknown'          => [ 'anything' ],
 		] ) );
 	}
 
-	public function test_search_panes_build_state_registration_and_queue_wheres() :void {
+	public function test_search_panes_build_a_condition_for_each_filter_with_a_valid_selection() :void {
 		$builder = new BuildImportExportSitesTableData();
 		$builder->table_data = [
 			'searchPanes' => [
 				'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
-				'status_key'       => [ SitesDB::STATUS_ACTIVE ],
-				'queue_status_key' => [ SitesDB::QUEUE_QUEUED ],
+				'queue_status_key' => [ SitesDB::QUEUE_QUEUED, 'bad-queue' ],
+				'unknown'          => [ 'anything' ],
 			],
 		];
 
 		$wheres = $builder->exportBuildWheresFromSearchParams();
 
-		$this->assertCount( 3, $wheres );
+		$this->assertCount( 2, $wheres );
 		$this->assertStringContainsString( '`status`=', $wheres[ 0 ] );
-		$this->assertStringContainsString( '`status`=', $wheres[ 1 ] );
-		$this->assertStringContainsString( '`queue_status`=', $wheres[ 2 ] );
+		$this->assertSame( "`queue_status` IN ('".SitesDB::QUEUE_QUEUED."')", $wheres[ 1 ] );
+	}
+
+	/**
+	 * The row's sync state is carried on its sync status cell.
+	 */
+	private function assertRowSyncState( string $expectedState, array $row ) :void {
+		$this->assertStringContainsString( 'data-shield-sync-state="'.$expectedState.'"', $row[ 'sync_status' ] );
 	}
 
 	private function builder() :SiteSyncStatusBuilder {
