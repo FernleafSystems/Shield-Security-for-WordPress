@@ -78,7 +78,13 @@ class ObservationPresenter {
 		$map = [
 			SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED => [ __( 'Target validation failed', 'wp-simple-firewall' ), __( 'The configured target did not pass local validation.', 'wp-simple-firewall' ), __( 'Compare the configured URL with the authorized site entry.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_SENDER_EXCEPTION => [ __( 'Notification sender exception', 'wp-simple-firewall' ), __( 'The notification sender stopped with a local exception.', 'wp-simple-firewall' ), $serverLogs ],
-			SyncObservation::RESULT_NO_HTTP_RESPONSE => [ __( 'No notification response', 'wp-simple-firewall' ), $transport, $reachability ],
+			SyncObservation::RESULT_NO_HTTP_RESPONSE => [
+				__( 'No notification response', 'wp-simple-firewall' ),
+				$errorCategory === SyncObservation::ERROR_TIMEOUT
+					? __( 'The site did not answer in time. It may still have received the notification.', 'wp-simple-firewall' )
+					: $transport,
+				$reachability
+			],
 			SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED => [ __( 'Notification response received', 'wp-simple-firewall' ), __( 'The notification request received an HTTP response. Client acceptance and import are unconfirmed.', 'wp-simple-firewall' ), __( 'Inspect the client site\'s local import result if synchronization still appears wrong.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_LOCAL_INPUT_VALIDATION_FAILED => [ __( 'Local input validation failed', 'wp-simple-firewall' ), __( 'The network import input did not pass local validation.', 'wp-simple-firewall' ), __( 'Check the configured master URL and connection details.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_TRANSPORT_FAILURE => [ __( 'Transport failure', 'wp-simple-firewall' ), $transport, $reachability ],

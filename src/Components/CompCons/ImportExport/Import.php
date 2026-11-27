@@ -212,8 +212,8 @@ class Import {
 				throw new \Exception( "Request failed as we couldn't parse the response.", 5 );
 			}
 
-			$response = @\json_decode( $outcome->body(), true );
-			if ( empty( $response ) || !\is_array( $response ) ) {
+			$response = $this->decodeExportReply( $outcome->body() );
+			if ( $response === null ) {
 				$this->recordObservation( SyncObservation::RESULT_INVALID_RESPONSE, $canonicalMasterURL, $outcome );
 				throw new \Exception( "Request failed as we couldn't parse the response.", 5 );
 			}
@@ -397,27 +397,51 @@ class Import {
 		return $masterURL;
 	}
 
+	/**
+	 * The master's reply to an export request, whether it serves or refuses it, is JSON carrying at least its
+	 * result. A body that doesn't decode to that isn't the master's reply.
+	 */
+	private function decodeExportReply( string $body ) :?array {
+		$reply = @\json_decode( $body, true );
+		return \is_array( $reply ) && !empty( $reply ) ? $reply : null;
+	}
+
+	/**
+	 * A request the master won't answer gets its ordinary page. An error reply that isn't the master's was written
+	 * by something else, such as a firewall in front of it. WordPress names this site's address in its user agent,
+	 * and such rules can match on it, so the request is made once more without the address.
+	 */
 	private function fetchExportOutcome( string $targetExportURL, string $requestSafety ) :HttpOutcome {
+		$outcome = $this->requestExport( $targetExportURL, $requestSafety );
+		if ( (int)$outcome->status() >= 400 && $this->decodeExportReply( $outcome->body() ) === null ) {
+			$outcome = $this->requestExport( $targetExportURL, $requestSafety, [
+				'user-agent' => 'WordPress/'.Services::WpGeneral()->getVersion(),
+			] );
+		}
+		return $outcome;
+	}
+
+	private function requestExport( string $targetExportURL, string $requestSafety, array $args = [] ) :HttpOutcome {
 		$http = Services::HttpRequest();
 		if ( $requestSafety === self::REQUEST_SAFETY_PUBLIC_ONLY ) {
-			$body = $http->getContent( $targetExportURL, [
+			$body = $http->getContent( $targetExportURL, \array_merge( $args, [
 				'reject_unsafe_urls' => true,
-			] );
+			] ) );
 			return HttpOutcome::fromRequest( $body, $http );
 		}
 		if ( $requestSafety === self::REQUEST_SAFETY_TRUSTED_SYNC ) {
 			$body = ( new ScopedTargetHostRequest() )->run(
 				$targetExportURL,
-				static fn() :string => $http->getContent( $targetExportURL, [
+				static fn() :string => $http->getContent( $targetExportURL, \array_merge( $args, [
 					'reject_unsafe_urls' => true,
-				] )
+				] ) )
 			);
 			return HttpOutcome::fromRequest( $body, $http );
 		}
 
 		add_filter( 'http_request_host_is_external', '\__return_true', 11 );
 		try {
-			$body = $http->getContent( $targetExportURL );
+			$body = $http->getContent( $targetExportURL, $args );
 			return HttpOutcome::fromRequest( $body, $http );
 		}
 		finally {

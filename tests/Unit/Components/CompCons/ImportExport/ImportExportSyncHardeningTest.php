@@ -19,7 +19,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Import;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\ImportExportController;
-use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
+	HttpOutcome,
+	SyncObservation
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\PingSender;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\{
 	QueueProcessor,
@@ -200,6 +203,74 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			'http 403 success' => [ '{"success":true,"data":{"options":[],"ip_rules":[]}}', 403, true, SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED, null ],
 			'completed' => [ '{"success":true,"data":{"options":[],"ip_rules":[]}}', 200, true, SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED, null ],
 		];
+	}
+
+	public function test_from_site_asks_again_without_its_address_when_the_reply_is_not_the_masters() :void {
+		$requests = [];
+		$this->httpRequest->setOnGetContent( function ( $url, $args ) use ( &$requests ) :void {
+			$requests[] = $args;
+			// Something in front of the master refuses the first request; the second one gets through.
+			\count( $requests ) === 1
+				? $this->httpRequest->setGetResponse( '<html><body>Forbidden</body></html>', 403 )
+				: $this->httpRequest->setGetResponse( '{"success":true,"data":{"options":{"test_option":"value"},"ip_rules":[]}}', 403 );
+		} );
+		$import = new Import();
+
+		$import->fromSite( 'https://source-master.example.com' );
+
+		$this->assertCount( 2, $requests );
+		$this->assertArrayNotHasKey( 'user-agent', $requests[ 0 ] );
+		$this->assertNotSame( '', (string)( $requests[ 1 ][ 'user-agent' ] ?? '' ) );
+		$this->assertStringNotContainsString( 'local.example.com', $requests[ 1 ][ 'user-agent' ] );
+		$this->assertSame( SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED, $import->latestObservation()[ 'result' ] ?? null );
+		$this->assertSame( 'value', $this->opts->optGet( 'test_option' ) );
+	}
+
+	/**
+	 * @dataProvider provideRepliesNotAskedForAgain
+	 */
+	public function test_from_site_asks_once_when_the_master_replied_or_nothing_did( string $body, int $httpCode ) :void {
+		$requests = 0;
+		$this->httpRequest->setOnGetContent( static function () use ( &$requests ) :void {
+			$requests++;
+		} );
+		$this->httpRequest->setGetResponse( $body, $httpCode, $httpCode > 0 );
+
+		try {
+			( new Import() )->fromSite( 'https://source-master.example.com' );
+		}
+		catch ( \Exception $e ) {
+		}
+
+		$this->assertSame( 1, $requests );
+	}
+
+	public static function provideRepliesNotAskedForAgain() :array {
+		return [
+			'settings served'      => [ '{"success":true,"data":{"options":[],"ip_rules":[]}}', 403 ],
+			'refused by the master' => [ '{"success":false,"code":3,"message":"wait"}', 403 ],
+			'the master\'s own page' => [ '<html><body>Welcome</body></html>', 200 ],
+			'no response at all'   => [ '', 0 ],
+		];
+	}
+
+	public function test_from_site_stops_after_the_second_reply_that_is_not_the_masters() :void {
+		$requests = 0;
+		$this->httpRequest->setOnGetContent( static function () use ( &$requests ) :void {
+			$requests++;
+		} );
+		$this->httpRequest->setGetResponse( '<html><body>Forbidden</body></html>', 403 );
+		$import = new Import();
+
+		try {
+			$import->fromSite( 'https://source-master.example.com' );
+			$this->fail( 'Expected the import to fail.' );
+		}
+		catch ( \Exception $e ) {
+		}
+
+		$this->assertSame( 2, $requests );
+		$this->assertSame( SyncObservation::RESULT_INVALID_RESPONSE, $import->latestObservation()[ 'result' ] ?? null );
 	}
 
 	public function test_from_site_records_genuine_local_application_exception() :void {
@@ -949,39 +1020,114 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 	/**
 	 * @dataProvider providePingSenderOutcomes
 	 */
-	public function test_ping_sender_records_bounded_outcome_without_changing_dispatch_semantics(
-		string $url,
+	public function test_ping_sender_reports_whether_the_notification_was_sent(
 		int $httpCode,
-		bool $httpSuccess,
-		bool $expectedSuccess,
-		string $expectedError,
+		string $transportError,
+		bool $expectedSent,
 		string $expectedResult,
-		?int $expectedStatus,
-		bool $requestExpected
+		?string $expectedErrorCategory
 	) :void {
-		$this->httpRequest->setGetResponse( '{not-json', $httpCode, $httpSuccess, 'Operation timed out' );
+		$this->httpRequest->setGetResponse( '{not-json', $httpCode, $httpCode > 0, $transportError );
 
-		$result = $this->buildPingSender()->send( $url, 5 );
+		$result = $this->buildPingSender()->send( 'https://client.example.com', 5 );
 
-		$this->assertPingResult( $expectedSuccess, $httpCode, $expectedError, $expectedResult, $expectedStatus, $result );
-		$this->assertSame( $requestExpected, $this->httpRequest->lastGetRequestedUrl() !== '' );
+		// A notification that wasn't sent carries the transport's own reason.
+		$this->assertPingResult(
+			$expectedSent,
+			$httpCode,
+			$expectedSent ? '' : $transportError,
+			$expectedResult,
+			$httpCode > 0 ? $httpCode : null,
+			$result
+		);
+		$this->assertSame( $expectedErrorCategory, $result[ 'observation' ][ 'error_category' ] ?? null );
+		$this->assertNotSame( '', $this->httpRequest->lastGetRequestedUrl() );
 	}
 
 	public static function providePingSenderOutcomes() :array {
+		$answered = SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED;
+		$unanswered = SyncObservation::RESULT_NO_HTTP_RESPONSE;
 		return [
-			'http 200'       => [ 'https://client.example.com', 200, true, true, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, 200, true ],
-			'http 403'       => [ 'https://client.example.com', 403, true, true, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, 403, true ],
-			'http 500'       => [ 'https://client.example.com', 500, true, true, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, 500, true ],
-			'no response'    => [ 'https://client.example.com', 0, false, true, '', SyncObservation::RESULT_NO_HTTP_RESPONSE, null, true ],
-			'invalid target' => [ 'not-a-url', 0, true, false, 'invalid_url', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, null, false ],
+			'http 200'                    => [ 200, '', true, $answered, null ],
+			'http 403'                    => [ 403, '', true, $answered, null ],
+			'http 500'                    => [ 500, '', true, $answered, null ],
+			'curl: no answer in time'     => [ 0, 'cURL error 28: Operation timed out after 5001 milliseconds with 0 bytes received', true, $unanswered, SyncObservation::ERROR_TIMEOUT ],
+			'streams: no answer in time'  => [ 0, 'fsocket timed out', true, $unanswered, SyncObservation::ERROR_TIMEOUT ],
+			'connection timed out'        => [ 0, 'cURL error 28: Connection timed out after 5001 milliseconds', false, $unanswered, null ],
+			'host did not resolve'        => [ 0, 'cURL error 6: Could not resolve host: client.example.com', false, $unanswered, null ],
+			'connection refused'          => [ 0, 'cURL error 7: Failed to connect to client.example.com port 443', false, $unanswered, null ],
+			'certificate rejected'        => [ 0, 'cURL error 60: SSL certificate problem: certificate has expired', false, $unanswered, null ],
+			'request refused before send' => [ 0, 'URL is invalid', false, $unanswered, null ],
 		];
 	}
 
-	public function test_ping_sender_rejects_literal_private_ip_before_request() :void {
-		$result = $this->buildPingSender()->send( 'https://10.0.0.25', 5 );
+	public function test_ping_sender_keeps_the_request_query_out_of_the_recorded_reason() :void {
+		$this->httpRequest->setOnGet( function ( $requestedUrl ) :void {
+			$this->httpRequest->setGetResponse( '', 0, false, 'Requests are blocked to the URL: '.$requestedUrl.'.' );
+		} );
 
-		$this->assertPingResult( false, 0, 'invalid_url', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, null, $result );
+		$result = $this->buildPingSender()->send( 'https://client.example.com', 5, 'client-import-id' );
+
+		$this->assertFalse( $result[ 'success' ] );
+		$this->assertStringContainsString( 'https://client.example.com', $result[ 'error' ] );
+		$this->assertStringNotContainsString( 'client-import-id', $result[ 'error' ] );
+		$this->assertStringNotContainsString( 'master_url', $result[ 'error' ] );
+	}
+
+	/**
+	 * @dataProvider providePingSenderRejectedTargets
+	 */
+	public function test_ping_sender_reports_why_a_target_was_rejected_before_any_request( string $url, array $resolvedIps ) :void {
+		$reason = '';
+		try {
+			( new SyncSiteUrlValidator( static fn() :array => $resolvedIps ) )->validateTrustedSyncUrl( $url );
+		}
+		catch ( \InvalidArgumentException $e ) {
+			$reason = $e->getMessage();
+		}
+		$this->assertNotSame( '', $reason );
+
+		$result = $this->buildPingSender( $resolvedIps )->send( $url, 5 );
+
+		$this->assertPingResult( false, 0, $reason, SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, null, $result );
 		$this->assertSame( '', $this->httpRequest->lastGetRequestedUrl() );
+	}
+
+	public static function providePingSenderRejectedTargets() :array {
+		return [
+			'not a URL'             => [ 'not-a-url', [ '10.0.0.25' ] ],
+			'literal private IP'    => [ 'https://10.0.0.25', [ '10.0.0.25' ] ],
+			'host does not resolve' => [ 'https://client.example.com', [] ],
+		];
+	}
+
+	public function test_http_outcome_reads_the_failure_from_the_request_helpers_own_error() :void {
+		Functions\when( 'is_wp_error' )->alias( static fn( $thing ) :bool => $thing instanceof \WP_Error );
+		Functions\when( 'wp_remote_request' )->justReturn( new \WP_Error(
+			'http_request_failed',
+			'cURL error 28: Operation timed out after 5001 milliseconds with 0 bytes received'
+		) );
+		$http = new HttpRequest();
+		$http->get( 'https://client.example.com', [ 'timeout' => 5 ] );
+
+		$outcome = HttpOutcome::fromRequest( '', $http );
+
+		$this->assertFalse( $outcome->hasResponse() );
+		$this->assertTrue( $outcome->timedOutAwaitingResponse() );
+		$this->assertSame( SyncObservation::ERROR_TIMEOUT, $outcome->observationFields()[ 'error_category' ] ?? null );
+		$this->assertStringContainsString( 'cURL error 28', $outcome->errorMessage() );
+	}
+
+	public function test_http_outcome_has_no_failure_when_there_is_a_response() :void {
+		$this->httpRequest->setGetResponse( '', 503 );
+		$this->httpRequest->get( 'https://client.example.com' );
+
+		$outcome = HttpOutcome::fromRequest( '', $this->httpRequest );
+
+		$this->assertTrue( $outcome->hasResponse() );
+		$this->assertFalse( $outcome->timedOutAwaitingResponse() );
+		$this->assertSame( '', $outcome->errorMessage() );
+		$this->assertSame( [ 'http_status' => 503 ], $outcome->observationFields() );
 	}
 
 	public function test_ping_sender_removes_external_host_filter_when_request_fails() :void {
@@ -1448,6 +1594,10 @@ class ImportExportGeneralStub extends General {
 
 	public function isCron() :bool {
 		return $this->isCron;
+	}
+
+	public function getVersion( $ignoreClassicpress = false ) {
+		return '6.8.1';
 	}
 
 	public function setIsCron( bool $isCron ) :void {

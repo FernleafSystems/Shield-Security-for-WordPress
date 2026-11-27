@@ -2370,8 +2370,9 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			'http 200'       => [ '200', true, 200, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
 			'http 403'       => [ '403', true, 403, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
 			'http 500'       => [ '500', true, 500, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
-			'no response'    => [ 'no-response', true, 0, '', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
-			'invalid target' => [ 'invalid-target', false, 0, 'invalid_url', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, false ],
+			'not answered in time' => [ 'no-response', true, 0, '', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
+			'not delivered'  => [ 'not-delivered', false, 0, 'transport reason sentinel', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
+			'invalid target' => [ 'invalid-target', false, 0, 'target reason sentinel', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, false ],
 			'sender exception' => [ 'sender-exception', false, 0, '', SyncObservation::RESULT_SENDER_EXCEPTION, true ],
 		];
 	}

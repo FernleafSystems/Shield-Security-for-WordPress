@@ -301,6 +301,26 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertNotSame( $presented[ 'next_check' ], $knownEligibility[ 'next_check' ] );
 	}
 
+	public function test_unanswered_notification_is_explained_differently_when_the_wait_ran_out() :void {
+		$presenter = new ObservationPresenter();
+		$notSent = $presenter->present( SyncObservation::create(
+			self::NOW,
+			SyncObservation::PHASE_NOTIFICATION,
+			SyncObservation::RESULT_NO_HTTP_RESPONSE,
+			SyncObservation::VERIFICATION_NOT_APPLICABLE
+		) );
+		$waitRanOut = $presenter->present( SyncObservation::create(
+			self::NOW,
+			SyncObservation::PHASE_NOTIFICATION,
+			SyncObservation::RESULT_NO_HTTP_RESPONSE,
+			SyncObservation::VERIFICATION_NOT_APPLICABLE,
+			[ 'error_category' => SyncObservation::ERROR_TIMEOUT ]
+		) );
+
+		$this->assertNotSame( '', $waitRanOut[ 'explanation' ] );
+		$this->assertNotSame( $notSent[ 'explanation' ], $waitRanOut[ 'explanation' ] );
+	}
+
 	public function test_remote_export_exception_has_distinct_bounded_guidance_and_manual_message() :void {
 		$presenter = new ObservationPresenter();
 		$remoteExport = SyncObservation::create(
