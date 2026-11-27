@@ -13,11 +13,13 @@ class ActionsQueueItemIcons {
 		'envelope'                => 'bi bi-envelope-fill',
 		'eye-slash-fill'          => 'bi bi-eye-slash-fill',
 		'file-lock2'              => 'bi bi-file-lock2-fill',
+		'hourglass-split'         => 'bi bi-hourglass-split',
 		'key-fill'                => 'bi bi-key-fill',
 		'person-fill-exclamation' => 'bi bi-person-fill-exclamation',
 		'person-fill-lock'        => 'bi bi-person-fill-lock',
 		'plug'                    => 'bi bi-plug-fill',
 		'shield-exclamation'      => 'bi bi-shield-exclamation',
+		'shield-fill'             => 'bi bi-shield-fill',
 		'shield-lock-fill'        => 'bi bi-shield-lock-fill',
 		'wordpress'               => 'bi bi-wordpress',
 		'wrench'                  => 'bi bi-wrench',
@@ -51,6 +53,8 @@ class ActionsQueueItemIcons {
 	private const QUEUE_TODO_ICON_CLASS = 'bi bi-clipboard-check-fill';
 
 	private const MAINTENANCE_ICONS = [
+		'maintenance_shield'     => 'shield-fill',
+		'scans_blocked'          => 'hourglass-split',
 		'report_email'           => 'envelope',
 		'wp_updates'             => 'wordpress',
 		'default_admin_user'     => 'person-fill-exclamation',

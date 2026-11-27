@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Common\TableReadyCache;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\MfaRecordsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Traffic\Lib\RequestLogger;
 use FernleafSystems\Wordpress\Services\Services;
@@ -183,7 +184,12 @@ class RuntimeTestState {
 	}
 
 	public static function resetScanResultCountMemoization() :void {
-		self::controller()->comps->scans->resetScanResultsCountMemoization();
+		$scans = self::controller()->comps->scans;
+		$scans->resetScanResultsCountMemoization();
+		// Whether scans can run is worked out once a request; each test is a request of its own.
+		$reasons = new \ReflectionProperty( ScansController::class, 'reasonsScansCantExecute' );
+		$reasons->setAccessible( true );
+		$reasons->setValue( $scans, null );
 	}
 
 	public static function clearFileLocks() :void {

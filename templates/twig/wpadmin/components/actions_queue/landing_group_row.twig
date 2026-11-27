@@ -25,6 +25,8 @@
 	{# With everything ignored there's nothing to fold: the group shows faded, its items behind "N ignored". #}
 	{% set is_all_ignored = group_rows is empty and ignored_rows is not empty %}
 	{% set is_collapsible = collapsible and not is_all_ignored %}
+	{# Shield's own to-dos start open; other groups start folded. #}
+	{% set is_open = is_collapsible and starts_open %}
 	{# The heading counts what still needs doing; ignored rows listed among them are counted apart. #}
 	{% set ignored_in_rows = group_rows|filter( r => r.is_ignored )|length %}
 	{% set body_id = 'AqGroupBody-' ~ random() %}
@@ -40,7 +42,7 @@
 				{# With everything ignored, the whole heading opens the ignored items. #}
 				<button type="button" class="actions-queue-box-toggle"
 						data-actions-queue-box-toggle="{{ ( is_all_ignored ? 'ignored:' ~ group.key : group.key )|e('html_attr') }}"
-						aria-expanded="false" aria-controls="{{ is_all_ignored ? ignored_id : body_id }}">
+						aria-expanded="{{ is_open ? 'true' : 'false' }}" aria-controls="{{ is_all_ignored ? ignored_id : body_id }}">
 					<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
 					<span class="actions-queue-row-group__label">{{ group.label }}</span>
 					{% if is_all_ignored %}
@@ -89,7 +91,7 @@
 				</label>
 			{% endif %}
 		</div>
-		<div class="actions-queue-row-group__body" id="{{ body_id }}" {% if is_collapsible %}hidden{% endif %}>
+		<div class="actions-queue-row-group__body" id="{{ body_id }}" {% if is_collapsible and not is_open %}hidden{% endif %}>
 		{% for row in group_rows %}
 			{% include '/wpadmin/components/actions_queue/landing_item_row.twig' with {
 				row: row,

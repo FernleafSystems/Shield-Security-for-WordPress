@@ -62,6 +62,7 @@ class BuildAttentionItems {
 		'file_locker_unlocked',
 		'abandoned',
 		'hidden_plugins',
+		'scans_blocked',
 		'report_email',
 		'default_admin_user',
 		'admin_two_factor',

@@ -43,8 +43,8 @@ class PageScansRun extends PageScansBase {
 				'clear_ignore'          => __( 'Clear Ignore Flags', 'wp-simple-firewall' ),
 				'clear_ignore_sub'      => __( 'Previously ignored results will be revealed (for the selected scans only)', 'wp-simple-firewall' ),
 				'run_scans_now'         => __( 'Run Scans Now', 'wp-simple-firewall' ),
-				'reason_not_call_self'  => __( "This site currently can't make HTTP requests to itself.", 'wp-simple-firewall' ),
-				'scans_disabled_prefix' => __( 'Scans are currently disabled because:', 'wp-simple-firewall' ),
+				'reason_not_call_self'  => __( "Scans can't run from here, because this site can't connect to itself.", 'wp-simple-firewall' ),
+				'open_site_health'      => __( 'Open Site Health', 'wp-simple-firewall' ),
 				'steps_label'           => __( 'Scan steps', 'wp-simple-firewall' ),
 				'configure_areas'       => __( 'Configure which file areas are scanned', 'wp-simple-firewall' ),
 				'select_a_scan'         => __( 'Select at least one scan to run.', 'wp-simple-firewall' ),
@@ -52,6 +52,7 @@ class PageScansRun extends PageScansBase {
 			'scans'   => $this->buildScansVars(),
 			'vars'    => [
 				'cannot_scan_reasons' => $reasonsCantScan,
+				'site_health_href'    => Services::WpGeneral()->getAdminUrl( 'site-health.php' ),
 				'opening_step'        => $step,
 				'steps'               => $this->buildSteps( $step ),
 				'progress_html'       => $progressHtml,

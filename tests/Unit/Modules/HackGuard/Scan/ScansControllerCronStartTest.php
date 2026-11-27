@@ -24,10 +24,16 @@ class ScansControllerCronStartTest extends BaseUnitTest {
 		$this->errorLog = ErrorLogCapture::start();
 		$this->servicesSnapshot = ServicesState::snapshot();
 		Functions\when( '__' )->returnArg();
+		CronScansControllerTestDouble::$canExecute = true;
+		CronScansControllerTestDouble::$isWpCli = false;
 		ServicesState::installItems( [
 			'service_wpgeneral' => new class extends General {
 				public function getIfAutoUpdatesInstalled() :bool {
 					return false;
+				}
+
+				public function isWpCli() :bool {
+					return CronScansControllerTestDouble::$isWpCli;
 				}
 			},
 		] );
@@ -79,6 +85,33 @@ class ScansControllerCronStartTest extends BaseUnitTest {
 		$this->assertSame( [ 'Shield scan start failures: wpv:create_failed' ], $this->errorLog->messages() );
 	}
 
+	public function test_run_cron_skips_scans_when_the_site_cannot_run_them() :void {
+		$state = $this->installController();
+		CronScansControllerTestDouble::$canExecute = false;
+		$scans = new CronScansControllerTestDouble();
+
+		$scans->runCron();
+
+		$this->assertSame( [], $scans->startCalls );
+		$this->assertSame( [], $state->opts->sets );
+		$this->assertCount( 1, $this->errorLog->messages() );
+	}
+
+	/**
+	 * WP-CLI processes the scans itself, so a cron run from it needn't connect to the site.
+	 */
+	public function test_run_cron_from_wp_cli_starts_scans_even_when_the_site_cannot_run_them() :void {
+		$state = $this->installController();
+		CronScansControllerTestDouble::$canExecute = false;
+		CronScansControllerTestDouble::$isWpCli = true;
+		$scans = new CronScansControllerTestDouble();
+
+		$scans->runCron();
+
+		$this->assertSame( [ $state->scanCons ], $scans->startCalls );
+		$this->assertSame( [], $this->errorLog->messages() );
+	}
+
 	private function installController( ?StartScansResult $startResult = null ) :object {
 		$opts = new CronStartTestOptions();
 		$scanCons = [
@@ -108,6 +141,8 @@ class CronScansControllerTestDouble extends ScansController {
 
 	public static array $scanCons = [];
 	public static ?StartScansResult $startResult = null;
+	public static bool $canExecute = true;
+	public static bool $isWpCli = false;
 
 	public array $startCalls = [];
 
@@ -116,7 +151,11 @@ class CronScansControllerTestDouble extends ScansController {
 	}
 
 	public function getCanScansExecute() :bool {
-		return true;
+		return self::$canExecute;
+	}
+
+	public function getReasonsScansCantExecute() :array {
+		return self::$canExecute ? [] : [ 'reason_not_call_self' ];
 	}
 
 	public function startNewScans( array $scans, bool $resetIgnored = false ) :StartScansResult {
