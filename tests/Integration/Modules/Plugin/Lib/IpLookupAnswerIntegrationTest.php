@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plug
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionProcessor;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\InvestigateLookup;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\IpAnalyseAction;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
@@ -43,6 +44,27 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertTrue( $answer[ 'is_blocked' ] );
 		$this->assertStringContainsString( '10.0.7.0/24', $answer[ 'detail' ] );
+		// Unblocking deletes the rules that block the address, so here it would unblock the whole range.
+		$this->assertNull( $answer[ 'unblock' ] );
+	}
+
+	/**
+	 * The answer's unblock is the IP analysis drawer's own action: sent as it is, it lets the address back in.
+	 */
+	public function test_an_address_blocked_by_its_own_rule_can_be_unblocked_from_the_answer() :void {
+		TestDataFactory::insertManualBlock( '10.0.9.5' );
+		$unblock = $this->answer( '10.0.9.5' )[ 'unblock' ];
+		$this->assertNotNull( $unblock );
+		$this->assertContains( 'ip_analyse_action', $unblock[ 'classes' ] );
+
+		( new ActionProcessor() )->processAction( IpAnalyseAction::SLUG, [
+			'ip'        => $unblock[ 'attributes' ][ 'data-ip' ],
+			'ip_action' => $unblock[ 'attributes' ][ 'data-ip_action' ],
+		] );
+
+		$after = $this->answer( '10.0.9.5' );
+		$this->assertFalse( $after[ 'is_blocked' ] );
+		$this->assertNull( $after[ 'unblock' ] );
 	}
 
 	public function test_offences_are_counted_for_an_address_not_yet_blocked() :void {
@@ -75,6 +97,22 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 		] )->payload()[ 'groups' ];
 		$this->assertSame( [ '203.0.113.78' ], \array_column( $groups[ 0 ][ 'results' ], 'value' ) );
 		$this->assertNotSame( '', $groups[ 0 ][ 'results' ][ 0 ][ 'meta' ] );
+	}
+
+	public function test_both_searches_offer_the_unblock_beside_a_blocked_answer() :void {
+		TestDataFactory::insertManualBlock( '10.0.9.6' );
+		$unblock = $this->answer( '10.0.9.6' )[ 'unblock' ];
+		$this->assertNotNull( $unblock );
+
+		$this->resetIpCaches();
+		$this->assertSame( $unblock, ( new SelectSearchData() )->ipResults( '10.0.9.6' )[ 0 ][ 'action' ] );
+
+		$this->resetIpCaches();
+		$groups = ( new ActionProcessor() )->processAction( InvestigateLookup::SLUG, [
+			'kind'   => 'ip',
+			'search' => '10.0.9.6',
+		] )->payload()[ 'groups' ];
+		$this->assertSame( $unblock, $groups[ 0 ][ 'results' ][ 0 ][ 'action' ] );
 	}
 
 	private function answer( string $ip ) :?array {

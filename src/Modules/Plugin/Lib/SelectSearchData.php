@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *
  * @phpstan-import-type SearchDestination from SearchRanker
  * @phpstan-import-type SearchListResult from SearchResultsList
+ * @phpstan-import-type IpAction from IpLookupAnswer
  */
 class SelectSearchData {
 
@@ -101,7 +102,13 @@ class SelectSearchData {
 		$answer = ( new IpLookupAnswer() )->forSearch( $search );
 		if ( $answer !== null ) {
 			return [
-				$this->ipResult( $answer[ 'ip' ], $answer[ 'detail' ], $answer[ 'status' ], [ $answer[ 'is_blocked' ] ? 'is-blocked' : 'is-not-blocked' ] ),
+				$this->ipResult(
+					$answer[ 'ip' ],
+					$answer[ 'detail' ],
+					$answer[ 'status' ],
+					[ $answer[ 'is_blocked' ] ? 'is-blocked' : 'is-not-blocked' ],
+					$answer[ 'unblock' ]
+				),
 			];
 		}
 		return \array_map(
@@ -112,9 +119,10 @@ class SelectSearchData {
 
 	/**
 	 * @param list<string> $classes
+	 * @param ?IpAction    $action
 	 * @return SearchListResult
 	 */
-	private function ipResult( string $ip, string $summary = '', string $value = '', array $classes = [] ) :array {
+	private function ipResult( string $ip, string $summary = '', string $value = '', array $classes = [], ?array $action = null ) :array {
 		return [
 			'label'       => $ip,
 			'type_label'  => '',
@@ -125,6 +133,7 @@ class SelectSearchData {
 			'is_external' => false,
 			'classes'     => \array_merge( [ 'offcanvas_ip_analysis' ], $classes ),
 			'attributes'  => [ 'data-ip' => $ip ],
+			'action'      => $action,
 		];
 	}
 

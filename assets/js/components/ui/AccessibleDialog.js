@@ -217,6 +217,10 @@ export class AccessibleDialog {
 			</div>
 		`;
 		document.body.appendChild( this.dialogEl );
+		// A Bootstrap modal or drawer open beneath (the search dialog, say) pulls focus back into itself whenever a
+		// focusin reaches the document, so this dialog couldn't be used by keyboard. Focus moving in it stops here;
+		// its own focus trap listens earlier, on capture.
+		this.dialogEl.addEventListener( 'focusin', ( evt ) => evt.stopPropagation() );
 
 		this.dialogInstance = new A11yDialog( this.dialogEl );
 		this.dialogInstance.on( 'hide', ( evt ) => this.onHide( evt ) );

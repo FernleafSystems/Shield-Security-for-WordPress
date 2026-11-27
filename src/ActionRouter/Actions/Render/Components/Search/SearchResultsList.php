@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureLandingRenderContracts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 
 /**
@@ -11,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRank
  *
  * @phpstan-import-type ConfigureSearchResult from ConfigureLandingRenderContracts
  * @phpstan-import-type SearchDestination from SearchRanker
+ * @phpstan-import-type IpAction from IpLookupAnswer
  * @phpstan-type SearchListResult array{
  *   label:string,
  *   type_label:string,
@@ -20,7 +22,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRank
  *   href:string,
  *   is_external:bool,
  *   classes:list<string>,
- *   attributes:array<string,string>
+ *   attributes:array<string,string>,
+ *   action:?IpAction
  * }
  * @phpstan-type SearchListSection array{heading:string,results:list<SearchListResult>}
  */
@@ -50,6 +53,7 @@ class SearchResultsList {
 			'is_external' => $link[ 'is_external' ],
 			'classes'     => [],
 			'attributes'  => [],
+			'action'      => null,
 		];
 	}
 
@@ -77,6 +81,7 @@ class SearchResultsList {
 					'data-configure-focus-request' => $result[ 'focus_request_json' ],
 				]
 				: [],
+			'action'      => null,
 		];
 	}
 

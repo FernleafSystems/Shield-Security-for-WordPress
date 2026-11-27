@@ -15,6 +15,7 @@
 					{% if section.heading is empty and loop.index == 2 %}
 						<div class="shield-search-results__heading">{{ strings.more_label }}</div>
 					{% endif %}
+					{% if result.action is not null %}<div class="shield-search-results__row{{ is_best ? ' is-best' : '' }}">{% endif %}
 					<a class="shield-search-results__item{{ is_best ? ' is-best' : '' }}{% for class in result.classes %} {{ class }}{% endfor %}"
 					   href="{{ result.href }}"
 					   {% if result.is_external %}target="_blank" rel="noopener"{% endif %}
@@ -43,6 +44,13 @@
 							<span class="shield-search-results__value"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
 						{% endif %}
 					</a>
+					{# Beside the result, not in it: a button can't sit inside a link. #}
+					{% if result.action is not null %}
+						<button type="button"
+								class="btn btn-sm btn-outline-secondary shield-search-results__action{% for class in result.action.classes %} {{ class }}{% endfor %}"
+								{% for attr, value in result.action.attributes %} {{ attr }}="{{ value|e('html_attr') }}"{% endfor %}>{{ result.action.label }}</button>
+						</div>
+					{% endif %}
 				{% endfor %}
 			{% endfor %}
 		</div>

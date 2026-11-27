@@ -11,9 +11,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus
  * The answer to "is this IP address blocked?" for a whole address typed into a search: blocked or not, from the same
  * check that blocks requests, so an address inside a blocked range is blocked even with no record of its own. With
  * it, what decides that (the rule, and the range it covers), the address's offences, and when Shield has no record
- * of the address at all, that it has none.
+ * of the address at all, that it has none. A blocked address also carries the action that unblocks it, when that
+ * would unblock only this address.
  *
- * @phpstan-type IpAnswer array{ip:string,is_blocked:bool,status:string,detail:string}
+ * @phpstan-type IpAction array{label:string,classes:list<string>,attributes:array<string,string>}
+ * @phpstan-type IpAnswer array{ip:string,is_blocked:bool,status:string,detail:string,unblock:?IpAction}
  */
 class IpLookupAnswer {
 
@@ -61,6 +63,30 @@ class IpLookupAnswer {
 			'is_blocked' => $isBlocked,
 			'status'     => $isBlocked ? __( 'Blocked', 'wp-simple-firewall' ) : __( 'Not blocked', 'wp-simple-firewall' ),
 			'detail'     => \implode( ' · ', $details ),
+			'unblock'    => $isBlocked && $this->isBlockedOnlyByOwnRules( $status ) ? $this->unblockAction( $ip ) : null,
+		];
+	}
+
+	/**
+	 * Unblocking deletes every rule that blocks the address. A range rule among them would unblock the whole range,
+	 * so then there's no unblock here: the answer names the range, to be dealt with in IP Rules.
+	 */
+	private function isBlockedOnlyByOwnRules( IpRuleStatus $status ) :bool {
+		return empty( \array_filter( $status->getRulesForBlock(), fn( IpRuleRecord $rule ) :bool => (bool)$rule->is_range ) );
+	}
+
+	/**
+	 * The IP analysis drawer's own unblock, which asks first and reloads the page with the result.
+	 * @return IpAction
+	 */
+	private function unblockAction( string $ip ) :array {
+		return [
+			'label'      => __( 'Unblock', 'wp-simple-firewall' ),
+			'classes'    => [ 'ip_analyse_action' ],
+			'attributes' => [
+				'data-ip_action' => 'unblock',
+				'data-ip'        => $ip,
+			],
 		];
 	}
 
