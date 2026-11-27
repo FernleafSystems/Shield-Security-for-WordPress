@@ -657,11 +657,12 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	/**
-	 * What Configure's search finds for a query, ranked, as the Configure results it opens.
+	 * What Configure's search finds for a query, ranked, as the Configure results it opens. The Protection level tab is
+	 * a link, with no Configure result, so it's left out.
 	 * @return list<array<string,string>>
 	 */
 	private function search( string $query ) :array {
-		return \array_column( ( new SearchRanker() )->rank( $query, $this->newBuilder()->destinations(), 50 ), 'configure' );
+		return \array_values( \array_filter( \array_column( ( new SearchRanker() )->rank( $query, $this->newBuilder()->destinations(), 50 ), 'configure' ) ) );
 	}
 
 	private function newBuilder() :ConfigureSearchResultsBuilder {
@@ -1146,6 +1147,11 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 							return '';
 						}
 					};
+				}
+			},
+			'security_profiles' => new class {
+				public function meta( string $level ) :array {
+					return [ 'title' => \ucfirst( $level ) ];
 				}
 			},
 			'opts_lookup' => new class {

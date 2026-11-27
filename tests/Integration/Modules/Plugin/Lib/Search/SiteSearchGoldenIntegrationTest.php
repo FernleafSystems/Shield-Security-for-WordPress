@@ -90,6 +90,8 @@ class SiteSearchGoldenIntegrationTest extends ShieldIntegrationTestCase {
 			'ip'               => [ 'ip', 'dialog', [ 'page:tool_ip_manager', 'topic:attacks:ip_blocking' ] ],
 			'setup guide'      => [ 'setup guide', 'dialog', [ 'page:tool_guidedsetup' ] ],
 			'license'          => [ 'license', 'dialog', [ 'page:tool_license' ] ],
+			'protection level' => [ 'protection level', 'both', [ 'page:protection_level' ] ],
+			'security level'   => [ 'security level', 'both', [ 'page:protection_level' ] ],
 			'captcha'          => [ 'captcha', 'both', [ 'topic:attacks:silentcaptcha' ] ],
 			'security headers' => [ 'security headers', 'both', [ 'topic:harden:headers' ] ],
 			'file editor'      => [ 'file editor', 'both', [ 'option:disable_file_editing' ] ],

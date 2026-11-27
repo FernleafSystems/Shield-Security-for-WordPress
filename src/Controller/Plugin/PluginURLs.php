@@ -39,6 +39,13 @@ class PluginURLs {
 	}
 
 	/**
+	 * Configure, on its Protection level tab.
+	 */
+	public function protectionLevel() :string {
+		return URL::Build( $this->configureHome(), [ 'tab' => 'protection_level' ] );
+	}
+
+	/**
 	 * Configure, with the setup guide opened, even when it was finished or dismissed, optionally on one step.
 	 */
 	public function setupGuide( string $stepSlug = '' ) :string {

@@ -84,6 +84,11 @@ class SearchAliases {
 				__( 'turn off Shield', 'wp-simple-firewall' ),
 				__( 'disable Shield', 'wp-simple-firewall' ),
 			],
+			'page:protection_level'               => [
+				__( 'security level', 'wp-simple-firewall' ),
+				__( 'security profile', 'wp-simple-firewall' ),
+				__( 'security preset', 'wp-simple-firewall' ),
+			],
 			'page:tool_loginhide'                 => [
 				__( 'change login URL', 'wp-simple-firewall' ),
 				__( 'custom login URL', 'wp-simple-firewall' ),

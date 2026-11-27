@@ -2,9 +2,10 @@ import { getActiveLayerIndex, getLayersForShell } from "./DrillDownShared";
 import { markCurrentTab, showTabPanel } from "../../util/Tabs";
 
 /**
- * Configure's tabs: Search, then one tab for each goal. A goal tab carries what opens its goal, so the
- * landing's own handler loads it in place; this keeps the current tab in step with what's open, shows the
- * search only on the Search tab, and fades the goals that have nothing for the current filter.
+ * Configure's tabs: Search, then one tab for each goal, then Protection level. A goal tab carries what opens its
+ * goal, so the landing's own handler loads it in place; this keeps the current tab in step with what's open, shows
+ * the search only on the Search tab and the level picker only on its own, and fades the goals that have nothing for
+ * the current filter.
  */
 export class ConfigureTabs {
 
@@ -43,6 +44,10 @@ export class ConfigureTabs {
 	 * @param {HTMLElement} landing
 	 */
 	sync( landing ) {
+		// The goals sit behind the level picker, so nothing they do moves the tab off it.
+		if ( landing.dataset.configureCurrentTab === 'protection_level' ) {
+			return;
+		}
 		const shell = landing.querySelector( '[data-drill-shell="1"]' );
 		const isGoalOpen = shell instanceof HTMLElement && getActiveLayerIndex( getLayersForShell( shell ) ) > 0;
 		const goal = shieldAppMain?.components?.configure_landing?.selectedZone?.key || '';
@@ -56,8 +61,12 @@ export class ConfigureTabs {
 	showTab( landing, key ) {
 		landing.dataset.configureCurrentTab = key;
 		markCurrentTab( landing, 'data-configure-tab', key );
-		// Only the Search tab has a panel; a goal opens over it.
+		// Search and Protection level have panels; a goal opens over Search's, and the level picker hides the goals.
 		showTabPanel( landing, 'data-configure-tabpanel', key );
+		const goals = landing.querySelector( '[data-configure-section="drilldown"]' );
+		if ( goals instanceof HTMLElement ) {
+			goals.hidden = key === 'protection_level';
+		}
 		if ( key === 'search' ) {
 			ConfigureTabs.fade( landing, '', false );
 		}

@@ -1,10 +1,14 @@
 import { BaseAutoExecComponent } from "../BaseAutoExecComponent";
+import { AjaxService } from "../services/AjaxService";
+import { ObjectOps } from "../../util/ObjectOps";
+import { Forms } from "../../util/Forms";
 
 /**
- * The "Choose a protection level" step, wherever it's shown (the setup guide, the welcome wizard). Every level's
+ * The protection level picker, wherever it's shown (the setup guide, the welcome wizard, Configure). Every level's
  * comparison with the site's settings is already on the page; choosing a level shows its comparison, names it on
  * the apply button and sets it as the form's choice. Only what a level would change is listed, until the count
- * of what it leaves alone is clicked.
+ * of what it leaves alone is clicked. The setup guide and the wizard submit their own steps; a picker anywhere
+ * else carries the action that applies its level.
  */
 export class ProtectionLevelPicker extends BaseAutoExecComponent {
 
@@ -37,6 +41,40 @@ export class ProtectionLevelPicker extends BaseAutoExecComponent {
 					( toggle ) => toggle.setAttribute( 'aria-pressed', String( showsEverything ) )
 				);
 			}
+		} );
+
+		document.addEventListener( 'submit', ( evt ) => {
+			const form = evt.target;
+			if ( form instanceof HTMLFormElement
+				&& form.matches( '[data-protection-levels="1"][data-protection-levels-action]' ) ) {
+				evt.preventDefault();
+				this.apply( form );
+			}
+		} );
+	}
+
+	/**
+	 * Once a level is applied, the reply says so and names the page to open again, which the request itself opens.
+	 * @param {HTMLFormElement} form
+	 */
+	apply( form ) {
+		const apply = form.querySelector( '[data-protection-levels-apply="1"]' );
+		apply.disabled = true;
+		( new AjaxService() )
+		.send( ObjectOps.Merge( JSON.parse( form.dataset.protectionLevelsAction ), { form_params: Forms.Serialize( form ) } ) )
+		.then( ( resp ) => {
+			if ( !resp?.success ) {
+				apply.disabled = false;
+				shieldServices.dialog().message( {
+					title: shieldStrings.string( 'request_failed' ),
+					message: resp?.data?.message || '',
+					launcher: form,
+					showTitle: true,
+				} );
+			}
+		} )
+		.catch( () => {
+			apply.disabled = false;
 		} );
 	}
 }

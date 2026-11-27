@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsOpt
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsSections;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Profiles\Levels;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
@@ -40,7 +41,12 @@ class ConfigureSearchResultsBuilder {
 	 * @return list<SearchDestination>
 	 */
 	public function destinations() :array {
-		return \array_merge( $this->buildOptionDestinations(), $this->buildTopicDestinations(), $this->buildGoalDestinations() );
+		return \array_merge(
+			$this->buildOptionDestinations(),
+			$this->buildTopicDestinations(),
+			$this->buildGoalDestinations(),
+			[ $this->buildProtectionLevelDestination() ]
+		);
 	}
 
 	/**
@@ -96,6 +102,31 @@ class ConfigureSearchResultsBuilder {
 			);
 		}
 		return $destinations;
+	}
+
+	/**
+	 * Configure's Protection level tab, found by its levels' names too.
+	 * @return SearchDestination
+	 */
+	private function buildProtectionLevelDestination() :array {
+		$profiles = self::con()->comps->security_profiles;
+		return [
+			'id'           => 'page:protection_level',
+			'kind'         => 'page',
+			'weight_class' => 'normal',
+			'label'        => __( 'Protection level', 'wp-simple-firewall' ),
+			'context'      => '',
+			'summary'      => '',
+			'body'         => \implode( ' ', \array_map(
+				fn( string $level ) :string => $profiles->meta( $level )[ 'title' ],
+				Levels::Enum()
+			) ),
+			'configure'    => null,
+			'link'         => [
+				'href'        => self::con()->plugin_urls->protectionLevel(),
+				'is_external' => false,
+			],
+		];
 	}
 
 	/**

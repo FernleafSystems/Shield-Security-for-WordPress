@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageConfigureLanding;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Profiles\ProtectionLevelPicker;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\PluginAdminRouteRenderAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -109,6 +110,25 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertSame( 1, (int)( $validPayload[ 'render_data' ][ 'vars' ][ 'drill_shell' ][ 'active_index' ] ?? -1 ) );
 		$this->assertSame( 0, (int)( $invalidPayload[ 'render_data' ][ 'vars' ][ 'drill_shell' ][ 'active_index' ] ?? -1 ) );
+	}
+
+	public function test_protection_level_tab_opens_when_asked_for_with_no_level_chosen() :void {
+		$asked = $this->renderConfigureLandingPage( [ 'tab' => 'protection_level' ] )[ 'render_data' ][ 'vars' ];
+		$this->assertSame( 'protection_level', $asked[ 'configure_current_tab' ] );
+		// Configure shows the site as it is: no level is put forward.
+		$this->assertSame( '', $asked[ 'protection_level' ][ 'vars' ][ 'recommended' ] );
+		$this->assertCount( 3, $asked[ 'protection_level' ][ 'vars' ][ 'levels' ] );
+		// It's applied as the setup guide's own step, saying it was applied from Configure.
+		$this->assertSame( 'apply_security_profile', $asked[ 'protection_level' ][ 'vars' ][ 'step_slug' ] );
+		$this->assertSame( ProtectionLevelPicker::PLACE_CONFIGURE, $asked[ 'protection_level' ][ 'vars' ][ 'place' ] );
+		$action = $asked[ 'protection_level' ][ 'form_data' ][ 'protection-levels-action' ];
+		$this->assertSame( 'merlin_action', \json_decode( $action, true )[ 'ex' ] );
+
+		$this->assertSame( 'search', $this->renderConfigureLandingPage()[ 'render_data' ][ 'vars' ][ 'configure_current_tab' ] );
+
+		// A goal asked for wins.
+		$goal = $this->renderConfigureLandingPage( [ 'zone' => 'login', 'tab' => 'protection_level' ] );
+		$this->assertSame( 'login', $goal[ 'render_data' ][ 'vars' ][ 'configure_current_tab' ] );
 	}
 
 	public function test_landing_search_dock_exposes_search_action_and_normalized_focus_payload() :void {
