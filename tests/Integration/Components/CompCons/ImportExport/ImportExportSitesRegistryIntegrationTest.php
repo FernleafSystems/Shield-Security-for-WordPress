@@ -99,11 +99,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( SitesDB::STATUS_ACTIVE, $one->status );
 		$this->assertSame( 'import-one', $one->import_id );
 		$this->assertSame( '', $two->import_id );
-		$this->assertSame(
-			[ 'https://slave-one.example.com', 'https://slave-one.example.com', 'https://slave-two.example.com' ],
-			$con->opts->optGet( 'importexport_whitelist' )
-		);
-		$this->assertSame( 'import-one', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', 'https://slave-one.example.com' ) ] ?? '' );
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+		$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 		$this->assertGreaterThan( 0, (int)$con->opts->optGet( 'importexport_sites_migrated_at' ) );
 	}
 
@@ -258,8 +255,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 			$row = $this->requireSite( $url );
 			$this->assertSame( 'cached-loss-id', $row->import_id );
-			$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
-			$this->assertSame( 'cached-loss-id', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', $url ) ] ?? '' );
+			$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+			$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 		} );
 	}
 
@@ -289,8 +286,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 					$row = $this->requireSite( $url );
 					$this->assertSame( SitesDB::STATUS_ACTIVE, $row->status );
 					$this->assertSame( 'upgrade-import-id', $row->import_id );
-					$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
-					$this->assertSame( 'upgrade-import-id', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', $url ) ] ?? '' );
+					$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+					$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 					$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 				}, true );
 			}
@@ -351,7 +348,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			$row = $this->requireSite( $url );
 			$this->assertSame( SitesDB::STATUS_ACTIVE, $row->status );
 			$this->assertSame( 'config-rebuild-import-id', $row->import_id );
-			$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
+			$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
 			$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 		} );
 		$this->assertFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
@@ -1136,6 +1133,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertNull( $repo->findByUrl( $first ) );
 		$this->assertNull( $repo->findByUrl( $second, true ) );
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
 	}
 
 	public function test_queue_processor_handles_more_than_five_fast_sites_and_keeps_sync_success_separate_from_ping() :void {

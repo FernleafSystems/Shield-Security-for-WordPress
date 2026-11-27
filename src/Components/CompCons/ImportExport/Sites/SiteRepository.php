@@ -41,19 +41,20 @@ class SiteRepository {
 			return true;
 		}
 		if ( (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0 ) {
+			$this->clearLegacySiteList();
 			return true;
 		}
 
-		$fallbackUrls = $this->canonicalLegacyWhitelistUrls();
+		$legacyUrls = $this->canonicalLegacyWhitelistUrls();
 		$urlIds = $this->legacyImportIds();
 
 		$now = Services::Request()->ts();
-		$oldQueuedUrls = $includeOldQueueState ? $this->canonicalOldQueueUrls( $fallbackUrls ) : [];
-		$existingRows = $this->findByUrls( $fallbackUrls, true );
+		$oldQueuedUrls = $includeOldQueueState ? $this->canonicalOldQueueUrls( $legacyUrls ) : [];
+		$existingRows = $this->findByUrls( $legacyUrls, true );
 		$insertRows = [];
 		$updateRowsByHash = [];
 
-		foreach ( $fallbackUrls as $url ) {
+		foreach ( $legacyUrls as $url ) {
 			$row = $existingRows[ $url ] ?? null;
 			$markDue = \in_array( $url, $oldQueuedUrls, true );
 			$importID = (string)( $urlIds[ $this->urlHash( $url ) ] ?? '' );
@@ -88,6 +89,7 @@ class SiteRepository {
 		}
 
 		self::con()->opts->optSet( self::MIGRATED_AT_OPTION, $now );
+		$this->clearLegacySiteList();
 		$this->storeOptionsIfChanged();
 		$this->clearOldQueueState();
 		return true;
@@ -839,8 +841,8 @@ class SiteRepository {
 		return \is_array( $ids ) ? $ids : [];
 	}
 
-	private function canonicalOldQueueUrls( array $fallbackUrls ) :array {
-		if ( empty( $fallbackUrls ) ) {
+	private function canonicalOldQueueUrls( array $legacyUrls ) :array {
+		if ( empty( $legacyUrls ) ) {
 			return [];
 		}
 
@@ -850,7 +852,7 @@ class SiteRepository {
 			foreach ( $queue->get_batches() as $batch ) {
 				foreach ( \is_array( $batch->data ?? null ) ? $batch->data : [] as $url ) {
 					$url = $this->canonicalizeUrl( (string)$url );
-					if ( !empty( $url ) && \in_array( $url, $fallbackUrls, true ) ) {
+					if ( !empty( $url ) && \in_array( $url, $legacyUrls, true ) ) {
 						$queued[] = $url;
 					}
 				}
@@ -860,6 +862,19 @@ class SiteRepository {
 		}
 
 		return \array_values( \array_unique( $queued ) );
+	}
+
+	/**
+	 * Once imported, the table is the only site list. Kept, the old list would put back every site since removed
+	 * from the table whenever the import ran again.
+	 */
+	private function clearLegacySiteList() :void {
+		$opts = self::con()->opts;
+		if ( !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) ) ) {
+			$opts->optSet( 'importexport_whitelist', [] )
+				 ->optSet( 'import_url_ids', [] )
+				 ->store();
+		}
 	}
 
 	private function clearOldQueueState() :void {
