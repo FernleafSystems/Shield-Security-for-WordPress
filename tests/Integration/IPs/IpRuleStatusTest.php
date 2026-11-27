@@ -168,6 +168,29 @@ class IpRuleStatusTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( $status->isBlocked() );
 	}
 
+	public function test_the_rule_for_a_block_is_the_one_that_decides_it_not_a_lifted_one() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$now = Services::Request()->ts();
+		TestDataFactory::insertCrowdsecBlock( '10.0.0.115', [
+			'blocked_at'   => $now - 100,
+			'unblocked_at' => $now - 50,
+		] );
+		TestDataFactory::insertAutoBlock( '10.0.0.115', [
+			'blocked_at'     => $now,
+			'unblocked_at'   => 0,
+			'last_access_at' => $now,
+		] );
+
+		$status = $this->makeStatus( '10.0.0.115' );
+		$this->assertTrue( $status->isBlocked() );
+		$this->assertSame( IpRulesHandler::T_AUTO_BLOCK, $status->getRuleForBlock()->type );
+		$this->assertSame( IpRulesHandler::T_AUTO_BLOCK, $status->getBlockType() );
+
+		$this->assertNull( $this->makeStatus( '10.0.0.116' )->getRuleForBlock() );
+	}
+
 	// ── CrowdSec respects bypass ──────────────────────────────────
 
 	public function test_crowdsec_respects_bypass() {

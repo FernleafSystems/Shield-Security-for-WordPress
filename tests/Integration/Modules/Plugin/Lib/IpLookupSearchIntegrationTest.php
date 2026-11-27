@@ -40,11 +40,11 @@ class IpLookupSearchIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( '', $wpdb->last_error );
 	}
 
-	public function test_the_search_dialog_finds_only_a_whole_address_however_it_is_written_and_lists_only_so_many() :void {
+	public function test_the_search_dialog_answers_only_a_whole_address_however_it_is_written_and_lists_only_so_many() :void {
 		$search = new SelectSearchData();
 		$this->assertSame( [ '2001:db8::1' ], \array_column( $search->ipResults( '2001:0DB8:0:0:0:0:0:1' ), 'label' ) );
-		// A whole address isn't also the start of others: 203.0.113.231 is known, 203.0.113.23 isn't.
-		$this->assertSame( [], $search->ipResults( '203.0.113.23' ) );
+		// A whole address isn't also the start of others: 203.0.113.231 is known, 203.0.113.23 is answered on its own.
+		$this->assertSame( [ '203.0.113.23' ], \array_column( $search->ipResults( '203.0.113.23' ), 'label' ) );
 
 		for ( $i = 1; $i <= SelectSearchData::IP_LIMIT + 2; $i++ ) {
 			TestDataFactory::createIpRecord( '198.51.100.'.$i );

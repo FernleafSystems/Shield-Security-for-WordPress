@@ -47,7 +47,23 @@ class IpRuleStatus {
 	}
 
 	public function getBlockType() :string {
-		return $this->isBlocked() ? \current( $this->getRulesForBlock() )->type : '';
+		$rule = $this->getRuleForBlock();
+		return $rule === null ? '' : $rule->type;
+	}
+
+	/**
+	 * The rule that blocks this IP, in the order the checks below decide it: a manual block, then an active
+	 * auto-block, then CrowdSec. Not merely the first of its block rules, some of which may be lifted.
+	 */
+	public function getRuleForBlock() :?IpRuleRecord {
+		if ( !$this->isBlocked() ) {
+			return null;
+		}
+		if ( $this->isBlockedByShield() ) {
+			$manual = \current( $this->getRulesForManualBlock() );
+			return $manual instanceof IpRuleRecord ? $manual : $this->getRuleForAutoBlock();
+		}
+		return $this->getRuleForCrowdsec();
 	}
 
 	public function getOffenses() :int {
@@ -162,14 +178,22 @@ class IpRuleStatus {
 	}
 
 	public function hasCrowdsecBlock() :bool {
-		$has = false;
+		$rule = $this->getRuleForCrowdsec();
+		return $rule !== null && $rule->blocked_at > $rule->unblocked_at;
+	}
+
+	/**
+	 * The CrowdSec rule that decides this IP: its own rule if it has one, otherwise the last range covering it.
+	 */
+	private function getRuleForCrowdsec() :?IpRuleRecord {
+		$deciding = null;
 		foreach ( $this->getRulesForCrowdsec() as $rule ) {
-			$has = $rule->blocked_at > $rule->unblocked_at;
+			$deciding = $rule;
 			if ( !$rule->is_range ) {
 				break;
 			}
 		}
-		return $has;
+		return $deciding;
 	}
 
 	public function hasCrowdsecRule() :bool {

@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search\SearchResultsList;
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\IPs\IPRecords;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
@@ -92,37 +91,41 @@ class SelectSearchData {
 	}
 
 	/**
-	 * The IP addresses Shield has a record of that match what's typed, each opening its analysis. A whole address
-	 * finds only its own record, however it was written; part of one finds at most IP_LIMIT that contain it.
+	 * What search knows of the IP addresses typed, each opening its analysis. A whole address is answered, blocked
+	 * or not, whether or not Shield has a record of it; part of one finds at most IP_LIMIT recorded addresses that
+	 * contain it.
 	 * @return list<SearchListResult>
 	 */
 	public function ipResults( string $search ) :array {
 		$search = \strtolower( \trim( sanitize_text_field( $search ) ) );
-		if ( \filter_var( $search, \FILTER_VALIDATE_IP ) === false ) {
-			$ips = ( new IpLookupSearch() )->findMatchingIps( $search, self::IP_LIMIT );
-		}
-		else {
-			try {
-				$ips = [ ( new IPRecords() )->loadIP( $search, false, false )->ip ];
-			}
-			catch ( \Exception $e ) {
-				$ips = [];
-			}
+		$answer = ( new IpLookupAnswer() )->forSearch( $search );
+		if ( $answer !== null ) {
+			return [
+				$this->ipResult( $answer[ 'ip' ], $answer[ 'detail' ], $answer[ 'status' ], [ $answer[ 'is_blocked' ] ? 'is-blocked' : 'is-not-blocked' ] ),
+			];
 		}
 		return \array_map(
-			fn( string $ip ) :array => [
-				'label'       => $ip,
-				'type_label'  => '',
-				'path'        => '',
-				'summary'     => '',
-				'value'       => '',
-				'href'        => self::con()->plugin_urls->ipAnalysis( $ip ),
-				'is_external' => false,
-				'classes'     => [ 'offcanvas_ip_analysis' ],
-				'attributes'  => [ 'data-ip' => $ip ],
-			],
-			$ips
+			fn( string $ip ) :array => $this->ipResult( $ip ),
+			( new IpLookupSearch() )->findMatchingIps( $search, self::IP_LIMIT )
 		);
+	}
+
+	/**
+	 * @param list<string> $classes
+	 * @return SearchListResult
+	 */
+	private function ipResult( string $ip, string $summary = '', string $value = '', array $classes = [] ) :array {
+		return [
+			'label'       => $ip,
+			'type_label'  => '',
+			'path'        => '',
+			'summary'     => $summary,
+			'value'       => $value,
+			'href'        => self::con()->plugin_urls->ipAnalysis( $ip ),
+			'is_external' => false,
+			'classes'     => \array_merge( [ 'offcanvas_ip_analysis' ], $classes ),
+			'attributes'  => [ 'data-ip' => $ip ],
+		];
 	}
 
 	/**

@@ -176,6 +176,17 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+
+	// A whole IP address typed is answered: blocked or not.
+	.is-blocked > & {
+		color: $status-color-critical;
+		font-weight: 600;
+	}
+
+	.is-not-blocked > & {
+		color: $status-color-good;
+		font-weight: 600;
+	}
 }
 
 .shield-search-results mark {

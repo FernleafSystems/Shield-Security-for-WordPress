@@ -4,12 +4,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search\SearchResultsList;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SiteSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 
 /**
  * The search dialog's results, in the shared results list: everything search can find, ranked as one list, and
- * the IP addresses that match. Those come first only when what's typed is a whole IP address.
+ * the IP addresses that match. A whole IP address typed is answered, blocked or not, first.
  */
 class SuperSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRender {
 
@@ -34,7 +35,7 @@ class SuperSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 		];
 
 		return SearchResultsList::renderData(
-			\filter_var( \trim( $search ), \FILTER_VALIDATE_IP ) === false ? [ $ranked, $ips ] : [ $ips, $ranked ],
+			IpLookupAnswer::IsWholeAddress( $search ) ? [ $ips, $ranked ] : [ $ranked, $ips ],
 			__( 'Sorry, there were no results for this search.', 'wp-simple-firewall' )
 		);
 	}

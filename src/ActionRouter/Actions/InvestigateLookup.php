@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\UserManagement\Lib\InvestigateUserLookupBuilder;
 use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
@@ -87,9 +88,21 @@ class InvestigateLookup extends BaseAction {
 	}
 
 	/**
+	 * A whole address is answered, blocked or not, whether or not Shield has a record of it; part of one lists the
+	 * recorded addresses that contain it.
 	 * @return list<LookupRow>
 	 */
 	private function searchIps( string $search, int $limit ) :array {
+		$answer = ( new IpLookupAnswer() )->forSearch( $search );
+		if ( $answer !== null ) {
+			return [
+				[
+					'value' => $answer[ 'ip' ],
+					'title' => $answer[ 'ip' ],
+					'meta'  => \implode( ' · ', \array_filter( [ $answer[ 'status' ], $answer[ 'detail' ] ] ) ),
+				],
+			];
+		}
 		return \array_map(
 			static fn( string $ip ) :array => [
 				'value' => $ip,

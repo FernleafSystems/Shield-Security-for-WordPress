@@ -55,7 +55,7 @@ class IpGetIp extends IpBase {
 			$ip = \current( $ruleStatus->getRulesForBypass() );
 		}
 		elseif ( $ruleStatus->isBlocked() ) {
-			$ip = \current( $ruleStatus->getRulesForBlock() );
+			$ip = $ruleStatus->getRuleForBlock();
 		}
 		elseif ( $ruleStatus->isAutoBlacklisted() ) {
 			$ip = $ruleStatus->getRuleForAutoBlock();
