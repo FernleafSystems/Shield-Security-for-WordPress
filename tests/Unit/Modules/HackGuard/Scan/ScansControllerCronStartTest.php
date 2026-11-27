@@ -150,10 +150,6 @@ class CronScansControllerTestDouble extends ScansController {
 		return self::$scanCons;
 	}
 
-	public function getCanScansExecute() :bool {
-		return self::$canExecute;
-	}
-
 	public function getReasonsScansCantExecute() :array {
 		return self::$canExecute ? [] : [ 'reason_not_call_self' ];
 	}

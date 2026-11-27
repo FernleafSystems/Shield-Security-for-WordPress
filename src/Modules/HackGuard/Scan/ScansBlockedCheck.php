@@ -59,7 +59,8 @@ class ScansBlockedCheck {
 		$key = self::con()->prefix( 'site_loopback', '_' );
 		$cached = \get_transient( $key );
 		if ( !\in_array( $cached, [ 'Y', 'N' ], true ) ) {
-			$cached = self::con()->comps->scans->getCanScansExecute() ? 'Y' : 'N';
+			$reasons = self::con()->comps->scans->getReasonsScansCantExecute();
+			$cached = \in_array( 'reason_not_call_self', $reasons, true ) ? 'N' : 'Y';
 			\set_transient( $key, $cached, self::CONNECTION_TEST_TTL );
 		}
 		return $cached === 'Y';
