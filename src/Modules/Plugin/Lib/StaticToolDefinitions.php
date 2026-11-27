@@ -84,6 +84,8 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_RULES,
 				'subnav'       => PluginNavs::SUBNAV_RULES_MANAGE,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+				'search_tokens'=> 'custom rules rule conditions responses',
+				'show_in_search' => true,
 			],
 			[
 				'id'           => 'tool_rules_build',
@@ -100,6 +102,8 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_TOOLS,
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_BLOCKDOWN,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+				'search_tokens'=> 'lockdown lock site block everyone',
+				'show_in_search' => true,
 			],
 			[
 				'id'           => 'tool_importexport',
@@ -119,6 +123,8 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_TOOLS,
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_WHITELABEL,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+				'search_tokens'=> 'white label branding brand name logo',
+				'show_in_search' => true,
 			],
 			[
 				'id'           => 'tool_loginhide',
@@ -127,6 +133,8 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_TOOLS,
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_LOGINHIDE,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+				'search_tokens'=> 'hide login page wp-login rename url address',
+				'show_in_search' => true,
 			],
 			[
 				'id'           => 'tool_guidedsetup',

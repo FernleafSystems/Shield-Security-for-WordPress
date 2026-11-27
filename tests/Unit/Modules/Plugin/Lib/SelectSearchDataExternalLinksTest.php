@@ -31,39 +31,32 @@ class SelectSearchDataExternalLinksTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function testExternalSearchUsesSharedExternalLinksCatalog() :void {
-		$this->installControllerStubs( 'https://help.example.com' );
+	public function test_external_links_use_the_shared_catalogue_and_open_elsewhere() :void {
+		$this->installControllerStubs();
 
-		$searchData = new SelectSearchData();
-		$method = new \ReflectionMethod( $searchData, 'getExternalSearch' );
-		$method->setAccessible( true );
-		$groups = $method->invoke( $searchData );
-
-		$this->assertCount( 1, $groups );
-
-		$childrenById = [];
-		foreach ( $groups[ 0 ][ 'children' ] as $child ) {
-			$childrenById[ $child[ 'id' ] ] = $child;
+		$destinations = [];
+		foreach ( ( new SelectSearchData() )->linkDestinations() as $destination ) {
+			$destinations[ $destination[ 'id' ] ] = $destination;
 		}
 
-		$links = new ExternalLinks();
-		$this->assertArrayHasKey( 'external_helpdesk', $childrenById );
-		$this->assertSame( $links->url( ExternalLinks::HELPDESK ), $childrenById[ 'external_helpdesk' ][ 'link' ][ 'href' ] );
+		$this->assertArrayHasKey( 'link:external_helpdesk', $destinations );
+		$this->assertSame(
+			( new ExternalLinks() )->url( ExternalLinks::HELPDESK ),
+			$destinations[ 'link:external_helpdesk' ][ 'link' ][ 'href' ]
+		);
+		foreach ( $destinations as $destination ) {
+			$this->assertSame( 'link', $destination[ 'kind' ] );
+			$this->assertTrue( $destination[ 'link' ][ 'is_external' ] );
+		}
 	}
 
-	private function installControllerStubs( string $helpdeskUrl ) :void {
+	private function installControllerStubs() :void {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
 		$controller->labels = (object)[
-			'url_helpdesk' => $helpdeskUrl,
+			'url_helpdesk' => 'https://help.example.com',
 			'Name'         => 'Shield Security',
 		];
-		$controller->svgs = new class {
-			public function iconClass( string $slug ) :string {
-				return 'icon-'.$slug;
-			}
-		};
-
 		PluginControllerInstaller::install( $controller );
 	}
 }

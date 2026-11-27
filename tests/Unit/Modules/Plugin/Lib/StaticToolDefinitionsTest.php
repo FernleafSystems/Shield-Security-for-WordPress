@@ -76,7 +76,10 @@ class StaticToolDefinitionsTest extends BaseUnitTest {
 			$this->assertNotSame( '', \trim( (string)( $definition[ 'search_tokens' ] ?? '' ) ) );
 			$this->assertTrue( PluginNavs::NavExists( $definition[ 'nav' ], $definition[ 'subnav' ] ) );
 		}
-		$this->assertArrayNotHasKey( 'tool_lockdown', $definitionsById );
+		// The pages that have their own screens under Configure can be found by search.
+		foreach ( [ 'tool_loginhide', 'tool_whitelabel', 'tool_lockdown', 'tool_rules_manage', 'tool_importexport' ] as $toolId ) {
+			$this->assertArrayHasKey( $toolId, $definitionsById );
+		}
 	}
 
 	public function test_mode_filters_use_static_tool_modes_without_cross_mode_leaks() :void {

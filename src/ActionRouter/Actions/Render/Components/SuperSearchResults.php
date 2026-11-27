@@ -3,13 +3,13 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search\SearchResultsList;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureSearchResultsBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SiteSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 
 /**
- * The search dialog's results, in the shared results list: settings found by Configure's own search, then tools,
- * IP addresses, integrations and links, each kind under its heading.
+ * The search dialog's results, in the shared results list: everything search can find, ranked as one list, and
+ * the IP addresses that match. Those come first only when what's typed is a whole IP address.
  */
 class SuperSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRender {
 
@@ -18,43 +18,23 @@ class SuperSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 	public const SLUG = 'render_super_search_results';
 	public const TEMPLATE = SearchResultsList::TEMPLATE;
 
-	private const MAX_SETTINGS = 10;
-
 	protected function getRenderData() :array {
 		$search = $this->fields()->string( 'search', '' );
 
-		$sections = [
-			[
-				'heading' => __( 'Settings', 'wp-simple-firewall' ),
-				'results' => \array_map(
-					fn( array $result ) :array => SearchResultsList::fromConfigureResult( $result, false ),
-					\array_slice( ( new ConfigureSearchResultsBuilder() )->build( $search ), 0, self::MAX_SETTINGS )
-				),
-			],
+		$ranked = [
+			'heading' => '',
+			'results' => \array_map(
+				fn( array $destination ) :array => SearchResultsList::fromDestination( $destination, false ),
+				( new SiteSearch() )->dialog( $search )
+			),
+		];
+		$ips = [
+			'heading' => __( 'IP Addresses', 'wp-simple-firewall' ),
+			'results' => ( new SelectSearchData() )->ipResults( $search ),
 		];
 
-		foreach ( ( new SelectSearchData() )->build( $search, false ) as $group ) {
-			$sections[] = [
-				'heading' => $group[ 'text' ],
-				'results' => \array_map( fn( array $child ) :array => [
-					'label'       => $child[ 'text' ],
-					'type_label'  => '',
-					'path'        => '',
-					'summary'     => '',
-					'value'       => '',
-					'href'        => $child[ 'link' ][ 'href' ],
-					'is_external' => $child[ 'link' ][ 'target' ] === '_blank',
-					'classes'     => $child[ 'link' ][ 'classes' ],
-					'attributes'  => \array_combine(
-						\array_map( fn( string $key ) :string => 'data-'.$key, \array_keys( $child[ 'link' ][ 'data' ] ) ),
-						\array_map( 'strval', \array_values( $child[ 'link' ][ 'data' ] ) )
-					),
-				], $group[ 'children' ] ),
-			];
-		}
-
 		return SearchResultsList::renderData(
-			$sections,
+			\filter_var( \trim( $search ), \FILTER_VALIDATE_IP ) === false ? [ $ranked, $ips ] : [ $ips, $ranked ],
 			__( 'Sorry, there were no results for this search.', 'wp-simple-firewall' )
 		);
 	}

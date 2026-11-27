@@ -21,7 +21,7 @@ export class SearchBox {
 	 * @param {number} [options.minChars]
 	 * @param {(body:HTMLElement, html:string) => void} [options.render] puts results in place, when the page has its own way
 	 */
-	constructor( { container, input, body, buildAction, loadingText, errorText, minChars = 3, render = null } ) {
+	constructor( { container, input, body, buildAction, loadingText, errorText, minChars = 2, render = null } ) {
 		this.container = container;
 		this.input = input;
 		this.body = body;

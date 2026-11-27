@@ -43,7 +43,6 @@ test( 'super search opens a named dialog and restores focus to launcher', async 
 	await expectNoAxeViolations( page, '#ModalSuperSearchBox' );
 
 	await submitSuperSearch( page, input, 'security' );
-	await expect( modal.locator( '[data-super-search-body="1"] h3' ).first() ).toBeVisible();
 	await expect( modal.locator( '[data-super-search-body="1"] a' ).first() ).toBeVisible();
 	await expectNoAxeViolations( page, '#ModalSuperSearchBox' );
 

@@ -3,12 +3,14 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureLandingRenderContracts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 
 /**
  * One results list for every search: Configure's own, and the search dialog's. Both render
  * search/results_list.twig with what this builds, so a result reads the same wherever it's found.
  *
  * @phpstan-import-type ConfigureSearchResult from ConfigureLandingRenderContracts
+ * @phpstan-import-type SearchDestination from SearchRanker
  * @phpstan-type SearchListResult array{
  *   label:string,
  *   type_label:string,
@@ -27,12 +29,37 @@ class SearchResultsList {
 	public const TEMPLATE = '/wpadmin/components/search/results_list.twig';
 
 	/**
-	 * A setting or goal found by Configure's search. Within Configure, a result opens its goal in place,
+	 * A result of either search, ranked. What Configure finds opens in place when the search is Configure's own;
+	 * everything else is a link to its page.
+	 * @param SearchDestination $destination
+	 * @return SearchListResult
+	 */
+	public static function fromDestination( array $destination, bool $opensInPlace ) :array {
+		if ( $destination[ 'configure' ] !== null ) {
+			return self::fromConfigureResult( $destination[ 'configure' ], $opensInPlace );
+		}
+		$link = $destination[ 'link' ];
+		return [
+			'label'       => $destination[ 'label' ],
+			// Pages are labelled, as goals are; integrations and links say what they are in their names.
+			'type_label'  => $destination[ 'kind' ] === 'page' ? __( 'Page', 'wp-simple-firewall' ) : '',
+			'path'        => '',
+			'summary'     => '',
+			'value'       => '',
+			'href'        => $link[ 'href' ],
+			'is_external' => $link[ 'is_external' ],
+			'classes'     => [],
+			'attributes'  => [],
+		];
+	}
+
+	/**
+	 * A setting, topic or goal found in Configure. Within Configure, a result opens its goal in place,
 	 * so it carries what the page needs for that; elsewhere its link opens Configure on it.
 	 * @param ConfigureSearchResult $result
 	 * @return SearchListResult
 	 */
-	public static function fromConfigureResult( array $result, bool $opensInPlace ) :array {
+	private static function fromConfigureResult( array $result, bool $opensInPlace ) :array {
 		return [
 			'label'       => $result[ 'label' ],
 			// Settings are the norm, so only goals are labelled.

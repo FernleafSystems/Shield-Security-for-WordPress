@@ -44,18 +44,31 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	/**
-	 * Configure's results are the one list in the shared results list; each opens its goal in place, so it
-	 * carries what that needs. Goals are the results labelled with a type.
+	 * Configure's results are the one list in the shared results list. A setting, topic or goal opens in place,
+	 * so it carries what that needs, and what it opens says which it is: a goal opens with nothing focused, a
+	 * topic with its row, a setting with its row and itself. A page is a plain link to its own page.
 	 * @return list<array{type:string,href:string,focus_request_json:string}>
 	 */
 	private function configureSearchResults( array $payload ) :array {
 		$sections = $payload[ 'render_data' ][ 'vars' ][ 'sections' ];
 		$this->assertLessThanOrEqual( 1, \count( $sections ) );
-		return \array_map( fn( array $result ) :array => [
-			'type'               => $result[ 'type_label' ] === '' ? 'option' : 'zone',
-			'href'               => $result[ 'href' ],
-			'focus_request_json' => $result[ 'attributes' ][ 'data-configure-focus-request' ],
-		], $sections[ 0 ][ 'results' ] ?? [] );
+		return \array_map( function ( array $result ) :array {
+			$focus = $result[ 'attributes' ][ 'data-configure-focus-request' ] ?? null;
+			if ( $focus === null ) {
+				$type = 'page';
+			}
+			elseif ( $focus === '' ) {
+				$type = 'zone';
+			}
+			else {
+				$type = \json_decode( $focus, true )[ 'config_item' ] === '' ? 'topic' : 'option';
+			}
+			return [
+				'type'               => $type,
+				'href'               => $result[ 'href' ],
+				'focus_request_json' => (string)$focus,
+			];
+		}, $sections[ 0 ][ 'results' ] ?? [] );
 	}
 
 	public function test_landing_renders_shared_operator_chrome_and_two_layer_drill_shell() :void {
@@ -145,7 +158,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		) );
 	}
 
-	public function test_search_render_returns_flat_option_and_zone_results_for_real_query() :void {
+	public function test_search_render_returns_topic_and_option_results_for_real_query() :void {
 		$payload = $this->renderConfigureSearchResults( [
 			'search' => 'silentcaptcha',
 		] );
@@ -153,7 +166,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		$results = $this->configureSearchResults( $payload );
 
 		$this->assertNotSame( [], $results );
-		$this->assertContains( 'zone', \array_column( $results, 'type' ) );
+		$this->assertContains( 'topic', \array_column( $results, 'type' ) );
 		$this->assertContains( 'option', \array_column( $results, 'type' ) );
 		$optionResult = $this->findFirstConfigureOptionResultByConfigItem( $results, [
 			'silentcaptcha_complexity',

@@ -2,261 +2,146 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\{
-	StringsOptions,
-	StringsSections
-};
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search\SearchResultsList;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\IPs\IPRecords;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
+/**
+ * What search can find outside Configure: Shield's pages and tools, integrations with other plugins, and links
+ * elsewhere; and the IP addresses Shield knows that match what's typed.
+ *
+ * @phpstan-import-type SearchDestination from SearchRanker
+ * @phpstan-import-type SearchListResult from SearchResultsList
+ */
 class SelectSearchData {
 
 	use PluginControllerConsumer;
 
-	private SearchTextTokenBuilder $searchTextTokenBuilder;
-
-	public function __construct( ?SearchTextTokenBuilder $searchTextTokenBuilder = null ) {
-		$this->searchTextTokenBuilder = $searchTextTokenBuilder ?? new SearchTextTokenBuilder();
-	}
+	public const IP_LIMIT = 10;
 
 	/**
-	 * @param bool $includeConfig false when the settings are searched another way, as the search dialog does
+	 * @param string|null $mode only the pages listed under this part of Shield's menu, or every page
+	 * @return list<SearchDestination>
 	 */
-	public function build( string $terms, bool $includeConfig = true ) :array {
-		$terms = \strtolower( \trim( sanitize_text_field( $terms ) ) );
-		return $this->postProcessResults( \array_merge( $this->textSearch( $terms, $includeConfig ), $this->ipSearch( $terms ) ) );
-	}
-
-	private function postProcessResults( array $results ) :array {
-		return \array_map(
-			function ( array $result ) {
-				$result[ 'children' ] = \array_map(
-					function ( array $child ) {
-						$child[ 'link' ] = \array_merge( [
-							'target'  => ( $child[ 'is_external' ] ?? false ) ? '_blank' : '',
-							'classes' => [],
-							'data'    => [],
-						], $child[ 'link' ] ?? [] );
-						return $child;
-					},
-					$result[ 'children' ]
+	public function pageDestinations( ?string $mode = null ) :array {
+		$destinations = [];
+		foreach ( StaticToolDefinitions::forSearch() as $definition ) {
+			if ( $mode === null || \in_array( $mode, $definition[ 'modes' ], true ) ) {
+				$destinations[] = $this->destination(
+					'page:'.$definition[ 'id' ],
+					'page',
+					$this->toolSearchText( $definition ),
+					(string)( $definition[ 'search_tokens' ] ?? '' ),
+					$definition[ 'id' ] === 'tool_guidedsetup'
+						? self::con()->plugin_urls->setupGuide()
+						: self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] )
 				);
-				return $result;
-			},
-			$results
-		);
-	}
-
-	/**
-	 * Note use of \array_values() throughout. This is required by Select2 when it receives the data.
-	 * All arrays must have simple numeric keys starting from 0.
-	 */
-	protected function ipSearch( string $terms ) :array {
-		$results = ( new IpLookupSearch() )->findMatchingIps( $terms );
-		if ( \count( $results ) < 1 ) {
-			return [];
-		}
-
-		return [
-			[
-				'text'     => __( 'IP Addresses', 'wp-simple-firewall' ),
-				'children' => \array_map(
-					function ( string $ip ) {
-						return [
-							'id'          => 'ip_'.$ip,
-							'text'        => $ip,
-							'link'        => [
-								'href'    => self::con()->plugin_urls->ipAnalysis( $ip ),
-								'classes' => [ 'offcanvas_ip_analysis' ],
-								'data'    => [
-									'ip' => $ip
-								],
-							],
-							'ip'          => $ip,
-							'is_external' => false,
-							'icon'        => self::con()->svgs->iconClass( 'diagram-2-fill.svg' ),
-						];
-					},
-					$results
-				),
-			]
-		];
-	}
-
-	/**
-	 * Note use of \array_values() throughout. This is required by Select2 when it receives the data.
-	 * All arrays must have simple numeric keys starting from 0.
-	 */
-	protected function textSearch( string $search, bool $includeConfig = true ) :array {
-		$terms = $this->searchTextTokenBuilder->extractTerms( $search );
-
-		$optionGroups = \array_merge(
-			$this->getToolsSearch(),
-			$this->getIntegrationsSearch(),
-			$this->getExternalSearch(),
-			$includeConfig ? $this->getConfigSearch() : []
-		);
-
-		foreach ( $optionGroups as $optGroupKey => $optionGroup ) {
-			$groupTokens = $this->searchTextTokenBuilder->build( [ (string)( $optionGroup[ 'text' ] ?? '' ) ] );
-			foreach ( $optionGroup[ 'children' ] as $optKey => $option ) {
-				$count = $this->searchTextTokenBuilder->countMatches(
-					\trim( (string)( $option[ 'tokens' ] ?? '' ).' '.$groupTokens ),
-					$terms
-				);
-				if ( $count > 0 ) {
-					$optionGroups[ $optGroupKey ][ 'children' ][ $optKey ][ 'count' ] = $count;
-					// Remove unnecessary 'tokens' from data sent back to select2
-					unset( $optionGroups[ $optGroupKey ][ 'children' ][ $optKey ][ 'tokens' ] );
-
-					$optionGroups[ $optGroupKey ][ 'children' ][ $optKey ] = \array_merge( [
-						'is_external' => false,
-						'ip'          => false,
-					], $optionGroups[ $optGroupKey ][ 'children' ][ $optKey ] );
-				}
-				else {
-					unset( $optionGroups[ $optGroupKey ][ 'children' ][ $optKey ] );
-				}
-			}
-
-			// Don't include empty OptGroups
-			if ( empty( $optionGroups[ $optGroupKey ][ 'children' ] ) ) {
-				unset( $optionGroups[ $optGroupKey ] );
-			}
-			else {
-				$optionGroups[ $optGroupKey ][ 'children' ] = \array_values( $optionGroups[ $optGroupKey ][ 'children' ] );
 			}
 		}
-
-		return \array_values( $optionGroups );
+		return $destinations;
 	}
 
-	private function getExternalSearch() :array {
+	/**
+	 * Each plugin Shield checks forms for. MainWP has a setting of its own, which search finds in Configure.
+	 * @return list<SearchDestination>
+	 */
+	public function integrationDestinations() :array {
 		$con = self::con();
-		$links = new ExternalLinks();
-		return [
-			[
-				'text'     => __( 'External Links', 'wp-simple-firewall' ),
-				'children' => [
-					[
-						'id'          => 'external_helpdesk',
-						'text'        => __( 'Helpdesk and Knowledge Base', 'wp-simple-firewall' ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::HELPDESK ),
-						],
-						'is_external' => true,
-						'tokens'      => 'help docs helpdesk support knowledge base doc',
-						'icon'        => $con->svgs->iconClass( 'life-preserver.svg' ),
-					],
-					[
-						'id'          => 'external_getshieldhome',
-						/* translators: %s: plugin name */
-						'text'        => sprintf( __( '%s Home Page', 'wp-simple-firewall' ), self::con()->labels->Name ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::HOME ),
-						],
-						'is_external' => true,
-						'tokens'      => 'shield security homepage home website site',
-						'icon'        => $con->svgs->iconClass( 'house-fill.svg' ),
-					],
-					[
-						'id'          => 'external_gopro',
-						/* translators: %s: plugin name */
-						'text'        => sprintf( __( 'Get %s!', 'wp-simple-firewall' ), self::con()->labels->Name ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::GOPRO ),
-						],
-						'is_external' => true,
-						'tokens'      => 'security pro premium security upgrade',
-						'icon'        => $con->svgs->iconClass( 'box-arrow-up-right.svg' ),
-					],
-					[
-						'id'          => 'external_trial',
-						/* translators: %s: plugin name */
-						'text'        => sprintf( __( '%s Free Trial', 'wp-simple-firewall' ), self::con()->labels->Name ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::FREE_TRIAL ),
-						],
-						'is_external' => true,
-						'tokens'      => 'security pro premium free trial',
-						'icon'        => $con->svgs->iconClass( 'box-arrow-up-right.svg' ),
-					],
-					[
-						'id'          => 'external_review',
-						'text'        => __( 'Leave A Review', 'wp-simple-firewall' ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::REVIEW ),
-						],
-						'is_external' => true,
-						'tokens'      => 'review reviews stars',
-						'icon'        => $con->svgs->iconClass( 'pencil-square.svg' ),
-					],
-					[
-						'id'          => 'external_testimonials',
-						'text'        => __( 'Read Customer Testimonials', 'wp-simple-firewall' ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::TESTIMONIALS ),
-						],
-						'is_external' => true,
-						'tokens'      => 'review reviews testimonial testimonials',
-						'icon'        => $con->svgs->iconClass( 'book-half.svg' ),
-					],
-					[
-						'id'          => 'external_crowdsec',
-						'text'        => __( 'CrowdSec Home', 'wp-simple-firewall' ),
-						'link'        => [
-							'href' => $links->url( ExternalLinks::CROWDSEC ),
-						],
-						'is_external' => true,
-						'tokens'      => 'crowdsec',
-						'icon'        => $con->svgs->iconClass( 'box-arrow-up-right.svg' ),
-					],
-				],
-			]
-		];
-	}
-
-	private function getToolsSearch() :array {
-		return [
-			[
-				'text'     => __( 'Security Tools', 'wp-simple-firewall' ),
-				'children' => $this->buildToolSearchChildren(),
-			]
-		];
+		$destinations = [];
+		foreach ( [
+			'user_form_providers' => 'integration login form bots',
+			'form_spam_providers' => 'contact integration form forms spam',
+		] as $optionKey => $words ) {
+			foreach ( $con->opts->optDef( $optionKey )[ 'value_options' ] as $item ) {
+				$destinations[] = $this->destination(
+					'integration:'.$item[ 'value_key' ],
+					'integration',
+					/* translators: %s: name of another plugin */
+					sprintf( __( 'Integration with %s', 'wp-simple-firewall' ), $item[ 'text' ] ),
+					$words,
+					$con->plugin_urls->cfgForOpt( $optionKey )
+				);
+			}
+		}
+		return $destinations;
 	}
 
 	/**
-	 * @return list<array{id:string,text:string,link:array{href:string},tokens:string,icon:string}>
+	 * @return list<SearchDestination>
 	 */
-	private function buildToolSearchChildren() :array {
+	public function linkDestinations() :array {
+		$links = new ExternalLinks();
+		$name = self::con()->labels->Name;
+		$destinations = [];
+		foreach ( [
+			[ 'external_helpdesk', __( 'Helpdesk and Knowledge Base', 'wp-simple-firewall' ), ExternalLinks::HELPDESK, 'help docs helpdesk support knowledge base doc' ],
+			/* translators: %s: plugin name */
+			[ 'external_getshieldhome', sprintf( __( '%s Home Page', 'wp-simple-firewall' ), $name ), ExternalLinks::HOME, 'homepage home website site' ],
+			/* translators: %s: plugin name */
+			[ 'external_gopro', sprintf( __( 'Get %s!', 'wp-simple-firewall' ), $name ), ExternalLinks::GOPRO, 'pro premium upgrade' ],
+			/* translators: %s: plugin name */
+			[ 'external_trial', sprintf( __( '%s Free Trial', 'wp-simple-firewall' ), $name ), ExternalLinks::FREE_TRIAL, 'pro premium free trial' ],
+			[ 'external_review', __( 'Leave A Review', 'wp-simple-firewall' ), ExternalLinks::REVIEW, 'review reviews stars' ],
+			[ 'external_testimonials', __( 'Read Customer Testimonials', 'wp-simple-firewall' ), ExternalLinks::TESTIMONIALS, 'review reviews testimonial testimonials' ],
+			[ 'external_crowdsec', __( 'CrowdSec Home', 'wp-simple-firewall' ), ExternalLinks::CROWDSEC, 'crowdsec' ],
+		] as [ $id, $label, $link, $words ] ) {
+			$destinations[] = $this->destination( 'link:'.$id, 'link', $label, $words, $links->url( $link ), true );
+		}
+		return $destinations;
+	}
+
+	/**
+	 * The IP addresses Shield has a record of that match what's typed, each opening its analysis. A whole address
+	 * finds only its own record, however it was written; part of one finds at most IP_LIMIT that contain it.
+	 * @return list<SearchListResult>
+	 */
+	public function ipResults( string $search ) :array {
+		$search = \strtolower( \trim( sanitize_text_field( $search ) ) );
+		if ( \filter_var( $search, \FILTER_VALIDATE_IP ) === false ) {
+			$ips = ( new IpLookupSearch() )->findMatchingIps( $search, self::IP_LIMIT );
+		}
+		else {
+			try {
+				$ips = [ ( new IPRecords() )->loadIP( $search, false, false )->ip ];
+			}
+			catch ( \Exception $e ) {
+				$ips = [];
+			}
+		}
 		return \array_map(
-			fn( array $definition ) :array => $this->buildToolSearchChild( $definition ),
-			StaticToolDefinitions::forSearch()
+			fn( string $ip ) :array => [
+				'label'       => $ip,
+				'type_label'  => '',
+				'path'        => '',
+				'summary'     => '',
+				'value'       => '',
+				'href'        => self::con()->plugin_urls->ipAnalysis( $ip ),
+				'is_external' => false,
+				'classes'     => [ 'offcanvas_ip_analysis' ],
+				'attributes'  => [ 'data-ip' => $ip ],
+			],
+			$ips
 		);
 	}
 
 	/**
-	 * @param array{
-	 *   id:string,
-	 *   title:string,
-	 *   icon:string,
-	 *   nav:string,
-	 *   subnav:string,
-	 *   search_text?:string,
-	 *   search_tokens?:string
-	 * } $definition
-	 * @return array{id:string,text:string,link:array{href:string},tokens:string,icon:string}
+	 * @return SearchDestination
 	 */
-	private function buildToolSearchChild( array $definition ) :array {
+	private function destination( string $id, string $kind, string $label, string $words, string $href, bool $isExternal = false ) :array {
 		return [
-			'id'     => $definition[ 'id' ],
-			'text'   => $this->toolSearchText( $definition ),
-			'link'   => [
-				'href' => $definition[ 'id' ] === 'tool_guidedsetup'
-					? self::con()->plugin_urls->setupGuide()
-					: self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
+			'id'           => $id,
+			'kind'         => $kind,
+			'weight_class' => 'normal',
+			'label'        => $label,
+			'context'      => '',
+			'summary'      => '',
+			'body'         => $words,
+			'configure'    => null,
+			'link'         => [
+				'href'        => $href,
+				'is_external' => $isExternal,
 			],
-			'tokens' => (string)( $definition[ 'search_tokens' ] ?? '' ),
-			'icon'   => self::con()->svgs->iconClass( $definition[ 'icon' ].'.svg' ),
 		];
 	}
 
@@ -269,105 +154,5 @@ class SelectSearchData {
 			return sprintf( __( 'Activate %s License', 'wp-simple-firewall' ), self::con()->labels->Name );
 		}
 		return (string)( $definition[ 'search_text' ] ?? $definition[ 'title' ] );
-	}
-
-	private function getIntegrationsSearch() :array {
-		$con = self::con();
-
-		$integrations = [
-			[
-				'id'     => 'integration_mainwp',
-				'text'   => 'Integration with MainWP',
-				'link'   => [
-					'href' => $con->plugin_urls->cfgForOpt( 'enable_mainwp' ),
-				],
-				'tokens' => 'integration main mainwp',
-				'icon'   => $con->svgs->iconClass( 'sliders.svg' ),
-			]
-		];
-
-		foreach ( $con->opts->optDef( 'user_form_providers' )[ 'value_options' ] as $item ) {
-			$integrations[] = [
-				'id'     => 'integration_'.$item[ 'value_key' ],
-				'text'   => sprintf( 'Integration with %s', $item[ 'text' ] ),
-				'link'   => [
-					'href' => $con->plugin_urls->cfgForOpt( 'user_form_providers' ),
-				],
-				'tokens' => 'integration login form bots '.$item[ 'text' ],
-				'icon'   => $con->svgs->iconClass( 'sliders.svg' ),
-			];
-		}
-
-		foreach ( $con->opts->optDef( 'form_spam_providers' )[ 'value_options' ] as $item ) {
-			$integrations[] = [
-				'id'     => 'integration_'.$item[ 'value_key' ],
-				'text'   => sprintf( 'Integration with %s', $item[ 'text' ] ),
-				'link'   => [
-					'href' => $con->plugin_urls->cfgForOpt( 'form_spam_providers' ),
-				],
-				'tokens' => 'contact integration form forms spam '.$item[ 'text' ],
-				'icon'   => $con->svgs->iconClass( 'sliders.svg' ),
-			];
-		}
-
-		return [
-			[
-				'text'     => __( '3rd Party Integrations', 'wp-simple-firewall' ),
-				'children' => $integrations
-			]
-		];
-	}
-
-	private function getConfigSearch() :array {
-		$con = self::con();
-
-		$stringsOptions = new StringsOptions();
-
-		$opts = \array_keys( \array_filter( $con->cfg->configuration->options, function ( array $optDef ) {
-			return !\in_array( $optDef[ 'section' ], [ 'section_hidden', 'section_deprecated' ], true );
-		} ) );
-
-		$config = [];
-		foreach ( $opts as $optKey ) {
-			try {
-				$config[] = [
-					'id'     => 'config_'.$optKey,
-					'text'   => $stringsOptions->getFor( $optKey )[ 'name' ],
-					'link'   => [
-						'href' => $con->plugin_urls->cfgForOpt( $optKey ),
-					],
-					'icon'   => $con->svgs->iconClass( 'gear' ),
-					'tokens' => $this->getSearchableTextForOption( $optKey ),
-				];
-			}
-			catch ( \Exception $e ) {
-			}
-		}
-
-		return [
-			[
-				'text'     => __( 'Config', 'wp-simple-firewall' ),
-				'children' => $config
-			]
-		];
-	}
-
-	/**
-	 * @throws \Exception
-	 */
-	private function getSearchableTextForOption( string $optKey ) :string {
-		$strSection = ( new StringsSections() )->getFor( self::con()->opts->optDef( $optKey )[ 'section' ] );
-		$strOpts = ( new StringsOptions() )->getFor( $optKey );
-
-		return $this->searchTextTokenBuilder->build( \array_merge(
-			[
-				$strOpts[ 'name' ],
-				$strOpts[ 'summary' ],
-				\is_array( $strOpts[ 'description' ] ) ? \implode( ' ', $strOpts[ 'description' ] ) : $strOpts[ 'description' ],
-				$strSection[ 'title' ],
-				$strSection[ 'title_short' ],
-			],
-			$strSection[ 'summary' ]
-		) );
 	}
 }

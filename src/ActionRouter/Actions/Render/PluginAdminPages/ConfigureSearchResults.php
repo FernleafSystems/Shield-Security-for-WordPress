@@ -4,9 +4,11 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Search\SearchResultsList;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SiteSearch;
 
 /**
- * Configure's search results, as the shared results list: one plain list, each result opening its goal in place.
+ * Configure's search results, as the shared results list: one ranked list, each setting, topic or goal opening in
+ * place and each page linking to its own page.
  */
 class ConfigureSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRender {
 
@@ -16,14 +18,13 @@ class ConfigureSearchResults extends \FernleafSystems\Wordpress\Plugin\Shield\Ac
 	public const TEMPLATE = SearchResultsList::TEMPLATE;
 
 	protected function getRenderData() :array {
-		$results = ( new ConfigureSearchResultsBuilder() )->build( $this->fields()->string( 'search', '' ) );
 		return SearchResultsList::renderData(
 			[
 				[
 					'heading' => '',
 					'results' => \array_map(
-						fn( array $result ) :array => SearchResultsList::fromConfigureResult( $result, true ),
-						$results
+						fn( array $destination ) :array => SearchResultsList::fromDestination( $destination, true ),
+						( new SiteSearch() )->configure( $this->fields()->string( 'search', '' ) )
 					),
 				],
 			],
