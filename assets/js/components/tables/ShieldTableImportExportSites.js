@@ -173,7 +173,8 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 		let buttons = super.getButtons();
 		buttons.push( {
 			// As on the scan results: selects the rows on show, or deselects them once they're all selected.
-			text: this._base_data.strings.select_all_label,
+			// Buttons print their text as HTML.
+			text: Html.Escape( this._base_data.strings.select_all_label ),
 			name: 'all-select',
 			className: 'action select-all btn-outline-secondary mb-2',
 			action: ( e, dt ) => {
@@ -352,7 +353,7 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 		// One button selects all, or deselects all once everything is selected; its name says which it will do.
 		const strings = this._base_data.strings;
 		const toggle = this.$table.button( 'all-select:name' );
-		toggle.text( this.isEverythingSelected() ? strings.deselect_all_label : strings.select_all_label );
+		toggle.text( Html.Escape( this.isEverythingSelected() ? strings.deselect_all_label : strings.select_all_label ) );
 		toggle.enable( this.$table.rows().count() > 0 );
 
 		const hasSelection = this.$table.rows( { selected: true } ).count() > 0;
