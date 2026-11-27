@@ -1756,7 +1756,8 @@
             "woocommerce",
             "tribe",
             "wpstatistics",
-            "iawp"
+            "iawp",
+            "shield"
         ],
         "type": "array",
         "link_info": "",
