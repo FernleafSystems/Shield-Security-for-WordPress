@@ -24,15 +24,10 @@ class SessionTheftProtection extends Base {
 
 		$status = parent::status();
 
-		if ( empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-		elseif ( !empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() > 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
+		// Neither a session lock nor an idle timeout is Important. Either one is enough not to raise the other.
+		$status[ 'level' ] = empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() === 0
+			? EnumEnabledStatus::OKAY
+			: EnumEnabledStatus::GOOD;
 
 		if ( empty( $con->opts->optGet( 'session_lock' ) ) ) {
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "It's good practice to lock a session at least 1 property to help prevent theft of the session.", 'wp-simple-firewall' ), 'session_lock' );
@@ -42,7 +37,6 @@ class SessionTheftProtection extends Base {
 		}
 		$source = Services::Request()->getIpDetector()->getPublicRequestSource();
 		if ( $source !== 'REMOTE_ADDR' && \in_array( 'ip', $con->opts->optGet( 'session_lock' ), true ) ) {
-			$status[ 'level' ] = $status[ 'level' ] === EnumEnabledStatus::BAD ? EnumEnabledStatus::BAD : EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				/* translators: %s: name of the visitor IP source */
 				sprintf( __( 'Session IP locking is enabled, but the current visitor IP source (%s) can weaken that protection.', 'wp-simple-firewall' ), $source ),

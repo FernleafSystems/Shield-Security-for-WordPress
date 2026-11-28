@@ -434,6 +434,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 			'file_scan_areas',
 			'file_repair_areas',
 			'disable_xmlrpc',
+			'disable_anonymous_restapi',
 		] );
 
 		try {
@@ -442,6 +443,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 				->optSet( 'file_scan_areas', [ 'malware_php', 'plugins', 'themes', 'wpcontent', 'wproot' ] )
 				->optSet( 'file_repair_areas', [ 'plugin', 'theme' ] )
 				->optSet( 'disable_xmlrpc', 'N' )
+				->optSet( 'disable_anonymous_restapi', 'N' )
 				->store();
 
 			$tiles = ( new ConfigureZoneTilesBuilder() )->build();
@@ -450,8 +452,14 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 
 			$this->assertNotNull( $fileScanningRow );
 			$this->assertNotNull( $xmlRpcRow );
+			// Scanning without the core files is Critical. XML-RPC and the anonymous REST API both allowed is off,
+			// but not called out: no colour, and labelled apart from a topic with nothing to rate.
 			$this->assertSame( 'critical', $fileScanningRow[ 'status' ] ?? null );
-			$this->assertSame( 'warning', $xmlRpcRow[ 'status' ] ?? null );
+			$this->assertSame( 'neutral', $xmlRpcRow[ 'status' ] ?? null );
+			$this->assertNotSame(
+				$this->findBuiltConfigureRowByKey( $tiles, 'headers' )[ 'status_label' ] ?? '',
+				$xmlRpcRow[ 'status_label' ] ?? ''
+			);
 		}
 		finally {
 			$this->restoreSelectedOptions( $snapshot );

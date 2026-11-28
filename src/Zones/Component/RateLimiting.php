@@ -33,14 +33,10 @@ class RateLimiting extends Base {
 			}
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "There's no limit to the number of requests that a single visitor may make against your site.", 'wp-simple-firewall' ), 'enable_limiter' );
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

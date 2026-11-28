@@ -24,7 +24,7 @@ class CommentSpamBlockBot extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				/* translators: %s: name of the bot detection feature */
 				sprintf( __( "%s isn't protecting your WP Comments against bot SPAM.", 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'silentcaptcha' ) ),
@@ -33,9 +33,5 @@ class CommentSpamBlockBot extends Base {
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

@@ -24,7 +24,7 @@ class SpamUserRegisterBlock extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			// Checks only run when registration email validation is on, so that is the setting to change first.
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				__( 'There are no checks for SPAM user email addresses during user registration.', 'wp-simple-firewall' ),
@@ -33,9 +33,5 @@ class SpamUserRegisterBlock extends Base {
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

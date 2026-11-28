@@ -23,11 +23,9 @@ class AutoIpBlocking extends Base {
 		$status = parent::status();
 
 		if ( $lookup->enabledIpAutoBlock() ) {
-			if ( $lookup->getIpAutoBlockOffenseLimit() < 20 ) {
-				$status[ 'level' ] = EnumEnabledStatus::GOOD;
-			}
-			else {
-				$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			// The limit is tuning, so a high one is only said.
+			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+			if ( $lookup->getIpAutoBlockOffenseLimit() >= 20 ) {
 				$status[ 'exp' ][] = $this->explanationFixedBy( __( 'The offense limit is quite high - you may want to consider decreasing it.', 'wp-simple-firewall' ), 'transgression_limit' );
 			}
 		}

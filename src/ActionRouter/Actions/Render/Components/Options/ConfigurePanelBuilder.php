@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureGoalPanels;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
 /**
@@ -70,11 +69,13 @@ class ConfigurePanelBuilder {
 	/**
 	 * Why each setting needs attention, from the statuses of the components behind the topic. An explanation
 	 * that names the setting which fixes it is shown on that setting; any others are shown at the top of
-	 * the panel. Explanations fixed by a setting in another topic are left to that topic.
+	 * the panel. Explanations fixed by a setting in another topic are left to that topic. Each reason is shown at
+	 * its own level: its component's, Critical or Important, unless the reason is raised no higher; and plainly,
+	 * as info, when it's only said.
 	 * @param list<string> $optionKeys
 	 * @return array{
-	 *   by_option:array<string,list<array{text:string,severity:string}>>,
-	 *   notices:list<array{text:string,severity:string}>
+	 *   by_option:array<string,list<array{text:string,severity:'critical'|'warning'|'info'}>>,
+	 *   notices:list<array{text:string,severity:'critical'|'warning'|'info'}>
 	 * }
 	 */
 	private function topicIssues( array $optionKeys ) :array {
@@ -102,10 +103,6 @@ class ConfigurePanelBuilder {
 				if ( empty( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $optionKeys ) ) ) {
 					continue;
 				}
-				$severity = EnumEnabledStatus::toSeverity( $row[ 'enabled_status' ], 'good' );
-				if ( !\in_array( $severity, [ 'warning', 'critical' ], true ) ) {
-					continue;
-				}
 				// Explanations record the setting that fixes them as they're built, so read the lookup afterwards.
 				$fixLookup = Component\Base::explanationFixLookup();
 				foreach ( $row[ 'explanations' ] as $explanation ) {
@@ -115,7 +112,10 @@ class ConfigurePanelBuilder {
 					}
 					$seen[ $text ] = true;
 					$fixedBy = $fixLookup[ $text ] ?? $this->soleSettingFor( $row, $optionKeys );
-					$issue = [ 'text' => $text, 'severity' => $severity ];
+					$issue = [
+						'text'     => $text,
+						'severity' => Component\Base::explanationSeverity( $text, $row[ 'enabled_status' ] ),
+					];
 					if ( $fixedBy === '' ) {
 						$notices[] = $issue;
 					}

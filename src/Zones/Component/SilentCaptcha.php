@@ -16,36 +16,6 @@ class SilentCaptcha extends Base {
 		return sprintf( __( '%s is our WordPress Bad Bot Detection technology.', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'silentcaptcha' ) );
 	}
 
-	protected function configureStatus() :array {
-		$state = $this->silentCaptchaState();
-		$status = parent::status();
-
-		if ( $state[ 'challenge_disabled' ] ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $state[ 'challenge_disabled_message' ];
-		}
-		elseif ( $state[ 'challenge_weak' ] ) {
-			$status[ 'exp' ][] = $state[ 'challenge_warning_message' ];
-		}
-
-		if ( !$state[ 'threshold_enabled' ] ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $state[ 'threshold_disabled_message' ];
-		}
-		elseif ( $state[ 'threshold_weak' ] ) {
-			$status[ 'exp' ][] = $state[ 'threshold_warning_message' ];
-		}
-
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @return array{level:string,exp:string[]}
-	 */
 	protected function status() :array {
 		$state = $this->silentCaptchaState();
 		$status = parent::status();
@@ -55,8 +25,7 @@ class SilentCaptcha extends Base {
 			$status[ 'exp' ][] = $state[ 'challenge_disabled_message' ];
 		}
 		elseif ( $state[ 'challenge_weak' ] ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $state[ 'challenge_warning_message' ];
+			$status[ 'exp' ][] = $this->saidOnly( $state[ 'challenge_warning_message' ] );
 		}
 
 		if ( !$state[ 'threshold_enabled' ] ) {
@@ -64,15 +33,14 @@ class SilentCaptcha extends Base {
 			$status[ 'exp' ][] = $state[ 'threshold_disabled_message' ];
 		}
 		elseif ( $state[ 'threshold_weak' ] ) {
-			$status[ 'exp' ][] = $state[ 'threshold_warning_message' ];
-			if ( empty( $status[ 'level' ] ) ) {
-				$status[ 'level' ] = EnumEnabledStatus::OKAY;
-			}
+			$status[ 'exp' ][] = $this->saidOnly( $state[ 'threshold_warning_message' ] );
 		}
 
-		if ( empty( $status[ 'level' ] ) ) {
+		// Off is Critical: bot protection for logins and forms depends on it. Weak settings are tuning, only said.
+		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
+
 		return $status;
 	}
 

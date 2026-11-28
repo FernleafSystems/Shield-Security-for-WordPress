@@ -10,7 +10,9 @@ class EnumEnabledStatusTest extends BaseUnitTest {
 	public function test_to_severity_maps_known_statuses() :void {
 		$this->assertSame( 'critical', EnumEnabledStatus::toSeverity( EnumEnabledStatus::BAD ) );
 		$this->assertSame( 'warning', EnumEnabledStatus::toSeverity( EnumEnabledStatus::OKAY ) );
-		$this->assertSame( 'warning', EnumEnabledStatus::toSeverity( EnumEnabledStatus::NEUTRAL ) );
+		// Only Critical and Important are called out: a protection that's off, or a topic with nothing to rate, isn't.
+		$this->assertSame( 'good', EnumEnabledStatus::toSeverity( EnumEnabledStatus::OFF ) );
+		$this->assertSame( 'good', EnumEnabledStatus::toSeverity( EnumEnabledStatus::NEUTRAL ) );
 		$this->assertSame( 'good', EnumEnabledStatus::toSeverity( EnumEnabledStatus::GOOD ) );
 		$this->assertSame( 'good', EnumEnabledStatus::toSeverity( EnumEnabledStatus::NEUTRAL_ENABLED ) );
 	}

@@ -14,7 +14,7 @@ class WebApplicationFirewall extends Base {
 		return __( 'Block requests to the site that contain suspicious data.', 'wp-simple-firewall' );
 	}
 
-	protected function configureStatus() :array {
+	protected function status() :array {
 		$ruleStates = $this->firewallRuleStates();
 		$status = parent::status();
 
@@ -25,7 +25,6 @@ class WebApplicationFirewall extends Base {
 				static fn( array $definition ) :bool => !empty( $definition[ 'primary' ] )
 			)
 		) ) ) === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
 			$status[ 'exp' ][] = __( 'No primary exploit-blocking firewall rules are enabled.', 'wp-simple-firewall' );
 		}
 
@@ -33,34 +32,8 @@ class WebApplicationFirewall extends Base {
 			$status[ 'exp' ][] = $this->ruleNotInterceptedExplanation( $ruleKey );
 		}
 
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	protected function status() :array {
-		$status = parent::status();
-		$rules = $this->firewallRuleStates();
-		$enabled = \array_keys( \array_filter( $rules ) );
-
-		if ( \count( $enabled ) > 3 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		elseif ( \count( $enabled ) > 2 ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-
-		foreach ( \array_diff( \array_keys( $rules ), $enabled ) as $key ) {
-			$status[ 'exp' ][] = $this->ruleNotInterceptedExplanation( $key );
-		}
+		// Rules switched off are Important, whichever they are: none of them is Critical.
+		$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
 
 		return $status;
 	}

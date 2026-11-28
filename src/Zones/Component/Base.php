@@ -13,6 +13,13 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	 */
 	private static array $explanationOptionKeys = [];
 
+	/**
+	 * Explanation text => the highest level that reason is raised at, when it's lower than its component's: OKAY
+	 * for at most Important, GOOD for only said. Recorded as each reason is built, so the latest assessment wins.
+	 * @var array<string,string>
+	 */
+	private static array $explanationCeilings = [];
+
 	protected function run() {
 	}
 
@@ -25,10 +32,49 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	}
 
 	/**
+	 * Records that a reason is only said: tuning, an extra, or what another topic raises. It's shown plainly even
+	 * when something else in its component is Critical or Important. Returns the reason so it can be added inline.
+	 */
+	protected function saidOnly( string $explanation ) :string {
+		return $this->raisedAtMost( $explanation, EnumEnabledStatus::GOOD );
+	}
+
+	/**
+	 * Records that a reason is raised no higher than the level given, whatever its component's level, and returns
+	 * the reason so it can be added inline.
+	 */
+	protected function raisedAtMost( string $explanation, string $level ) :string {
+		self::$explanationCeilings[ \trim( $explanation ) ] = $level;
+		return $explanation;
+	}
+
+	/**
+	 * Records that a reason is raised at its component's level, undoing a ceiling an earlier assessment recorded.
+	 */
+	protected function raisedInFull( string $explanation ) :string {
+		unset( self::$explanationCeilings[ \trim( $explanation ) ] );
+		return $explanation;
+	}
+
+	/**
 	 * @return array<string,string> explanation text => option key, for explanations built so far in this request
 	 */
 	public static function explanationFixLookup() :array {
 		return self::$explanationOptionKeys;
+	}
+
+	/**
+	 * How a reason is shown: at its component's level, critical or warning, or lower where the reason itself is
+	 * raised no higher; and as info when it's only said, as every reason of a component not called out is.
+	 * @return 'critical'|'warning'|'info'
+	 */
+	public static function explanationSeverity( string $explanation, string $componentLevel ) :string {
+		$severity = EnumEnabledStatus::toSeverity( $componentLevel );
+		$ceiling = self::$explanationCeilings[ \trim( $explanation ) ] ?? null;
+		if ( $severity === 'good' || $ceiling === EnumEnabledStatus::GOOD ) {
+			return 'info';
+		}
+		return $ceiling === EnumEnabledStatus::OKAY ? 'warning' : $severity;
 	}
 
 	public function title() :string {
@@ -124,21 +170,10 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	 * @return array{level:string,exp:list<string>}
 	 */
 	protected function configureStatus() :array {
-		$status = [
+		return [
 			'level' => $this->enabledStatus(),
 			'exp'   => $this->explanation(),
 		];
-
-		if ( $status[ 'level' ] === EnumEnabledStatus::BAD
-			 && $this->configureTreatsBadStatusAsWarning() ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return false;
 	}
 
 	/**
@@ -290,7 +325,7 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 			}
 		) );
 		if ( empty( $kept ) && !empty( $explanations )
-			 && \in_array( $status, [ EnumEnabledStatus::BAD, EnumEnabledStatus::OKAY ], true ) ) {
+			 && \in_array( $status, [ EnumEnabledStatus::BAD, EnumEnabledStatus::OKAY, EnumEnabledStatus::OFF ], true ) ) {
 			$status = EnumEnabledStatus::GOOD;
 		}
 

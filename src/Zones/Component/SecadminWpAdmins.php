@@ -20,17 +20,16 @@ class SecadminWpAdmins extends Base {
 	protected function status() :array {
 		$status = parent::status();
 
-		if ( self::con()->opts->optIs( 'admin_access_restrict_admin_users', 'Y' ) ) {
-			if ( self::con()->comps->sec_admin->isEnabledSecAdmin() ) {
-				$status[ 'level' ] = EnumEnabledStatus::GOOD;
-			}
-			else {
-				$status[ 'level' ] = EnumEnabledStatus::OKAY;
-				$status[ 'exp' ][] = $this->explanationFixedBy( __( "A PIN needs to be set to enable the Security Admin.", 'wp-simple-firewall' ), 'admin_access_key' );
-			}
+		// Without a PIN there's no Security Admin to restrict them to, and the PIN's own topic says so.
+		if ( !self::con()->comps->sec_admin->isEnabledSecAdmin() ) {
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
+			$status[ 'exp' ][] = $this->explanationFixedBy( __( "A PIN needs to be set to enable the Security Admin.", 'wp-simple-firewall' ), 'admin_access_key' );
+		}
+		elseif ( self::con()->opts->optIs( 'admin_access_restrict_admin_users', 'Y' ) ) {
+			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "Turn on the option to restrict access to WordPress admin accounts.", 'wp-simple-firewall' ), 'admin_access_restrict_admin_users' );
 		}
 

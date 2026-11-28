@@ -221,6 +221,12 @@ $panel-unsaved: #f0f6fc;
 			font-size: 11px;
 		}
 
+		// Only said, never raised: plain text, like the setting's own summary.
+		&--info {
+			color: #50575e;
+			font-weight: 400;
+		}
+
 		&--warning {
 			color: $panel-warn;
 		}

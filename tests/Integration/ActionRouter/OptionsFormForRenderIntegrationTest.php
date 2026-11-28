@@ -56,6 +56,38 @@ class OptionsFormForRenderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertMatchesRegularExpression( '#<div class="shield-panel-details" id="Details-preferred_temp_dir" hidden>\s*<p>#', $output );
 	}
 
+	/**
+	 * Each reason carries its own level. The login form unprotected is Critical; login cooldown off, in the same
+	 * panel and from the same component, is only said, and doesn't make its setting need attention.
+	 */
+	public function test_a_reason_only_said_stays_plain_beside_a_critical_one() :void {
+		$snapshot = $this->snapshotSelectedOptions( [ 'bot_protection_locations', 'login_limit_interval' ] );
+		try {
+			$this->requireController()->opts
+				->optSet( 'bot_protection_locations', [ 'register', 'password' ] )
+				->optSet( 'login_limit_interval', 0 )
+				->store();
+
+			$payload = $this->renderPanel( [ 'bot_protection_locations', 'login_limit_interval' ], 'login:login_forms' );
+
+			$issuesByOption = [];
+			foreach ( $payload[ 'render_data' ][ 'vars' ][ 'panel' ][ 'blocks' ] as $block ) {
+				foreach ( $block[ 'items' ] as $item ) {
+					$issuesByOption[ $item[ 'key' ] ] = \array_column( $item[ 'issues' ], 'severity' );
+				}
+			}
+			$this->assertSame( [ 'critical' ], $issuesByOption[ 'bot_protection_locations' ] );
+			$this->assertSame( [ 'info' ], $issuesByOption[ 'login_limit_interval' ] );
+			$this->assertSame(
+				1,
+				\preg_match_all( '#class="[^"]*\bhas-panel-issue\b#', (string)$payload[ 'render_output' ] )
+			);
+		}
+		finally {
+			$this->restoreSelectedOptions( $snapshot );
+		}
+	}
+
 	public function test_panel_form_posts_to_the_standard_save_action() :void {
 		$payload = $this->renderPanel( [ 'enable_core_file_integrity_scan' ], 'code:file_scanning' );
 		$this->assertStringContainsString( 'data-options-save-action="form_save"', (string)$payload[ 'render_output' ] );
