@@ -214,12 +214,10 @@ $scan-red: #c62f3e;
 	width: 14px;
 }
 
-.shield-scan-run__reasons {
+.shield-scan-run__reason {
 	color: $scan-red;
 	font-weight: 600;
-	list-style: none;
-	margin: 4px 0 0;
-	padding: 0;
+	margin: 0 0 4px;
 }
 
 // Steps 2 and 3.

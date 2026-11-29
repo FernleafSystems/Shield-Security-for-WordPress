@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\UserManagement\Lib\InvestigateUserLookupBuilder;
 use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
@@ -15,7 +16,8 @@ use FernleafSystems\Wordpress\Services\Services;
  * The one Investigate lookup: finds users, IP addresses, plugins, themes and WordPress core from whatever is
  * typed, grouped by kind. With a kind chosen and nothing typed, it lists that kind to browse.
  *
- * @phpstan-type LookupRow array{value:string,title:string,meta:string}
+ * @phpstan-import-type IpAction from IpLookupAnswer
+ * @phpstan-type LookupRow array{value:string,title:string,meta:string,action:?IpAction}
  * @phpstan-type LookupGroup array{kind:string,label:string,icon_class:string,results:list<LookupRow>}
  */
 class InvestigateLookup extends BaseAction {
@@ -87,14 +89,28 @@ class InvestigateLookup extends BaseAction {
 	}
 
 	/**
+	 * A whole address is answered, blocked or not, whether or not Shield has a record of it; part of one lists the
+	 * recorded addresses that contain it.
 	 * @return list<LookupRow>
 	 */
 	private function searchIps( string $search, int $limit ) :array {
+		$answer = ( new IpLookupAnswer() )->forSearch( $search );
+		if ( $answer !== null ) {
+			return [
+				[
+					'value'  => $answer[ 'ip' ],
+					'title'  => $answer[ 'ip' ],
+					'meta'   => \implode( ' · ', \array_filter( [ $answer[ 'status' ], $answer[ 'detail' ] ] ) ),
+					'action' => $answer[ 'unblock' ],
+				],
+			];
+		}
 		return \array_map(
 			static fn( string $ip ) :array => [
-				'value' => $ip,
-				'title' => $ip,
-				'meta'  => __( 'IP address', 'wp-simple-firewall' ),
+				'value'  => $ip,
+				'title'  => $ip,
+				'meta'   => __( 'IP address', 'wp-simple-firewall' ),
+				'action' => null,
 			],
 			\array_values( ( new IpLookupSearch() )->findMatchingIps( $search, $limit ) )
 		);
@@ -117,14 +133,15 @@ class InvestigateLookup extends BaseAction {
 				continue;
 			}
 			$rows[] = [
-				'value' => $value,
-				'title' => $name === '' ? $value : $name,
-				'meta'  => \implode( ' · ', \array_filter( [
+				'value'  => $value,
+				'title'  => $name === '' ? $value : $name,
+				'meta'   => \implode( ' · ', \array_filter( [
 					/* translators: %s: version number */
 					empty( $asset->Version ) ? '' : \sprintf( __( 'Version %s', 'wp-simple-firewall' ), $asset->Version ),
 					$asset->active ? __( 'Active', 'wp-simple-firewall' ) : __( 'Inactive', 'wp-simple-firewall' ),
 					$asset->hasUpdate() ? __( 'Update available', 'wp-simple-firewall' ) : '',
 				] ) ),
+				'action' => null,
 			];
 		}
 
@@ -142,9 +159,10 @@ class InvestigateLookup extends BaseAction {
 		}
 		return [
 			[
-				'value' => '',
-				'title' => \sprintf( 'WordPress %s', Services::WpGeneral()->getVersion() ),
-				'meta'  => __( 'Core files, updates and changes', 'wp-simple-firewall' ),
+				'value'  => '',
+				'title'  => \sprintf( 'WordPress %s', Services::WpGeneral()->getVersion() ),
+				'meta'   => __( 'Core files, updates and changes', 'wp-simple-firewall' ),
+				'action' => null,
 			],
 		];
 	}

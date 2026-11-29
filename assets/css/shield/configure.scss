@@ -5,13 +5,27 @@
 
 @import '../mode-palette';
 
-// ─── Tabs: Search, then one tab for each goal, dotted by how it stands ───
+// ─── Tabs: Search, then one tab for each goal, dotted by how it stands; Protection level apart at the end ───
 .configure-tabs {
+	align-items: flex-start;
 	border-bottom: 1px solid #dcdcde;
 	display: flex;
-	flex-wrap: wrap;
 	gap: 0.15rem;
 	margin-bottom: 1.25rem;
+}
+
+// The goals wrap onto another line beside Protection level, which stays at the top right.
+.configure-tabs__goals {
+	display: flex;
+	flex: 1 1 auto;
+	flex-wrap: wrap;
+	gap: 0.15rem;
+	min-width: 0;
+}
+
+.configure-tabs__tab--level {
+	flex: none;
+	margin-left: auto;
 }
 
 .configure-tabs__tab {
@@ -105,6 +119,21 @@
 .configure-landing__search {
 	margin-bottom: 1.25rem;
 	max-width: 880px;
+}
+
+// ─── Protection level: the setup guide's picker, with a heading of its own ───
+.configure-landing__level {
+	max-width: 880px;
+}
+
+.configure-landing__level-title {
+	font-size: 18px;
+	margin: 0 0 0.25rem;
+}
+
+.configure-landing__level-intro {
+	color: #50575e;
+	margin: 0 0 1rem;
 }
 
 // ─── What needs attention, under the search ───
@@ -247,9 +276,13 @@
 @media (max-width: 640px) {
 	// On a narrow screen the tabs stay on one line and scroll sideways.
 	.configure-tabs {
-		flex-wrap: nowrap;
 		overflow-x: auto;
 		scrollbar-width: thin;
+	}
+
+	.configure-tabs__goals {
+		flex: none;
+		flex-wrap: nowrap;
 	}
 }
 

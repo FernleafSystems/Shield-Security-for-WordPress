@@ -193,7 +193,8 @@ trait BuildsActionsQueueLandingData {
 
 	/**
 	 * The switch in the heading of each kind of plugin and theme housekeeping. Turning it off, once confirmed,
-	 * leaves that kind out of Review next (the Review Next Items setting); the setting turns it back on.
+	 * leaves that kind out of Review next (the Review Next Items setting); the setting turns it back on. Configuration
+	 * is listed under a heading of its own, with Ignore on its row, so it's left out only from the setting.
 	 * @return array<string,array{action_json:string,confirm:string}>
 	 */
 	private function buildMaintenanceAlertSwitches() :array {
@@ -206,12 +207,12 @@ trait BuildsActionsQueueLandingData {
 		$wayBack = __( 'They will no longer be counted or reported. You can turn them back on in the Configure section, under Scans.', 'wp-simple-firewall' );
 
 		$switches = [];
-		foreach ( MaintenanceIssueStateProvider::KINDS_THAT_CAN_BE_LEFT_OUT as $kind ) {
+		foreach ( $confirmations as $kind => $confirmation ) {
 			$switches[ $kind ] = [
 				'action_json' => ActionData::BuildJson( MaintenanceAlertsTurnOff::class, true, [
 					'maintenance_key' => $kind,
 				] ),
-				'confirm'     => $confirmations[ $kind ].' '.$wayBack,
+				'confirm'     => $confirmation.' '.$wayBack,
 			];
 		}
 		return $switches;

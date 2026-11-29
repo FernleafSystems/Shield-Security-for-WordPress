@@ -27,7 +27,7 @@ class ContactFormSpamBlockBot extends Base {
 			$status[ 'exp' ][] = __( "If you use a WP forms plugin for which we don't have an integration, please reach out to us.", 'wp-simple-firewall' );
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			/* translators: %s: comma-separated list of form plugin names */
 			$status[ 'exp' ][] = sprintf( __( "It looks like you're using a WP forms plugin for which we have an integration: %s.", 'wp-simple-firewall' ), implode( ', ', $unprotected ) );
 		}
@@ -35,7 +35,7 @@ class ContactFormSpamBlockBot extends Base {
 		// Form integrations block bots with silentCAPTCHA, so they do nothing while it's off. Its minimum score is
 		// set in another topic, so this isn't tied to that setting.
 		if ( !self::con()->comps->opts_lookup->enabledSilentCaptcha() ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = sprintf(
 				/* translators: %s: bot detection product name */
 				__( "Contact forms aren't protected from bots because %s is off: its minimum score is 0.", 'wp-simple-firewall' ),
@@ -44,10 +44,6 @@ class ContactFormSpamBlockBot extends Base {
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 
 	/**

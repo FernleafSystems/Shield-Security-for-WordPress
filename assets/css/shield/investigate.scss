@@ -461,6 +461,18 @@
 	color: #8c8f94;
 }
 
+// A row with an action of its own (Unblock, beside a blocked address): the action takes its own column after the
+// row, since a button can't sit inside the row's button.
+.investigate-lookup__row-wrap {
+	align-items: center;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.investigate-lookup__row-action {
+	margin-right: 0.9rem;
+}
+
 /* On a narrow screen the tabs stay on one line and scroll sideways. */
 @media (max-width: 600px) {
 }

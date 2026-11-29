@@ -121,7 +121,7 @@ class PageAdminPluginRouteResolver {
 			}
 		}
 		if ( $nav === PluginNavs::NAV_ZONES ) {
-			foreach ( [ 'zone', 'row_key', 'config_item' ] as $key ) {
+			foreach ( [ 'zone', 'row_key', 'config_item', 'tab' ] as $key ) {
 				if ( isset( $actionData[ $key ] ) && \is_string( $actionData[ $key ] ) ) {
 					$data[ $key ] = sanitize_key( $actionData[ $key ] );
 				}

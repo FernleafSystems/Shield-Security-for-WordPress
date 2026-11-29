@@ -31,14 +31,28 @@ class OptionsCorrections {
 		$this->user();
 	}
 
-	public function runUpgradeMigrations() :void {
+	public function runUpgradeMigrations( string $previousVersion ) :void {
 		$this->backupCodesFreeOption();
 		$this->requestLogging();
 		$this->alerts();
+		$this->actionsQueueKinds( $previousVersion );
 		$this->dashboardDisplay();
 		$this->pluginBadgeMode();
 		$this->reporting();
 		$this->silentCaptcha();
+	}
+
+	/**
+	 * Configuration issues joined the Actions Queue's to-dos after 22.4.3. A site with the setting saved from then
+	 * has it listing the kinds there were, so the new kind is added once; a site can then leave it out as it likes.
+	 */
+	private function actionsQueueKinds( string $previousVersion ) :void {
+		$opts = self::con()->opts;
+		$kinds = $opts->optGet( 'maintenance_alert_items' );
+		if ( $previousVersion !== '' && \version_compare( $previousVersion, '22.4.3', '<=' )
+			 && !\in_array( 'configuration', $kinds, true ) ) {
+			$opts->optSet( 'maintenance_alert_items', \array_merge( [ 'configuration' ], $kinds ) );
+		}
 	}
 
 	/**

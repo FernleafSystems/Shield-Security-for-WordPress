@@ -1,24 +1,27 @@
 <tr>
-	<th>
-		<label for="shield_backup_code" class="form-label">{{ strings.label_enter_code }}</label>
-	</th>
+	<th>{{ strings.title }}</th>
 	<td>
-		<button type="button"
-				class="button button-primary shield-gen-backup-login-code">{{ strings.button_gen_code }}</button>
 		{% if flags.has_validated_profile %}
-			<button type="button"
-					class="button shield-del-backup-login-code">{{ strings.button_del_code }}</button>
-			<p style="margin-bottom: 0;">{{ strings.generated_at }}</p>
-		{% endif %}
-
-		{% if flags.show_explanatory_text %}
-			<p class="description">
-				{{ strings.description_code }}
-				<br /><strong>{{ strings.description_code_ext1 }}</strong>
-				{% if flags.has_validated_profile %}
-					<br />{{ strings.description_code_ext2 }}
-				{% endif %}
-			</p>
+			<div class="shield-backup-code-new" hidden>
+				<div class="notice notice-success inline">
+					<p>{{ strings.your_code }}</p>
+					<p>
+						<input type="text" class="shield-mfa-code" readonly aria-label="{{ strings.title }}" value="" />
+						<button type="button" class="button shield-mfa-copy"
+								data-copy="" data-copied="{{ strings.copied }}">{{ strings.copy }}</button>
+					</p>
+					<p>{{ strings.save_it }}</p>
+				</div>
+			</div>
+			<span>{{ strings.created_on }}</span>
+			<button type="button" class="button-link button-link-delete shield-mfa-remove shield-del-backup-login-code">{{ strings.remove_label }}</button>
+			<p class="description">{{ strings.desc_code }}</p>
+		{% elseif flags.has_other_method %}
+			<span>{{ strings.not_set_up }}</span><br />
+			<button type="button" class="button shield-mfa-start shield-gen-backup-login-code">{{ strings.button_gen }}</button>
+			<p class="description">{{ strings.desc_code }}</p>
+		{% else %}
+			<p class="description shield-mfa-unavailable">{{ strings.needs_other }}</p>
 		{% endif %}
 	</td>
 </tr>

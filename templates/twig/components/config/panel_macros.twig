@@ -7,10 +7,12 @@
 {% macro item( item, strings, hrefs ) %}
 	{% import _self as panel %}
 	{% set option = item.option %}
-	{% set severity = item.issues|map( i => i.severity )|filter( s => s == 'critical' )|length > 0 ? 'critical' : 'warning' %}
+	{# Only a Critical or Important reason makes a setting need attention; one that's only said doesn't. #}
+	{% set raised = item.issues|filter( i => i.severity != 'info' ) %}
+	{% set severity = raised|filter( i => i.severity == 'critical' )|length > 0 ? 'critical' : 'warning' %}
 	{# A setting outside the site's plan is faded, with "Pro only" where its control is. Its help stays in reach. #}
 	{% set is_pro_only = option.disabled and option.unavailable %}
-	<div class="shield-option-item shield-panel-item shield-panel-item--{{ item.control }} {{ item.stacked ? 'is-stacked' : 'is-inline' }}{{ item.issues is not empty ? ' has-panel-issue has-panel-issue--'~severity : '' }}{{ is_pro_only ? ' is-pro-only' : '' }}"
+	<div class="shield-option-item shield-panel-item shield-panel-item--{{ item.control }} {{ item.stacked ? 'is-stacked' : 'is-inline' }}{{ raised is not empty ? ' has-panel-issue has-panel-issue--'~severity : '' }}{{ is_pro_only ? ' is-pro-only' : '' }}"
 		 data-option-key="{{ option.key }}">
 		<div class="shield-panel-item__text">
 			<div class="shield-panel-item__name">
@@ -38,10 +40,7 @@
 			{% if item.issues is not empty %}
 				<ul class="shield-panel-issues" id="Issues-{{ option.key }}">
 					{% for issue in item.issues %}
-						<li class="shield-panel-issue {{ issue.severity == 'critical' ? 'shield-panel-issue--critical' : 'shield-panel-issue--warning' }}">
-							<i class="bi {{ issue.severity == 'critical' ? 'bi-x-circle-fill' : 'bi-exclamation-triangle-fill' }}" aria-hidden="true"></i>
-							<span>{{ issue.text }}</span>
-						</li>
+						{{ panel.issue( issue ) }}
 					{% endfor %}
 				</ul>
 			{% endif %}
@@ -70,6 +69,15 @@
 			{% endfor %}
 		</div>
 	{% endif %}
+{% endmacro %}
+
+{# One reason: Critical, Important (warning), or only said (info), shown plainly. Each class is written in full
+   so the build keeps its style. #}
+{% macro issue( issue ) %}
+	<li class="shield-panel-issue {{ { critical: 'shield-panel-issue--critical', warning: 'shield-panel-issue--warning', info: 'shield-panel-issue--info' }[ issue.severity ] }}">
+		<i class="bi {{ { critical: 'bi-x-circle-fill', warning: 'bi-exclamation-triangle-fill', info: 'bi-info-circle' }[ issue.severity ] }}" aria-hidden="true"></i>
+		<span>{{ issue.text }}</span>
+	</li>
 {% endmacro %}
 
 {% macro help( option, strings ) %}

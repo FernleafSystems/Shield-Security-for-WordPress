@@ -109,6 +109,18 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'good', $rows[ 'suspensions' ][ 'status' ] );
 	}
 
+	/**
+	 * A reason that's only said doesn't make its topic need attention, even from a component that's Important
+	 * because of a reason fixed in another topic.
+	 */
+	public function test_a_reason_only_said_here_leaves_the_problem_with_the_topic_that_fixes_it() :void {
+		$this->installControllerStub( 'auto_password', 'Suspension timing is only said here.' );
+		$rows = \array_column( $this->tile( 'accounts' )[ 'panel' ][ 'rows' ], null, 'key' );
+
+		$this->assertSame( 'good', $rows[ 'suspensions' ][ 'status' ] );
+		$this->assertContains( 'Suspension timing is only said here.', $rows[ 'suspensions' ][ 'explanations' ] );
+	}
+
 	public function test_a_problem_waiting_on_another_components_setting_stays_with_its_topic() :void {
 		$this->installControllerStub( 'enable_password_policies' );
 		$rows = \array_column( $this->tile( 'accounts' )[ 'panel' ][ 'rows' ], null, 'key' );
@@ -149,8 +161,9 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 
 	/**
 	 * @param string $suspensionFixedBy the setting that fixes User Suspension's problem, or '' when it names none
+	 * @param string $suspensionSaidOnly a further User Suspension reason, only said, or '' for none
 	 */
-	private function installControllerStub( string $suspensionFixedBy = '' ) :void {
+	private function installControllerStub( string $suspensionFixedBy = '', string $suspensionSaidOnly = '' ) :void {
 		$components = [
 			'password_policies'        => $this->newComponent( 'Password Policies', EnumEnabledStatus::GOOD, '', [ 'Password policy is active.' ], [
 				'enable_password_policies',
@@ -165,10 +178,10 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 				'enable_password_policies',
 				'pass_min_strength',
 			], 'password_strength' ),
-			'inactive_users'           => $this->newComponent( 'User Suspension', EnumEnabledStatus::OKAY, '', [ 'Suspension policy needs review.' ], [
+			'inactive_users'           => $this->newComponent( 'User Suspension', EnumEnabledStatus::OKAY, '', \array_values( \array_filter( [ 'Suspension policy needs review.', $suspensionSaidOnly ] ) ), [
 				'manual_suspend',
 				'auto_password',
-			], 'inactive_users', $suspensionFixedBy ),
+			], 'inactive_users', $suspensionFixedBy, $suspensionSaidOnly ),
 			'session_theft_protection' => $this->newComponent( 'Sessions', EnumEnabledStatus::GOOD, '', [], [
 				'session_timeout_interval',
 				'session_lock',
@@ -239,9 +252,10 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 		array $explanation,
 		array $options = [],
 		?string $slug = null,
-		string $fixedBy = ''
+		string $fixedBy = '',
+		string $saidOnly = ''
 	) :Component\Base {
-		return new class( $title, $enabledStatus, $subtitle, $explanation, $options, $slug, $fixedBy ) extends Component\Base {
+		return new class( $title, $enabledStatus, $subtitle, $explanation, $options, $slug, $fixedBy, $saidOnly ) extends Component\Base {
 			private string $localTitle;
 			private string $localEnabledStatus;
 			private string $localSubtitle;
@@ -249,8 +263,9 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 			private array $localOptions;
 			private string $localSlug;
 			private string $localFixedBy;
+			private string $localSaidOnly;
 
-			public function __construct( string $title, string $enabledStatus, string $subtitle, array $explanation, array $options, ?string $slug, string $fixedBy ) {
+			public function __construct( string $title, string $enabledStatus, string $subtitle, array $explanation, array $options, ?string $slug, string $fixedBy, string $saidOnly ) {
 				$this->localTitle = $title;
 				$this->localEnabledStatus = $enabledStatus;
 				$this->localSubtitle = $subtitle;
@@ -258,6 +273,7 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 				$this->localOptions = $options;
 				$this->localSlug = $slug ?? \strtolower( \str_replace( ' ', '_', $title ) );
 				$this->localFixedBy = $fixedBy;
+				$this->localSaidOnly = $saidOnly;
 			}
 
 			public function title() :string {
@@ -273,9 +289,15 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 			}
 
 			public function explanation() :array {
-				// Always recorded, so a setting named in one test doesn't carry into the next.
+				// Always recorded, so a setting named in one test doesn't carry into the next. A reason only said
+				// names no setting, and has text of its own, since being only said can't be undone.
 				foreach ( $this->localExplanation as $explanation ) {
-					$this->explanationFixedBy( $explanation, $this->localFixedBy );
+					if ( $explanation === $this->localSaidOnly ) {
+						$this->saidOnly( $this->explanationFixedBy( $explanation, '' ) );
+					}
+					else {
+						$this->explanationFixedBy( $explanation, $this->localFixedBy );
+					}
 				}
 				return $this->localExplanation;
 			}

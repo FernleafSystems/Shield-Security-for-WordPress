@@ -14,6 +14,17 @@ class AutoIpBlocking extends Base {
 		return __( 'Monitor for malicious visitors and automatically block their IP addresses.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on automatic IP blocking', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'Without it, a visitor can keep attacking this site for as long as they like. With an offense limit set, %s blocks an IP address once it has caused that many offenses.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -23,11 +34,9 @@ class AutoIpBlocking extends Base {
 		$status = parent::status();
 
 		if ( $lookup->enabledIpAutoBlock() ) {
-			if ( $lookup->getIpAutoBlockOffenseLimit() < 20 ) {
-				$status[ 'level' ] = EnumEnabledStatus::GOOD;
-			}
-			else {
-				$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			// The limit is tuning, so a high one is only said.
+			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+			if ( $lookup->getIpAutoBlockOffenseLimit() >= 20 ) {
 				$status[ 'exp' ][] = $this->explanationFixedBy( __( 'The offense limit is quite high - you may want to consider decreasing it.', 'wp-simple-firewall' ), 'transgression_limit' );
 			}
 		}

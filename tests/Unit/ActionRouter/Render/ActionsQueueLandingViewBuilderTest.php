@@ -308,12 +308,14 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 			null,
 			null,
 			(object)[
-				// The site query cache names its transient from these.
 				'cfg'  => (object)[
-					'properties' => [
+					// The site query cache names its transient from these.
+					'properties'    => [
 						'slug_parent' => 'shield',
 						'slug_plugin' => 'security',
 					],
+					// No settings, so nothing in Configure is called out and the configuration to-do has nothing to say.
+					'configuration' => (object)[ 'options' => [] ],
 				],
 				'opts' => new UnitTestOptionsComponent( [
 					'ignored_maintenance_items' => \array_fill_keys( [

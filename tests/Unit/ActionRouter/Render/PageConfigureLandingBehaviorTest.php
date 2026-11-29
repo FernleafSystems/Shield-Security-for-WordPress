@@ -539,6 +539,10 @@ class PageConfigureLandingUnitTestDouble extends PageConfigureLanding {
 		return 'DIAGNOSIS:'.$zoneKey;
 	}
 
+	protected function buildProtectionLevelPicker() :array {
+		return [ 'strings' => [], 'vars' => [], 'form_data' => [] ];
+	}
+
 	protected function buildAjaxRenderActionData( string $renderAction, array $auxData = [] ) :array {
 		return \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData::BuildAjaxRender(
 			$renderAction,

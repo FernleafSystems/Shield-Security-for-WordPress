@@ -41,18 +41,19 @@ class InvestigateUserLookupBuilder {
 
 	/**
 	 * Users for the Investigate lookup: the matches for a search, or the first users when nothing is typed.
-	 * @return list<array{value:string,title:string,meta:string}>
+	 * @return list<array{value:string,title:string,meta:string,action:null}>
 	 */
 	public function lookupRows( string $search, int $limit = 20 ): array {
 		$users = trim( $search ) === '' ? $this->loadUsersForStaticSelect( $limit ) : $this->searchUsers( $search, $limit );
 		return \array_values( \array_map(
 			fn( \WP_User $user ): array => [
-				'value' => (string)$user->ID,
-				'title' => trim( (string)$user->user_login ) === '' ? (string)$user->display_name : (string)$user->user_login,
-				'meta'  => \implode( ' · ', \array_filter( [
+				'value'  => (string)$user->ID,
+				'title'  => trim( (string)$user->user_login ) === '' ? (string)$user->display_name : (string)$user->user_login,
+				'meta'   => \implode( ' · ', \array_filter( [
 					$this->formatPrimaryRole( $user ),
 					trim( (string)$user->user_email ),
 				] ) ),
+				'action' => null,
 			],
 			$users
 		) );

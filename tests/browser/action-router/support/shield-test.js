@@ -577,7 +577,8 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 				}
 			},
 			/**
-			 * @param {'dismissed'|'first_run'} scenario the guide closed for good, or untouched on a site installed just now
+			 * @param {'dismissed'|'first_run'|'protection_level'} scenario the guide closed for good, untouched on a site
+			 *   installed just now, or as it is with the settings a protection level sets kept aside to be put back
 			 */
 			async withSetupGuideStateFixture( scenario, runScenario ) {
 				let seeded = false;

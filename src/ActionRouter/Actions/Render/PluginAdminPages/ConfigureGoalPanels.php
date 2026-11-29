@@ -223,25 +223,22 @@ class ConfigureGoalPanels {
 						'blocks' => [
 							[
 								'items' => [
+									// Every password rule is applied only while password policies are on.
 									[
 										'key'      => 'enable_password_policies',
 										'control'  => 'toggle',
 										'children' => [
 											[ 'key' => 'pass_min_strength', 'control' => 'slider' ],
 											[ 'key' => 'pass_force_existing', 'control' => 'toggle' ],
-										],
-									],
-								],
-							],
-							[ 'items' => [ [ 'key' => 'pass_prevent_pwned', 'control' => 'toggle' ] ] ],
-							[
-								'items' => [
-									[
-										'key'      => 'pass_expire',
-										'control'  => 'slider',
-										'stops'    => [ 0, 30, 60, 90, 180, 365 ],
-										'children' => [
-											[ 'key' => 'auto_password', 'control' => 'toggle' ],
+											[ 'key' => 'pass_prevent_pwned', 'control' => 'toggle' ],
+											[
+												'key'      => 'pass_expire',
+												'control'  => 'slider',
+												'stops'    => [ 0, 30, 60, 90, 180, 365 ],
+												'children' => [
+													[ 'key' => 'auto_password', 'control' => 'toggle' ],
+												],
+											],
 										],
 									],
 								],
@@ -791,6 +788,42 @@ class ConfigureGoalPanels {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The settings given, in panel order, with the switches they sit beneath and the settings beneath them. On its
+	 * own a setting would hide what it depends on, or what turning it on also applies.
+	 * @param list<string> $optionKeys
+	 * @return list<string>
+	 */
+	public static function withRelatedSettings( string $goalKey, string $topicKey, array $optionKeys ) :array {
+		$topic = self::panel( $goalKey, $topicKey );
+		if ( !\is_array( $topic ) ) {
+			return [];
+		}
+		$items = [];
+		foreach ( $topic[ 'blocks' ] as $block ) {
+			$items = \array_merge( $items, $block[ 'items' ] );
+		}
+		return self::relatedItemKeys( $items, $optionKeys, false );
+	}
+
+	/**
+	 * @param list<array<string,mixed>> $items
+	 * @param list<string>              $optionKeys
+	 * @return list<string>
+	 */
+	private static function relatedItemKeys( array $items, array $optionKeys, bool $isBeneathOne ) :array {
+		$keys = [];
+		foreach ( $items as $item ) {
+			$key = (string)$item[ 'key' ];
+			$isOne = $isBeneathOne || \in_array( $key, $optionKeys, true );
+			$beneath = self::relatedItemKeys( $item[ 'children' ] ?? [], $optionKeys, $isOne );
+			if ( $isOne || !empty( $beneath ) ) {
+				$keys = \array_merge( $keys, [ $key ], $beneath );
+			}
+		}
+		return $keys;
 	}
 
 	/**

@@ -364,7 +364,7 @@ export class InvestigateLookup {
 
 	/**
 	 * @param {HTMLElement} root
-	 * @param {Array<{kind:string,label:string,icon_class:string,results:Array<{value:string,title:string,meta:string}>}>} groups
+	 * @param {Array<{kind:string,label:string,icon_class:string,results:Array<{value:string,title:string,meta:string,action:?Object}>}>} groups
 	 * @param {string} text
 	 * @param {string} kind
 	 */
@@ -414,9 +414,9 @@ export class InvestigateLookup {
 	 * plus the value to look up.
 	 * @param {HTMLElement} subject
 	 * @param {{kind:string,icon_class:string}} group
-	 * @param {{value:string,title:string,meta:string}} result
+	 * @param {{value:string,title:string,meta:string,action:?{label:string,classes:string[],attributes:Object<string,string>}}} result
 	 * @param {string} text
-	 * @return {HTMLButtonElement}
+	 * @return {HTMLElement} the row, or the row with its action beside it
 	 */
 	row( subject, group, result, text ) {
 		const row = document.createElement( 'button' );
@@ -443,7 +443,26 @@ export class InvestigateLookup {
 		const chevron = this.icon( 'bi bi-chevron-right' );
 		chevron.classList.add( 'investigate-lookup__row-go' );
 		row.append( this.icon( group.icon_class ), copy, chevron );
-		return row;
+		return result.action === null ? row : this.withAction( row, result.action );
+	}
+
+	/**
+	 * A result's own action (Unblock, for a blocked address) sits beside its row, not in it: the row is a button.
+	 * @param {HTMLButtonElement} row
+	 * @param {{label:string,classes:string[],attributes:Object<string,string>}} action
+	 * @return {HTMLElement}
+	 */
+	withAction( row, action ) {
+		const button = document.createElement( 'button' );
+		button.type = 'button';
+		button.className = 'btn btn-sm btn-outline-secondary investigate-lookup__row-action';
+		button.classList.add( ...action.classes );
+		Object.entries( action.attributes ).forEach( ( [ name, value ] ) => button.setAttribute( name, value ) );
+		button.textContent = action.label;
+		const wrap = document.createElement( 'div' );
+		wrap.className = 'investigate-lookup__row-wrap';
+		wrap.append( row, button );
+		return wrap;
 	}
 
 	/**

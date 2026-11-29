@@ -19,7 +19,34 @@ export class MfaUserProfileRender extends BaseComponent {
 	}
 
 	run() {
+		shieldEventsHandler_UserProfile.add_Click( '.shield-mfa-copy', ( button ) => this.copy( button ) );
 		this.render();
+	}
+
+	/**
+	 * Copies the button's code, and says so on the button for a moment, as WordPress does for application passwords.
+	 * The clipboard API needs a secure page and may be refused; then the older copy command does the same.
+	 */
+	copy( button ) {
+		const text = button.dataset.copy;
+		const copyCommand = () => {
+			const area = document.createElement( 'textarea' );
+			area.value = text;
+			document.body.appendChild( area );
+			area.select();
+			const copied = document.execCommand( 'copy' );
+			area.remove();
+			button.focus();
+			return copied ? Promise.resolve() : Promise.reject();
+		};
+		( navigator.clipboard ? navigator.clipboard.writeText( text ).catch( copyCommand ) : copyCommand() )
+		.then( () => {
+			if ( !button.dataset.label ) {
+				button.dataset.label = button.textContent;
+			}
+			button.textContent = button.dataset.copied;
+			setTimeout( () => button.textContent = button.dataset.label, 2000 );
+		} ).catch( () => null );
 	}
 
 	render() {

@@ -25,6 +25,8 @@ class SiteSyncStatusBuilder {
 	public const STATE_PENDING = 'pending';
 	public const STATE_WORKING = 'working';
 	public const STATE_NEVER_SYNCED = 'never_synced';
+	public const FILTER_SYNC_STATE = 'sync_state';
+	public const FILTER_QUEUE = 'queue_status_key';
 	public const INVITATION_STATE_QUEUED = 'queued';
 	public const INVITATION_STATE_STARTED_RETRYABLE = 'started_retryable';
 	public const INVITATION_STATE_RETRY_SCHEDULED = 'retry_scheduled';
@@ -40,11 +42,6 @@ class SiteSyncStatusBuilder {
 		self::STATE_WORKING,
 		self::STATE_NEVER_SYNCED,
 		self::STATE_INACTIVE,
-	];
-
-	private const REGISTRATION_STATUSES = [
-		SitesDB::STATUS_ACTIVE,
-		SitesDB::STATUS_DELETED,
 	];
 
 	private const QUEUE_STATUSES = [
@@ -154,85 +151,54 @@ class SiteSyncStatusBuilder {
 	}
 
 	/**
-	 * @return list<array{label:string,value:string}>
+	 * The table's filters: every value each one can take, with its label.
+	 * @return array{
+	 *   sync_state:list<array{label:string,value:string}>,
+	 *   queue_status_key:list<array{label:string,value:string}>
+	 * }
 	 */
-	public function stateSearchPaneOptions() :array {
-		return \array_map(
-			fn( string $state ) :array => [
-				'label' => $this->stateLabel( $state ),
-				'value' => $state,
-			],
-			self::STATES
-		);
+	public function filterOptions() :array {
+		return [
+			self::FILTER_SYNC_STATE => \array_map(
+				fn( string $state ) :array => [
+					'label' => $this->stateLabel( $state ),
+					'value' => $state,
+				],
+				self::STATES
+			),
+			self::FILTER_QUEUE      => \array_map(
+				fn( string $queueStatus ) :array => [
+					'label' => $this->queueLabel( $queueStatus ),
+					'value' => $queueStatus,
+				],
+				self::QUEUE_STATUSES
+			),
+		];
 	}
 
 	/**
-	 * @return list<array{label:string,value:string}>
-	 */
-	public function registrationSearchPaneOptions() :array {
-		return \array_map(
-			fn( string $status ) :array => [
-				'label' => $this->registrationLabel( $status ),
-				'value' => $status,
-			],
-			self::REGISTRATION_STATUSES
-		);
-	}
-
-	/**
-	 * @return list<array{label:string,value:string}>
-	 */
-	public function queueSearchPaneOptions() :array {
-		return \array_map(
-			fn( string $queueStatus ) :array => [
-				'label' => $this->queueLabel( $queueStatus ),
-				'value' => $queueStatus,
-			],
-			self::QUEUE_STATUSES
-		);
-	}
-
-	/**
+	 * The given values that a filter accepts. A filter this table doesn't have accepts none.
 	 * @return list<string>
 	 */
-	public function validStateKeys( array $values ) :array {
-		return $this->filterAllowedValues( $values, self::STATES );
+	public function validFilterValues( string $filter, array $values ) :array {
+		return $this->filterAllowedValues( $values, [
+			self::FILTER_SYNC_STATE => self::STATES,
+			self::FILTER_QUEUE      => self::QUEUE_STATUSES,
+		][ $filter ] ?? [] );
 	}
 
 	/**
-	 * @return list<string>
+	 * The SQL condition for the sites a filter finds with the given values; empty when it accepts none of them.
 	 */
-	public function validRegistrationStatuses( array $values ) :array {
-		return $this->filterAllowedValues( $values, self::REGISTRATION_STATUSES );
-	}
-
-	/**
-	 * @return list<string>
-	 */
-	public function validQueueStatuses( array $values ) :array {
-		return $this->filterAllowedValues( $values, self::QUEUE_STATUSES );
-	}
-
-	public function sqlWhereForStates( array $states ) :string {
-		$states = $this->validStateKeys( $states );
-		if ( empty( $states ) ) {
+	public function sqlWhereForFilter( string $filter, array $values ) :string {
+		$values = $this->validFilterValues( $filter, $values );
+		if ( empty( $values ) ) {
 			return '';
 		}
 
-		$predicates = \array_filter( \array_map(
-			fn( string $state ) :string => $this->sqlStatePredicate( $state ),
-			$states
-		) );
-
-		return $this->combineSqlOr( $predicates );
-	}
-
-	public function sqlWhereForRegistrationStatuses( array $statuses ) :string {
-		return $this->sqlWhereIn( 'status', $this->validRegistrationStatuses( $statuses ) );
-	}
-
-	public function sqlWhereForQueueStatuses( array $queueStatuses ) :string {
-		return $this->sqlWhereIn( 'queue_status', $this->validQueueStatuses( $queueStatuses ) );
+		return $filter === self::FILTER_SYNC_STATE
+			? $this->combineSqlOr( \array_map( fn( string $state ) :string => $this->sqlStatePredicate( $state ), $values ) )
+			: \sprintf( '`queue_status` IN (%s)', \implode( ',', \array_map( [ $this, 'sqlValue' ], $values ) ) );
 	}
 
 	public function registrationLabel( string $status ) :string {
@@ -620,24 +586,7 @@ class SiteSyncStatusBuilder {
 		return \sprintf( '`status`=%s', $this->sqlValue( SitesDB::STATUS_ACTIVE ) );
 	}
 
-	private function sqlWhereIn( string $column, array $values ) :string {
-		if ( empty( $values ) ) {
-			return '';
-		}
-
-		$column = $this->sqlColumn( $column );
-		if ( \count( $values ) === 1 ) {
-			return \sprintf( '`%s`=%s', $column, $this->sqlValue( \array_pop( $values ) ) );
-		}
-
-		return \sprintf( '`%s` IN (%s)', $column, \implode( ',', \array_map( [ $this, 'sqlValue' ], $values ) ) );
-	}
-
 	private function combineSqlOr( array $predicates ) :string {
-		if ( empty( $predicates ) ) {
-			return '';
-		}
-
 		return \count( $predicates ) === 1
 			? \array_pop( $predicates )
 			: \sprintf( '(%s)', \implode( ' OR ', $predicates ) );
@@ -655,13 +604,6 @@ class SiteSyncStatusBuilder {
 			),
 			static fn( string $value ) :bool => isset( $allowed[ $value ] )
 		) ) );
-	}
-
-	private function sqlColumn( string $column ) :string {
-		if ( !\in_array( $column, [ 'status', 'queue_status' ], true ) ) {
-			throw new \InvalidArgumentException( 'Invalid import/export sites filter column.' );
-		}
-		return $column;
 	}
 
 	private function sqlValue( string $value ) :string {

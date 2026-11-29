@@ -72,7 +72,9 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 			 ->optSet( MaintenanceIssueStateProvider::OPT_KEY, \array_merge(
 				 $this->requireController()->opts->optGet( MaintenanceIssueStateProvider::OPT_KEY ) ?? [],
 				 [
+					 // Each depends on the test site rather than on what a test sets up.
 					 'default_admin_user' => [ MaintenanceIssueStateProvider::SINGLETON_TOKEN ],
+					 'configuration'      => [ MaintenanceIssueStateProvider::SINGLETON_TOKEN ],
 				 ]
 			 ) )
 			 ->store();

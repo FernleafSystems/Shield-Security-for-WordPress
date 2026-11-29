@@ -43,6 +43,13 @@ class ScansController {
 
 	private ?Results\AdminBarScanSummaryCache $adminBarScanSummaryCache = null;
 
+	/**
+	 * Testing whether the site can connect to itself is an HTTP request that can wait out a timeout, so it's made
+	 * at most once a request.
+	 * @var string[]|null
+	 */
+	private ?array $reasonsScansCantExecute = null;
+
 	protected function canRun() :bool {
 		return self::con()->db_con->scan_results->isReady() && self::con()->db_con->scan_items->isReady();
 	}
@@ -209,7 +216,8 @@ class ScansController {
 	}
 
 	private function cronScan() {
-		if ( $this->getCanScansExecute() ) {
+		// A cron run from WP-CLI processes the scans itself, so it doesn't need the site to connect to itself.
+		if ( $this->canStartScans( Services::WpGeneral()->isWpCli() ) ) {
 			self::con()->opts->optSet( 'is_scan_cron', true )->store();
 			$result = $this->startNewScans( $this->getAllScanCons() );
 			if ( $result->hasFailures() ) {
@@ -226,15 +234,17 @@ class ScansController {
 	 * @return string[]
 	 */
 	public function getReasonsScansCantExecute() :array {
-		try {
-			$reasons = \array_keys( \array_filter( [
-				'reason_not_call_self' => !self::con()->plugin->canSiteLoopback()
-			] ) );
+		if ( $this->reasonsScansCantExecute === null ) {
+			try {
+				$this->reasonsScansCantExecute = \array_keys( \array_filter( [
+					'reason_not_call_self' => !self::con()->plugin->canSiteLoopback()
+				] ) );
+			}
+			catch ( \Exception $e ) {
+				$this->reasonsScansCantExecute = [];
+			}
 		}
-		catch ( \Exception $e ) {
-			$reasons = [];
-		}
-		return $reasons;
+		return $this->reasonsScansCantExecute;
 	}
 
 	public function startNewScans( array $scans, bool $resetIgnored = false ) :StartScansResult {
@@ -468,7 +478,7 @@ class ScansController {
 		if ( !$isCli && !$this->getCanScansExecute() ) {
 			$reasons = $this->getReasonsScansCantExecute();
 			if ( \in_array( 'reason_not_call_self', $reasons, true ) ) {
-				return __( "Scans can't start because this site currently can't make HTTP requests to itself.", 'wp-simple-firewall' );
+				return __( "Scans can't start, because this site can't connect to itself.", 'wp-simple-firewall' );
 			}
 			return __( 'Scans cannot execute right now.', 'wp-simple-firewall' );
 		}

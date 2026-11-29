@@ -1,0 +1,31 @@
+{#
+	The configuration to-do, opened from its row in the Actions Queue. Its topics are listed as Configure's own "Needs
+	attention" list is, Critical first, and each opens over the list with the settings that put it right.
+#}
+<div class="actions-queue-drawer actions-queue-config">
+	{% if vars.sections is empty %}
+		<p class="configure-home__none"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>{{ strings.none }}</p>
+	{% else %}
+		{% for section in vars.sections %}
+			<section class="configure-home" aria-labelledby="ConfigIssues-{{ section.status }}">
+				<h3 class="configure-home__heading" id="ConfigIssues-{{ section.status }}">{{ section.heading }}</h3>
+				<div class="configure-home__list">
+					{% for row in section.rows %}
+						<button type="button"
+								class="configure-home__row status-{{ section.status }}"
+								data-actions-queue-row-drawer="{{ row.drawer_json|e('html_attr') }}">
+							<i class="configure-home__icon {{ row.icon_class }}" aria-hidden="true"></i>
+							<span class="configure-home__copy">
+								<span class="configure-home__title">{{ row.label }}</span>
+								{% if row.summary is not empty %}
+									<span class="configure-home__summary">{{ row.summary }}</span>
+								{% endif %}
+							</span>
+							<i class="bi bi-chevron-right configure-home__go" aria-hidden="true"></i>
+						</button>
+					{% endfor %}
+				</div>
+			</section>
+		{% endfor %}
+	{% endif %}
+</div>

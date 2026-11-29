@@ -14,6 +14,13 @@ class FileEditingBlock extends Base {
 		return __( 'Restrict the ability to edit files from within the WordPress admin area.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn off file editing in the WordPress dashboard', 'wp-simple-firewall' ),
+			'why'    => __( 'WordPress lets administrators edit plugin and theme code from the dashboard. Anyone who gets into an administrator account could use it to add malicious code to this site.', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -24,14 +31,10 @@ class FileEditingBlock extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = __( "It's possible to edit files from within the WordPress admin area.", 'wp-simple-firewall' );
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

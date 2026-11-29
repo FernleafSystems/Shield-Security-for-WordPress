@@ -113,7 +113,17 @@ export class OptionsFormSubmit extends BaseComponent {
 					} ) );
 				}
 				else if ( form.dataset[ 'context' ] === 'offcanvas' && !resp.data.page_reload ) {
-					OffCanvasService.CloseCanvas();
+					// Saved settings opened from another drawer go back to it, drawn afresh; otherwise the drawer closes.
+					// A save that failed stays, as does a drawer that's already been moved on from.
+					if ( !resp?.success || !form.isConnected ) {
+						return;
+					}
+					if ( OffCanvasService.HasPrevious() ) {
+						OffCanvasService.Back().finally();
+					}
+					else {
+						OffCanvasService.CloseCanvas();
+					}
 				}
 				else if ( form.dataset[ 'context' ] === 'import_export_profile' && !resp.data.page_reload ) {
 					form.dispatchEvent( new CustomEvent( 'shield:import-export-profile-saved', {

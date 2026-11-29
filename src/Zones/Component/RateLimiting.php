@@ -15,6 +15,17 @@ class RateLimiting extends Base {
 		return __( 'Apply rate limiting restrictions to high-volume requests.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Check the source of visitor IP addresses', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'Rate limiting counts each IP address\'s requests. With the current source, the address counted may not be the visitor\'s own, so real visitors could be limited. The source is set in %s\'s general settings.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -23,7 +34,8 @@ class RateLimiting extends Base {
 
 		if ( self::con()->comps->opts_lookup->enabledTrafficLimiter() ) {
 			$source = Services::Request()->getIpDetector()->getPublicRequestSource();
-			if ( $source === 'REMOTE_ADDR' ) {
+			// No source means no visitor to read one from, such as a scheduled run: nothing to judge.
+			if ( \in_array( $source, [ 'REMOTE_ADDR', '' ], true ) ) {
 				$status[ 'level' ] = EnumEnabledStatus::GOOD;
 			}
 			else {
@@ -33,14 +45,10 @@ class RateLimiting extends Base {
 			}
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "There's no limit to the number of requests that a single visitor may make against your site.", 'wp-simple-firewall' ), 'enable_limiter' );
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }
