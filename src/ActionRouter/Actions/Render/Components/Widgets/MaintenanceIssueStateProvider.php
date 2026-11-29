@@ -39,6 +39,7 @@ class MaintenanceIssueStateProvider {
 	 * The choices of the Review Next Items setting.
 	 */
 	public const KINDS_THAT_CAN_BE_LEFT_OUT = [
+		'configuration',
 		'wp_plugins_updates',
 		'wp_themes_updates',
 		'wp_plugins_inactive',
@@ -65,27 +66,27 @@ class MaintenanceIssueStateProvider {
 	 */
 	public function buildStates() :array {
 		$states = [];
-		$contexts = $this->buildContexts();
+		// A kind that's been left out of Review next isn't reported at all, here or anywhere that reads these, so it
+		// isn't assessed either.
+		$contexts = $this->buildContexts( true );
 		$ignoredByKey = $this->getNormalizedStoredIgnoredItems(
 			$this->buildValidIdentifiersByKey( $contexts )
 		);
 
 		foreach ( $contexts as $context ) {
-			// A kind that's been left out of Review next isn't reported at all, here or anywhere that reads these.
-			if ( $this->isReported( $context[ 'key' ] ) ) {
-				$states[ $context[ 'key' ] ] = $this->buildStateFromContext(
-					$context,
-					$ignoredByKey[ $context[ 'key' ] ]
-				);
-			}
+			$states[ $context[ 'key' ] ] = $this->buildStateFromContext(
+				$context,
+				$ignoredByKey[ $context[ 'key' ] ]
+			);
 		}
 
 		return $states;
 	}
 
 	/**
-	 * Plugin and theme housekeeping (updates waiting, inactive ones) never ends on a busy site, so each kind can
-	 * be left out of Review next with the Review Next Items setting. Everything else is always reported.
+	 * Plugin and theme housekeeping (updates waiting, inactive ones) never ends on a busy site, and a site may run with
+	 * settings Configure calls out on purpose, so each of those kinds can be left out with the Review Next Items
+	 * setting. Everything else is always reported.
 	 */
 	public function canBeLeftOut( string $key ) :bool {
 		return \in_array( $key, self::KINDS_THAT_CAN_BE_LEFT_OUT, true );
@@ -197,6 +198,7 @@ class MaintenanceIssueStateProvider {
 	}
 
 	/**
+	 * Every kind by default, so ignoring one keeps what's been ignored for those left out until they're back.
 	 * @return list<array{
 	 *   key:string,
 	 *   component:array<string,mixed>,
@@ -205,10 +207,13 @@ class MaintenanceIssueStateProvider {
 	 *   supports_sub_items:bool
 	 * }>
 	 */
-	protected function buildContexts() :array {
+	protected function buildContexts( bool $reportedOnly = false ) :array {
 		$contexts = [];
 
 		foreach ( $this->getDefinitions() as $definition ) {
+			if ( $reportedOnly && !$this->isReported( $definition[ 'key' ] ) ) {
+				continue;
+			}
 			$context = $this->buildContext( $definition );
 			if ( $context !== null ) {
 				$contexts[] = $context;
@@ -245,7 +250,8 @@ class MaintenanceIssueStateProvider {
 			'key'                => $key,
 			'component'          => $component,
 			'issue_identifiers'  => $this->issueIdentifiersForKey( $key, $component ),
-			'drill_bucket'       => $definition[ 'drill_bucket' ],
+			// A to-do that's critical right now is in Fix now, whichever lane it's usually in.
+			'drill_bucket'       => $component[ 'is_critical' ] ? 'critical' : $definition[ 'drill_bucket' ],
 			'supports_sub_items' => $this->supportsSubItems( $key ),
 		];
 	}

@@ -16,6 +16,21 @@ class SilentCaptcha extends Base {
 		return sprintf( __( '%s is our WordPress Bad Bot Detection technology.', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'silentcaptcha' ) );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => sprintf(
+				/* translators: %s: name of the bot detection feature */
+				__( 'Turn on %s bot detection', 'wp-simple-firewall' ),
+				self::con()->labels->getBrandName( 'silentcaptcha' )
+			),
+			'why'    => sprintf(
+				/* translators: %1$s: name of the bot detection feature, %2$s: plugin name */
+				__( '%1$s tells bots from people without asking visitors to do anything. %2$s relies on it to spot bots on your forms and comments.', 'wp-simple-firewall' ),
+				self::con()->labels->getBrandName( 'silentcaptcha' ), self::con()->labels->Name
+			),
+		];
+	}
+
 	protected function status() :array {
 		$state = $this->silentCaptchaState();
 		$status = parent::status();

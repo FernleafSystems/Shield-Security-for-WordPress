@@ -861,6 +861,13 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			"File Locker can't work because the last check found no encryption cipher it can use. It needs the PHP OpenSSL extension and a cipher it supports.",
 			"File Locker can't work because this site can't connect to shieldnet API.",
 		], $row[ 'explanations' ] );
+		// Choosing files doesn't put these right, so they're recorded as put right by no setting, not left unstated:
+		// otherwise a panel would show them beside the file choice, File Locker's only setting.
+		$fixLookup = ComponentBase::explanationFixLookup();
+		foreach ( $row[ 'explanations' ] as $explanation ) {
+			$this->assertArrayHasKey( $explanation, $fixLookup );
+			$this->assertSame( '', $fixLookup[ $explanation ] );
+		}
 	}
 
 	public function test_silentcaptcha_only_says_low_thresholds() :void {
@@ -1023,6 +1030,30 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		);
 		// With nothing working, setting up email is one way to fix it, so it's raised with the rest.
 		$this->assertSame( EnumEnabledStatus::OKAY, $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_email' )[ 'enabled_status' ] );
+		// The other way is an authenticator app. Yubikey and passkeys switched off aren't put forward.
+		$fixedBy = \array_map(
+			static fn( string $explanation ) :string => TwoFactorAuth::explanationFixLookup()[ \trim( $explanation ) ] ?? '',
+			$row[ 'explanations' ]
+		);
+		$this->assertContains( 'enable_google_authenticator', $fixedBy );
+		$this->assertNotContains( 'enable_yubikey', $fixedBy );
+		$this->assertNotContains( 'enable_passkeys', $fixedBy );
+	}
+
+	/**
+	 * Switching on Yubikey or passkeys is a method chosen, even before it's complete, so having none isn't raised.
+	 */
+	public function test_two_factor_is_not_raised_once_yubikey_or_passkeys_are_switched_on() :void {
+		foreach ( [ 'enable_yubikey', 'enable_passkeys' ] as $switch ) {
+			$this->installController( [ $switch => 'Y' ] );
+			foreach ( [ 'two_factor_general', 'two_factor_email', 'two_factor_otp_passkeys' ] as $rowKey ) {
+				$this->assertNotSame(
+					EnumEnabledStatus::OKAY,
+					$this->findConfigureRowByKey( new TwoFactorAuth(), $rowKey )[ 'enabled_status' ] ?? null,
+					$switch.': '.$rowKey
+				);
+			}
+		}
 	}
 
 	public function test_two_factor_email_row_requires_end_to_end_usability() :void {

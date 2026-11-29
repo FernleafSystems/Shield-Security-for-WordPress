@@ -14,6 +14,34 @@ class FileScanning extends Base {
 		return __( 'Regularly scan the WordPress filesystem for infections, suspicious code, or unexpected changes.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		if ( !$this->fileScanningStates()[ 'afs_enabled' ] ) {
+			$action = __( 'Turn on automatic file scanning', 'wp-simple-firewall' );
+		}
+		elseif ( $this->isTempFolderMissing() ) {
+			$action = __( 'Get plugin and theme file scanning working', 'wp-simple-firewall' );
+		}
+		else {
+			$action = __( 'Scan WordPress core, plugin and theme files', 'wp-simple-firewall' );
+		}
+		return [
+			'action' => $action,
+			'why'    => __( 'File scanning finds files that have been changed or added, such as malicious code slipped into a plugin. Without it, a hacked file can go unnoticed.', 'wp-simple-firewall' ),
+		];
+	}
+
+	/**
+	 * Plugin and theme files are compared using copies kept in a temporary folder. The fix is a setting in another
+	 * topic, so this is said about the file scanning panel as a whole. It only matters to a site whose plan scans
+	 * them and that has chosen to: without the folder, scanning them reads as off.
+	 */
+	private function isTempFolderMissing() :bool {
+		$con = self::con();
+		return !$con->cache_dir_handler->exists()
+			   && $con->caps->canScanPluginsThemesLocal()
+			   && !empty( \array_intersect( [ 'plugins', 'themes' ], $con->comps->scans->AFS()->getFileScanAreas() ) );
+	}
+
 	/**
 	 * Scanning off, or scanning nothing at all, is Critical. Scanning without any of the main areas is Important,
 	 * as is plugin and theme scanning failing because the temporary folder can't be made: a failure, not a choice.
@@ -28,12 +56,7 @@ class FileScanning extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::BAD;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Automatic file scanning is disabled.', 'wp-simple-firewall' ), 'enable_core_file_integrity_scan' );
 		}
-		elseif ( !self::con()->cache_dir_handler->exists()
-				 && self::con()->caps->canScanPluginsThemesLocal()
-				 && !empty( \array_intersect( [ 'plugins', 'themes' ], self::con()->comps->scans->AFS()->getFileScanAreas() ) ) ) {
-			// Plugin and theme files are compared using copies kept in a temporary folder. The fix is a setting in
-			// another topic, so this is said about the file scanning panel as a whole. It only matters to a site
-			// whose plan scans them and that has chosen to: without the folder, scanning them reads as off.
+		elseif ( $this->isTempFolderMissing() ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = sprintf(
 				/* translators: %s: plugin name */

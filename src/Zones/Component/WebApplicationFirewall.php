@@ -14,6 +14,13 @@ class WebApplicationFirewall extends Base {
 		return __( 'Block requests to the site that contain suspicious data.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on the firewall rules', 'wp-simple-firewall' ),
+			'why'    => __( 'Directory traversal, SQL queries and PHP code in requests are common ways to attack a site. Each firewall rule blocks requests that try one of them.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function status() :array {
 		$ruleStates = $this->firewallRuleStates();
 		$status = parent::status();

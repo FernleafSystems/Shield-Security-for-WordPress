@@ -78,6 +78,7 @@ class AssetsCustomizer {
 						'strings' => [
 							'are_you_sure'         => __( 'Are you sure?', 'wp-simple-firewall' ),
 							'absolutely_sure'      => __( 'Are you absolutely sure?', 'wp-simple-firewall' ),
+							'back'                 => __( 'Back', 'wp-simple-firewall' ),
 							'cancel'               => __( 'Cancel', 'wp-simple-firewall' ),
 							'close'                => __( 'Close', 'wp-simple-firewall' ),
 							'confirm'              => __( 'Confirm', 'wp-simple-firewall' ),

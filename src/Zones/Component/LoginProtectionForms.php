@@ -19,6 +19,13 @@ class LoginProtectionForms extends Base {
 		return sprintf( __( 'Select which user forms should be protected against brute-force attacks.', 'wp-simple-firewall' ), self::con()->labels->Name );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Protect your login forms from bots', 'wp-simple-firewall' ),
+			'why'    => __( 'Bots try password after password on login forms. Protecting a form stops bots before they can guess a password, and people logging in aren\'t asked to do anything.', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * The login form unprotected is Critical; other forms unprotected are Important. Login cooldown is only said.
 	 */

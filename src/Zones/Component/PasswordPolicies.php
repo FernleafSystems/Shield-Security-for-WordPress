@@ -14,6 +14,17 @@ class PasswordPolicies extends Base {
 		return __( 'Restrict password parameters to ensure higher user account security.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on password policies', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( "Weak and leaked passwords are one of the most common ways into a WordPress account. With password policies on, %s checks the passwords people choose against the rules beneath the switch, such as refusing ones known to have leaked.", 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	protected function configItem() :string {
 		return 'enable_password_policies';
 	}

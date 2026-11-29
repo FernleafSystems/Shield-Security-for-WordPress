@@ -14,6 +14,13 @@ class SecadminWpAdmins extends Base {
 		return __( 'Prevent creation, deletion, or demotion of WordPress administrator accounts.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Protect administrator accounts with the Security Admin PIN', 'wp-simple-firewall' ),
+			'why'    => __( 'Someone in one administrator account could create, remove or demote other administrators. With this on, those changes need the Security Admin PIN.', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */

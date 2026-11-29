@@ -21,6 +21,7 @@ class ActionsQueueItemIcons {
 		'shield-exclamation'      => 'bi bi-shield-exclamation',
 		'shield-fill'             => 'bi bi-shield-fill',
 		'shield-lock-fill'        => 'bi bi-shield-lock-fill',
+		'sliders'                 => 'bi bi-sliders',
 		'wordpress'               => 'bi bi-wordpress',
 		'wrench'                  => 'bi bi-wrench',
 	];
@@ -56,6 +57,7 @@ class ActionsQueueItemIcons {
 		'maintenance_shield'     => 'shield-fill',
 		'scans_blocked'          => 'hourglass-split',
 		'report_email'           => 'envelope',
+		'configuration'          => 'sliders',
 		'wp_updates'             => 'wordpress',
 		'default_admin_user'     => 'person-fill-exclamation',
 		'admin_two_factor'       => 'person-fill-lock',

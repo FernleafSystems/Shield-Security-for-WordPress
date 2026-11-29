@@ -501,9 +501,24 @@ $panel-unsaved: #f0f6fc;
 	}
 }
 
-// Narrow panels put each control under its name.
+// Narrow panels put each control under its name, except a switch: it's small, so it stays at the end of its row,
+// and its name keeps the rest of the width.
 @container (max-width: 600px) {
 	.options_form_for--panel .shield-option-item.shield-panel-item {
 		grid-template-columns: minmax(0, 1fr);
+
+		&.shield-panel-item--toggle {
+			grid-template-columns: minmax(0, 1fr) auto;
+
+			.shield-panel-item__control {
+				justify-content: flex-end;
+			}
+
+			// The column is only as wide as the switch, so "Pro only" lines up with its end rather than its start.
+			.shield-panel-pro-only {
+				left: auto;
+				right: 0;
+			}
+		}
 	}
 }

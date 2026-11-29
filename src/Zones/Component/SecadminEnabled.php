@@ -15,6 +15,17 @@ class SecadminEnabled extends Base {
 		return sprintf( __( 'The Security Admin system protects WordPress and the %s plugin against tampering.', 'wp-simple-firewall' ), self::con()->labels->Name );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Set a Security Admin PIN', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %1$s: plugin name */
+				__( 'Anyone who gets into an administrator account could turn %1$s off or change how it protects this site. Once a PIN is set, %1$s asks for it before any of its settings can be changed.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */

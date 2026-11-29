@@ -68,6 +68,8 @@ class ActionsQueueFixtureBuilder {
 		'license_deactivated_at',
 		'ignored_maintenance_items',
 		'maintenance_alert_items',
+		'transgression_limit',
+		'enable_password_policies',
 	];
 
 	private const REQUIRED_DB_KEYS = [
@@ -233,6 +235,8 @@ class ActionsQueueFixtureBuilder {
 				return $this->seedAbandonedPlugins( $state );
 			case 'inactive_plugins':
 				return $this->seedInactivePlugins( $state );
+			case 'configuration':
+				return $this->seedConfiguration();
 			case 'scan_enablement':
 				$definition = $this->seedProUpsell( $state );
 				RuntimeTestState::applyPremiumCapabilities( [ 'scan_file_areas', 'scan_malware_local', 'scan_pluginsthemes_local', 'scan_vulnerabilities', 'scan_file_locker' ] );
@@ -892,8 +896,39 @@ class ActionsQueueFixtureBuilder {
 	}
 
 	/**
+	 * Automatic IP blocking off, which Configure rates Critical, and password policies off, which it rates Important,
+	 * with every kind of to-do reported and none of it ignored.
+	 * @return ScenarioDefinition
+	 */
+	private function seedConfiguration() :array {
+		$opts = RuntimeTestState::controller()->opts;
+		$values = [
+			'transgression_limit'       => 0,
+			'enable_password_policies'  => 'N',
+			'maintenance_alert_items'   => $opts->optDefault( 'maintenance_alert_items' ),
+			'ignored_maintenance_items' => [],
+		];
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
+
+		return [
+			'scenario'                    => 'configuration',
+			'target_group_key'            => 'maintenance_configuration',
+			'expected_detail_shell'       => 'maintenance',
+			'expected_lazy_panel'         => false,
+			'expected_interactivity'      => false,
+			'require_scan_results_table'  => false,
+			'require_populated_scan_results_table' => false,
+		];
+	}
+
+	/**
 	 * A plugin that's installed and not active, so Review next always has plugin housekeeping to report, with
-	 * every kind of housekeeping reported and none of it ignored.
+	 * every kind of housekeeping reported and none of it ignored. Configuration is left out, so whatever the test
+	 * site's settings, the lanes hold only housekeeping.
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
@@ -901,7 +936,7 @@ class ActionsQueueFixtureBuilder {
 		$this->createCloakedPluginFixture( $state, 'shield-browser-inactive-fixture', 'Shield Browser Inactive Fixture' );
 
 		$opts = RuntimeTestState::controller()->opts;
-		$reported = $opts->optDefault( 'maintenance_alert_items' );
+		$reported = \array_values( \array_diff( $opts->optDefault( 'maintenance_alert_items' ), [ 'configuration' ] ) );
 		$opts->optSet( 'maintenance_alert_items', $reported )
 			 ->optSet( 'ignored_maintenance_items', [] )
 			 ->store();

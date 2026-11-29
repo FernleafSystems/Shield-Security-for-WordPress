@@ -14,6 +14,13 @@ class SecadminWpOptions extends Base {
 		return __( 'Prevent tampering and accidental changes to the core WordPress configuration.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Protect key WordPress settings with the Security Admin PIN', 'wp-simple-firewall' ),
+			'why'    => __( 'Settings such as the site title, permalinks and the role new users are given shape the whole site. With this on, changing them needs the Security Admin PIN.', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */

@@ -30,7 +30,7 @@ class HandleUpgrade {
 		$prev = $con->cfg->previous_version;
 
 		$hook = $con->prefix( 'plugin-upgrade' );
-		add_action( $hook, fn() => $this->runScheduledUpgrade(), 10, 0 );
+		add_action( $hook, fn( $previousVersion = '' ) => $this->runScheduledUpgrade( (string)$previousVersion ) );
 		if ( \version_compare( $prev, $con->cfg->version(), '<' ) && !wp_next_scheduled( $hook, [ $prev ] ) ) {
 			wp_schedule_single_event( Services::Request()->ts() + 1, $hook, [ $prev ] );
 		}
@@ -39,11 +39,14 @@ class HandleUpgrade {
 		$con->cfg->persist_required = true;
 	}
 
-	private function runScheduledUpgrade() :void {
+	/**
+	 * @param string $previousVersion the version upgraded from, as the scheduled upgrade was given it
+	 */
+	private function runScheduledUpgrade( string $previousVersion ) :void {
 		$con = self::con();
 		$importExport = $con->comps->import_export;
 
-		( new OptionsCorrections() )->runUpgradeMigrations();
+		( new OptionsCorrections() )->runUpgradeMigrations( $previousVersion );
 		$this->runUpgradeSideEffect( 'import/export site registry legacy import', function () use ( $importExport ) {
 			$importExport->ensureSitesRegistryImported();
 		} );

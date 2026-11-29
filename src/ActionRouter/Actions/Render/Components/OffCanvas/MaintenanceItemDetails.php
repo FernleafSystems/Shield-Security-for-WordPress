@@ -6,7 +6,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\OperatorChromeContract;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\AdminTwoFactor;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\{
+	AdminTwoFactor,
+	ConfigurationIssues
+};
 
 /**
  * One to-do, opened from its row in the Actions Queue: where it stands, what its check looks at, why that matters,
@@ -22,7 +25,8 @@ class MaintenanceItemDetails extends OffCanvasBase {
 	 * The to-dos with more to show than a check explained, each with the drawer of its own that it opens.
 	 */
 	private const OWN_DRAWERS = [
-		AdminTwoFactor::SLUG => AdminTwoFactorDetails::class,
+		AdminTwoFactor::SLUG      => AdminTwoFactorDetails::class,
+		ConfigurationIssues::SLUG => ConfigurationIssuesDetails::class,
 	];
 
 	/**

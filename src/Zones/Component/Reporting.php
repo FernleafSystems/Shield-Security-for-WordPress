@@ -14,6 +14,17 @@ class Reporting extends Base {
 		return __( 'Manage alert digests and informational status reports.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Choose where reports are sent', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'Reports and alerts tell you what %s has found and blocked. Until you choose an address, they\'re sent to a default one that may not be read.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	public function configureRows() :array {
 		return [
 			$this->buildConfigureRowInput(

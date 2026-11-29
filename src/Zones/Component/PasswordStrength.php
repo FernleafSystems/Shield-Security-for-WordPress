@@ -14,6 +14,13 @@ class PasswordStrength extends Base {
 		return __( 'Enforce strong passwords for all users.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Require strong passwords', 'wp-simple-firewall' ),
+			'why'    => __( 'Short and simple passwords can be guessed quickly. With a minimum strength set, people can\'t choose a password weaker than it.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function configItem() :string {
 		return 'pass_min_strength';
 	}

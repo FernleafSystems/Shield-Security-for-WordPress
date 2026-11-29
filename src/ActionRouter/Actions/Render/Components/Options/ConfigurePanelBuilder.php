@@ -37,7 +37,10 @@ class ConfigurePanelBuilder {
 	public function build( string $goalKey, string $topicKey, array $displayOptions ) :array {
 		$topic = ConfigureGoalPanels::panel( $goalKey, $topicKey ) ?? [ 'blocks' => [] ];
 		$labels = ConfigureGoalPanels::labels();
-		$issues = $this->topicIssues( \array_keys( $displayOptions ) );
+		$issues = $this->topicIssues(
+			\array_keys( $displayOptions ),
+			\array_values( \array_unique( \array_merge( ConfigureGoalPanels::topicOptionKeys( $goalKey, $topicKey ), \array_keys( $displayOptions ) ) ) )
+		);
 		// Advanced options gathers odd settings from across the goal; problems none of them fix belong
 		// with the topics they came from.
 		if ( $topicKey === 'advanced' ) {
@@ -67,18 +70,40 @@ class ConfigurePanelBuilder {
 	}
 
 	/**
+	 * Which setting each Critical or Important reason in a topic is shown on, as the topic's panel shows it.
+	 * @return array<string,list<string>> option key, in panel order => the raised reasons shown on it
+	 */
+	public function raisedReasonsByOption( string $goalKey, string $topicKey ) :array {
+		$optionKeys = ConfigureGoalPanels::topicOptionKeys( $goalKey, $topicKey );
+		$byOption = $this->topicIssues( $optionKeys, $optionKeys )[ 'by_option' ];
+		$raised = [];
+		foreach ( $optionKeys as $key ) {
+			$texts = \array_column( \array_filter(
+				$byOption[ $key ] ?? [],
+				static fn( array $issue ) :bool => $issue[ 'severity' ] !== 'info'
+			), 'text' );
+			if ( !empty( $texts ) ) {
+				$raised[ $key ] = \array_values( $texts );
+			}
+		}
+		return $raised;
+	}
+
+	/**
 	 * Why each setting needs attention, from the statuses of the components behind the topic. An explanation
 	 * that names the setting which fixes it is shown on that setting; any others are shown at the top of
 	 * the panel. Explanations fixed by a setting in another topic are left to that topic. Each reason is shown at
 	 * its own level: its component's, Critical or Important, unless the reason is raised no higher; and plainly,
-	 * as info, when it's only said.
-	 * @param list<string> $optionKeys
+	 * as info, when it's only said. A form showing some of a topic's settings places each reason where the whole topic
+	 * does, so a reason isn't moved onto a setting just because the form leaves out the component's others.
+	 * @param list<string> $optionKeys the settings shown
+	 * @param list<string> $topicKeys  every setting in the topic, those shown included
 	 * @return array{
 	 *   by_option:array<string,list<array{text:string,severity:'critical'|'warning'|'info'}>>,
 	 *   notices:list<array{text:string,severity:'critical'|'warning'|'info'}>
 	 * }
 	 */
-	private function topicIssues( array $optionKeys ) :array {
+	private function topicIssues( array $optionKeys, array $topicKeys ) :array {
 		$options = self::con()->cfg->configuration->options;
 		$slugs = [];
 		foreach ( $optionKeys as $optionKey ) {
@@ -111,7 +136,7 @@ class ConfigurePanelBuilder {
 						continue;
 					}
 					$seen[ $text ] = true;
-					$fixedBy = $fixLookup[ $text ] ?? $this->soleSettingFor( $row, $optionKeys );
+					$fixedBy = $fixLookup[ $text ] ?? $this->soleSettingFor( $row, $topicKeys );
 					$issue = [
 						'text'     => $text,
 						'severity' => Component\Base::explanationSeverity( $text, $row[ 'enabled_status' ] ),
@@ -131,12 +156,12 @@ class ConfigurePanelBuilder {
 
 	/**
 	 * A reason that doesn't name the setting that fixes it still belongs with its component's setting, when that
-	 * component has just the one setting here.
+	 * component has just the one setting in the topic.
 	 * @param array{config_scope:array{option_keys:list<string>}} $row
-	 * @param list<string> $optionKeys
+	 * @param list<string> $topicKeys
 	 */
-	private function soleSettingFor( array $row, array $optionKeys ) :string {
-		$here = \array_values( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $optionKeys ) );
+	private function soleSettingFor( array $row, array $topicKeys ) :string {
+		$here = \array_values( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $topicKeys ) );
 		return \count( $here ) === 1 ? $here[ 0 ] : '';
 	}
 

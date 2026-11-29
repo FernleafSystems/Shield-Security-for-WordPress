@@ -32,6 +32,15 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	}
 
 	/**
+	 * Records that no setting puts a reason right, such as something the server lacks. It's shown above a topic's
+	 * settings, never beside one, even when its component has just the one. Returns the reason so it can be added
+	 * inline.
+	 */
+	protected function fixedByNoSetting( string $explanation ) :string {
+		return $this->explanationFixedBy( $explanation, '' );
+	}
+
+	/**
 	 * Records that a reason is only said: tuning, an extra, or what another topic raises. It's shown plainly even
 	 * when something else in its component is Critical or Important. Returns the reason so it can be added inline.
 	 */
@@ -57,7 +66,8 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	}
 
 	/**
-	 * @return array<string,string> explanation text => option key, for explanations built so far in this request
+	 * @return array<string,string> explanation text => option key, or '' where no setting puts it right, for
+	 *                              explanations built so far in this request
 	 */
 	public static function explanationFixLookup() :array {
 		return self::$explanationOptionKeys;
@@ -87,6 +97,18 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 
 	public function explanation() :array {
 		return $this->status()[ 'exp' ];
+	}
+
+	/**
+	 * What the Actions Queue says when Configure calls this out: what to do about it, and why it matters. It's only
+	 * asked of a component rated Critical or Important, so each component that can be has its own.
+	 * @return array{action:string,why:string}
+	 */
+	public function attentionGuidance() :array {
+		return [
+			'action' => '',
+			'why'    => '',
+		];
 	}
 
 	public function enabledStatus() :string {

@@ -932,10 +932,56 @@ td.status_file_size {
   opacity: 1;
 }
 
+// A drawer opened from another starts its header with a way back, drawn as the close button is.
+#AptoOffcanvas .offcanvas-header .offcanvas-back {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid $border-color-neutral-subtle;
+  border-radius: 8px;
+  box-sizing: content-box;
+  color: #000000;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 1em;
+  justify-content: center;
+  margin-right: 0.75rem;
+  opacity: 0.8;
+  padding: 0.25em;
+  width: 1em;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
 #AptoOffcanvas .offcanvas-body {
   background: $surface-color-neutral-base;
   box-shadow: none;
   padding: 15px 15px 18px;
+}
+
+// Moving from one drawer to another slides the new one in from the side it's reached from.
+#AptoOffcanvas .offcanvas-body--forward {
+  animation: shield-results-overlay-in 0.22s ease-out;
+}
+
+#AptoOffcanvas .offcanvas-body--back {
+  animation: shield-offcanvas-back-in 0.22s ease-out;
+}
+
+@keyframes shield-offcanvas-back-in {
+  from {
+    opacity: 0;
+    transform: translateX(-32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #AptoOffcanvas .offcanvas-body--forward,
+  #AptoOffcanvas .offcanvas-body--back {
+    animation: none;
+  }
 }
 
 #AptoOffcanvas.offcanvas {
@@ -956,7 +1002,9 @@ td.status_file_size {
 // Narrower than a phone is wide, it takes the screen's width rather than run off its edge.
 #AptoOffcanvas.offcanvas_cloaked_plugin,
 #AptoOffcanvas.offcanvas_maintenance_item,
-#AptoOffcanvas.offcanvas_admin_two_factor {
+#AptoOffcanvas.offcanvas_admin_two_factor,
+#AptoOffcanvas.offcanvas_configuration_issues,
+#AptoOffcanvas.offcanvas_configuration_issue_topic {
   max-width: 100%;
   min-width: 0;
   width: 640px;

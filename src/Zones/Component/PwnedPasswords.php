@@ -14,6 +14,13 @@ class PwnedPasswords extends Base {
 		return __( 'Prevent use of Pwned Passwords.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Refuse passwords known to have leaked', 'wp-simple-firewall' ),
+			'why'    => __( 'Passwords that have appeared in data breaches are the first ones attackers try. With this on, people can\'t choose a password that\'s known to have leaked.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function configItem() :string {
 		return 'pass_prevent_pwned';
 	}

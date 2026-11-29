@@ -178,7 +178,8 @@ class ActionsQueueGroupDefinitions {
 	];
 
 	/**
-	 * Shield's own to-dos come first and start open; the other groups start folded to their heading.
+	 * Shield's own to-dos and its configuration come first and start open; the other groups start folded to their
+	 * heading.
 	 */
 	private const REVIEW_MAINTENANCE_GROUPS = [
 		'maintenance_shield' => [
@@ -187,6 +188,13 @@ class ActionsQueueGroupDefinitions {
 			'item_keys'   => [
 				'scans_blocked',
 				'report_email',
+			],
+		],
+		'maintenance_configuration' => [
+			'icon_key'    => 'configuration',
+			'starts_open' => true,
+			'item_keys'   => [
+				'configuration',
 			],
 		],
 		'maintenance_system' => [
@@ -474,6 +482,9 @@ class ActionsQueueGroupDefinitions {
 		switch ( $groupKey ) {
 			case 'maintenance_shield':
 				return __( 'Shield', 'wp-simple-firewall' );
+
+			case 'maintenance_configuration':
+				return __( 'Configuration', 'wp-simple-firewall' );
 
 			case 'maintenance_system':
 				return __( 'System', 'wp-simple-firewall' );

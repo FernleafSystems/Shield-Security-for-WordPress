@@ -181,6 +181,8 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 			Components\OffCanvas\CloakedPluginDetails::class           => [ 'identifier' => 'not-a-finding' ],
 			Components\OffCanvas\MaintenanceItemDetails::class         => [ 'maintenance_key' => 'wp_db_password' ],
 			Components\OffCanvas\AdminTwoFactorDetails::class          => [],
+			Components\OffCanvas\ConfigurationIssuesDetails::class     => [],
+			Components\OffCanvas\ConfigurationIssueTopic::class        => [ 'goal' => 'accounts', 'topic' => 'passwords' ],
 			Components\OffCanvas\ImportExportSitesAuthoriseUrls::class => [],
 			Components\OffCanvas\IpRuleAddForm::class                  => [],
 			Components\Rules\RuleBuilder::class                        => [],

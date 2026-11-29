@@ -679,6 +679,14 @@ class PluginNavs {
 				'drill_bucket'          => 'review',
 			],
 			[
+				// In Fix now instead while anything in Configure is Critical.
+				'key'                   => 'configuration',
+				'zone'                  => 'maintenance',
+				'component_class'       => Component\ConfigurationIssues::class,
+				'availability_strategy' => 'always',
+				'drill_bucket'          => 'review',
+			],
+			[
 				'key'                   => 'default_admin_user',
 				'zone'                  => 'maintenance',
 				'component_class'       => Component\DefaultAdminUser::class,

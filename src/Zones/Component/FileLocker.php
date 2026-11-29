@@ -21,6 +21,22 @@ class FileLocker extends Base {
 		return __( "Protect key WP core files that can't normally be protected.", 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		if ( !empty( $this->unmetRequirements() ) ) {
+			$action = __( 'Get File Locker working', 'wp-simple-firewall' );
+		}
+		elseif ( empty( $this->selectedLockedFiles() ) ) {
+			$action = __( 'Lock wp-config.php and your other critical files', 'wp-simple-firewall' );
+		}
+		else {
+			$action = __( 'Choose files File Locker can find', 'wp-simple-firewall' );
+		}
+		return [
+			'action' => $action,
+			'why'    => __( 'wp-config.php holds the database password and other secrets. File Locker spots any change to a locked file and lets you put the original back.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function status() :array {
 		$toLock = $this->selectedLockedFiles();
 		$applicability = $this->applicability();
@@ -58,10 +74,10 @@ class FileLocker extends Base {
 			}
 		}
 
-		// Whatever files are chosen, File Locker can't work without these.
+		// Whatever files are chosen, File Locker can't work without these, and choosing files doesn't change them.
 		foreach ( $this->unmetRequirements() as $requirement ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-			$status[ 'exp' ][] = $requirement;
+			$status[ 'exp' ][] = $this->fixedByNoSetting( $requirement );
 		}
 
 		return $status;

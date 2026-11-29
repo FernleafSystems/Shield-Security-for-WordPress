@@ -276,6 +276,25 @@ class PluginURLs {
 	}
 
 	/**
+	 * A topic's panel in Configure, open.
+	 */
+	public function cfgForTopic( string $goalKey, string $topicKey ) :string {
+		return URL::Build( $this->rootAdminPage(), self::topicRouteParams( $goalKey, $topicKey ) );
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function topicRouteParams( string $goalKey, string $topicKey ) :array {
+		return [
+			'nav'     => PluginNavs::NAV_ZONES,
+			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+			'zone'    => $goalKey,
+			'row_key' => $topicKey,
+		];
+	}
+
+	/**
 	 * @return array<string,string>|null
 	 */
 	private static function optionRouteParams( string $optKey, bool $focusOption ) :?array {
@@ -294,12 +313,7 @@ class PluginURLs {
 		if ( $topic === null ) {
 			return null;
 		}
-		$route = [
-			'nav'     => PluginNavs::NAV_ZONES,
-			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
-			'zone'    => $topic[ 'goal' ],
-			'row_key' => $topic[ 'topic' ],
-		];
+		$route = self::topicRouteParams( $topic[ 'goal' ], $topic[ 'topic' ] );
 		if ( $focusOption ) {
 			$route[ 'config_item' ] = $optKey;
 		}

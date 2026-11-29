@@ -1,5 +1,6 @@
 import { BaseAutoExecComponent } from "../BaseAutoExecComponent";
 import { OffCanvasService } from "../ui/OffCanvasService";
+import { focusElement } from "../ui/ShieldA11y";
 
 /**
  * An Actions Queue row whose name opens the item in a drawer. The drawer says which item it shows, and a button in
@@ -13,11 +14,31 @@ export class ActionsQueueRowDrawer extends BaseAutoExecComponent {
 	}
 
 	run() {
+		/** @type {string} */
+		this.openedFrom = '';
+
 		shieldEventsHandler_Main.add_Click( '[data-actions-queue-row-drawer]', ( targetEl ) => {
 			const request = this.drawerRequestOf( targetEl );
 			if ( request !== null ) {
+				// The row the drawers were opened from, as its request, so it can be found again once they close.
+				if ( targetEl.closest( '#AptoOffcanvas' ) === null ) {
+					this.openedFrom = targetEl.dataset.actionsQueueRowDrawer;
+				}
 				OffCanvasService.RenderCanvas( request, { launcher: targetEl } ).finally();
 			}
+		} );
+
+		// A save in the drawer can redraw the queue, so the row it was opened from may be a new one by the time it
+		// closes: keyboard focus goes back to that row all the same.
+		document.getElementById( 'AptoOffcanvas' )?.addEventListener( 'hidden.bs.offcanvas', () => {
+			const openedFrom = this.openedFrom || '';
+			this.openedFrom = '';
+			window.setTimeout( () => {
+				if ( openedFrom !== '' && ( document.activeElement === null || document.activeElement === document.body ) ) {
+					focusElement( [ ...document.querySelectorAll( '[data-actions-queue-row-drawer]' ) ]
+					.find( ( el ) => el.dataset.actionsQueueRowDrawer === openedFrom && el.closest( '#AptoOffcanvas' ) === null ) );
+				}
+			} );
 		} );
 
 		shieldEventsHandler_Main.add_Click( '#AptoOffcanvas [data-actions-queue-drawer-press]', ( targetEl ) => {

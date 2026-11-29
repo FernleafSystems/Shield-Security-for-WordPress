@@ -16,6 +16,17 @@ class BotActions extends Base {
 			self::con()->labels->Name );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Penalise bots that attack your login', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'Failed logins, invalid usernames and XML-RPC access are the clearest signs of a password-guessing bot. When they count as offenses, %s blocks the IP address of a bot that keeps trying.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	/**
 	 * Only the main penalties being off is Important. Which others are on is tuning, and the offense limit being 0
 	 * is raised by automatic IP blocking itself, so both are only said.

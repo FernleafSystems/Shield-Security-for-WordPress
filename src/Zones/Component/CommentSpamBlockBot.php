@@ -14,6 +14,17 @@ class CommentSpamBlockBot extends Base {
 		return __( 'Block the most common form of WordPress Comment SPAM.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Block bot comment spam', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: name of the bot detection feature */
+				__( 'Most comment spam comes from bots. %s spots them and blocks their comments, and real visitors aren\'t asked to do anything.', 'wp-simple-firewall' ),
+				self::con()->labels->getBrandName( 'silentcaptcha' )
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */

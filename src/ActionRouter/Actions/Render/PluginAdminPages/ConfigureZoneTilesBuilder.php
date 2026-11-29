@@ -52,6 +52,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
  *   classes:list<string>,
  *   data:ConfigureActionData
  * }
+ * @phpstan-type RaisedComponent array{
+ *   component:string,
+ *   status:'warning'|'critical',
+ *   reasons:list<string>
+ * }
  * @phpstan-type ConfigureRowContract array{
  *   key:string,
  *   title:string,
@@ -60,6 +65,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
  *   status_icon_class:string,
  *   note:string,
  *   explanations:list<string>,
+ *   raised:list<RaisedComponent>,
  *   config_action:ConfigureActionContract
  * }
  * @phpstan-type ConfigureZoneTileContract array{
@@ -176,8 +182,8 @@ class ConfigureZoneTilesBuilder {
 			$isOutsidePlan = $this->isTopicOutsidePlan( $goal[ 'topics' ][ $topicKey ] );
 			// Advanced options gathers odd settings from across the goal, so it only speaks for problems
 			// its own settings fix, rather than taking on the state of every component they come from.
-			[ $status, $explanations, $isOff ] = $isOutsidePlan
-				? [ 'neutral', [], false ]
+			[ $status, $explanations, $isOff, $raised ] = $isOutsidePlan
+				? [ 'neutral', [], false, [] ]
 				: $this->topicStatus( $scope, $topicKey === 'advanced' );
 			$configAction = $this->buildConfigActionForScope( $scope, $goalKey.':'.$topicKey );
 
@@ -203,6 +209,7 @@ class ConfigureZoneTilesBuilder {
 				'status_icon_class' => $statusIconClass,
 				'note'              => $labels[ $topicKey ][ 'summary' ] ?? '',
 				'explanations'      => $explanations,
+				'raised'            => $raised,
 				'config_action'     => $configAction,
 			];
 		}
@@ -231,12 +238,14 @@ class ConfigureZoneTilesBuilder {
 	 * A topic takes the worst level of what it covers. One with nothing called out, where something it covers is
 	 * off, says so plainly rather than looking like it has nothing to rate.
 	 * @param ConfigureScope $scope
-	 * @return array{0:ConfigureStatus,1:list<string>,2:bool} the level, the reasons, and whether it reads as off
+	 * @return array{0:ConfigureStatus,1:list<string>,2:bool,3:list<RaisedComponent>} the level, the reasons,
+	 * whether it reads as off, and each component that calls it out with the reasons it raises
 	 */
 	private function topicStatus( array $scope, bool $ownFixesOnly = false ) :array {
 		$statuses = [];
 		$explanations = [];
 		$hasOff = false;
+		$raised = [];
 		foreach ( $scope[ 'zone_component_slugs' ] as $slug ) {
 			if ( \strpos( $slug, 'module_' ) === 0 ) {
 				continue;
@@ -275,6 +284,18 @@ class ConfigureZoneTilesBuilder {
 				if ( !$ownFixesOnly || !empty( $kept ) ) {
 					$statuses[] = $rowStatus;
 					$hasOff = $hasOff || $rowInput[ 'enabled_status' ] === EnumEnabledStatus::OFF;
+					// A component with several rows calls the topic out once, at the highest of their levels.
+					if ( \in_array( $rowStatus, [ 'warning', 'critical' ], true ) ) {
+						$raisedReasons = \array_filter(
+							$kept,
+							static fn( string $text ) :bool => Component\Base::explanationSeverity( $text, $rowInput[ 'enabled_status' ] ) !== 'info'
+						);
+						$raised[ $slug ] = [
+							'component' => $slug,
+							'status'    => StatusPriority::highest( [ $rowStatus, $raised[ $slug ][ 'status' ] ?? 'warning' ], 'warning' ),
+							'reasons'   => \array_values( \array_unique( \array_merge( $raised[ $slug ][ 'reasons' ] ?? [], $raisedReasons ) ) ),
+						];
+					}
 				}
 				$explanations = \array_merge( $explanations, $kept );
 			}
@@ -283,7 +304,7 @@ class ConfigureZoneTilesBuilder {
 		$statuses = \array_values( \array_filter( $statuses, static fn( string $s ) :bool => $s !== 'neutral' ) );
 		/** @var ConfigureStatus $status */
 		$status = empty( $statuses ) ? 'neutral' : StatusPriority::highest( $statuses, 'good' );
-		return [ $status, \array_values( \array_unique( $explanations ) ), $status === 'neutral' && $hasOff ];
+		return [ $status, \array_values( \array_unique( $explanations ) ), $status === 'neutral' && $hasOff, \array_values( $raised ) ];
 	}
 
 	/**
