@@ -15,6 +15,10 @@ class PopularPluginsCompatibilityTestLane {
 	private const EXPECTED_PLUGIN_COUNT = 20;
 	private const PLUGIN_SLUG = 'wp-simple-firewall';
 	private const MANIFEST_PATH = 'tests/fixtures/popular-plugin-compat/plugin-slugs.json';
+	/**
+	 * The newest releases of some pinned plugins, such as Contact Form 7 and MainWP, need PHP 8.3.
+	 */
+	private const PHP_VERSION = '8.3';
 
 	private PublicUpgradePackageZipResolver $packageZipResolver;
 
@@ -41,7 +45,8 @@ class PopularPluginsCompatibilityTestLane {
 			$environmentResolver,
 			$dockerComposeExecutor,
 			$probe,
-			$logScanner
+			$logScanner,
+			self::PHP_VERSION
 		);
 	}
 
