@@ -865,14 +865,21 @@ class ActionsQueueFixtureBuilder {
 	}
 
 	/**
+	 * Configuration is left out, so whatever the test site's settings, the abandoned plugins are all that's critical.
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
 	private function seedAbandonedPlugins( array &$state ) :array {
-		RuntimeTestState::controller()->opts
-			->optSet( 'enabled_scan_apc', 'Y' )
-			->store();
-		RuntimeTestState::forcePersistOptions( [ 'enabled_scan_apc' => 'Y' ] );
+		$opts = RuntimeTestState::controller()->opts;
+		$values = [
+			'enabled_scan_apc'        => 'Y',
+			'maintenance_alert_items' => \array_values( \array_diff( $opts->optDefault( 'maintenance_alert_items' ), [ 'configuration' ] ) ),
+		];
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
 
 		$scanId = TestDataFactory::insertCompletedScan( 'apc' );
 		$this->trackId( $state, 'scan_ids', $scanId );
