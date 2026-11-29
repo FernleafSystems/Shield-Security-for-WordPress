@@ -3,15 +3,19 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\Plugin\Lib\Search;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchText;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrainMonkeyWordPressWrapperFunctions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class SearchTextTest extends BaseUnitTest {
 
+	use BrainMonkeyWordPressWrapperFunctions;
+
 	private SearchText $text;
 
 	protected function setUp() :void {
 		parent::setUp();
+		$this->registerWordPressWrapperFunctions();
 		$this->text = new SearchText();
 	}
 

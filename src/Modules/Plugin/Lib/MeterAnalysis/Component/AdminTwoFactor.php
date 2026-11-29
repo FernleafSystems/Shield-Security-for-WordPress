@@ -58,10 +58,13 @@ class AdminTwoFactor extends Base {
 
 	public function descProtected() :string {
 		$total = $this->counts()[ 'total' ];
+		if ( $total === 1 ) {
+			return __( 'The administrator has two-factor authentication.', 'wp-simple-firewall' );
+		}
 		return sprintf(
 			/* translators: %s: number of administrators */
 			_n(
-				'The administrator has two-factor authentication.',
+				'All %s administrators have two-factor authentication.',
 				'All %s administrators have two-factor authentication.',
 				$total,
 				'wp-simple-firewall'

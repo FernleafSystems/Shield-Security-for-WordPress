@@ -80,7 +80,7 @@ class SearchText {
 	 * that isn't.
 	 */
 	private function lower( string $text ) :string {
-		$text = \html_entity_decode( \strip_tags( $text ), \ENT_QUOTES, 'UTF-8' );
+		$text = \html_entity_decode( \wp_strip_all_tags( $text ), \ENT_QUOTES, 'UTF-8' );
 		if ( \class_exists( '\Normalizer' ) ) {
 			$text = \Normalizer::normalize( $text, \Normalizer::FORM_C ) ?: $text;
 		}
