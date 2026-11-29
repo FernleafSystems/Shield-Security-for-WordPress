@@ -31,6 +31,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 	private int $adminUserId;
 
+	private array $reportedKindsSnapshot = [];
+
 	public function set_up() {
 		parent::set_up();
 
@@ -42,10 +44,19 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->requireDb( 'events' );
 
 		$this->adminUserId = $this->loginAsSecurityAdmin();
+		// Configuration is left out: whether it is raised depends on the test site's settings.
+		$this->reportedKindsSnapshot = $this->snapshotSelectedOptions( [ MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS ] );
+		self::con()->opts
+			->optSet( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS, \array_values( \array_diff(
+				self::con()->opts->optDefault( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS ),
+				[ 'configuration' ]
+			) ) )
+			->store();
 		\delete_site_transient( 'update_plugins' );
 	}
 
 	public function tear_down() {
+		$this->restoreSelectedOptions( $this->reportedKindsSnapshot );
 		$this->removeCloakedPluginFixtureFilters();
 		$this->cleanupCloakedPluginFixtures();
 		$this->resetCloakedPluginFindingsCache();
