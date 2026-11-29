@@ -61,6 +61,8 @@ class PopularPluginsCompatibilityTestLaneTest extends TestCase {
 		$this->assertCommandContains( $runner, 'wp cron event run --due-now' );
 		$this->assertCompanionsPrecedeShieldInstall( $runner );
 		$this->assertSame( [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db', 'wordpress' ], $docker->calls[ 0 ][ 'sub_command' ] );
+		// The newest pinned plugins need PHP 8.3, whatever the default for other Docker lanes.
+		$this->assertSame( '8.3', $docker->calls[ 0 ][ 'env_overrides' ][ 'PHP_VERSION' ] ?? null );
 		$this->assertFileExists( Path::join( $artifactDir, PopularPluginsCompatibilityArtifacts::COMPANION_PLUGINS_FILE ) );
 		$this->assertFileExists( Path::join( $artifactDir, PopularPluginsCompatibilityArtifacts::ACTIVATION_RESULTS_FILE ) );
 	}
