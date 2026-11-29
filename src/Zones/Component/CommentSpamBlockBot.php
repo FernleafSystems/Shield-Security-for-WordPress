@@ -14,6 +14,17 @@ class CommentSpamBlockBot extends Base {
 		return __( 'Block the most common form of WordPress Comment SPAM.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Block bot comment spam', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: name of the bot detection feature */
+				__( 'Most comment spam comes from bots. %s spots them and blocks their comments, and real visitors aren\'t asked to do anything.', 'wp-simple-firewall' ),
+				self::con()->labels->getBrandName( 'silentcaptcha' )
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -24,7 +35,7 @@ class CommentSpamBlockBot extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				/* translators: %s: name of the bot detection feature */
 				sprintf( __( "%s isn't protecting your WP Comments against bot SPAM.", 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'silentcaptcha' ) ),
@@ -33,9 +44,5 @@ class CommentSpamBlockBot extends Base {
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

@@ -815,6 +815,87 @@ $aq-pro-bg: #f2ebfc;
 	}
 }
 
+// The configuration to-do's drawer. Each topic opens with a card per thing that calls it out, laid out as the
+// dashboard's status card is, then a card of the settings that put it right.
+.actions-queue-config {
+	gap: 16px;
+
+	&__callout {
+		background: #fffdf8;
+		display: flex;
+		gap: 1rem;
+		padding: 1.1rem 1.2rem 1.1rem 1.4rem;
+		position: relative;
+
+		&--critical {
+			background: #fffafa;
+		}
+
+		> .shield-card-accent {
+			bottom: 0;
+			height: auto;
+			left: 0;
+			position: absolute;
+			top: 0;
+			width: $card-accent-height;
+		}
+	}
+
+	&__copy {
+		min-width: 0;
+	}
+
+	&__heading {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	&__title {
+		color: #1d2327;
+		font-size: 0.95rem;
+		font-weight: 700;
+		line-height: 1.3;
+		margin: 0;
+	}
+
+	&__reason {
+		color: #646970;
+		font-size: 0.84rem;
+		line-height: 1.4;
+		margin: 0.3rem 0 0;
+	}
+
+	&__why {
+		color: #3c434a;
+		font-size: 0.84rem;
+		line-height: 1.5;
+		margin: 0.65rem 0 0;
+	}
+
+	&__settings {
+		padding: 0.5rem 1.2rem 0;
+
+		// The cards above say what no setting here puts right, so the panel doesn't repeat it above its settings.
+		.shield-panel-notices {
+			display: none;
+		}
+
+		.shield-options-rail-save {
+			border-top: 1px solid $aq-soft-line;
+			margin: 0.5rem -1.2rem 0;
+			padding: 0.75rem 1.2rem;
+		}
+	}
+
+	&__more {
+		display: flex;
+		justify-content: flex-end;
+		margin: 0;
+	}
+}
+
 .actions-queue-pill {
 	background: $aq-neutral-bg;
 	border-radius: 999px;

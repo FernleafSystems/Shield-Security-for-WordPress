@@ -128,7 +128,9 @@
 	background: #fffafa;
 }
 
-.operator-mode-overview__overall-icon {
+// Reusable as .shield-status-tile: an icon on a tile coloured by its status, as the Launchpad's status card has.
+.operator-mode-overview__overall-icon,
+.shield-status-tile {
 	align-items: center;
 	background: $badge-good-bg;
 	border-radius: 12px;

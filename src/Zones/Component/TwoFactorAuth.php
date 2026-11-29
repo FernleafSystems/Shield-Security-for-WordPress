@@ -23,6 +23,13 @@ class TwoFactorAuth extends Base {
 		return __( "It's best practice to protect user access with at least one 2FA method.", 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on two-factor authentication', 'wp-simple-firewall' ),
+			'why'    => __( 'With two-factor authentication, logging in takes a second check as well as the password, such as a code from an app on a phone, so a stolen password alone can\'t be used to log in. Turn on at least one method, then each person sets it up for their own account.', 'wp-simple-firewall' ),
+		];
+	}
+
 	public function configureRows() :array {
 		$generalStatus = $this->configureStatus();
 		$emailStatus = $this->emailConfigureStatus();
@@ -76,22 +83,22 @@ class TwoFactorAuth extends Base {
 	protected function status() :array {
 		$status = parent::status();
 		$providers = $this->usablePrimaryProviderNames();
-		$count = \count( $providers );
 
-		if ( $count === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = __( 'There are no usable primary 2FA providers.', 'wp-simple-firewall' );
-		}
-		elseif ( $count === 1 ) {
+		// No method at all is Important: a strong recommendation, not one Shield forces. These general settings
+		// aren't rated with the two-factor topic, so the app and passkey row raises it there too.
+		if ( $this->hasNoMethod() ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-			$status[ 'exp' ][] = sprintf(
-				/* translators: %s: name of the 2FA provider */
-				__( 'Only 1 usable primary 2FA provider is available: %s.', 'wp-simple-firewall' ),
-				$providers[ 0 ]
-			);
+			$status[ 'exp' ][] = $this->noMethodExplanation();
 		}
 		else {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+			if ( \count( $providers ) === 1 ) {
+				$status[ 'exp' ][] = sprintf(
+					/* translators: %s: name of the 2FA provider */
+					__( 'Only 1 usable primary 2FA provider is available: %s.', 'wp-simple-firewall' ),
+					$providers[ 0 ]
+				);
+			}
 		}
 
 		return $status;
@@ -104,24 +111,30 @@ class TwoFactorAuth extends Base {
 		$status = parent::status();
 		$emailVerificationStatus = ( new EmailDeliveryVerification() )->status();
 
+		// Each reason means email verification isn't in effect. That's only said while another method works.
 		if ( $emailVerificationStatus === EmailDeliveryVerification::STATUS_DISABLED ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Email-based verification is disabled.', 'wp-simple-firewall' ), 'enable_email_authentication' );
 		}
 		elseif ( $this->isTakenOut( Email::class, 'enable_email_authentication' ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->takenOutExplanation( Email::class );
 		}
 		elseif ( $emailVerificationStatus !== EmailDeliveryVerification::STATUS_VERIFIED ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = __( 'Email-based verification cannot be relied on until email delivery has been verified.', 'wp-simple-firewall' );
 		}
 		elseif ( !$this->hasEmailAudience() ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Email-based verification is enabled, but no user audience is allowed or enforced to use it.', 'wp-simple-firewall' ), 'two_factor_auth_user_roles' );
 		}
 		else {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+		}
+
+		// With no method at all, setting up email is one way to fix that, so it's Important with the rest.
+		if ( $status[ 'level' ] === EnumEnabledStatus::OFF && $this->hasNoMethod() ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 		}
 
 		return $status;
@@ -153,11 +166,11 @@ class TwoFactorAuth extends Base {
 			$takenOut[] = $this->takenOutExplanation( Yubikey::class );
 		}
 		elseif ( self::con()->opts->optIs( 'enable_yubikey', 'Y' ) ) {
-			$reasons[] = $this->explanationFixedBy( __( 'Yubikey OTP is enabled but the Yubico application credentials are incomplete.', 'wp-simple-firewall' ), 'yubikey_app_id' );
+			// Both credentials sit beneath the switch, so the switch is where this is put right: either may be missing.
+			$reasons[] = $this->explanationFixedBy( __( 'Yubikey OTP is enabled but the Yubico application credentials are incomplete.', 'wp-simple-firewall' ), 'enable_yubikey' );
 		}
-		else {
-			$reasons[] = $this->explanationFixedBy( __( 'Yubikey OTP is disabled.', 'wp-simple-firewall' ), 'enable_yubikey' );
-		}
+		// Yubikey and passkeys switched off aren't said: to have a method at all, email or an authenticator app is
+		// what's put forward.
 
 		if ( $this->isUsable( Passkey::class ) ) {
 			$usableProviders[] = Passkey::ProviderName();
@@ -170,25 +183,46 @@ class TwoFactorAuth extends Base {
 				? __( 'Passkeys are enabled but not currently usable.', 'wp-simple-firewall' )
 				: __( 'Passkeys are enabled but the current server does not support them.', 'wp-simple-firewall' );
 		}
-		else {
-			$reasons[] = $this->explanationFixedBy( __( 'Passkeys are disabled.', 'wp-simple-firewall' ), 'enable_passkeys' );
-		}
 
 		// A method that's switched off is a choice, so it doesn't matter while another works. One that something else
-		// has taken out isn't, so it's always said.
+		// has taken out isn't, so it's always said. Only having no method at all, email included, is raised.
 		if ( empty( $usableProviders ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ] = \array_merge( $takenOut, $reasons );
-		}
-		elseif ( !empty( $takenOut ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-			$status[ 'exp' ] = $takenOut;
+			if ( $this->hasNoMethod() ) {
+				$status[ 'level' ] = EnumEnabledStatus::OKAY;
+				\array_unshift( $status[ 'exp' ], $this->noMethodExplanation() );
+			}
+			else {
+				$status[ 'level' ] = EnumEnabledStatus::OFF;
+			}
 		}
 		else {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+			$status[ 'exp' ] = $takenOut;
 		}
 
 		return $status;
+	}
+
+	/**
+	 * No email or authenticator app that works, and neither Yubikey nor passkeys switched on and offered at login.
+	 * Switching either of those on is a choice made, so whether it's complete is said on its own, not raised here.
+	 */
+	private function hasNoMethod() :bool {
+		return empty( $this->usablePrimaryProviderNames() )
+			   && !$this->isSwitchedOnAndOffered( Yubikey::class, 'enable_yubikey' )
+			   && !$this->isSwitchedOnAndOffered( Passkey::class, 'enable_passkeys' );
+	}
+
+	/**
+	 * @param class-string<AbstractShieldProvider> $provider
+	 */
+	private function isSwitchedOnAndOffered( string $provider, string $switchOptKey ) :bool {
+		return self::con()->opts->optIs( $switchOptKey, 'Y' ) && self::con()->comps->mfa->isProviderOffered( $provider );
+	}
+
+	private function noMethodExplanation() :string {
+		return __( 'No two-factor authentication method is turned on and working.', 'wp-simple-firewall' );
 	}
 
 	private function hasEmailAudience() :bool {

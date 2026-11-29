@@ -13,4 +13,11 @@ class UnitTestOptionsComponent {
 	public function optGet( string $key ) :array {
 		return $this->values[ $key ] ?? [];
 	}
+
+	/**
+	 * @param mixed $value
+	 */
+	public function optIs( string $key, $value ) :bool {
+		return ( $this->values[ $key ] ?? null ) == $value;
+	}
 }

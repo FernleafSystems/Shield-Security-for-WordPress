@@ -29,10 +29,10 @@ class MfaBackupCodeDelete extends MfaUserConfigBase {
 			$success = true;
 		}
 
-		self::con()->admin_notices->addFlash( $msg, $this->getActiveWPUser(), !$success );
-
+		// Once removed, the profile section is drawn again without the code, which says all there is to say.
 		$this->response()->setPayload( [
-			'message' => $msg,
+			'message'    => $msg,
+			'show_toast' => !$success,
 		] )->setPayloadSuccess( $success );
 	}
 }

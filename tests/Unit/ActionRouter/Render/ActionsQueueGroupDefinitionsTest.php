@@ -141,6 +141,18 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 		$this->assertFalse( $definitions->isReviewMaintenanceAggregateGroupKey( 'maintenance' ) );
 	}
 
+	public function test_shields_own_todos_share_a_group_that_alone_starts_open() :void {
+		$definitions = new ActionsQueueGroupDefinitions();
+
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceGroupKeyForItemKey( 'scans_blocked' ) );
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceGroupKeyForItemKey( 'report_email' ) );
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceAggregateGroupKeys()[ 0 ] );
+		$this->assertTrue( ActionsQueueGroupDefinitions::startsOpen( 'maintenance_shield' ) );
+		foreach ( [ 'maintenance_system', 'maintenance_wordpress', 'wp_plugins_updates', 'malware' ] as $groupKey ) {
+			$this->assertFalse( ActionsQueueGroupDefinitions::startsOpen( $groupKey ), $groupKey );
+		}
+	}
+
 	public function test_summary_behaviour_is_centralized() :void {
 		$definitions = new ActionsQueueGroupDefinitions();
 

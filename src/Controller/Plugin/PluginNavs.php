@@ -665,9 +665,24 @@ class PluginNavs {
 				'drill_bucket'          => 'critical',
 			],
 			[
+				'key'                   => 'scans_blocked',
+				'zone'                  => 'maintenance',
+				'component_class'       => Component\ScansBlocked::class,
+				'availability_strategy' => 'always',
+				'drill_bucket'          => 'review',
+			],
+			[
 				'key'                   => 'report_email',
 				'zone'                  => 'maintenance',
 				'component_class'       => Component\ReportEmailChoice::class,
+				'availability_strategy' => 'always',
+				'drill_bucket'          => 'review',
+			],
+			[
+				// In Fix now instead while anything in Configure is Critical.
+				'key'                   => 'configuration',
+				'zone'                  => 'maintenance',
+				'component_class'       => Component\ConfigurationIssues::class,
 				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],

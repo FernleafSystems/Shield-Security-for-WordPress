@@ -13,7 +13,7 @@ const reportEmailPane = ( page ) => page.locator( '#ShieldSetupGuide [data-setup
 // The step's second way of saving: the button that belongs to the form holding the "use the site admin email" choice.
 const useSiteAdminEmail = ( page ) => reportEmailPane( page ).locator( '[type="submit"][form^="ReportEmailUseAdmin"]' );
 
-async function openReviewSection( page ) {
+async function openReviewHead( page ) {
 	await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
 	await new ActionsQueuePage( page ).showSectionsView();
 	const head = review( page ).locator( '[data-actions-queue-section-toggle="1"]' );
@@ -21,7 +21,11 @@ async function openReviewSection( page ) {
 		await head.click();
 	}
 	await expect( head ).toHaveAttribute( 'aria-expanded', 'true' );
-	// Review next's boxes start folded; open each to reach its items.
+}
+
+async function openReviewSection( page ) {
+	await openReviewHead( page );
+	// Review next's boxes start folded, except Shield's own; open each to reach its items.
 	const toggles = review( page ).locator( '[data-actions-queue-box-toggle][aria-expanded="false"]' );
 	while ( await toggles.count() > 0 ) {
 		await toggles.first().click();
@@ -50,10 +54,13 @@ test( 'the report email item leads Review next, cannot be ignored, and keeping t
 		await expectReportEmailStepCannotBeSkipped( page );
 		await openReviewSection( page );
 
+		// It's under Shield's own heading, which leads Review next.
 		await expect( review( page ).locator( '[data-actions-queue-box-toggle]' ).first() )
-		.toHaveAttribute( 'data-actions-queue-box-toggle', /report_email/ );
-		await expect( review( page ).locator( '[data-actions-queue-group-key^="report_email"] [data-actions-queue-maintenance-kind="ignore"]' ) )
-		.toHaveCount( 0 );
+		.toHaveAttribute( 'data-actions-queue-box-toggle', /maintenance_shield/ );
+		await expect( review( page ).locator( '[data-actions-queue-group-key="maintenance_shield"] a[href*="setup_step=report_email"]' ) )
+		.toHaveCount( 1 );
+		const reportEmailRow = review( page ).locator( '.actions-queue-row--item', { has: page.locator( 'a[href*="setup_step=report_email"]' ) } );
+		await expect( reportEmailRow.locator( '[data-actions-queue-maintenance-kind="ignore"]' ) ).toHaveCount( 0 );
 
 		await reportEmailLink( page ).click();
 		await expect( reportEmailPane( page ) ).toBeVisible();
@@ -62,6 +69,31 @@ test( 'the report email item leads Review next, cannot be ignored, and keeping t
 
 		await openReviewSection( page );
 		await expect( reportEmailLink( page ) ).toHaveCount( 0 );
+	} );
+} );
+
+test( "Shield's own heading starts open, the others folded, and a heading stays as it was left when the queue refreshes", async ( { page, fixtureApi } ) => {
+	await fixtureApi.withReportEmailHoldFixture( async () => {
+		await openReviewHead( page );
+		const shield = review( page ).locator( '[data-actions-queue-box-toggle="maintenance_shield"]' );
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( review( page ).locator(
+			'[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"]):not([data-actions-queue-box-toggle="maintenance_shield"])[aria-expanded="true"]'
+		) ).toHaveCount( 0 );
+
+		// Fold Shield's heading, open another, and ignore an item there: the queue refreshes in place.
+		await shield.click();
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'false' );
+		const folded = review( page ).locator( '[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"]):not([data-actions-queue-box-toggle="maintenance_shield"])[aria-expanded="false"]' );
+		test.skip( await folded.count() === 0, 'This site has no other heading in Review next.' );
+		await folded.first().click();
+		const ignores = review( page ).locator( '[data-actions-queue-maintenance-kind="ignore"]:visible' );
+		const before = await ignores.count();
+		test.skip( before === 0, 'This site has no other item to ignore.' );
+		await ignores.first().click();
+		await expect.poll( async () => ignores.count(), { timeout: 20_000 } ).toBe( before - 1 );
+
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'false' );
 	} );
 } );
 

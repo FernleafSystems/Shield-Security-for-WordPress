@@ -12,6 +12,10 @@ export class OffCanvasService extends BaseComponent {
 	static canvasTracker;
 	static offCanvasEl;
 	static rootOpenerEl;
+	/**
+	 * Which render is the current one: a response for any other arrived too late, as the drawer has moved on.
+	 */
+	static renderToken = 0;
 	static HISTORY_MODE_PUSH = 'push';
 	static HISTORY_MODE_REPLACE = 'replace';
 
@@ -34,15 +38,15 @@ export class OffCanvasService extends BaseComponent {
 			UiContentActivator.activateCurrentSubtree( OffCanvasService.offCanvasEl );
 		} );
 
+		// Closing leaves the drawers altogether, however it's closed: Back is the way to the one this was opened from.
+		// It's settled as the drawer starts to close, so a drawer opened while it closes is the one that counts.
+		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', () => {
+			OffCanvasService.canvasTracker = [];
+			OffCanvasService.renderToken++;
+		} );
+
 		OffCanvasService.offCanvasEl.addEventListener( 'hidden.bs.offcanvas', () => {
 			UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
-			OffCanvasService.canvasTracker.pop(); // remove the one we just closed.
-			if ( OffCanvasService.canvasTracker.length > 0 ) {
-				OffCanvasService.renderRequest(
-					OffCanvasService.canvasTracker[ OffCanvasService.canvasTracker.length - 1 ]
-				).finally();
-				return;
-			}
 
 			const openerEl = OffCanvasService.rootOpenerEl;
 			OffCanvasService.rootOpenerEl = null;
@@ -57,15 +61,39 @@ export class OffCanvasService extends BaseComponent {
 
 	static RenderCanvas( canvasProperties = {}, options = {} ) {
 		const request = ObjectOps.ObjClone( canvasProperties );
-		if ( OffCanvasService.canvasTracker.length === 0 ) {
+		const isOpen = OffCanvasService.canvasTracker.length > 0;
+		if ( !isOpen ) {
 			OffCanvasService.captureRootOpener( options.launcher );
 		}
-		OffCanvasService.updateHistory(
+		const historyMode = OffCanvasService.normalizeHistoryMode( options.historyMode );
+		OffCanvasService.updateHistory( request, historyMode );
+		// Opening one drawer from another moves forward into it.
+		return OffCanvasService.renderRequest(
 			request,
-			OffCanvasService.normalizeHistoryMode( options.historyMode )
+			isOpen && historyMode === OffCanvasService.HISTORY_MODE_PUSH ? 'forward' : ''
 		);
-		return OffCanvasService.renderRequest( request );
 	};
+
+	/**
+	 * Whether the drawer shown was opened from another, which Back returns to.
+	 */
+	static HasPrevious() {
+		return OffCanvasService.canvasTracker.length > 1;
+	}
+
+	/**
+	 * Returns to the drawer this one was opened from, drawn afresh.
+	 */
+	static Back() {
+		if ( OffCanvasService.HasPrevious() ) {
+			OffCanvasService.canvasTracker.pop();
+			return OffCanvasService.renderRequest(
+				OffCanvasService.canvasTracker[ OffCanvasService.canvasTracker.length - 1 ],
+				'back'
+			);
+		}
+		return Promise.resolve( false );
+	}
 
 	static captureRootOpener( launcher = null ) {
 		if ( OffCanvasService.isValidRootOpener( launcher ) ) {
@@ -106,7 +134,11 @@ export class OffCanvasService extends BaseComponent {
 		}
 	}
 
-	static renderRequest( request ) {
+	/**
+	 * @param {Object} request
+	 * @param {''|'forward'|'back'} transition which way the drawer moves, when it moves from one to another
+	 */
+	static renderRequest( request, transition = '' ) {
 		UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
 		BootstrapTooltips.DisposeTooltipsWithin( OffCanvasService.offCanvasEl );
 		OffCanvasService.offCanvasEl.replaceChildren( OffCanvasService.buildLoadingContent() );
@@ -116,10 +148,14 @@ export class OffCanvasService extends BaseComponent {
 			}
 		} );
 		OffCanvasService.bsCanvas.show();
+		const token = ++OffCanvasService.renderToken;
 
 		return ( new AjaxService() )
 		.send( request, false )
 		.then( ( resp ) => {
+			if ( token !== OffCanvasService.renderToken ) {
+				return false;
+			}
 			if ( resp?.success && typeof resp?.data?.html === 'string' ) {
 				OffCanvasService.offCanvasEl.classList.add( request.render_slug );
 				UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
@@ -129,6 +165,17 @@ export class OffCanvasService extends BaseComponent {
 					return OffCanvasService.handleRenderFailure(
 						'The requested panel could not be displayed.'
 					);
+				}
+				if ( OffCanvasService.HasPrevious() ) {
+					OffCanvasService.addBackButton();
+				}
+				if ( transition !== '' ) {
+					OffCanvasService.offCanvasEl.querySelector( '.offcanvas-body' )
+						?.classList.add( transition === 'back' ? 'offcanvas-body--back' : 'offcanvas-body--forward' );
+					// Keyboard focus moves with the drawer: to the way back, or on returning, to the drawer itself.
+					focusElement( transition === 'forward'
+						? OffCanvasService.offCanvasEl.querySelector( '.offcanvas-back' )
+						: OffCanvasService.offCanvasEl );
 				}
 				if ( OffCanvasService.offCanvasEl.classList.contains( 'show' ) ) {
 					UiContentActivator.activateBootstrapTabsWithin( OffCanvasService.offCanvasEl );
@@ -140,11 +187,32 @@ export class OffCanvasService extends BaseComponent {
 			return OffCanvasService.handleRenderFailure( OffCanvasService.extractErrorMessage( resp ) );
 		} )
 		.catch( ( error ) => {
+			if ( token !== OffCanvasService.renderToken ) {
+				return false;
+			}
 			console.log( error );
 			return OffCanvasService.handleRenderFailure(
 				'There was a problem displaying the page.'
 			);
 		} );
+	}
+
+	/**
+	 * A drawer opened from another starts its header with a way back, styled as its close button is.
+	 */
+	static addBackButton() {
+		const header = OffCanvasService.offCanvasEl.querySelector( '.offcanvas-header' );
+		if ( header instanceof HTMLElement && header.querySelector( '.offcanvas-back' ) === null ) {
+			const label = OffCanvasService.localizedString( 'back', 'Back' );
+			const back = document.createElement( 'button' );
+			back.type = 'button';
+			back.className = 'offcanvas-back';
+			back.setAttribute( 'aria-label', label );
+			back.title = label;
+			back.innerHTML = '<i class="bi bi-arrow-left" aria-hidden="true"></i>';
+			back.addEventListener( 'click', () => OffCanvasService.Back().finally() );
+			header.prepend( back );
+		}
 	}
 
 	static validateOffcanvasAccessibility() {

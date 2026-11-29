@@ -15,12 +15,24 @@ class PluginGeneral extends Base {
 		return __( 'Configure non-security related options of the plugin.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Check the source of visitor IP addresses', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( '%s uses each visitor\'s IP address to block attackers. With the current source, a visitor may be able to fake their address, so a block could miss them or catch someone else.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	protected function status() :array {
 		$status = parent::status();
 		$source = Services::Request()->getIpDetector()->getPublicRequestSource();
 
 		$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		if ( !\in_array( $source, [ 'REMOTE_ADDR', 'HTTP_CF_CONNECTING_IP' ], true ) ) {
+		// No source means no visitor to read one from, such as a scheduled run: nothing to judge.
+		if ( $source !== '' && !\in_array( $source, [ 'REMOTE_ADDR', 'HTTP_CF_CONNECTING_IP' ], true ) ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				/* translators: %s: name of the server setting the visitor IP address is read from */

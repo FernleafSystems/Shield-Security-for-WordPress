@@ -78,6 +78,7 @@ class AssetsCustomizer {
 						'strings' => [
 							'are_you_sure'         => __( 'Are you sure?', 'wp-simple-firewall' ),
 							'absolutely_sure'      => __( 'Are you absolutely sure?', 'wp-simple-firewall' ),
+							'back'                 => __( 'Back', 'wp-simple-firewall' ),
 							'cancel'               => __( 'Cancel', 'wp-simple-firewall' ),
 							'close'                => __( 'Close', 'wp-simple-firewall' ),
 							'confirm'              => __( 'Confirm', 'wp-simple-firewall' ),
@@ -477,6 +478,12 @@ class AssetsCustomizer {
 								'remove_selected_sites_confirm' => __( 'Remove selected sites from managed client sites? This affects this master site\'s authorization and records only; it does not change remote client configuration.', 'wp-simple-firewall' ),
 								'repair_site_confirm'          => __( 'Use this if this site is stuck failing to sync or has not updated after several tries. Shield will try again now.', 'wp-simple-firewall' ),
 								'retry_invitation_label'       => __( 'Retry invitation', 'wp-simple-firewall' ),
+								'select_all_label'             => __( 'Select all', 'wp-simple-firewall' ),
+								'deselect_all_label'           => __( 'Deselect all', 'wp-simple-firewall' ),
+								'filter_all'                   => __( 'All', 'wp-simple-firewall' ),
+								'filter_sync_label'            => __( 'Current Sync', 'wp-simple-firewall' ),
+								'filter_queue_label'           => __( 'Queue', 'wp-simple-firewall' ),
+								'filter_queue_any'             => __( 'Queue: any', 'wp-simple-firewall' ),
 							],
 							'vars' => [
 								'datatables_init' => ( new ForImportExportSites() )->buildRaw(),

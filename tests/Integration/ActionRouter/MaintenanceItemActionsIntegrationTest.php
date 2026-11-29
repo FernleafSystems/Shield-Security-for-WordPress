@@ -203,6 +203,7 @@ class MaintenanceItemActionsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_turning_a_kinds_alerts_off_stops_it_being_reported_and_keeps_what_was_ignored() :void {
 		$con = $this->requireController();
+		$con->opts->optSet( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS, MaintenanceIssueStateProvider::KINDS_THAT_CAN_BE_LEFT_OUT );
 		$pluginFiles = $this->requireAtLeastInstalledPlugins( 2 );
 		$inactive = ( new MaintenanceIssueStateProvider() )->currentIssueIdentifiersByKey()[ 'wp_plugins_inactive' ];
 		if ( empty( $inactive ) ) {
@@ -226,7 +227,7 @@ class MaintenanceItemActionsIntegrationTest extends ShieldIntegrationTestCase {
 		);
 		// The other kinds are untouched, in the setting's own order.
 		$this->assertSame(
-			[ 'wp_themes_updates', 'wp_plugins_inactive', 'wp_themes_inactive' ],
+			\array_values( \array_diff( MaintenanceIssueStateProvider::KINDS_THAT_CAN_BE_LEFT_OUT, [ 'wp_plugins_updates' ] ) ),
 			$con->opts->optGet( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS )
 		);
 

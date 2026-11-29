@@ -308,6 +308,8 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 			null,
 			null,
 			(object)[
+				// No settings, so nothing in Configure is called out and the configuration to-do has nothing to say.
+				'cfg'  => (object)[ 'configuration' => (object)[ 'options' => [] ] ],
 				'opts' => new UnitTestOptionsComponent( [
 					'ignored_maintenance_items' => \array_fill_keys( [
 						'default_admin_user',

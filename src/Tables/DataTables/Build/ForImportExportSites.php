@@ -4,6 +4,16 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build;
 
 class ForImportExportSites extends Base {
 
+	/**
+	 * This table draws its own filters, so it leaves out the standard filter panes' settings: with them present,
+	 * the panes would still be built, unseen.
+	 */
+	public function buildRaw() :array {
+		$raw = parent::buildRaw();
+		unset( $raw[ 'searchPanes' ] );
+		return $raw;
+	}
+
 	protected function getOrderColumnSlug() :string {
 		return 'url';
 	}
@@ -19,9 +29,6 @@ class ForImportExportSites extends Base {
 			'status',
 			'queue_status',
 			'sync_status',
-			'sync_state',
-			'status_key',
-			'queue_status_key',
 			'actions',
 			'updated_at',
 		];
@@ -29,108 +36,74 @@ class ForImportExportSites extends Base {
 
 	protected function getColumnDefs() :array {
 		return [
-			'url'                     => [
-				'data'        => [
+			'url'          => [
+				'data'       => [
 					'_'    => 'url_display',
 					'sort' => 'url',
 				],
-				'title'       => __( 'URL', 'wp-simple-firewall' ),
-				'className'   => 'url',
-				'orderable'   => true,
-				'searchable'  => true,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
+				'title'      => __( 'URL', 'wp-simple-firewall' ),
+				'className'  => 'url',
+				'orderable'  => true,
+				'searchable' => true,
+				'visible'    => true,
 			],
-			'profile'                 => [
-				'data'        => 'profile',
-				'title'       => __( 'Profile', 'wp-simple-firewall' ),
-				'className'   => 'profile',
-				'orderable'   => false,
-				'searchable'  => false,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
+			'profile'      => [
+				'data'       => 'profile',
+				'title'      => __( 'Profile', 'wp-simple-firewall' ),
+				'className'  => 'profile',
+				'orderable'  => false,
+				'searchable' => false,
+				'visible'    => true,
 			],
-			'status'                  => [
-				'data'        => [
+			'status'       => [
+				'data'       => [
 					'_'    => 'status',
 					'sort' => 'status',
 				],
-				'title'       => __( 'Registration', 'wp-simple-firewall' ),
-				'className'   => 'status',
-				'orderable'   => true,
-				'searchable'  => false,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
+				'title'      => __( 'Registration', 'wp-simple-firewall' ),
+				'className'  => 'status',
+				'orderable'  => true,
+				'searchable' => false,
+				'visible'    => true,
 			],
-			'queue_status'            => [
-				'data'        => [
+			'queue_status' => [
+				'data'       => [
 					'_'    => 'queue_status',
 					'sort' => 'queue_status',
 				],
-				'title'       => __( 'Queue', 'wp-simple-firewall' ),
-				'className'   => 'queue_status',
-				'orderable'   => true,
-				'searchable'  => false,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
+				'title'      => __( 'Queue', 'wp-simple-firewall' ),
+				'className'  => 'queue_status',
+				'orderable'  => true,
+				'searchable' => false,
+				'visible'    => true,
 			],
-			'sync_status'             => [
-				'data'        => [
+			'sync_status'  => [
+				'data'       => [
 					'_'    => 'sync_status',
 					'sort' => 'updated_at',
 				],
-				'title'       => __( 'Current Sync', 'wp-simple-firewall' ),
-				'className'   => 'sync_status',
-				'orderable'   => true,
-				'searchable'  => false,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
+				'title'      => __( 'Current Sync', 'wp-simple-firewall' ),
+				'className'  => 'sync_status',
+				'orderable'  => true,
+				'searchable' => false,
+				'visible'    => true,
 			],
-			'sync_state'              => [
-				'data'        => 'sync_state',
-				'title'       => __( 'Current Sync', 'wp-simple-firewall' ),
-				'className'   => 'sync_state',
-				'orderable'   => false,
-				'searchable'  => false,
-				'visible'     => false,
-				'searchPanes' => [ 'show' => true ],
+			'actions'      => [
+				'data'       => 'actions',
+				'title'      => '<span class="visually-hidden">'.esc_html__( 'Actions', 'wp-simple-firewall' ).'</span>',
+				'className'  => 'actions text-end',
+				'width'      => '5rem',
+				'orderable'  => false,
+				'searchable' => false,
+				'visible'    => true,
 			],
-			'status_key'              => [
-				'data'        => 'status_key',
-				'title'       => __( 'Registration', 'wp-simple-firewall' ),
-				'className'   => 'status_key',
-				'orderable'   => false,
-				'searchable'  => false,
-				'visible'     => false,
-				'searchPanes' => [ 'show' => true ],
-			],
-			'queue_status_key'        => [
-				'data'        => 'queue_status_key',
-				'title'       => __( 'Queue', 'wp-simple-firewall' ),
-				'className'   => 'queue_status_key',
-				'orderable'   => false,
-				'searchable'  => false,
-				'visible'     => false,
-				'searchPanes' => [ 'show' => true ],
-			],
-			'actions'                 => [
-				'data'        => 'actions',
-				'title'       => '',
-				'className'   => 'actions text-end',
-				'width'       => '5rem',
-				'orderable'   => false,
-				'searchable'  => false,
-				'visible'     => true,
-				'searchPanes' => [ 'show' => false ],
-			],
-			'updated_at'              => [
-				'data'        => 'updated_at',
-				'title'       => __( 'Updated At', 'wp-simple-firewall' ),
-				'className'   => 'updated_at',
-				'orderable'   => true,
-				'searchable'  => false,
-				'visible'     => false,
-				'searchPanes' => [ 'show' => false ],
+			'updated_at'   => [
+				'data'       => 'updated_at',
+				'title'      => __( 'Updated At', 'wp-simple-firewall' ),
+				'className'  => 'updated_at',
+				'orderable'  => true,
+				'searchable' => false,
+				'visible'    => false,
 			],
 		];
 	}

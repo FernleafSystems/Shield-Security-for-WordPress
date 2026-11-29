@@ -88,8 +88,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
  *   goal_links:list<array{label:string,href:string,icon_class:string,confirm:string}>
  * }
  * @phpstan-type ConfigureSearchResult array{
- *   type:'zone'|'option',
- *   icon_class:string,
+ *   type:'zone'|'topic'|'option',
  *   label:string,
  *   summary:string,
  *   path:string,

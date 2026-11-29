@@ -30,6 +30,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsF
  *   heading:string,
  *   icon_class:string,
  *   collapsible:bool,
+ *   starts_open:bool,
  *   two_columns:bool,
  *   entries:list<LandingEntry>,
  *   rows:list<HealthyRow>
@@ -55,10 +56,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsF
 class ActionsQueueLandingSectionsBuilder {
 
 	/**
-	 * Each kind of problem gets a box of its own: choosing a report email first while Shield holds alerts for it, then
-	 * the most serious. Anything else follows in the order it came.
+	 * Each kind of problem gets a box of its own: Shield's own to-dos first (choosing a report email, while Shield holds
+	 * alerts for it, and scans that can't run), then the most serious. Anything else follows in the order it came.
 	 */
-	private const KIND_ORDER = [ 'report_email', 'wordpress', 'malware', 'file_locker', 'vulnerabilities', 'plugins', 'themes' ];
+	private const KIND_ORDER = [ 'maintenance_shield', 'wordpress', 'malware', 'file_locker', 'vulnerabilities', 'plugins', 'themes' ];
 
 	/**
 	 * Housekeeping on plugins and themes closes a lane, always in this order, whatever each holds or has ignored.
@@ -300,7 +301,8 @@ class ActionsQueueLandingSectionsBuilder {
 			foreach ( $listed as $entry ) {
 				$boxes[] = $this->box(
 					'group', (string)$kind, '', '', $collapsible, $this->entries( [ $entry ] ), [],
-					\in_array( $kind, self::CLOSING_KIND_ORDER, true )
+					\in_array( $kind, self::CLOSING_KIND_ORDER, true ),
+					ActionsQueueGroupDefinitions::startsOpen( $entry[ 'group' ][ 'key' ] )
 				);
 			}
 		}
@@ -425,13 +427,14 @@ class ActionsQueueLandingSectionsBuilder {
 	 * @param list<HealthyRow>   $rows
 	 * @return LandingBox
 	 */
-	private function box( string $type, string $kind, string $heading, string $iconClass, bool $collapsible, array $entries, array $rows = [], bool $twoColumns = false ) :array {
+	private function box( string $type, string $kind, string $heading, string $iconClass, bool $collapsible, array $entries, array $rows = [], bool $twoColumns = false, bool $startsOpen = false ) :array {
 		return [
 			'type'        => $type,
 			'kind'        => $kind,
 			'heading'     => $heading,
 			'icon_class'  => $iconClass,
 			'collapsible' => $collapsible,
+			'starts_open' => $startsOpen,
 			'two_columns' => $twoColumns,
 			'entries'     => $entries,
 			'rows'        => $rows,

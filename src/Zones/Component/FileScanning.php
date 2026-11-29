@@ -14,20 +14,50 @@ class FileScanning extends Base {
 		return __( 'Regularly scan the WordPress filesystem for infections, suspicious code, or unexpected changes.', 'wp-simple-firewall' );
 	}
 
-	protected function configureStatus() :array {
+	public function attentionGuidance() :array {
+		if ( !$this->fileScanningStates()[ 'afs_enabled' ] ) {
+			$action = __( 'Turn on automatic file scanning', 'wp-simple-firewall' );
+		}
+		elseif ( $this->isTempFolderMissing() ) {
+			$action = __( 'Get plugin and theme file scanning working', 'wp-simple-firewall' );
+		}
+		else {
+			$action = __( 'Scan WordPress core, plugin and theme files', 'wp-simple-firewall' );
+		}
+		return [
+			'action' => $action,
+			'why'    => __( 'File scanning finds files that have been changed or added, such as malicious code slipped into a plugin. Without it, a hacked file can go unnoticed.', 'wp-simple-firewall' ),
+		];
+	}
+
+	/**
+	 * Plugin and theme files are compared using copies kept in a temporary folder. The fix is a setting in another
+	 * topic, so this is said about the file scanning panel as a whole. It only matters to a site whose plan scans
+	 * them and that has chosen to: without the folder, scanning them reads as off.
+	 */
+	private function isTempFolderMissing() :bool {
+		$con = self::con();
+		return !$con->cache_dir_handler->exists()
+			   && $con->caps->canScanPluginsThemesLocal()
+			   && !empty( \array_intersect( [ 'plugins', 'themes' ], $con->comps->scans->AFS()->getFileScanAreas() ) );
+	}
+
+	/**
+	 * Scanning off, or scanning nothing at all, is Critical. Scanning without any of the main areas is Important,
+	 * as is plugin and theme scanning failing because the temporary folder can't be made: a failure, not a choice.
+	 * Which other areas are scanned or repaired is only said.
+	 */
+	protected function status() :array {
 		$states = $this->fileScanningStates();
 		$status = parent::status();
+		$status[ 'level' ] = EnumEnabledStatus::GOOD;
 
 		if ( !$states[ 'afs_enabled' ] ) {
 			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = __( 'Automatic file scanning is disabled.', 'wp-simple-firewall' );
+			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Automatic file scanning is disabled.', 'wp-simple-firewall' ), 'enable_core_file_integrity_scan' );
 		}
-		elseif ( !self::con()->cache_dir_handler->exists()
-				 && ( self::con()->opts->optValueHasAccess( 'file_scan_areas', 'plugins' )
-					  || self::con()->opts->optValueHasAccess( 'file_scan_areas', 'themes' ) ) ) {
-			// Plugin and theme files are compared using copies kept in a temporary folder. The fix is a setting in
-			// another topic, so this is said about the file scanning panel as a whole. It only matters to a site
-			// whose plan scans them.
+		elseif ( $this->isTempFolderMissing() ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = sprintf(
 				/* translators: %s: plugin name */
 				__( "Plugin and theme files can't be scanned because %s couldn't create a temporary folder.", 'wp-simple-firewall' ),
@@ -42,38 +72,19 @@ class FileScanning extends Base {
 					static fn( array $definition ) :bool => !empty( $definition[ 'is_primary' ] )
 				)
 			) ) ) ) {
-				$status[ 'level' ] = EnumEnabledStatus::BAD;
+				$status[ 'level' ] = empty( \array_filter( $states[ 'scan_controls' ] ) )
+					? EnumEnabledStatus::BAD
+					: EnumEnabledStatus::OKAY;
 				$status[ 'exp' ][] = $this->explanationFixedBy( __( 'No primary WordPress file coverage is enabled.', 'wp-simple-firewall' ), 'file_scan_areas' );
 			}
 			elseif ( !empty( $this->unscannedAreasInPlan( $states[ 'scan_controls' ] ) ) ) {
-				$status[ 'exp' ][] = $this->explanationFixedBy( __( "It's recommended to scan all areas.", 'wp-simple-firewall' ), 'file_scan_areas' );
+				$status[ 'exp' ][] = $this->saidOnly( $this->explanationFixedBy( __( "It's recommended to scan all areas.", 'wp-simple-firewall' ), 'file_scan_areas' ) );
 			}
 		}
 
 		foreach ( $this->repairControlDefinitions() as $areaKey => $definition ) {
 			if ( empty( $states[ 'repair_controls' ][ $areaKey ] ) ) {
-				$status[ 'exp' ][] = $this->explanationFixedBy( $definition[ 'disabled_message' ], 'file_repair_areas' );
-			}
-		}
-
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	protected function status() :array {
-		$states = $this->fileScanningStates();
-		$status = parent::status();
-
-		$status[ 'level' ] = $states[ 'afs_enabled' ] ? EnumEnabledStatus::GOOD : EnumEnabledStatus::BAD;
-		foreach ( $this->scanControlDefinitions() as $areaKey => $definition ) {
-			if ( empty( $states[ 'scan_controls' ][ $areaKey ] ) ) {
-				$status[ 'exp' ][] = $definition[ 'disabled_message' ];
+				$status[ 'exp' ][] = $this->saidOnly( $this->explanationFixedBy( $definition[ 'disabled_message' ], 'file_repair_areas' ) );
 			}
 		}
 
@@ -135,41 +146,34 @@ class FileScanning extends Base {
 	/**
 	 * @return array<string,array{
 	 *   is_primary:bool,
-	 *   method:string,
-	 *   disabled_message:string
+	 *   method:string
 	 * }>
 	 */
 	private function scanControlDefinitions() :array {
 		return [
 			'malware_php' => [
-				'is_primary'       => true,
-				'method'           => 'isEnabledMalwareScanPHP',
-				'disabled_message' => __( "PHP files aren't scanned for malware.", 'wp-simple-firewall' ),
+				'is_primary' => true,
+				'method'     => 'isEnabledMalwareScanPHP',
 			],
 			'wp' => [
-				'is_primary'       => true,
-				'method'           => 'isScanEnabledWpCore',
-				'disabled_message' => __( "WordPress core files aren't scanned for corruption.", 'wp-simple-firewall' ),
+				'is_primary' => true,
+				'method'     => 'isScanEnabledWpCore',
 			],
 			'plugins' => [
-				'is_primary'       => true,
-				'method'           => 'isScanEnabledPlugins',
-				'disabled_message' => __( "Plugin files aren't scanned for corruption.", 'wp-simple-firewall' ),
+				'is_primary' => true,
+				'method'     => 'isScanEnabledPlugins',
 			],
 			'themes' => [
-				'is_primary'       => true,
-				'method'           => 'isScanEnabledThemes',
-				'disabled_message' => __( "Theme files aren't scanned for corruption.", 'wp-simple-firewall' ),
+				'is_primary' => true,
+				'method'     => 'isScanEnabledThemes',
 			],
 			'wpcontent' => [
-				'is_primary'       => false,
-				'method'           => 'isScanEnabledWpContent',
-				'disabled_message' => __( "/wp-content/ directory isn't scanned.", 'wp-simple-firewall' ),
+				'is_primary' => false,
+				'method'     => 'isScanEnabledWpContent',
 			],
 			'wproot' => [
-				'is_primary'       => false,
-				'method'           => 'isScanEnabledWpRoot',
-				'disabled_message' => __( "WP root directory isn't scanned.", 'wp-simple-firewall' ),
+				'is_primary' => false,
+				'method'     => 'isScanEnabledWpRoot',
 			],
 		];
 	}

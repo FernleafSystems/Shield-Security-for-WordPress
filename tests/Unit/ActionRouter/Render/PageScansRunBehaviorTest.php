@@ -21,7 +21,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	ServicesState,
 	UnitTestRequest
 };
-use FernleafSystems\Wordpress\Services\Core\Db;
+use FernleafSystems\Wordpress\Services\Core\{
+	Db,
+	General
+};
 
 class PageScansRunBehaviorTest extends BaseUnitTest {
 
@@ -160,8 +163,13 @@ class PageScansRunBehaviorTest extends BaseUnitTest {
 			}
 		};
 		ServicesState::installItems( [
-			'service_request' => new UnitTestRequest(),
-			'service_wpdb'    => $db,
+			'service_request'   => new UnitTestRequest(),
+			'service_wpdb'      => $db,
+			'service_wpgeneral' => new class extends General {
+				public function getAdminUrl( string $path = '', bool $wpmsOnly = false ) :string {
+					return '/wp-admin/'.$path;
+				}
+			},
 		] );
 		return $db;
 	}

@@ -240,6 +240,7 @@ class PluginOptionsSchemaTest extends TestCase {
 		$this->assertSame( true, $option['tracking_exclude'] ?? false );
 		$this->assertSame(
 			[
+				'scans_blocked',
 				'default_admin_user',
 				'admin_two_factor',
 				'wp_updates',
@@ -272,6 +273,7 @@ class PluginOptionsSchemaTest extends TestCase {
 		$this->assertSame( true, $option['tracking_exclude'] );
 		$this->assertSame(
 			[
+				'scans_blocked',
 				'default_admin_user',
 				'admin_two_factor',
 				'wp_updates',

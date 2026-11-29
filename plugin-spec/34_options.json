@@ -898,12 +898,17 @@
         ],
         "type": "multiple_select",
         "default": [
+            "configuration",
             "wp_plugins_updates",
             "wp_themes_updates",
             "wp_plugins_inactive",
             "wp_themes_inactive"
         ],
         "value_options": [
+            {
+                "value_key": "configuration",
+                "text": "Configuration issues"
+            },
             {
                 "value_key": "wp_plugins_updates",
                 "text": "Plugins with updates"
@@ -924,8 +929,8 @@
         "link_info": "",
         "link_blog": "",
         "name": "Review Next Items",
-        "summary": "Plugin And Theme Maintenance Items To Include In Review Next",
-        "description": "Choose which plugin and theme maintenance items the Actions Queue asks you to review. Items you leave out are no longer counted or reported anywhere."
+        "summary": "To-dos To Include In The Actions Queue",
+        "description": "Choose whether the Actions Queue reports configuration issues and plugin and theme to-dos. Items you leave out are no longer counted or reported anywhere."
     },
     {
         "key": "shieldbackups_status",
@@ -1023,6 +1028,7 @@
         "transferable": false,
         "type": "array",
         "default": {
+            "scans_blocked": [],
             "default_admin_user": [],
             "admin_two_factor": [],
             "wp_updates": [],
@@ -1756,7 +1762,8 @@
             "woocommerce",
             "tribe",
             "wpstatistics",
-            "iawp"
+            "iawp",
+            "shield"
         ],
         "type": "array",
         "link_info": "",

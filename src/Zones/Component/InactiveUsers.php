@@ -32,7 +32,7 @@ class InactiveUsers extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				$hasManualSuspend
 					? __( 'Only manual user suspension is available; users are not suspended automatically.', 'wp-simple-firewall' )

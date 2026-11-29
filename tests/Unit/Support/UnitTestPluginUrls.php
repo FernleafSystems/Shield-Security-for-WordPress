@@ -37,6 +37,10 @@ class UnitTestPluginUrls {
 		return empty( $zone ) ? $url : $url.'?zone='.$zone;
 	}
 
+	public function protectionLevel() :string {
+		return '/admin/zones/overview?tab=protection_level';
+	}
+
 	public function setupGuide() :string {
 		return '/admin/zones/overview?setup_guide=open';
 	}

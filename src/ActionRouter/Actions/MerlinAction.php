@@ -34,9 +34,10 @@ class MerlinAction extends BaseAction {
 		}
 
 		$this->response()->setPayload( [
-			'message'     => $msg,
-			'page_reload' => $response->data[ 'page_reload' ] ?? false,
-			'show_toast'  => true,
+			'message'      => $msg,
+			'page_reload'  => $response->data[ 'page_reload' ] ?? false,
+			'redirect_url' => $response->data[ 'redirect_url' ] ?? '',
+			'show_toast'   => true,
 		] )->setPayloadSuccess( $success );
 	}
 }

@@ -110,17 +110,68 @@
 	text-decoration: none;
 }
 
-.shield_ga_secret {
-  letter-spacing: 5px;
-  font-family: monospace;
-  font-size: 24px;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  padding: 0 7px;
-  background-color: whitesmoke;
+#ShieldUserProfileMFA .shield-mfa-start {
+	margin-top: 6px;
 }
 
-.shield_gacode {
-  text-align: center;
-  width: 350px
+#ShieldUserProfileMFA .button-link-delete {
+	margin-left: 6px;
+}
+
+#ShieldUserProfileMFA .shield-mfa-unavailable {
+	margin: 0;
+}
+
+#ShieldUserProfileMFA .shield-ga-steps {
+	margin: 0 0 0 1.5em;
+}
+
+#ShieldUserProfileMFA .shield-ga-steps li {
+	margin-bottom: 14px;
+}
+
+#ShieldUserProfileMFA .shield-SvgQrCode {
+	display: block;
+	margin: 8px 0 10px;
+}
+
+// A code to copy or type: set apart by its border and monospace, without standing out from the page.
+#ShieldUserProfileMFA .shield-mfa-code {
+	display: inline-block;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 15px;
+	letter-spacing: 0.08em;
+	padding: 4px 8px;
+	margin: 4px 4px 0 0;
+	border: 1px solid #8c8f94;
+	border-radius: 3px;
+	background: transparent;
+	vertical-align: middle;
+}
+
+#ShieldUserProfileMFA input.shield-mfa-code {
+	width: 25em;
+	max-width: 100%;
+	background: #fff;
+}
+
+#ShieldUserProfileMFA .shield_gacode {
+	width: 8em;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 16px;
+	letter-spacing: 0.2em;
+	margin-top: 6px;
+}
+
+#ShieldUserProfileMFA .shield-ga-steps .button {
+	margin-top: 6px;
+	vertical-align: middle;
+}
+
+#ShieldUserProfileMFA .notice.inline {
+	margin: 10px 0 0;
+}
+
+#ShieldUserProfileMFA .notice.inline p {
+	margin: 0.5em 0;
 }

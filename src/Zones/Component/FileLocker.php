@@ -21,68 +21,63 @@ class FileLocker extends Base {
 		return __( "Protect key WP core files that can't normally be protected.", 'wp-simple-firewall' );
 	}
 
-	protected function configureStatus() :array {
+	public function attentionGuidance() :array {
+		if ( !empty( $this->unmetRequirements() ) ) {
+			$action = __( 'Get File Locker working', 'wp-simple-firewall' );
+		}
+		elseif ( empty( $this->selectedLockedFiles() ) ) {
+			$action = __( 'Lock wp-config.php and your other critical files', 'wp-simple-firewall' );
+		}
+		else {
+			$action = __( 'Choose files File Locker can find', 'wp-simple-firewall' );
+		}
+		return [
+			'action' => $action,
+			'why'    => __( 'wp-config.php holds the database password and other secrets. File Locker spots any change to a locked file and lets you put the original back.', 'wp-simple-firewall' ),
+		];
+	}
+
+	protected function status() :array {
 		$toLock = $this->selectedLockedFiles();
 		$applicability = $this->applicability();
 		$status = parent::status();
+		// Nothing locked, or nothing it can lock, is Important. Which files are locked is only said.
+		$status[ 'level' ] = EnumEnabledStatus::GOOD;
 
 		if ( empty( $toLock ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'FileLocker is not configured for any files.', 'wp-simple-firewall' ), 'file_locker' );
 		}
 
+		// Files are chosen, but none of them can be found to lock: as good as nothing locked, and why is the fix.
+		$nothingLockable = !empty( $toLock )
+						   && empty( \array_filter( $toLock, fn( string $fileKey ) :bool => $applicability->isApplicable( $fileKey ) ) );
+		if ( $nothingLockable ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+		}
+
 		foreach ( $this->fileLockDefinitions() as $fileKey => $definition ) {
+			$isMissing = false;
 			if ( \in_array( $fileKey, $toLock, true ) ) {
 				// Selected, but File Locker can't find it: it isn't protected. A locked file that's gone also shows
 				// as a File Locker result to review.
-				$exp = $applicability->isServerSupported( $fileKey ) && !$applicability->isApplicable( $fileKey )
-					? $definition[ 'missing_message' ] : '';
+				$isMissing = $applicability->isServerSupported( $fileKey ) && !$applicability->isApplicable( $fileKey );
+				$exp = $isMissing ? $definition[ 'missing_message' ] : '';
 			}
 			else {
 				$exp = $fileKey === 'wpconfig' || $applicability->isApplicable( $fileKey ) ? $definition[ 'disabled_message' ] : '';
 			}
 
 			if ( $exp !== '' ) {
-				$status[ 'exp' ][] = $this->explanationFixedBy( $exp, 'file_locker' );
-				if ( $fileKey === 'wpconfig' ) {
-					$status[ 'level' ] = EnumEnabledStatus::BAD;
-				}
+				$exp = $this->explanationFixedBy( $exp, 'file_locker' );
+				$status[ 'exp' ][] = $nothingLockable && $isMissing ? $this->raisedInFull( $exp ) : $this->saidOnly( $exp );
 			}
 		}
 
-		// Whatever files are chosen, File Locker can't work without these.
+		// Whatever files are chosen, File Locker can't work without these, and choosing files doesn't change them.
 		foreach ( $this->unmetRequirements() as $requirement ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $requirement;
-		}
-
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	protected function status() :array {
-		$status = parent::status();
-		$toLock = $this->selectedLockedFiles();
-		$protected = $this->protectedFiles( $toLock );
-		if ( empty( $toLock ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-		elseif ( \in_array( 'wpconfig', $protected, true ) ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		else {
-			$status[ 'exp' ][] = __( "wp-config.php file isn't protected against tampering.", 'wp-simple-firewall' );
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-
-		if ( !\in_array( 'root_index', $protected, true ) ) {
-			$status[ 'exp' ][] = __( "Root index.php file isn't protected against tampering.", 'wp-simple-firewall' );
+			$status[ 'exp' ][] = $this->fixedByNoSetting( $requirement );
 		}
 
 		return $status;
@@ -125,15 +120,6 @@ class FileLocker extends Base {
 	 */
 	private function selectedLockedFiles() :array {
 		return self::con()->comps->file_locker->getFilesToLock();
-	}
-
-	/**
-	 * The selected files File Locker can actually protect: a selected file it can't find isn't protected.
-	 * @param list<string> $toLock
-	 * @return list<string>
-	 */
-	private function protectedFiles( array $toLock ) :array {
-		return \array_values( \array_filter( $toLock, fn( string $fileKey ) :bool => $this->applicability()->isApplicable( $fileKey ) ) );
 	}
 
 	/**

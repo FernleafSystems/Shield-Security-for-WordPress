@@ -214,6 +214,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 		$target = $item[ 'target' ];
 
 		switch ( $item[ 'key' ] ) {
+			case 'scans_blocked':
 			case 'report_email':
 			case 'default_admin_user':
 			case 'admin_two_factor':

@@ -423,6 +423,13 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 				'cfg'           => new class {
 					public array $paths = [ 'assets' => 'assets' ];
 
+					// No settings, so nothing in Configure is called out and the configuration to-do has nothing to say.
+					public object $configuration;
+
+					public function __construct() {
+						$this->configuration = (object)[ 'options' => [] ];
+					}
+
 					public array $properties = [
 						'slug_parent' => 'shield',
 						'slug_plugin' => 'security',

@@ -19,6 +19,10 @@ class FireEventsForChangedOpts {
 				if ( empty( $optDef ) || $optDef[ 'section' ] === 'section_hidden' ) {
 					continue;
 				}
+				// An option stored for the first time with its default value hasn't changed: it was the default already.
+				if ( $oldValue === null && self::con()->opts->optIs( $opt, $optDef[ 'default' ] ) ) {
+					continue;
+				}
 
 				$logValue = $valueFormatter->format( $optDef, self::con()->opts->optGet( $opt ) );
 				try {

@@ -19,51 +19,47 @@ class LoginProtectionForms extends Base {
 		return sprintf( __( 'Select which user forms should be protected against brute-force attacks.', 'wp-simple-firewall' ), self::con()->labels->Name );
 	}
 
-	protected function configureStatus() :array {
-		$state = $this->formProtectionState();
-		$status = parent::status();
-
-		if ( !$state[ 'protected_forms' ][ 'login' ] ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-		$unprotected = $this->unprotectedFormsExplanation( $state );
-		if ( $unprotected !== '' ) {
-			$status[ 'exp' ][] = $this->explanationFixedBy(
-				$unprotected,
-				$state[ 'wordpress_selected' ] ? 'bot_protection_locations' : 'user_form_providers'
-			);
-		}
-		if ( !$state[ 'cooldown_enabled' ] ) {
-			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Login cooldown is not limiting repeated login attempts.', 'wp-simple-firewall' ), 'login_limit_interval' );
-		}
-		if ( !empty( $state[ 'unprotected_providers' ] ) ) {
-			$status[ 'exp' ][] = $this->explanationFixedBy( sprintf(
-				/* translators: %s: comma-separated list of login form providers */
-				__( "Some installed third-party login forms aren't protected: %s", 'wp-simple-firewall' ),
-				\implode( ', ', $state[ 'unprotected_providers' ] )
-			), 'user_form_providers' );
-		}
-
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Protect your login forms from bots', 'wp-simple-firewall' ),
+			'why'    => __( 'Bots try password after password on login forms. Protecting a form stops bots before they can guess a password, and people logging in aren\'t asked to do anything.', 'wp-simple-firewall' ),
+		];
 	}
 
 	/**
-	 * @inheritDoc
+	 * The login form unprotected is Critical; other forms unprotected are Important. Login cooldown is only said.
 	 */
 	protected function status() :array {
 		$state = $this->formProtectionState();
 		$status = parent::status();
+		$status[ 'level' ] = EnumEnabledStatus::GOOD;
 
-		if ( $state[ 'protected_forms' ][ 'login' ] ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
+		$unprotected = $this->unprotectedFormsExplanation( $state );
+		if ( $unprotected !== '' ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$unprotected = $this->explanationFixedBy(
+				$unprotected,
+				$state[ 'wordpress_selected' ] ? 'bot_protection_locations' : 'user_form_providers'
+			);
+			// It names the login form when that's unprotected, and is Critical then; otherwise it's Important.
+			$status[ 'exp' ][] = $state[ 'protected_forms' ][ 'login' ]
+				? $this->raisedAtMost( $unprotected, EnumEnabledStatus::OKAY )
+				: $this->raisedInFull( $unprotected );
 		}
-		else {
-			$status[ 'level' ] = $state[ 'protected_forms' ][ 'register' ] ? EnumEnabledStatus::OKAY : EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $this->unprotectedFormsExplanation( $state );
+		if ( !$state[ 'cooldown_enabled' ] ) {
+			$status[ 'exp' ][] = $this->saidOnly( $this->explanationFixedBy( __( 'Login cooldown is not limiting repeated login attempts.', 'wp-simple-firewall' ), 'login_limit_interval' ) );
+		}
+		if ( !empty( $state[ 'unprotected_providers' ] ) ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'exp' ][] = $this->raisedAtMost( $this->explanationFixedBy( sprintf(
+				/* translators: %s: comma-separated list of login form providers */
+				__( "Some installed third-party login forms aren't protected: %s", 'wp-simple-firewall' ),
+				\implode( ', ', $state[ 'unprotected_providers' ] )
+			), 'user_form_providers' ), EnumEnabledStatus::OKAY );
+		}
+
+		if ( !$state[ 'protected_forms' ][ 'login' ] ) {
+			$status[ 'level' ] = EnumEnabledStatus::BAD;
 		}
 
 		return $status;
@@ -135,6 +131,11 @@ class LoginProtectionForms extends Base {
 		$wordpressSelected = \in_array( WordPress::Slug(), self::con()->comps->forms_users->getSelectedProviders(), true );
 		$installed = self::con()->comps->forms_users->getInstalled();
 		unset( $installed[ WordPress::Slug() ] );
+		// Third-party forms are protected only on a plan that includes them, by the same check that protects them.
+		// Without it they aren't something the site can act on, so they aren't raised.
+		if ( !self::con()->caps->canThirdPartyScanUsers() ) {
+			$installed = [];
+		}
 		$protectedForms = [
 			'login'    => $wordpressSelected && \in_array( 'login', $forms, true ),
 			'register' => $wordpressSelected && \in_array( 'register', $forms, true ),

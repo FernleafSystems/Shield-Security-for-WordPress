@@ -82,7 +82,7 @@ test( 'user-profile MFA controls expose the shared focus indicator', async ( { p
 		await expect( page.locator( '#ShieldUserProfileMFA' ) ).toBeVisible( { timeout: 20_000 } );
 
 		await expectVisibleFocusIndicator(
-			page.locator( '#ShieldUserProfileMFA .shield-gen-backup-login-code' ).first()
+			page.locator( '#ShieldUserProfileMFA .shield-ga-setup' ).first()
 		);
 	} );
 } );
