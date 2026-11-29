@@ -40,6 +40,11 @@ class WordPressPackageRuntimeHarness {
 
 	private string $defaultSitePort;
 
+	private ?string $phpVersion;
+
+	/**
+	 * @param ?string $phpVersion the lane's own PHP version, in place of the default all Docker lanes use
+	 */
 	public function __construct(
 		string $mode,
 		string $siteTitle,
@@ -51,7 +56,8 @@ class WordPressPackageRuntimeHarness {
 		?TestingEnvironmentResolver $environmentResolver = null,
 		?DockerComposeExecutor $dockerComposeExecutor = null,
 		?LocalSiteProbe $probe = null,
-		?PackageRuntimeLogScanner $logScanner = null
+		?PackageRuntimeLogScanner $logScanner = null,
+		?string $phpVersion = null
 	) {
 		$this->processRunner = $processRunner ?? new ProcessRunner();
 		$this->environmentResolver = $environmentResolver ?? new TestingEnvironmentResolver( $this->processRunner );
@@ -64,6 +70,7 @@ class WordPressPackageRuntimeHarness {
 		$this->defaultComposeProject = $defaultComposeProject;
 		$this->sitePortEnv = $sitePortEnv;
 		$this->defaultSitePort = $defaultSitePort;
+		$this->phpVersion = $phpVersion;
 	}
 
 	public function assertDockerReady( string $rootDir ) :void {
@@ -85,7 +92,7 @@ class WordPressPackageRuntimeHarness {
 		}
 
 		$envOverrides = $this->environmentResolver->buildDockerProcessEnvOverrides( $composeProject, true );
-		$envOverrides[ 'PHP_VERSION' ] = $this->environmentResolver->resolvePhpVersion( $rootDir );
+		$envOverrides[ 'PHP_VERSION' ] = $this->phpVersion ?? $this->environmentResolver->resolvePhpVersion( $rootDir );
 		$envOverrides[ 'SHIELD_LOCAL_SITE_DB_NAME' ] = $this->dbNameFromComposeProject( $composeProject );
 		$envOverrides[ 'SHIELD_LOCAL_SITE_PORT' ] = $sitePort;
 		$envOverrides[ 'SHIELD_LOCAL_SITE_PROFILE' ] = $this->mode;

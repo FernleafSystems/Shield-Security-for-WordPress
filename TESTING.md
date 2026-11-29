@@ -207,7 +207,7 @@ php bin/shield test:popular-plugins --package-zip=tmp/wp-simple-firewall-current
 
 What it proves:
 
-1. Starts a clean Docker WordPress site dedicated to this lane.
+1. Starts a clean Docker WordPress site dedicated to this lane, on PHP 8.3, which the newest releases of some pinned plugins need.
 2. Installs test-only MU fixtures to collect PHP/log errors using the same collector and scanner as the public upgrade lane.
 3. Reads the pinned 20-plugin known-good manifest from `tests/fixtures/popular-plugin-compat/plugin-slugs.json`; the original captured 100-plugin list is archived at `tests/fixtures/popular-plugin-compat/plugin-slugs-popular-100.json`.
 4. Installs and activates each companion plugin one at a time from WordPress.org.
