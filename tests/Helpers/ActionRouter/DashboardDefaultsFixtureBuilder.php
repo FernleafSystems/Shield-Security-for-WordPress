@@ -194,8 +194,12 @@ class DashboardDefaultsFixtureBuilder {
 
 		$updates = new \stdClass();
 		$controller = RuntimeTestState::controller();
+		// Configuration is kept ignored: whether it is raised depends on the test site's settings.
 		$controller->opts
-			->optSet( MaintenanceIssueStateProvider::OPT_KEY, ( new MaintenanceIssueStateProvider() )->defaultIgnoredItems() )
+			->optSet( MaintenanceIssueStateProvider::OPT_KEY, \array_merge(
+				( new MaintenanceIssueStateProvider() )->defaultIgnoredItems(),
+				[ 'configuration' => [ MaintenanceIssueStateProvider::SINGLETON_TOKEN ] ]
+			) )
 			->store();
 		RuntimeTestState::resetOptionsRuntimeCache();
 		$updates->response = [
