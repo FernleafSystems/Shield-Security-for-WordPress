@@ -13,12 +13,14 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  * @phpstan-import-type AttentionGroups from BuildAttentionItems
  * @phpstan-import-type AttentionItem from BuildAttentionItems
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
- * @phpstan-type ActionsQueueCardRow array{
- *   key:string,
- *   label:string,
- *   icon_class:string,
- *   severity:string,
- *   count:int
+ * @phpstan-type LaunchpadItem array{label:string,count:int,severity:string}
+ * @phpstan-type Launchpad array{
+ *   items:list<LaunchpadItem>,
+ *   more:int,
+ *   more_label:string,
+ *   queue_href:string,
+ *   queue_label:string,
+ *   heading:string
  * }
  * @phpstan-type DashboardStripSummary array{
  *   id:string,
@@ -34,6 +36,7 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  * @phpstan-type DashboardStrip array{
  *   overall:array{
  *     status:string,
+ *     icon:string,
  *     icon_class:string,
  *     title:string,
  *     summary:string,
@@ -44,9 +47,7 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *   summaries:list<DashboardStripSummary>
  * }
  * @phpstan-type ActionsQueueCardData array{
- *   summary:array{has_items:bool,total_items:int},
- *   queue_href:string,
- *   actions_queue_rows:list<ActionsQueueCardRow>,
+ *   launchpad:Launchpad,
  *   dashboard_strip:DashboardStrip
  * }
  */
@@ -67,19 +68,45 @@ class ActionsQueueCardDataBuilder {
 	}
 
 	/**
+	 * The Launchpad's status card, which Shield's dashboard and the WordPress Dashboard widget both show.
 	 * @param AttentionQuery $attentionQuery
 	 * @return ActionsQueueCardData
 	 */
 	public function build( array $attentionQuery ) :array {
-		$zoneGroups = $attentionQuery[ 'groups' ];
 		$entry = PluginNavs::defaultEntryForMode( PluginNavs::MODE_ACTIONS );
 		$queueHref = self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
 
 		return [
-			'summary'            => $this->getQueueSummary( $attentionQuery ),
-			'queue_href'         => $queueHref,
-			'actions_queue_rows' => $this->buildActionsQueueRows( $zoneGroups ),
-			'dashboard_strip'    => $this->buildDashboardStrip( $zoneGroups, $queueHref ),
+			'launchpad'       => $this->buildLaunchpad( $attentionQuery[ 'items' ], $queueHref ),
+			'dashboard_strip' => $this->buildDashboardStrip( $attentionQuery[ 'groups' ], $queueHref ),
+		];
+	}
+
+	/**
+	 * The most pressing queue groups, listed without links: the card has one way into the Actions Queue, which
+	 * lists every group with its own action.
+	 * @param list<AttentionItem> $attentionItems
+	 * @return Launchpad
+	 */
+	private function buildLaunchpad( array $attentionItems, string $queueHref ) :array {
+		$items = \array_values( \array_filter( $attentionItems, static fn( array $item ) :bool => $item[ 'count' ] > 0 ) );
+		$top = \array_map(
+			fn( array $item ) :array => [
+				'label'    => $item[ 'label' ],
+				'count'    => $item[ 'count' ],
+				'severity' => $this->normalizeSeverity( $item[ 'severity' ] ) === 'critical' ? 'critical' : 'warning',
+			],
+			\array_slice( $items, 0, 3 )
+		);
+
+		return [
+			'items'       => $top,
+			'more'        => \count( $items ) - \count( $top ),
+			/* translators: %s: number of further queue groups */
+			'more_label'  => __( 'and %s more', 'wp-simple-firewall' ),
+			'queue_href'  => $queueHref,
+			'queue_label' => __( 'Open Actions Queue', 'wp-simple-firewall' ),
+			'heading'     => __( 'Needs attention', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -153,6 +180,8 @@ class ActionsQueueCardDataBuilder {
 		return [
 			'overall'   => [
 				'status'           => $status,
+				// By name for the widget, which draws its icons inline, and as a font class for Shield's own pages.
+				'icon'             => $iconMap[ $status ],
 				'icon_class'       => self::con()->svgs->iconClass( $iconMap[ $status ] ),
 				'title'            => $title,
 				'summary'          => $summary,
@@ -290,74 +319,8 @@ class ActionsQueueCardDataBuilder {
 			: __( 'Routine items to review when you have time.', 'wp-simple-firewall' );
 	}
 
-	/**
-	 * @param AttentionQuery $attentionQuery
-	 * @return array{has_items:bool,total_items:int}
-	 */
-	private function getQueueSummary( array $attentionQuery ) :array {
-		$hasItems = !$attentionQuery[ 'summary' ][ 'is_all_clear' ];
-
-		return [
-			'has_items'   => $hasItems,
-			'total_items' => $attentionQuery[ 'summary' ][ 'total' ],
-		];
-	}
-
 	private function normalizeSeverity( string $severity ) :string {
 		$severity = sanitize_key( $severity );
 		return \in_array( $severity, self::VALID_SEVERITIES, true ) ? $severity : 'good';
-	}
-
-	/**
-	 * @param AttentionGroups $zoneGroups
-	 * @return list<ActionsQueueCardRow>
-	 */
-	private function buildActionsQueueRows( array $zoneGroups ) :array {
-		$rows = [];
-
-		foreach ( $zoneGroups[ 'scans' ][ 'items' ] as $item ) {
-			if ( $item[ 'count' ] < 1 ) {
-				continue;
-			}
-			$rows[] = $this->buildScanQueueRowFromAttentionItem( $item );
-		}
-
-		if ( $zoneGroups[ 'maintenance' ][ 'total' ] > 0 ) {
-			$rows[] = $this->buildMaintenanceQueueRow( $zoneGroups[ 'maintenance' ] );
-		}
-
-		return $rows;
-	}
-
-	/**
-	 * @param AttentionItem $item
-	 * @return ActionsQueueCardRow
-	 */
-	private function buildScanQueueRowFromAttentionItem( array $item ) :array {
-		$key = (string)$item[ 'key' ];
-
-		return [
-			'key'        => $key,
-			'label'      => (string)$item[ 'label' ],
-			'icon_class' => self::con()->svgs->iconClass( PluginNavs::actionsLandingScanRowIcon( $key ) ),
-			'severity'   => $this->normalizeSeverity( $item[ 'severity' ] ),
-			'count'      => $item[ 'count' ],
-		];
-	}
-
-	/**
-	 * @param AttentionGroup $maintenanceGroup
-	 * @return ActionsQueueCardRow
-	 */
-	private function buildMaintenanceQueueRow( array $maintenanceGroup ) :array {
-		$count = $maintenanceGroup[ 'total' ];
-
-		return [
-			'key'        => 'maintenance',
-			'label'      => __( 'To-dos', 'wp-simple-firewall' ),
-			'icon_class' => self::con()->svgs->iconClass( 'wrench' ),
-			'severity'   => $count > 0 ? 'warning' : 'good',
-			'count'      => $count,
-		];
 	}
 }

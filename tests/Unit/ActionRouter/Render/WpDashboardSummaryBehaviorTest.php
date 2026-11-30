@@ -75,96 +75,61 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_security_admin_disabled_renders_full_detail_for_wp_admin_request() :void {
+	/**
+	 * With no Security Admin PIN set, the widget is Shield's dashboard's own Launchpad card, from the same data.
+	 */
+	public function test_without_a_pin_the_widget_is_the_dashboards_card() :void {
 		$this->setSecurityAdminState( false, false );
+		$query = $this->criticalQuery();
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
+		$vars = $this->renderVars( new WpDashboardSummaryAttentionQueryTestDouble( $query ) );
 
-		$this->assertFullDetailContract( $renderData, [ 'malware' ] );
+		$this->assertSame( $this->expectedCard( $query ), $vars[ 'card' ] );
+		$this->assertNull( $vars[ 'pointer' ] );
 	}
 
-	public function test_security_admin_request_renders_full_detail_when_security_admin_enabled() :void {
+	public function test_a_security_admin_sees_the_dashboards_card() :void {
 		$this->setSecurityAdminState( true, true );
+		$query = $this->criticalQuery();
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
+		$vars = $this->renderVars( new WpDashboardSummaryAttentionQueryTestDouble( $query ) );
 
-		$this->assertFullDetailContract( $renderData, [ 'malware' ] );
-	}
-
-	public function test_security_admin_enabled_without_security_admin_request_renders_restricted_contract() :void {
-		$this->setSecurityAdminState( true, false );
-
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
-
-		$this->assertRestrictedContract( $renderData, true, 'warning' );
-
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [] ) ),
-			'getRenderData'
-		);
-
-		$this->assertRestrictedContract( $renderData, false, 'good' );
-	}
-
-	public function test_all_clear_says_how_many_items_are_ignored_only_where_the_queue_is_shown() :void {
-		$this->setSecurityAdminState( false, false );
-		$full = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [] ) ),
-			'getRenderData'
-		);
-
-		$this->assertFalse( $full[ 'flags' ][ 'has_items' ] );
-		$this->assertMatchesRegularExpression( '/\b3\b/', $full[ 'strings' ][ 'ignored' ] );
-
-		// With something waiting, nothing is claimed to be clear, so there's nothing to qualify.
-		$withItems = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
-		$this->assertSame( '', $withItems[ 'strings' ][ 'ignored' ] );
-
-		$this->setSecurityAdminState( true, false );
-		$restricted = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [] ) ),
-			'getRenderData'
-		);
-		$this->assertSame( '', $restricted[ 'strings' ][ 'ignored' ] );
+		$this->assertSame( $this->expectedCard( $query ), $vars[ 'card' ] );
+		$this->assertNull( $vars[ 'pointer' ] );
 	}
 
 	/**
-	 * The widget's headline is Shield's dashboard's own, so routine to-dos aren't called issues needing attention
-	 * in one place and "no security issues" in the other.
+	 * Without Security Admin access it only points to Shield: whether anything is waiting, with nothing of what it
+	 * is, and without building the card at all.
 	 */
-	public function test_headline_is_the_dashboards_own() :void {
-		$this->setSecurityAdminState( false, false );
-		$query = $this->attentionQuery( [], [
-			$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 10, 'warning', 'Inactive Plugins' ),
-		] );
+	public function test_without_security_admin_access_the_widget_only_points_to_shield() :void {
+		$this->setSecurityAdminState( true, false );
 
-		$renderData = $this->invokeNonPublicMethod( new WpDashboardSummaryAttentionQueryTestDouble( $query ), 'getRenderData' );
-		$overall = ( new ActionsQueueCardDataBuilder( new UnitTestActionsQueueIgnoredCounter( 2, 1 ) ) )
-			->build( $query )[ 'dashboard_strip' ][ 'overall' ];
+		$waiting = $this->renderVars( new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->criticalQuery() ) );
+		$clear = $this->renderVars( new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [] ) ) );
 
-		$this->assertSame( $overall[ 'title' ], $renderData[ 'strings' ][ 'status_label' ] );
-		$this->assertSame( $overall[ 'summary' ], $renderData[ 'strings' ][ 'subtitle' ] );
-		$this->assertSame( 'warning', $renderData[ 'vars' ][ 'shield_status' ] );
+		foreach ( [ $waiting, $clear ] as $vars ) {
+			$this->assertNull( $vars[ 'card' ] );
+			$this->assertSame( [ 'title', 'summary', 'href', 'link_label' ], \array_keys( $vars[ 'pointer' ] ) );
+			$this->assertSame( '/admin/home', $vars[ 'pointer' ][ 'href' ] );
+		}
+		$this->assertNotSame( $waiting[ 'pointer' ][ 'title' ], $clear[ 'pointer' ][ 'title' ] );
+		// Nothing of what's waiting: not its name, nor how many.
+		$pointerText = \implode( ' ', $waiting[ 'pointer' ] );
+		$this->assertStringNotContainsString( 'Malware', $pointerText );
+		$this->assertDoesNotMatchRegularExpression( '/\d/', $pointerText );
+	}
+
+	private function criticalQuery() :array {
+		return $this->attentionQuery( [ $this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ) ] );
+	}
+
+	private function expectedCard( array $query ) :array {
+		return ( new ActionsQueueCardDataBuilder( new UnitTestActionsQueueIgnoredCounter( 2, 1 ) ) )->build( $query );
+	}
+
+	private function renderVars( WpDashboardSummary $widget ) :array {
+		return $this->invokeNonPublicMethod( $widget, 'getRenderData' )[ 'vars' ];
 	}
 
 	private function attentionQuery( array $scanItems, array $maintenanceItems = [] ) :array {
@@ -215,29 +180,6 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 	private function setSecurityAdminState( bool $enabled, bool $isSecurityAdmin ) :void {
 		$this->controller->comps->sec_admin->enabled = $enabled;
 		$this->controller->this_req->is_security_admin = $isSecurityAdmin;
-	}
-
-	private function assertFullDetailContract( array $renderData, array $expectedRowKeys ) :void {
-		$this->assertTrue( $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_count' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_details' ] );
-		$this->assertSame( 'critical', $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 2, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( $expectedRowKeys, \array_column( $renderData[ 'vars' ][ 'rows' ], 'key' ) );
-		$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
-	}
-
-	private function assertRestrictedContract( array $renderData, bool $hasItems, string $expectedStatus ) :void {
-		$this->assertSame( $hasItems, $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_count' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_details' ] );
-		$this->assertSame( '/admin/home', $renderData[ 'hrefs' ][ 'cta' ] );
-		$this->assertSame( $expectedStatus, $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 0, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( [], $renderData[ 'vars' ][ 'rows' ] );
-		$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
 	}
 }
 

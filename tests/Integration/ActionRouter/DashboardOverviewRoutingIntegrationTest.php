@@ -305,7 +305,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertNotSame( '', $warning );
 		$this->assertSame( 'warning', (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'status' ] ?? '' ) );
-		$this->assertSame( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
+		// The counts stay, and the warning that results may lag follows them.
+		$this->assertStringEndsWith( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
 	}
 
 	public function test_operator_mode_landing_exposes_strict_strip_and_destination_contracts() :void {
@@ -316,7 +317,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertSame( [ 'overall', 'summaries' ], \array_keys( $strip ) );
 		$this->assertSame(
-			[ 'status', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text' ],
+			[ 'status', 'icon', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text', 'ignored_href' ],
 			\array_keys( $strip[ 'overall' ] )
 		);
 		$this->assertSame( [ 'scans', 'maintenance' ], \array_column( $strip[ 'summaries' ], 'id' ) );

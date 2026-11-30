@@ -61,8 +61,6 @@ class PageOperatorModeLanding extends BaseRender {
 		'block_xml',
 	];
 
-	private ?array $attentionQueryCache = null;
-
 	protected function getRenderData() :array {
 		$queueCard = $this->buildActionsQueueCardData();
 		$dashboardActivityChartData = $this->buildDashboardActivityChartData();
@@ -86,7 +84,7 @@ class PageOperatorModeLanding extends BaseRender {
 				'dashboard_recent_events_empty'     => __( 'Nothing to show yet. Security events will be listed here as they happen.', 'wp-simple-firewall' ),
 				'dashboard_launchpad_heading'       => __( 'Launchpad', 'wp-simple-firewall' ),
 				'dashboard_strip'                   => $queueCard[ 'dashboard_strip' ],
-				'launchpad'                         => $this->buildLaunchpadTopItems(),
+				'launchpad'                         => $queueCard[ 'launchpad' ],
 				'destination_cards'                 => $this->buildDestinationCards(),
 				'dashboard_task_guide'              => [ 'launcher' => $dashboardTaskGuideLauncher ],
 				'live_monitor'                      => $this->buildLiveMonitorVars(),
@@ -192,40 +190,10 @@ class PageOperatorModeLanding extends BaseRender {
 	}
 
 	/**
-	 * The most pressing queue groups, listed without links: the Launchpad has one way into the
-	 * Actions Queue, which lists every group with its own action.
-	 * @return array{items:list<array{label:string,count:int,severity:string}>,more:int,more_label:string,queue_href:string,queue_label:string,heading:string}
-	 */
-	private function buildLaunchpadTopItems() :array {
-		$items = \array_values( \array_filter(
-			$this->getAttentionQuery()[ 'items' ],
-			static fn( array $item ) :bool => $item[ 'count' ] > 0
-		) );
-		$top = \array_map(
-			static fn( array $item ) :array => [
-				'label'    => $item[ 'label' ],
-				'count'    => $item[ 'count' ],
-				'severity' => $item[ 'severity' ] === 'critical' ? 'critical' : 'warning',
-			],
-			\array_slice( $items, 0, 3 )
-		);
-
-		return [
-			'items'       => $top,
-			'more'        => \max( 0, \count( $items ) - \count( $top ) ),
-			/* translators: %s: number of further queue groups */
-			'more_label'  => __( 'and %s more', 'wp-simple-firewall' ),
-			'queue_href'  => self::con()->plugin_urls->actionsQueueScans(),
-			'queue_label' => __( 'Open Actions Queue', 'wp-simple-firewall' ),
-			'heading'     => __( 'Needs attention', 'wp-simple-firewall' ),
-		];
-	}
-
-	/**
 	 * @return ActionsQueueCardData
 	 */
 	protected function buildActionsQueueCardData() :array {
-		return ( new ActionsQueueCardDataBuilder() )->build( $this->getAttentionQuery() );
+		return ( new ActionsQueueCardDataBuilder() )->build( $this->buildAttentionQuery() );
 	}
 
 	/**
@@ -302,14 +270,6 @@ class PageOperatorModeLanding extends BaseRender {
 	private function modeHref( string $mode ) :string {
 		$entry = PluginNavs::defaultEntryForMode( $mode );
 		return self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
-	}
-
-	private function getAttentionQuery() :array {
-		if ( $this->attentionQueryCache === null ) {
-			$this->attentionQueryCache = $this->buildAttentionQuery();
-		}
-
-		return $this->attentionQueryCache;
 	}
 
 	protected function buildAttentionQuery() :array {

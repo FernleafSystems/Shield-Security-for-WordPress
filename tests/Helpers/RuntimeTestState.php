@@ -266,6 +266,8 @@ class RuntimeTestState {
 		}
 
 		unset( $opts->mod_opts_all, $opts->mod_opts_free, $opts->mod_opts_pro );
+		// Settings written here skip a real save, which is what tells the site query to work things out again.
+		self::controller()->comps->site_query->clearMemoized();
 	}
 
 	public static function resetMfaProviderCache() :void {

@@ -10,10 +10,60 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 	BuildScanFindings,
 	BuildScanRuntime
 };
+use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
+	PluginControllerInstaller,
+	UnitTestControllerFactory
+};
 
 class SiteQueryConTest extends BaseUnitTest {
+
+	/**
+	 * @var array<string,callable>
+	 */
+	private array $actions = [];
+
+	protected function setUp() :void {
+		parent::setUp();
+		UnitTestControllerFactory::install( null, null, (object)[
+			'cfg' => (object)[
+				'properties' => [
+					'slug_parent' => 'shield',
+					'slug_plugin' => 'security',
+				],
+			],
+		] );
+		$this->actions = [];
+		Functions\when( 'add_action' )->alias( function ( string $hook, callable $callback ) :void {
+			$this->actions[ $hook ] = $callback;
+		} );
+	}
+
+	protected function tearDown() :void {
+		PluginControllerInstaller::reset();
+		parent::tearDown();
+	}
+
+	/**
+	 * A save that changed settings can change what needs attention, so the request works it out again. A save that
+	 * changed nothing leaves it.
+	 */
+	public function test_a_settings_save_with_changes_clears_what_was_worked_out() :void {
+		$queryCon = new SiteQueryConMemoizationTestDouble();
+		$onSave = $this->actions[ 'shield-security-after_pre_options_store' ] ?? null;
+		$this->assertIsCallable( $onSave );
+
+		$queryCon->attention();
+		$onSave( false );
+		$queryCon->attention();
+		$this->assertSame( 1, $queryCon->calls[ 'attention' ] );
+
+		$onSave( true );
+		$queryCon->attention();
+		$this->assertSame( 2, $queryCon->calls[ 'attention' ] );
+	}
 
 	public function test_repeated_queries_hit_each_builder_once_until_cleared() :void {
 		$queryCon = new SiteQueryConMemoizationTestDouble();

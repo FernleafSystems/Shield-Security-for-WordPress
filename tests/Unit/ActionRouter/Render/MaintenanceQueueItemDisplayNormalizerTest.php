@@ -559,4 +559,8 @@ class MaintenanceQueueItemDisplayNormalizerTestDouble extends MaintenanceQueueIt
 	protected function buildMaintenanceIssueStateProvider() :MaintenanceIssueStateProvider {
 		return new UnitTestMaintenanceIssueStateProvider( $this->states );
 	}
+
+	protected function buildMaintenanceStates() :array {
+		return $this->buildMaintenanceIssueStateProvider()->buildStates();
+	}
 }

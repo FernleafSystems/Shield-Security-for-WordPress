@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 	BuildAttentionItems,
 	BuildLatestCompletedScanTimestamps,
@@ -14,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 
 /**
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
+ * @phpstan-import-type MaintenanceIssueState from MaintenanceIssueStateProvider
  * @phpstan-import-type OverviewQuery from BuildOverview
  * @phpstan-import-type RecentActivityQuery from BuildRecentActivity
  * @phpstan-import-type ScanFindingsQuery from BuildScanFindings
@@ -21,12 +24,26 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
  */
 class SiteQueryCon {
 
+	use PluginControllerConsumer;
+
 	/**
 	 * @var array<string,mixed>
 	 */
 	private array $memoized = [];
 
 	private ?SiteQueryCache $cache = null;
+
+	/**
+	 * Saving changed settings can change what needs attention, so what this request has worked out is worked out
+	 * again. Before this is first used there's nothing to forget.
+	 */
+	public function __construct() {
+		add_action( self::con()->prefix( 'after_pre_options_store' ), function ( $changed ) :void {
+			if ( $changed ) {
+				$this->clearMemoized();
+			}
+		} );
+	}
 
 	/**
 	 * Results kept between requests. Clearing the memoized queries leaves it alone: each entry knows when
@@ -105,6 +122,15 @@ class SiteQueryCon {
 	 */
 	public function scanRuntime() :array {
 		return $this->memoized[ 'scanRuntime' ] ??= $this->buildScanRuntime()->build();
+	}
+
+	/**
+	 * The to-do list, built once per request for everything on the page that reads it: the status counts, the
+	 * Actions Queue's lanes and tiles, and the count of ignored to-dos. Each build assesses every to-do afresh.
+	 * @return array<string,MaintenanceIssueState>
+	 */
+	public function maintenanceStates() :array {
+		return $this->memoized[ 'maintenanceStates' ] ??= ( new MaintenanceIssueStateProvider() )->buildStates();
 	}
 
 	public function clearMemoized() :void {
