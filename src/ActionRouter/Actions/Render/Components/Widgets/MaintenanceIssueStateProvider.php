@@ -471,10 +471,10 @@ class MaintenanceIssueStateProvider {
 
 			case 'wp_themes_inactive':
 				$description = \sprintf(
-					/* translators: %s: number of unused themes */
+					/* translators: %s: number of inactive themes */
 					_n(
-						'There is %s unused theme that should be uninstalled.',
-						'There are %s unused themes that should be uninstalled.',
+						'There is %s inactive theme. WordPress recommends keeping one as a fallback and removing the rest.',
+						'There are %s inactive themes. WordPress recommends keeping one as a fallback and removing the rest.',
 						$activeCount,
 						'wp-simple-firewall'
 					),

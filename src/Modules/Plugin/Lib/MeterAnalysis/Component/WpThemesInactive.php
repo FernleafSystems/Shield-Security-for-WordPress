@@ -38,8 +38,13 @@ class WpThemesInactive extends Base {
 	public function descUnprotected() :string {
 		$count = $this->countInactive();
 		return sprintf(
-			/* translators: %s: number of unused themes */
-			_n( 'There is %s unused theme that should be uninstalled.', 'There are %s unused themes that should be uninstalled.', $count, 'wp-simple-firewall' ),
+			/* translators: %s: number of inactive themes */
+			_n(
+				'There is %s inactive theme. WordPress recommends keeping one as a fallback and removing the rest.',
+				'There are %s inactive themes. WordPress recommends keeping one as a fallback and removing the rest.',
+				$count,
+				'wp-simple-firewall'
+			),
 			$count
 		);
 	}
