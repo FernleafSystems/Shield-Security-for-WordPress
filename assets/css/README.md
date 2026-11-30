@@ -51,7 +51,7 @@ The import order in `plugin-main.scss` matters. Follow this sequence:
 1. **Bootstrap color overrides** (`$primary`, `$secondary`, `$info`, `$warning`, `$danger`)
 2. **Bootstrap framework** (`~bootstrap/scss/bootstrap`)
 3. **Bootstrap Icons font** (`~bootstrap-icons/font/bootstrap-icons.css`)
-4. **Third-party vendor CSS** (DataTables, Select2, Intro.js, etc.)
+4. **Third-party vendor CSS** (DataTables, Select2, etc.)
 5. **Shared status variables** (`shield/_status-colors`) -- must come before any shield component
 6. **Shield component styles** (`shield/*.scss`)
 7. **General component styles** (`components/*.scss`)

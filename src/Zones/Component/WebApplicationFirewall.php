@@ -85,7 +85,7 @@ class WebApplicationFirewall extends Base {
 			'block_sql_queries'      => [ 'name' => __( 'SQL Queries', 'wp-simple-firewall' ), 'primary' => true, 'strong_only' => false ],
 			'block_field_truncation' => [ 'name' => __( 'Field Truncation', 'wp-simple-firewall' ), 'primary' => false, 'strong_only' => false ],
 			'block_php_code'         => [ 'name' => __( 'PHP Code', 'wp-simple-firewall' ), 'primary' => true, 'strong_only' => true ],
-			'block_aggressive'       => [ 'name' => __( 'Aggressive Scan', 'wp-simple-firewall' ), 'primary' => false, 'strong_only' => true ],
+			'block_aggressive'       => [ 'name' => __( 'Aggressive Rules', 'wp-simple-firewall' ), 'primary' => false, 'strong_only' => true ],
 		];
 	}
 }

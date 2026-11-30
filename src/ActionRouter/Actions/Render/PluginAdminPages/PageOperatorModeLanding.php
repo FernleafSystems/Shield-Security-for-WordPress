@@ -89,11 +89,6 @@ class PageOperatorModeLanding extends BaseRender {
 				'launchpad'                         => $this->buildLaunchpadTopItems(),
 				'destination_cards'                 => $this->buildDestinationCards(),
 				'dashboard_task_guide'              => [ 'launcher' => $dashboardTaskGuideLauncher ],
-				// The tour runs when asked for here, or from the setup guide's summary.
-				'dashboard_tour'                    => [
-					'href'  => self::con()->plugin_urls->dashboardTour(),
-					'label' => __( 'Take a 1-minute tour of the dashboard', 'wp-simple-firewall' ),
-				],
 				'live_monitor'                      => $this->buildLiveMonitorVars(),
 			],
 		];

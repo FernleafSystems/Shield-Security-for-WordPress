@@ -7,12 +7,13 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 	ActionsQueueGroupsBuilder,
 	BuildsActionsQueueLandingData
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Admin\AdminBarMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\NavMenuBuilder;
 
 /**
  * After something in the Actions Queue changes (an item ignored, a result fixed, a protection turned on), the
- * queue refreshes in place: the landing's lanes, its summary, and the sidebar's counts. With results open, the
- * open group comes too, so its heading follows.
+ * queue refreshes in place: the landing's lanes, its summary, and the counts in the sidebar and the admin bar. With
+ * results open, the open group comes too, so its heading follows.
  */
 class ActionsQueueRefresh extends BaseAction {
 
@@ -52,7 +53,8 @@ class ActionsQueueRefresh extends BaseAction {
 	 *   buckets_html:string,
 	 *   nav_status:string,
 	 *   nav_icon_class:string,
-	 *   nav_badges_html:string
+	 *   nav_badges_html:string,
+	 *   admin_bar_counters_html:string
 	 * }
 	 */
 	private function buildLandingRefresh() :array {
@@ -68,6 +70,7 @@ class ActionsQueueRefresh extends BaseAction {
 				->setTemplate( '/wpadmin/components/page/mode_badges.twig' )
 				->setData( [ 'badges' => $navState[ 'badges' ] ] )
 				->render(),
+			'admin_bar_counters_html' => ( new AdminBarMenu() )->attentionCounterMarkup(),
 		];
 	}
 

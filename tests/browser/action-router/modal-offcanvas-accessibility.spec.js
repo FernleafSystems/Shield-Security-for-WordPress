@@ -259,7 +259,6 @@ test( 'site authorization uses an accessible loaded offcanvas without submitting
 } );
 
 test( 'shared dynamic modal shell starts inert without a stale accessible name', async ( { page } ) => {
-	// Dashboard onboarding legitimately populates this shared shell before dismissing it.
 	await openShieldRoute( page, {
 		nav: 'reports',
 		nav_sub: 'overview',

@@ -7,7 +7,6 @@
 			</div>
 
 			<section class="operator-mode-overview__status shield-card"
-					 data-shield-tour="dashboard-actions"
 				         aria-label="{{ vars.dashboard_strip.overall.accessible_label }}">
 				<div class="operator-mode-overview__overall">
 					<div class="shield-card-accent status-{{ vars.dashboard_strip.overall.status }}"></div>
@@ -74,7 +73,6 @@
 					<a href="{{ card.href }}"
 					   class="operator-mode-overview__destination shield-card"
 					   data-mode="{{ card.mode|e('html_attr') }}"
-					   data-shield-tour="dashboard-{{ card.mode|e('html_attr') }}"
 					   aria-label="{{ card.accessible_label }}">
 						<div class="shield-card-accent accent-{{ card.accent }}"></div>
 						<span class="operator-mode-overview__destination-icon accent-{{ card.accent }}" aria-hidden="true">
@@ -111,9 +109,6 @@
 					</span>
 				</button>
 			</div>
-			<p class="dashboard-task-guide__tour">
-				<a href="{{ vars.dashboard_tour.href }}">{{ vars.dashboard_tour.label }}</a>
-			</p>
 		</section>
 
 		<section class="dashboard-activity-charts-section" aria-labelledby="dashboard-activity-charts-heading">

@@ -602,9 +602,9 @@
         "type": "checkbox",
         "link_info": "",
         "link_blog": "",
-        "name": "Aggressive Scan",
-        "summary": "Aggressively Block Data",
-        "description": "Employs a set of aggressive rules to detect and block malicious data submitted to your site. Warning - May cause an increase in false-positive firewall blocks."
+        "name": "Aggressive Rules",
+        "summary": "Block More Kinds Of Suspicious Request",
+        "description": "Adds stricter rules that block more kinds of suspicious data sent to your site than the other firewall rules do. Warning - Being stricter, they can sometimes block genuine visitors."
     },
     {
         "key": "enable_core_file_integrity_scan",

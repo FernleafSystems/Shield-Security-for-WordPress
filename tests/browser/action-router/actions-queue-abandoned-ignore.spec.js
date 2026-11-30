@@ -67,6 +67,9 @@ test( 'with every abandoned plugin ignored, the group stays in its lane, never p
 		const alertIcon = await queueIcon.getAttribute( 'class' );
 		const queueChip = page.locator( '[data-operator-step-tabs-list="1"] .operator-step-tabs__tab.is-active' );
 		await expect( queueChip ).toHaveAttribute( 'data-color-key', 'critical' );
+		// The counts beside the plugin's name in the admin bar are the sidebar's, and they change together.
+		const adminBarCritical = page.locator( '#wpadminbar [data-shield-attention-counters="1"] .shield-counter--issue' );
+		await expect( adminBarCritical ).toHaveCount( 1 );
 
 		await abandonedGroup( page ).locator( '[data-actions-queue-maintenance-all="ignore"]' ).click();
 		// Ignored isn't passing: the group stays where it was, with nothing left to do in it.
@@ -79,6 +82,8 @@ test( 'with every abandoned plugin ignored, the group stays in its lane, never p
 		await expect( queueItem ).not.toHaveAttribute( 'data-queue-status', 'critical' );
 		await expect( queueIcon ).not.toHaveClass( alertIcon );
 		await expect( queueChip ).not.toHaveAttribute( 'data-color-key', 'critical' );
+		await expect( queueItem.locator( '.mode-badge.status-critical' ) ).toHaveCount( 0 );
+		await expect( adminBarCritical ).toHaveCount( 0 );
 
 		// Ignored results count for nothing, in the sidebar or the admin bar. A fresh page also has to refresh in
 		// place once it restores one, without an earlier action in the same page having prepared the queue.
@@ -99,5 +104,7 @@ test( 'with every abandoned plugin ignored, the group stays in its lane, never p
 		await restoreButtons( page ).first().click();
 		await expect( allIgnoredGroup ).toHaveCount( 0, { timeout: 20_000 } );
 		await expect( ignoreButtons( page ) ).toHaveCount( 1 );
+		await expect( queueItem ).toHaveAttribute( 'data-queue-status', 'critical' );
+		await expect( adminBarCritical ).toHaveCount( 1 );
 	} );
 } );

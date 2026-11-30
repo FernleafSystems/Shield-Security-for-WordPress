@@ -99,8 +99,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			],
 			'block_aggressive' => [
 				'section'         => 'section_firewall_blocking_options',
-				'name'            => 'Aggressive Scan',
-				'summary'         => 'Aggressively Block Data',
+				'name'            => 'Aggressive Rules',
+				'summary'         => 'Block More Kinds Of Suspicious Request',
 				'description'     => [ 'Employs a set of aggressive rules to detect and block malicious data submitted to your site.' ],
 				'zone_comp_slugs' => [ 'web_application_firewall', 'module_firewall' ],
 			],
@@ -362,7 +362,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			}
 		}
 
-		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Scan' ], [
+		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Rules' ], [
 			'zone'        => 'firewall',
 			'row_key'     => 'web_application_firewall',
 			'config_item' => 'block_aggressive',
@@ -372,7 +372,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'row_key'     => 'web_application_firewall',
 				'config_item' => 'block_aggressive',
 			],
-			\json_decode( (string)( $optionResults[ 'Aggressive Scan' ][ 'focus_request_json' ] ?? '' ), true )
+			\json_decode( (string)( $optionResults[ 'Aggressive Rules' ][ 'focus_request_json' ] ?? '' ), true )
 		);
 		$this->assertResultHrefQueryMatches( $optionResults[ 'Firewall Blocks' ], [
 			'zone'        => 'reports_alerts',

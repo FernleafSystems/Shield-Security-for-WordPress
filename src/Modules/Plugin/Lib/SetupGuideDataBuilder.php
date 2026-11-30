@@ -209,7 +209,8 @@ class SetupGuideDataBuilder {
 			'skipped_count'   => $skippedCount,
 			'decided_count'   => $doneCount + $skippedCount,
 			'total'           => \count( $steps ),
-			'tour_href'       => self::con()->plugin_urls->dashboardTour(),
+			// What comes after setup: the Actions Queue, with whatever's left to put right, configuration included.
+			'queue_href'      => self::con()->plugin_urls->actionsQueueScans( '' ),
 			'merlin_action_json'  => ActionData::BuildJson( MerlinAction::class ),
 			'update_action_json'  => ActionData::BuildJson( SetupGuideUpdate::class ),
 			'refresh_action_json' => (string)\wp_json_encode( ActionData::BuildAjaxRender( SetupGuideBar::class ) ),
@@ -235,7 +236,7 @@ class SetupGuideDataBuilder {
 				'summary_col_step'   => __( 'Step', 'wp-simple-firewall' ),
 				'summary_col_status' => __( 'What it means for your site', 'wp-simple-firewall' ),
 				'summary_go_back' => __( 'Go back to this step', 'wp-simple-firewall' ),
-				'summary_tour'   => __( 'Take a 1-minute tour of the dashboard', 'wp-simple-firewall' ),
+				'summary_queue'  => __( 'Next: review your Actions Queue', 'wp-simple-firewall' ),
 				'finish'         => __( 'Finish', 'wp-simple-firewall' ),
 				'sidebar_label'  => __( 'Setup guide', 'wp-simple-firewall' ),
 				/* translators: %s: name of the next setup step */

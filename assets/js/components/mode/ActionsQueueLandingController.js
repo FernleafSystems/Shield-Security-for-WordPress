@@ -307,6 +307,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 
 		this.updateOperatorRootStep( landingRefresh.root_step_json );
 		this.updateSidebarCounts( landingRefresh );
+		this.updateAdminBarCounts( landingRefresh.admin_bar_counters_html );
 
 		if ( landingRefresh.has_drilldown_content === false ) {
 			const drilldown = this.rootEl.querySelector( '[data-actions-queue-section="drilldown"]' );
@@ -351,6 +352,18 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 		}
 		item.querySelector( '.mode-badges' )?.remove();
 		item.querySelector( '.mode-label' ).insertAdjacentHTML( 'afterend', landingRefresh.nav_badges_html );
+	}
+
+	/**
+	 * The admin bar beside the plugin's name shows the sidebar's counts, so they change together.
+	 * @param {string} countersHtml
+	 */
+	updateAdminBarCounts( countersHtml ) {
+		const counters = document.querySelector( '#wpadminbar [data-shield-attention-counters="1"]' );
+		if ( counters !== null ) {
+			counters.insertAdjacentHTML( 'afterend', countersHtml );
+			counters.remove();
+		}
 	}
 
 	/**

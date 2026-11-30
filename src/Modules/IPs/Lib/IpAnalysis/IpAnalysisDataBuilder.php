@@ -7,7 +7,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Data\Lib\GeoIP\LookupMeta;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Signals\BotSignalNames;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Signals\BotSignalsRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\Calculator\CalculateVisitorBotScores;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
+	IpRuleStatus,
+	UnblockConfirmation
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPReputation;
@@ -18,12 +21,12 @@ use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
  * @phpstan-type SignalRow array{key:string,name:string,when:string,score:int}
  * @phpstan-type IpAnalysisData array{
  *   ip:string,
- *   ip_rules:array{offenses:int,is_blocked:bool,is_bypass:bool,block_type:string},
+ *   ip_rules:array{offenses:int,is_blocked:bool,is_bypass:bool,block_type:string,unblock_confirm:string},
  *   identity:array{key:string,name:string},
  *   geo:array{country_code:string},
  *   rdns:array{is_available:bool,hostname:string},
  *   shieldnet_reputation:array{is_available:bool,score:?int},
- *   bot:array{is_available:bool,is_bot:bool,human_probability:int,local_score:int,bot_risk_score:int,human_threshold:int,bot_risk_threshold:int,is_high_bot_risk:bool},
+ *   bot:array{is_available:bool,has_history:bool,is_bot:bool,human_probability:int,local_score:int,bot_risk_score:int,human_threshold:int,bot_risk_threshold:int,is_high_bot_risk:bool},
  *   signals:array{total:int,positive_total:int,negative_total:int,positive_rows:list<SignalRow>,negative_rows:list<SignalRow>,rest_map:array<string,string>}
  * }
  */
@@ -38,7 +41,8 @@ class IpAnalysisDataBuilder {
 	public function build( string $ip ) :array {
 		$rules = $this->buildIpRules( $ip );
 		$bot = $this->buildBotAnalysis( $ip );
-		$signals = $this->buildSignals( $ip, $bot[ 'scores' ] );
+		$record = $this->loadSignalRecord( $ip );
+		$signals = $this->buildSignals( $bot[ 'scores' ], $record );
 
 		return [
 			'ip'                    => $ip,
@@ -47,6 +51,8 @@ class IpAnalysisDataBuilder {
 				'is_blocked' => $rules->isBlocked(),
 				'is_bypass'  => $rules->isBypass(),
 				'block_type' => $rules->isBlocked() ? (string)$rules->getBlockType() : '',
+				// What Unblock asks first, when unblocking the address unblocks a whole range.
+				'unblock_confirm' => $rules->isBlocked() ? ( new UnblockConfirmation() )->forStatus( $rules ) : '',
 			],
 			'identity'              => $this->buildIdentity( $ip, $rules ),
 			'geo'                   => [
@@ -56,6 +62,7 @@ class IpAnalysisDataBuilder {
 			'shieldnet_reputation'  => $this->buildShieldNetReputation( $ip ),
 			'bot'                   => [
 				'is_available'       => $bot[ 'is_available' ],
+				'has_history'        => $this->hasSignalHistory( $bot[ 'scores' ], $record ),
 				'is_bot'             => $bot[ 'is_bot' ],
 				'human_probability'  => $bot[ 'human_probability' ],
 				'local_score'        => $bot[ 'local_score' ],
@@ -218,11 +225,33 @@ class IpAnalysisDataBuilder {
 	}
 
 	/**
+	 * Whether Shield has seen anything of the address: any signal of something it did, with a time recorded. With
+	 * none, every such signal reads "Never Recorded" and the score is made only of what hasn't happened, so the address
+	 * has no rating at all. Being blocked, unblocked or whitelisted isn't something the address did: those times come
+	 * from IP rules, such as a blocked range the address sits in, so they don't count.
+	 * @param array<string,int> $scores
+	 */
+	protected function hasSignalHistory( array $scores, ?BotSignalRecord $record ) :bool {
+		return !empty( $record ) && !empty( \array_filter(
+			\array_keys( $scores ),
+			fn( $scoreKey ) :bool => !$this->isUntimedSignal( (string)$scoreKey )
+									 && !\in_array( $scoreKey, [ 'blocked', 'unblocked', 'bypass' ], true )
+									 && !empty( $record->{$scoreKey.'_at'} )
+		) );
+	}
+
+	/**
+	 * Signals that are about the address itself rather than something it did, so they have no time of their own.
+	 */
+	private function isUntimedSignal( string $scoreKey ) :bool {
+		return \in_array( $scoreKey, [ 'known', 'created' ], true );
+	}
+
+	/**
 	 * @param array<string,int> $scores
 	 * @return array{total:int,positive_total:int,negative_total:int,positive_rows:list<array{key:string,name:string,when:string,score:int}>,negative_rows:list<array{key:string,name:string,when:string,score:int}>,rest_map:array<string,string>}
 	 */
-	protected function buildSignals( string $ip, array $scores ) :array {
-		$record = $this->loadSignalRecord( $ip );
+	protected function buildSignals( array $scores, ?BotSignalRecord $record ) :array {
 		$positiveRows = [];
 		$negativeRows = [];
 		$restMap = [];
@@ -296,7 +325,7 @@ class IpAnalysisDataBuilder {
 	protected function signalTimestampLabel( string $scoreKey, ?BotSignalRecord $record ) :string {
 		$column = $scoreKey.'_at';
 		if ( empty( $record ) || empty( $record->{$column} ) ) {
-			return \in_array( $scoreKey, [ 'known', 'created' ], true )
+			return $this->isUntimedSignal( $scoreKey )
 				? __( 'N/A', 'wp-simple-firewall' )
 				: __( 'Never Recorded', 'wp-simple-firewall' );
 		}

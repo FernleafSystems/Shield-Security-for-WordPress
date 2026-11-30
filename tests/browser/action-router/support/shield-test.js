@@ -64,15 +64,9 @@ async function loginAndWriteStorageState( browser, lane ) {
 	await context.close();
 }
 
-async function clearIntroJsLayers( page ) {
+async function clearOverlayLayers( page ) {
 	await page.evaluate( () => {
 		const selectors = [
-			'.introjs-overlay',
-			'.introjs-helperLayer',
-			'.introjs-tooltipReferenceLayer',
-			'.introjs-disableInteraction',
-			'.introjs-tooltip',
-			'.introjs-hints',
 			'.modal-backdrop',
 			'.modal.show',
 		];
@@ -93,8 +87,6 @@ async function dismissBlockingDialogs( page ) {
 	const closeButtons = [
 		'.modal.show .btn-close',
 		'.modal.show [data-bs-dismiss="modal"]',
-		'.introjs-skipbutton',
-		'.introjs-donebutton',
 	];
 
 	for ( const selector of closeButtons ) {
@@ -107,7 +99,6 @@ async function dismissBlockingDialogs( page ) {
 
 	const hasOverlay = (
 		( await page.$( '.modal.show' ) ) ||
-		( await page.$( '.introjs-overlay' ) ) ||
 		( await page.$( '.modal-backdrop' ) )
 	) !== null;
 	if ( hasOverlay ) {
@@ -115,7 +106,7 @@ async function dismissBlockingDialogs( page ) {
 		await page.waitForTimeout( 250 );
 	}
 
-	await clearIntroJsLayers( page );
+	await clearOverlayLayers( page );
 }
 
 async function loginIfNeeded( page ) {

@@ -28,8 +28,9 @@ export class IpAnalyse extends BaseAutoExecComponent {
 		shieldEventsHandler_Main.add_Click( '.ip_analyse_action', async ( targetEl ) => {
 			const dataset = targetEl.dataset;
 			const dialog = shieldServices.dialog();
+			// An action that does more than it says, such as unblocking a whole range, asks its own question.
 			const confirmed = await dialog.confirm( {
-				message: shieldStrings.string( 'are_you_sure' ),
+				message: dataset[ 'confirmMessage' ] || shieldStrings.string( 'are_you_sure' ),
 				confirmLabel: dialog.resolveConfirmLabel( targetEl ),
 				danger: isDangerousIpAction( dataset[ 'ip_action' ] ),
 				launcher: targetEl,

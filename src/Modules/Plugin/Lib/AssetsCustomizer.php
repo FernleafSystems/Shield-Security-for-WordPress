@@ -40,19 +40,9 @@ class AssetsCustomizer {
 	}
 
 	protected function run() {
-		add_filter( 'shield/custom_enqueue_assets', fn( $assets ) => $this->buildCustomEnqueueAssets( $assets ) );
-
 		add_filter( 'shield/custom_localisations', function ( $locals, $hook = '', $handles = [] ) {
 			return $this->buildCustomLocalisations( $locals, $hook, $handles );
 		}, 10, 3 );
-	}
-
-	private function buildCustomEnqueueAssets( $assets ) :array {
-		$assets = $this->normalizeStringList( $assets );
-		if ( $this->isPluginOnboardingRequired() && !\in_array( 'plugin_onboarding', $assets, true ) ) {
-			$assets[] = 'plugin_onboarding';
-		}
-		return $assets;
 	}
 
 	private function buildCustomLocalisations( $locals, $hook = '', $handles = [] ) :array {
@@ -562,24 +552,6 @@ class AssetsCustomizer {
 					];
 				},
 			],
-			'plugin_onboarding' => [
-				'key'      => 'plugin_onboarding',
-				'required' => $this->isPluginOnboardingRequired(),
-				'handles'  => [
-					'plugin_onboarding',
-				],
-				'data'    => function () {
-					$tourManager = new TourManager();
-					return [
-						'ajax' => [
-							'finished' => ActionData::Build( Actions\PluginMarkTourFinished::class ),
-						],
-						'vars' => [
-							'tour' => $tourManager->getTour(),
-						]
-					];
-				},
-			],
 			'traffic'          => [
 				'key'     => 'traffic',
 				'handles' => [
@@ -690,10 +662,6 @@ class AssetsCustomizer {
 				 || ( self::con()->comps->opts_lookup->ipSource() === 'AUTO_DETECT_IP' && $since > \DAY_IN_SECONDS )
 				 || ( Services::WpUsers()->isUserAdmin() && !empty( $req->query( 'shield_check_ip_source' ) ) )
 		);
-	}
-
-	private function isPluginOnboardingRequired() :bool {
-		return ( ( new TourManager() )->getTour()[ 'is_available' ] ?? false ) === true;
 	}
 
 	/**

@@ -8,7 +8,6 @@ module.exports = [
 			'assets/js/components/general/MiscHooks.js',
 			'assets/js/components/general/SilentCaptcha.js',
 			'assets/js/plugin-silentcaptcha.js',
-			'assets/js/components/general/Tours.js',
 			'assets/js/components/ui/ShieldA11y.js',
 			'assets/js/components/tables/ActivityLogMetaPopover.js',
 			'assets/js/components/tables/InvestigationTable.js',

@@ -189,7 +189,7 @@ class SecurityProfilesCon {
 						'item_key' => 'transgression_limit',
 						'opt_key'  => 'transgression_limit',
 						'value'    => null,
-						'title'    => __( 'Strikes before an IP address is blocked', 'wp-simple-firewall' ),
+						'title'    => __( 'Offenses before an IP address is blocked', 'wp-simple-firewall' ),
 					],
 					[
 						'item_key' => 'auto_expire',
