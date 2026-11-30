@@ -28,6 +28,8 @@ class ActionsQueueRefresh extends BaseAction {
 	}
 
 	protected function exec() {
+		// The queue is where things are put right, so what it shows next is worked out afresh.
+		self::con()->comps->site_query->requireFreshStatus();
 		$payload = [
 			'landing_refresh' => $this->buildLandingRefresh(),
 		];

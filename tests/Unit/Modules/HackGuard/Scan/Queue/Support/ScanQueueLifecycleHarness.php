@@ -18,7 +18,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\BaseScanActionVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	CacheStore\CacheStoreTestCacheDir,
 	PluginControllerInstaller,
-	ServicesState
+	ServicesState,
+	UnitTestSiteQueryCon
 };
 use FernleafSystems\Wordpress\Services\Core\{
 	CoreFileHashes,
@@ -289,6 +290,7 @@ class ScanQueueLifecycleHarness {
 		];
 		$this->queueComponent->scansComponent = new LifecycleScansComponent( $this->itemsByScan );
 		$controller->comps = (object)[
+			'site_query'   => new UnitTestSiteQueryCon(),
 			'scans'        => $this->queueComponent->scansComponent,
 			'scans_queue'  => $this->queueComponent,
 			'events'       => new LifecycleEventsComponent(),

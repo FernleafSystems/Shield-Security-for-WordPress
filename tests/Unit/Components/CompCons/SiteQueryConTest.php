@@ -8,7 +8,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 	BuildOverview,
 	BuildRecentActivity,
 	BuildScanFindings,
-	BuildScanRuntime
+	BuildScanRuntime,
+	StatusChanges
 };
 use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
@@ -21,9 +22,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 class SiteQueryConTest extends BaseUnitTest {
 
 	/**
-	 * @var array<string,callable>
+	 * @var array<string,mixed>
 	 */
-	private array $actions = [];
+	private array $transients = [];
+
+	private SiteQueryConStatusChangesDouble $changes;
 
 	protected function setUp() :void {
 		parent::setUp();
@@ -35,9 +38,13 @@ class SiteQueryConTest extends BaseUnitTest {
 				],
 			],
 		] );
-		$this->actions = [];
-		Functions\when( 'add_action' )->alias( function ( string $hook, callable $callback ) :void {
-			$this->actions[ $hook ] = $callback;
+		$this->transients = [];
+		$this->changes = new SiteQueryConStatusChangesDouble();
+		Functions\when( 'wp_salt' )->justReturn( 'test-salt' );
+		Functions\when( 'get_transient' )->alias( fn( string $key ) => $this->transients[ $key ] ?? false );
+		Functions\when( 'set_transient' )->alias( function ( string $key, $value ) :bool {
+			$this->transients[ $key ] = $value;
+			return true;
 		} );
 	}
 
@@ -46,26 +53,92 @@ class SiteQueryConTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	/**
-	 * A save that changed settings can change what needs attention, so the request works it out again. A save that
-	 * changed nothing leaves it.
-	 */
-	public function test_a_settings_save_with_changes_clears_what_was_worked_out() :void {
-		$queryCon = new SiteQueryConMemoizationTestDouble();
-		$onSave = $this->actions[ 'shield-security-after_pre_options_store' ] ?? null;
-		$this->assertIsCallable( $onSave );
+	public function test_a_status_is_kept_for_later_requests_until_something_it_is_worked_out_from_changes() :void {
+		$this->request()->attention();
 
-		$queryCon->attention();
-		$onSave( false );
-		$queryCon->attention();
-		$this->assertSame( 1, $queryCon->calls[ 'attention' ] );
+		$later = $this->request();
+		$later->attention();
+		$this->assertSame( 0, $later->calls[ 'attention' ] );
 
-		$onSave( true );
-		$queryCon->attention();
-		$this->assertSame( 2, $queryCon->calls[ 'attention' ] );
+		$later->statusChanged();
+		$later->attention();
+		$this->assertSame( 1, $later->calls[ 'attention' ] );
 	}
 
-	public function test_repeated_queries_hit_each_builder_once_until_cleared() :void {
+	public function test_a_kept_status_is_used_for_two_minutes_at_most() :void {
+		$first = $this->request();
+		$first->time = 10*SiteQueryCon::STATUS_KEPT_FOR;
+		$first->attention();
+
+		$sameWindow = $this->request();
+		$sameWindow->time = 11*SiteQueryCon::STATUS_KEPT_FOR - 1;
+		$sameWindow->attention();
+		$this->assertSame( 0, $sameWindow->calls[ 'attention' ] );
+
+		$nextWindow = $this->request();
+		$nextWindow->time = 11*SiteQueryCon::STATUS_KEPT_FOR;
+		$nextWindow->attention();
+		$this->assertSame( 1, $nextWindow->calls[ 'attention' ] );
+	}
+
+	/**
+	 * Another admin's language, for one.
+	 */
+	public function test_a_request_that_would_show_it_differently_works_it_out_for_itself() :void {
+		$this->request()->attention();
+
+		$other = $this->request();
+		$other->context = [ 'fr_FR' ];
+		$other->attention();
+		$this->assertSame( 1, $other->calls[ 'attention' ] );
+	}
+
+	public function test_the_actions_queue_works_it_out_afresh_and_keeps_it_for_everywhere_else() :void {
+		$elsewhere = $this->request();
+		$elsewhere->stamp = 1;
+		$elsewhere->attention();
+
+		$queue = $this->request();
+		$queue->stamp = 2;
+		$queue->isActionsQueue = true;
+		$this->assertSame( 2, $queue->attention()[ 'generated_at' ] );
+
+		// The queue's refresh asks for it afresh, even after something on its request has read it.
+		$refresh = $this->request();
+		$refresh->stamp = 3;
+		$refresh->attention();
+		$refresh->requireFreshStatus();
+		$this->assertSame( 3, $refresh->attention()[ 'generated_at' ] );
+		$this->assertSame( 1, $refresh->calls[ 'attention' ] );
+
+		$later = $this->request();
+		$this->assertSame( 3, $later->attention()[ 'generated_at' ] );
+		$this->assertSame( 0, $later->calls[ 'attention' ] );
+	}
+
+	/**
+	 * Another request recording a finding while this one counts them, say. What this request worked out may be from
+	 * before that, so only this request uses it.
+	 */
+	public function test_a_status_that_something_changed_under_while_it_was_worked_out_is_not_kept() :void {
+		$first = $this->request();
+		$first->stamp = 1;
+		$first->duringAttentionBuild = static function ( SiteQueryCon $request ) :void {
+			$request->statusChanged();
+		};
+		$this->assertSame( 1, $first->attention()[ 'generated_at' ] );
+
+		$next = $this->request();
+		$next->stamp = 2;
+		$next->attention();
+		$this->assertSame( 1, $next->calls[ 'attention' ] );
+
+		$later = $this->request();
+		$this->assertSame( 2, $later->attention()[ 'generated_at' ] );
+		$this->assertSame( 0, $later->calls[ 'attention' ] );
+	}
+
+	public function test_repeated_queries_hit_each_builder_once_until_the_status_changes() :void {
 		$queryCon = new SiteQueryConMemoizationTestDouble();
 
 		$this->assertSame( $queryCon->attention(), $queryCon->attention() );
@@ -84,7 +157,7 @@ class SiteQueryConTest extends BaseUnitTest {
 			'scanFindings'   => 1,
 		], $queryCon->calls );
 
-		$queryCon->clearMemoized();
+		$queryCon->statusChanged();
 		$queryCon->attention();
 		$queryCon->overview();
 		$queryCon->latestCompletedScanTimestamps();
@@ -111,6 +184,26 @@ class SiteQueryConTest extends BaseUnitTest {
 
 		$this->assertSame( 2, $queryCon->calls[ 'scanFindings' ] );
 	}
+
+	/**
+	 * Each one is a request of its own, sharing what's kept between requests.
+	 */
+	private function request() :SiteQueryConMemoizationTestDouble {
+		return new SiteQueryConMemoizationTestDouble( $this->changes );
+	}
+}
+
+class SiteQueryConStatusChangesDouble extends StatusChanges {
+
+	private int $marks = 0;
+
+	public function current() :string {
+		return 'mark-'.$this->marks;
+	}
+
+	public function mark() :void {
+		$this->marks++;
+	}
 }
 
 class SiteQueryConMemoizationTestDouble extends SiteQueryCon {
@@ -127,6 +220,47 @@ class SiteQueryConMemoizationTestDouble extends SiteQueryCon {
 		'scanFindings'   => 0,
 	];
 
+	/**
+	 * @var list<string>
+	 */
+	public array $context = [ 'en_US' ];
+
+	public int $time = 1000;
+
+	public bool $isActionsQueue = false;
+
+	/**
+	 * Stands for when this request worked out its status, so that whose status a request is given can be told.
+	 */
+	public int $stamp = 1;
+
+	/**
+	 * @var (callable(SiteQueryCon):void)|null
+	 */
+	public $duringAttentionBuild = null;
+
+	private StatusChanges $changes;
+
+	public function __construct( ?StatusChanges $changes = null ) {
+		$this->changes = $changes ?? new SiteQueryConStatusChangesDouble();
+	}
+
+	protected function statusChanges() :StatusChanges {
+		return $this->changes;
+	}
+
+	protected function statusRequestContext() :array {
+		return $this->context;
+	}
+
+	protected function statusTime() :int {
+		return $this->time;
+	}
+
+	protected function isActionsQueueRequest() :bool {
+		return $this->isActionsQueue;
+	}
+
 	protected function buildAttentionItems() :BuildAttentionItems {
 		return new class( $this ) extends BuildAttentionItems {
 			private SiteQueryConMemoizationTestDouble $owner;
@@ -137,8 +271,11 @@ class SiteQueryConMemoizationTestDouble extends SiteQueryCon {
 
 			public function build() :array {
 				++$this->owner->calls[ 'attention' ];
+				if ( $this->owner->duringAttentionBuild !== null ) {
+					( $this->owner->duringAttentionBuild )( $this->owner );
+				}
 				return [
-					'generated_at' => 1,
+					'generated_at' => $this->owner->stamp,
 					'summary'      => [
 						'total'        => 0,
 						'severity'     => 'good',

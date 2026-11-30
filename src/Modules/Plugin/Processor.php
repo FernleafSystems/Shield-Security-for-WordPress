@@ -57,6 +57,7 @@ class Processor {
 				$components->reports->execute();
 				$components->autoupdates->execute();
 				$components->hidden_plugins->execute();
+				$components->site_query->execute();
 				$components->badge->execute();
 				$components->import_export->execute();
 				$components->comment_spam->execute();

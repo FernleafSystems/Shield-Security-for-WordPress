@@ -157,7 +157,7 @@ class ScansController {
 			$scanCon->resetResultsMemoization();
 		}
 		$this->getAdminBarScanSummaryCache()->invalidate();
-		self::con()->comps->site_query->clearMemoized();
+		self::con()->comps->site_query->statusChanged();
 	}
 
 	public function isReadyForScanResultNotifications() :bool {
