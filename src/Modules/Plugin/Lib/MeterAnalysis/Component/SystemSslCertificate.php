@@ -61,7 +61,7 @@ class SystemSslCertificate extends Base {
 	}
 
 	public function descProtected() :string {
-		return __( "SSL Certificate remains valid for at least the next 2 weeks.", 'wp-simple-firewall' );
+		return __( "SSL Certificate is valid and doesn't expire within 3 days.", 'wp-simple-firewall' );
 	}
 
 	public function descUnprotected() :string {
@@ -76,7 +76,7 @@ class SystemSslCertificate extends Base {
 				$desc = __( "SSL certificate for this site has expired.", 'wp-simple-firewall' );
 				break;
 			case 'ssl_expires_soon':
-				$desc = __( 'SSL certificate will expire in less than 2 weeks.', 'wp-simple-firewall' );
+				$desc = __( 'SSL certificate will expire within 3 days.', 'wp-simple-firewall' );
 				break;
 			case 'ssl_test_unavailable':
 				$desc = __( "Automated testing of your SSL Certificate isn't available on this site.", 'wp-simple-firewall' );
@@ -93,7 +93,7 @@ class SystemSslCertificate extends Base {
 
 	public function guidance() :array {
 		return [
-			'checks'   => __( "Shield checks that your site's address uses HTTPS, that the WordPress Address and Site Address settings both do, and that your SSL certificate is valid with at least 2 weeks left before it expires.", 'wp-simple-firewall' ),
+			'checks'   => __( "Shield checks that your site's address uses HTTPS, that the WordPress Address and Site Address settings both do, and that your SSL certificate is valid with more than 3 days left before it expires.", 'wp-simple-firewall' ),
 			'why'      => [
 				__( "Without a valid certificate, passwords and anything else your visitors send can be read on the way, and browsers warn visitors that your site isn't secure.", 'wp-simple-firewall' ),
 			],
@@ -138,8 +138,8 @@ class SystemSslCertificate extends Base {
 				break;
 			case 'ssl_expires_soon':
 				$steps = [
-					__( 'Ask your web host whether the certificate renews automatically. Most do, in their last few weeks, so this item may clear by itself.', 'wp-simple-firewall' ),
-					__( "If it doesn't renew automatically, renew it now.", 'wp-simple-firewall' ),
+					__( "Renew the certificate now, with your web host or whoever issued it. Once it expires, browsers warn visitors away from your site.", 'wp-simple-firewall' ),
+					__( "Ask why it wasn't renewed automatically. Most certificates renew weeks before they expire, so one this close usually means the renewal is failing.", 'wp-simple-firewall' ),
 				];
 				break;
 			default:
