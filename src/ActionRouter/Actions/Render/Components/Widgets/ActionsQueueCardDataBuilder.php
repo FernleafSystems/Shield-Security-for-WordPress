@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildA
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\ScanResultsLagWarning;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
  * @phpstan-import-type AttentionGroup from BuildAttentionItems
@@ -18,19 +19,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *   icon_class:string,
  *   severity:string,
  *   count:int
- * }
- * @phpstan-type ActionsQueueCardLane array{
- *   mode:string,
- *   label:string,
- *   description:string,
- *   href:string,
- *   icon_class:string,
- *   edge_status:string,
- *   extra_classes:string,
- *   indicator_type:string,
- *   indicator_severity:string,
- *   indicator_text:string,
- *   indicator_subtext:string
  * }
  * @phpstan-type DashboardStripSummary array{
  *   id:string,
@@ -50,27 +38,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *     title:string,
  *     summary:string,
  *     accessible_label:string,
- *     ignored_text:string
+ *     ignored_text:string,
+ *     ignored_href:string
  *   },
  *   summaries:list<DashboardStripSummary>
  * }
  * @phpstan-type ActionsQueueCardData array{
- *   summary:array{has_items:bool,total_items:int,severity:string},
- *   subtitle:string,
- *   shield_status:string,
- *   shield_icon_class:string,
- *   all_clear:array{
- *     title:string,
- *     subtitle:string,
- *     icon_class:string,
- *     checks:list<array{
- *       slug:string,
- *       label:string,
- *       icon_class:string,
- *       severity:string
- *     }>
- *   },
- *   actions_lane:ActionsQueueCardLane,
+ *   summary:array{has_items:bool,total_items:int},
+ *   queue_href:string,
  *   actions_queue_rows:list<ActionsQueueCardRow>,
  *   dashboard_strip:DashboardStrip
  * }
@@ -96,20 +71,15 @@ class ActionsQueueCardDataBuilder {
 	 * @return ActionsQueueCardData
 	 */
 	public function build( array $attentionQuery ) :array {
-		$queueSummary = $this->getQueueSummary( $attentionQuery );
-		$zoneGroups = $this->getQueueZoneGroups( $attentionQuery );
-		$shieldStatus = $this->normalizeSeverity( $queueSummary[ 'severity' ] );
-		$actionsLane = $this->buildActionsLane( $queueSummary, $zoneGroups );
+		$zoneGroups = $attentionQuery[ 'groups' ];
+		$entry = PluginNavs::defaultEntryForMode( PluginNavs::MODE_ACTIONS );
+		$queueHref = self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
 
 		return [
-			'summary'            => $queueSummary,
-			'subtitle'           => $this->buildShieldSubtitle( $queueSummary ),
-			'shield_status'      => $shieldStatus,
-			'shield_icon_class'  => $this->buildShieldIconClass( $shieldStatus ),
-			'all_clear'          => $this->buildAllClearData(),
-			'actions_lane'       => $actionsLane,
+			'summary'            => $this->getQueueSummary( $attentionQuery ),
+			'queue_href'         => $queueHref,
 			'actions_queue_rows' => $this->buildActionsQueueRows( $zoneGroups ),
-			'dashboard_strip'    => $this->buildDashboardStrip( $zoneGroups, $actionsLane[ 'href' ] ),
+			'dashboard_strip'    => $this->buildDashboardStrip( $zoneGroups, $queueHref ),
 		];
 	}
 
@@ -120,9 +90,9 @@ class ActionsQueueCardDataBuilder {
 	private function buildDashboardStrip( array $zoneGroups, string $href ) :array {
 		$maintenance = $zoneGroups[ 'maintenance' ];
 		$scanCount = $zoneGroups[ 'scans' ][ 'total' ];
-		$scanStatus = $this->localDashboardStatus( $zoneGroups[ 'scans' ] );
 		$maintenanceCount = $maintenance[ 'total' ];
 		$totalCount = $scanCount + $maintenanceCount;
+		$criticalCount = $this->criticalCount( $zoneGroups[ 'scans' ] ) + $this->criticalCount( $maintenance );
 		// Ignored items count for nothing, so a group with nothing waiting says how many it's leaving out.
 		$scanIgnored = $scanCount === 0 ? $this->ignoredCounter()->securityIssues() : 0;
 		$maintenanceIgnored = $maintenanceCount === 0 ? $this->ignoredCounter()->toDos() : 0;
@@ -130,20 +100,25 @@ class ActionsQueueCardDataBuilder {
 		$overallIgnoredText = $totalCount === 0 ? $this->ignoredText( $scanIgnored + $maintenanceIgnored ) : '';
 
 		if ( $totalCount === 0 ) {
+			// Ignored items can include a critical one, so it says only that nothing is waiting.
 			$status = 'good';
 			$title = __( 'All Clear', 'wp-simple-firewall' );
-			$summary = $this->buildDashboardOverallSummary( __( 'Your site is protected. All systems operational.', 'wp-simple-firewall' ) );
+			$summary = $this->buildDashboardOverallSummary( __( 'Nothing needs your attention.', 'wp-simple-firewall' ) );
 		}
-		elseif ( $scanStatus === 'critical' || $this->normalizeSeverity( $maintenance[ 'severity' ] ) === 'critical' ) {
+		elseif ( $criticalCount > 0 ) {
+			// What needs action now, apart from what can wait: the sidebar's and admin bar's two counts.
 			$status = 'critical';
 			$title = __( 'Critical Action Required', 'wp-simple-firewall' );
-			$summary = $this->buildDashboardOverallSummary(
-				sprintf(
-					/* translators: %s: number of security issues and to-dos together */
-					_n( '%s item needs your attention.', '%s items need your attention.', $totalCount, 'wp-simple-firewall' ),
-					$totalCount
-				)
-			);
+			$restCount = $totalCount - $criticalCount;
+			$summary = $this->buildDashboardOverallSummary( \trim( sprintf(
+				/* translators: %s: number of critical items */
+				_n( '%s needs action now.', '%s need action now.', $criticalCount, 'wp-simple-firewall' ),
+				$criticalCount
+			).' '.( $restCount > 0 ? sprintf(
+				/* translators: %s: number of items that aren't critical */
+				_n( '%s more to review when you have time.', '%s more to review when you have time.', $restCount, 'wp-simple-firewall' ),
+				$restCount
+			) : '' ) ) );
 		}
 		elseif ( $scanCount > 0 ) {
 			$status = 'warning';
@@ -183,6 +158,8 @@ class ActionsQueueCardDataBuilder {
 				'summary'          => $summary,
 				'accessible_label' => \trim( $title.' '.$summary.' '.$overallIgnoredText ),
 				'ignored_text'     => $overallIgnoredText,
+				// To where the queue lists what's ignored, rather than its first tab.
+				'ignored_href'     => URL::Build( $href, [ 'aq_focus' => 'ignored' ] ),
 			],
 			'summaries' => [
 				$this->buildDashboardStripSummary(
@@ -212,9 +189,11 @@ class ActionsQueueCardDataBuilder {
 		return $this->ignoredCounter ??= new ActionsQueueIgnoredCounter();
 	}
 
-	private function buildDashboardOverallSummary( string $default ) :string {
-		$runtimeWarning = ( new ScanResultsLagWarning() )->getText();
-		return $runtimeWarning !== '' ? $runtimeWarning : $default;
+	/**
+	 * While scans run, the counts stay and the warning that results may lag follows them.
+	 */
+	private function buildDashboardOverallSummary( string $counts ) :string {
+		return \trim( $counts.' '.( new ScanResultsLagWarning() )->getText() );
 	}
 
 	/**
@@ -225,8 +204,19 @@ class ActionsQueueCardDataBuilder {
 	}
 
 	/**
-	 * One group's line on the strip: its whole count, and a detail line that says how many of them are critical, as
-	 * the group's status is critical when any one of its items is.
+	 * @param AttentionGroup $group
+	 */
+	private function criticalCount( array $group ) :int {
+		return (int)\array_sum( \array_column( \array_filter(
+			$group[ 'items' ],
+			fn( array $item ) :bool => $this->normalizeSeverity( $item[ 'severity' ] ) === 'critical'
+		), 'count' ) );
+	}
+
+	/**
+	 * One group's line on the strip: its whole count, and a detail line that says how many of them are critical.
+	 * To-dos are orange even when one is critical, as they are in the sidebar and admin bar; the headline is what
+	 * turns red.
 	 * @param AttentionGroup $group
 	 * @return DashboardStripSummary
 	 */
@@ -239,10 +229,10 @@ class ActionsQueueCardDataBuilder {
 	) :array {
 		$count = $group[ 'total' ];
 		$status = $this->localDashboardStatus( $group );
-		$criticalCount = (int)\array_sum( \array_column( \array_filter(
-			$group[ 'items' ],
-			fn( array $item ) :bool => $this->normalizeSeverity( $item[ 'severity' ] ) === 'critical'
-		), 'count' ) );
+		if ( $id === 'maintenance' && $status === 'critical' ) {
+			$status = 'warning';
+		}
+		$criticalCount = $this->criticalCount( $group );
 		$value = $this->buildDashboardStripSummaryValue( $id, $count );
 		$summary = $this->buildDashboardStripSummaryDetail( $id, $count, $status, $criticalCount );
 
@@ -294,7 +284,7 @@ class ActionsQueueCardDataBuilder {
 				: __( 'Security items need review.', 'wp-simple-firewall' );
 		}
 
-		return $status === 'critical'
+		return $criticalCount > 0
 			/* translators: %s: number of critical to-dos */
 			? sprintf( _n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ), $criticalCount )
 			: __( 'Routine items to review when you have time.', 'wp-simple-firewall' );
@@ -302,7 +292,7 @@ class ActionsQueueCardDataBuilder {
 
 	/**
 	 * @param AttentionQuery $attentionQuery
-	 * @return array{has_items:bool,total_items:int,severity:string}
+	 * @return array{has_items:bool,total_items:int}
 	 */
 	private function getQueueSummary( array $attentionQuery ) :array {
 		$hasItems = !$attentionQuery[ 'summary' ][ 'is_all_clear' ];
@@ -310,94 +300,12 @@ class ActionsQueueCardDataBuilder {
 		return [
 			'has_items'   => $hasItems,
 			'total_items' => $attentionQuery[ 'summary' ][ 'total' ],
-			'severity'    => $attentionQuery[ 'summary' ][ 'severity' ],
 		];
-	}
-
-	/**
-	 * @param AttentionQuery $attentionQuery
-	 * @return AttentionGroups
-	 */
-	private function getQueueZoneGroups( array $attentionQuery ) :array {
-		return $attentionQuery[ 'groups' ];
 	}
 
 	private function normalizeSeverity( string $severity ) :string {
 		$severity = sanitize_key( $severity );
 		return \in_array( $severity, self::VALID_SEVERITIES, true ) ? $severity : 'good';
-	}
-
-	/**
-	 * @param array{has_items:bool,total_items:int,severity:string} $queueSummary
-	 */
-	private function buildShieldSubtitle( array $queueSummary ) :string {
-		$warning = ( new ScanResultsLagWarning() )->getText();
-		if ( $warning !== '' ) {
-			return $warning;
-		}
-
-		return $queueSummary[ 'has_items' ]
-			? sprintf(
-				/* translators: %s: number of issues */
-				_n( '%s issue needs your attention.', '%s issues need your attention.', $queueSummary[ 'total_items' ], 'wp-simple-firewall' ),
-				$queueSummary[ 'total_items' ]
-			)
-			: __( 'Your site is protected. All systems operational.', 'wp-simple-firewall' );
-	}
-
-	private function buildShieldIconClass( string $shieldStatus ) :string {
-		$iconMap = [
-			'good'     => 'shield-shaded',
-			'warning'  => 'shield-exclamation',
-			'critical' => 'shield-x',
-		];
-
-		return self::con()->svgs->iconClass( $iconMap[ $shieldStatus ] );
-	}
-
-	/**
-	 * @param array{has_items:bool,total_items:int,severity:string} $queueSummary
-	 * @param AttentionGroups $zoneGroups
-	 * @return ActionsQueueCardLane
-	 */
-	private function buildActionsLane( array $queueSummary, array $zoneGroups ) :array {
-		$severity = $this->normalizeSeverity( $queueSummary[ 'severity' ] );
-		$iconMap = [
-			'good'     => 'shield-check',
-			'warning'  => 'shield-exclamation',
-			'critical' => 'shield-x',
-		];
-		$indicatorText = $queueSummary[ 'has_items' ]
-			? sprintf(
-				/* translators: %s: number of issues */
-				_n( '%s issue needs attention', '%s issues need attention', $queueSummary[ 'total_items' ], 'wp-simple-firewall' ),
-				$queueSummary[ 'total_items' ]
-			)
-			: __( 'All Clear', 'wp-simple-firewall' );
-
-		$extraClasses = '';
-		if ( $severity === 'critical' ) {
-			$extraClasses = ' has-critical';
-		}
-		elseif ( $severity === 'warning' ) {
-			$extraClasses = ' has-issues';
-		}
-
-		$entry = PluginNavs::defaultEntryForMode( PluginNavs::MODE_ACTIONS );
-
-		return [
-			'mode'               => PluginNavs::MODE_ACTIONS,
-			'label'              => PluginNavs::modeLabel( PluginNavs::MODE_ACTIONS ),
-			'description'        => __( 'Take action on critical issues such as scan results, vulnerabilities and malware.', 'wp-simple-firewall' ),
-			'href'               => self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] ),
-			'icon_class'         => self::con()->svgs->iconClass( $iconMap[ $severity ] ),
-			'edge_status'        => 'shield',
-			'extra_classes'      => $extraClasses,
-			'indicator_type'     => 'status',
-			'indicator_severity' => $severity,
-			'indicator_text'     => $indicatorText,
-			'indicator_subtext'  => $queueSummary[ 'has_items' ] ? $this->buildQueueBreakdownText( $zoneGroups ) : '',
-		];
 	}
 
 	/**
@@ -452,61 +360,4 @@ class ActionsQueueCardDataBuilder {
 			'count'      => $count,
 		];
 	}
-
-	/**
-	 * @param AttentionGroups $zoneGroups
-	 */
-	private function buildQueueBreakdownText( array $zoneGroups ) :string {
-		$counts = [
-			'critical' => 0,
-			'warning'  => 0,
-		];
-		foreach ( $zoneGroups as $zoneGroup ) {
-			foreach ( $zoneGroup[ 'items' ] as $item ) {
-				$severity = $this->normalizeSeverity( $item[ 'severity' ] );
-				if ( $severity === 'critical' || $severity === 'warning' ) {
-					$counts[ $severity ] += $item[ 'count' ];
-				}
-			}
-		}
-
-		$parts = [];
-		if ( $counts[ 'critical' ] > 0 ) {
-			/* translators: %s: number of critical items */
-			$parts[] = sprintf( _n( '%s critical', '%s critical', $counts[ 'critical' ], 'wp-simple-firewall' ), $counts[ 'critical' ] );
-		}
-		if ( $counts[ 'warning' ] > 0 ) {
-			/* translators: %s: number of to-dos */
-			$parts[] = sprintf( _n( '%s to-do', '%s to-dos', $counts[ 'warning' ], 'wp-simple-firewall' ), $counts[ 'warning' ] );
-		}
-
-		return empty( $parts ) ? '' : implode( ' - ', $parts );
-	}
-
-
-	/**
-	 * @return array{
-	 *   title:string,
-	 *   subtitle:string,
-	 *   icon_class:string,
-	 *   checks:list<array{
-	 *     slug:string,
-	 *     label:string,
-	 *     icon_class:string,
-	 *     severity:string
-	 *   }>
-	 * }
-	 */
-	private function buildAllClearData() :array {
-		$allClear = ( new ActionsQueueAllClearDataBuilder() )->build( PluginNavs::actionsLandingZoneDefinitions() );
-		$allClear[ 'checks' ][] = [
-			'slug'       => 'cloaked_plugin_detection',
-			'label'      => __( 'Cloaked plugin detection clear', 'wp-simple-firewall' ),
-			'icon_class' => self::con()->svgs->iconClass( 'check-circle-fill' ),
-			'severity'   => 'good',
-		];
-
-		return $allClear;
-	}
-
 }

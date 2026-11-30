@@ -31,6 +31,10 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'rawurlencode_deep' )->returnArg();
+		Functions\when( 'add_query_arg' )->alias(
+			static fn( array $args, string $url ) :string => $url.'&'.\http_build_query( $args )
+		);
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
@@ -142,6 +146,25 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 			'getRenderData'
 		);
 		$this->assertSame( '', $restricted[ 'strings' ][ 'ignored' ] );
+	}
+
+	/**
+	 * The widget's headline is Shield's dashboard's own, so routine to-dos aren't called issues needing attention
+	 * in one place and "no security issues" in the other.
+	 */
+	public function test_headline_is_the_dashboards_own() :void {
+		$this->setSecurityAdminState( false, false );
+		$query = $this->attentionQuery( [], [
+			$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 10, 'warning', 'Inactive Plugins' ),
+		] );
+
+		$renderData = $this->invokeNonPublicMethod( new WpDashboardSummaryAttentionQueryTestDouble( $query ), 'getRenderData' );
+		$overall = ( new ActionsQueueCardDataBuilder( new UnitTestActionsQueueIgnoredCounter( 2, 1 ) ) )
+			->build( $query )[ 'dashboard_strip' ][ 'overall' ];
+
+		$this->assertSame( $overall[ 'title' ], $renderData[ 'strings' ][ 'status_label' ] );
+		$this->assertSame( $overall[ 'summary' ], $renderData[ 'strings' ][ 'subtitle' ] );
+		$this->assertSame( 'warning', $renderData[ 'vars' ][ 'shield_status' ] );
 	}
 
 	private function attentionQuery( array $scanItems, array $maintenanceItems = [] ) :array {

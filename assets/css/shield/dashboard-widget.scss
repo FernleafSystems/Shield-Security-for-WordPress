@@ -267,28 +267,6 @@
   white-space: nowrap;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__all-clear-icon {
-  border: 2px solid currentColor;
-  border-radius: 999px;
-  color: var(--shield-widget-good);
-  flex: 0 0 16px;
-  height: 16px;
-  position: relative;
-  width: 16px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__all-clear-icon::before {
-  border-bottom: 2px solid currentColor;
-  border-left: 2px solid currentColor;
-  content: "";
-  height: 4px;
-  left: 3px;
-  position: absolute;
-  top: 4px;
-  transform: rotate(-45deg);
-  width: 8px;
-}
-
 #ShieldDashboardWidget .shield-dashboard-widget__footer {
   border-top: 1px solid rgba(220, 220, 222, 0.9);
   margin-top: 14px;

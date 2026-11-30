@@ -11,7 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildA
  * @phpstan-import-type ActionsQueueCardRow from ActionsQueueCardDataBuilder
  * @phpstan-type WpDashboardWidgetRow array{key:string,label:string,severity:string,count:int}
  * @phpstan-type WpDashboardWidgetData array{
- *   hrefs:array{cta:string},
+ *   hrefs:array{cta:string,ignored:string},
  *   flags:array{
  *     has_items:bool,
  *     is_security_admin_restricted:bool,
@@ -21,7 +21,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildA
  *   strings:array{
  *     status_label:string,
  *     subtitle:string,
- *     all_clear_message:string,
  *     ignored:string,
  *     cta:string
  *   },
@@ -56,10 +55,13 @@ class WpDashboardSummary extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 	 */
 	private function buildFullRenderData( array $attentionQuery ) :array {
 		$queueCard = $this->buildActionsQueueCardData( $attentionQuery );
+		// The same headline as Shield's own dashboard, so the two never disagree.
+		$overall = $queueCard[ 'dashboard_strip' ][ 'overall' ];
 
 		return [
 			'hrefs'   => [
-				'cta' => $queueCard[ 'actions_lane' ][ 'href' ],
+				'cta'     => $queueCard[ 'queue_href' ],
+				'ignored' => $overall[ 'ignored_href' ],
 			],
 			'flags'   => [
 				'has_items'                    => $queueCard[ 'summary' ][ 'has_items' ],
@@ -68,14 +70,13 @@ class WpDashboardSummary extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 				'show_issue_details'           => true,
 			],
 			'strings' => [
-				'status_label'      => $queueCard[ 'actions_lane' ][ 'indicator_text' ],
-				'subtitle'          => $queueCard[ 'subtitle' ],
-				'all_clear_message' => __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
-				'ignored'           => $queueCard[ 'dashboard_strip' ][ 'overall' ][ 'ignored_text' ],
-				'cta'               => __( 'Open Actions Queue', 'wp-simple-firewall' ),
+				'status_label' => $overall[ 'title' ],
+				'subtitle'     => $overall[ 'summary' ],
+				'ignored'      => $overall[ 'ignored_text' ],
+				'cta'          => __( 'Open Actions Queue', 'wp-simple-firewall' ),
 			],
 			'vars'    => [
-				'shield_status' => $queueCard[ 'shield_status' ],
+				'shield_status' => $overall[ 'status' ],
 				'issue_count'   => $queueCard[ 'summary' ][ 'total_items' ],
 				'rows'          => $this->buildWidgetRows( $queueCard[ 'actions_queue_rows' ] ),
 			],
@@ -91,7 +92,8 @@ class WpDashboardSummary extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 
 		return [
 			'hrefs'   => [
-				'cta' => self::con()->plugin_urls->adminHome(),
+				'cta'     => self::con()->plugin_urls->adminHome(),
+				'ignored' => '',
 			],
 			'flags'   => [
 				'has_items'                    => $hasItems,
@@ -100,16 +102,15 @@ class WpDashboardSummary extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 				'show_issue_details'           => false,
 			],
 			'strings' => [
-				'status_label'      => $hasItems
+				'status_label' => $hasItems
 					? __( 'Security Admin Attention Required', 'wp-simple-firewall' )
 					: __( 'All Clear', 'wp-simple-firewall' ),
-				'subtitle'          => $hasItems
+				'subtitle'     => $hasItems
 					? __( 'Shield has issues that need a Security Admin to review.', 'wp-simple-firewall' )
-					: __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
-				'all_clear_message' => __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
+					: __( 'Nothing needs your attention.', 'wp-simple-firewall' ),
 				// Without Security Admin access, no detail of the queue is shown.
-				'ignored'           => '',
-				'cta'               => __( 'Open Shield', 'wp-simple-firewall' ),
+				'ignored'      => '',
+				'cta'          => __( 'Open Shield', 'wp-simple-firewall' ),
 			],
 			'vars'    => [
 				'shield_status' => $hasItems ? 'warning' : 'good',

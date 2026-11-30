@@ -108,3 +108,22 @@ test( 'with every abandoned plugin ignored, the group stays in its lane, never p
 		await expect( adminBarCritical ).toHaveCount( 1 );
 	} );
 } );
+
+/**
+ * The dashboard's "N ignored" links to the queue with aq_focus=ignored, which opens the ignored items rather than
+ * leaving them folded away behind the first tab.
+ */
+test( 'a link to what is ignored opens the ignored items', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withActionsQueueFixture( 'abandoned_plugins', async () => {
+		await openQueue( page );
+		await openSection( page, 'critical' );
+		await abandonedGroup( page ).locator( '[data-actions-queue-maintenance-all="ignore"]' ).click();
+		await expect( ignoreButtons( page ) ).toHaveCount( 0, { timeout: 30_000 } );
+
+		await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview', aq_focus: 'ignored' } );
+		await expect( abandonedGroup( page ) ).toHaveClass( /is-linked/ );
+		const ignoredRows = abandonedGroup( page ).locator( '.actions-queue-row.is-ignored' );
+		await expect( ignoredRows ).toHaveCount( 2 );
+		await expect( ignoredRows.first() ).toBeVisible();
+	} );
+} );

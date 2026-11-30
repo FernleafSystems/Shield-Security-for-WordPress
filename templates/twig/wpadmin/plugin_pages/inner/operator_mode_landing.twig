@@ -16,9 +16,9 @@
 					<div class="operator-mode-overview__overall-copy">
 						<h2 class="operator-mode-overview__overall-title">{{ vars.dashboard_strip.overall.title }}</h2>
 						<p class="operator-mode-overview__overall-summary">{{ vars.dashboard_strip.overall.summary }}</p>
-						{# "All Clear" with items ignored says so, and leads to them by the card's one way into the queue. #}
+						{# "All Clear" with items ignored says so, and leads to where the queue lists them. #}
 						{% if vars.dashboard_strip.overall.ignored_text is not empty %}
-							<a class="operator-mode-overview__ignored" href="{{ vars.launchpad.queue_href }}">
+							<a class="operator-mode-overview__ignored" href="{{ vars.dashboard_strip.overall.ignored_href }}">
 								<i class="bi bi-eye-slash-fill" aria-hidden="true"></i>{{ vars.dashboard_strip.overall.ignored_text }}
 							</a>
 						{% endif %}
