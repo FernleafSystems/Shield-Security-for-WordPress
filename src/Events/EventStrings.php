@@ -522,15 +522,15 @@ class EventStrings {
 				],
 			],
 			'ip_bypass_add'                => [
-				'name'  => __( 'IP Bypass List Add (Manual)', 'wp-simple-firewall' ),
+				'name'  => __( 'IP Whitelist Add (Manual)', 'wp-simple-firewall' ),
 				'audit' => [
-					__( "IP address '{{ip}}' manually added to bypass list.", 'wp-simple-firewall' ),
+					__( "IP address '{{ip}}' manually added to the whitelist.", 'wp-simple-firewall' ),
 				],
 			],
 			'ip_bypass_remove'             => [
-				'name'  => __( 'IP Bypass List Removed (Manual)', 'wp-simple-firewall' ),
+				'name'  => __( 'IP Whitelist Removed (Manual)', 'wp-simple-firewall' ),
 				'audit' => [
-					__( "IP address '{{ip}}' manually removed from the bypass list.", 'wp-simple-firewall' ),
+					__( "IP address '{{ip}}' manually removed from the whitelist.", 'wp-simple-firewall' ),
 				],
 			],
 			'bottrack_multiple'            => [

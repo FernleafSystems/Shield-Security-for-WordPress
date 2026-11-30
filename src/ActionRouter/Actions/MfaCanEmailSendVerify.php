@@ -4,6 +4,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\EmailDeliveryVerification;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin\Steps\TwoFactorEmail;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 
 /**
  * Only an administrator can use the link. Security Admin isn't required, because the link goes to the report address,
@@ -38,9 +40,14 @@ class MfaCanEmailSendVerify extends BaseAction {
 
 		$verified = $verification->verifyLinkToken( $this->fields()->string( self::FIELD_TOKEN, '' ) );
 		if ( $verified ) {
+			// Sent from the setup guide, it's finished there: the page opens the guide on that step.
+			$isFromGuide = ( new SetupGuideState() )->finishTwoFactorEmail( $verification->sentAt() );
 			$verification->markVerified();
 			$con->opts->store();
 			$con->this_req->email_delivery_verified_by_link = true;
+			if ( $isFromGuide ) {
+				$con->this_req->setup_guide_return_step = TwoFactorEmail::SLUG;
+			}
 		}
 
 		$this->response()->setPayloadSuccess( $verified );

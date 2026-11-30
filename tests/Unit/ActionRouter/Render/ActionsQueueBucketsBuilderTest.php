@@ -319,6 +319,9 @@ class ActionsQueueBucketsBuilderTest extends BaseUnitTest {
 		$this->assertSame( MaintenanceItemDetails::SLUG, $drawerRequest[ 'render_slug' ] ?? null );
 		$this->assertSame( 'system_php_version', $drawerRequest[ 'maintenance_key' ] ?? null );
 		$healthyRows[ 1 ][ 'drawer_json' ] = 'the-drawer-request';
+		// The drawer is also opened by a button of its own, so a row with a drawer names that button.
+		$this->assertNotSame( '', $healthyRows[ 1 ][ 'drawer_label' ] );
+		$healthyRows[ 1 ][ 'drawer_label' ] = 'the-drawer-label';
 
 		$this->assertSame(
 			[
@@ -331,6 +334,7 @@ class ActionsQueueBucketsBuilderTest extends BaseUnitTest {
 					'is_ignored'  => false,
 					'actions'     => [],
 					'drawer_json' => '',
+					'drawer_label' => '',
 					'group_key'   => 'malware',
 					'zone'        => 'scans',
 				],
@@ -343,6 +347,7 @@ class ActionsQueueBucketsBuilderTest extends BaseUnitTest {
 					'is_ignored'  => false,
 					'actions'     => [],
 					'drawer_json' => 'the-drawer-request',
+					'drawer_label' => 'the-drawer-label',
 					'group_key'   => 'system_php_version',
 					'zone'        => 'maintenance',
 				],

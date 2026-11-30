@@ -167,8 +167,8 @@ class GeneralViewDataBuilder {
 			'reset_offenses'   => __( 'Reset', 'wp-simple-firewall' ),
 			'block_ip'         => __( 'Block IP', 'wp-simple-firewall' ),
 			'unblock_ip'       => __( 'Unblock IP', 'wp-simple-firewall' ),
-			'bypass_ip'        => __( 'Add Bypass', 'wp-simple-firewall' ),
-			'unbypass_ip'      => __( 'Remove IP Bypass', 'wp-simple-firewall' ),
+			'bypass_ip'        => __( 'Add to Whitelist', 'wp-simple-firewall' ),
+			'unbypass_ip'      => __( 'Remove from Whitelist', 'wp-simple-firewall' ),
 			'delete_notbot'    => __( 'Reset', 'wp-simple-firewall' ),
 			'see_details'      => __( 'See Details', 'wp-simple-firewall' ),
 			'signal_score'     => __( 'Signal Score', 'wp-simple-firewall' ),
@@ -183,7 +183,7 @@ class GeneralViewDataBuilder {
 			'status' => [
 				'offenses'            => __( 'Offenses', 'wp-simple-firewall' ),
 				'is_blocked'          => __( 'IP Blocked', 'wp-simple-firewall' ),
-				'is_bypass'           => __( 'Bypass Listed', 'wp-simple-firewall' ),
+				'is_bypass'           => __( 'Whitelisted', 'wp-simple-firewall' ),
 				'ip_reputation'       => __( 'Local Reputation', 'wp-simple-firewall' ),
 				/* translators: %s: name of the ShieldNET reputation service */
 				'snapi_ip_reputation' => \sprintf( __( '%s Score', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'shieldnet' ) ),

@@ -340,7 +340,7 @@ class Import {
 			}
 			if ( ( $rule[ 'type' ] ?? '' ) === IpRulesDB::T_MANUAL_BYPASS
 				 && ( !\is_string( $rule[ 'ip' ] ?? null ) || !\is_string( $rule[ 'label' ] ?? null ) ) ) {
-				throw new \Exception( __( "An imported manual bypass rule wasn't of the correct format.", 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX actions and WP-CLI; never printed as HTML.
+				throw new \Exception( __( "An imported manual whitelist rule wasn't of the correct format.", 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX actions and WP-CLI; never printed as HTML.
 			}
 		}
 

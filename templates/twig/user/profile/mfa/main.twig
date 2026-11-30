@@ -16,7 +16,12 @@
 				{% endfor %}
 
 			{% else %}
-				<p>{{ strings.no_providers }}</p>
+				<p>
+					{{ strings.no_providers }}
+					{% if vars.configure_href is not empty %}
+						<a href="{{ vars.configure_href }}">{{ strings.configure }}</a>
+					{% endif %}
+				</p>
 			{% endif %}
 
 		{% else %}

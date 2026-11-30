@@ -35,7 +35,7 @@ class IpRuleAddSubmit extends BaseAction {
 				throw new \Exception( __( 'The label must be alphanumeric with no special characters', 'wp-simple-firewall' ) );
 			}
 			if ( empty( $type ) ) {
-				throw new \Exception( __( 'Please select one of the IP Rule Types - Block or Bypass', 'wp-simple-firewall' ) );
+				throw new \Exception( __( 'Please select one of the IP Rule Types - Block or Whitelist', 'wp-simple-firewall' ) );
 			}
 			if ( $form->string( 'confirm', '' ) !== 'Y' ) {
 				throw new \Exception( __( 'Please check the box to confirm this action', 'wp-simple-firewall' ) );
@@ -66,7 +66,7 @@ class IpRuleAddSubmit extends BaseAction {
 					break;
 
 				default:
-					throw new \Exception( __( 'Please select one of the IP Rule Types - Block or Bypass', 'wp-simple-firewall' ) );
+					throw new \Exception( __( 'Please select one of the IP Rule Types - Block or Whitelist', 'wp-simple-firewall' ) );
 			}
 
 			$msg = __( 'IP address added successfully', 'wp-simple-firewall' );

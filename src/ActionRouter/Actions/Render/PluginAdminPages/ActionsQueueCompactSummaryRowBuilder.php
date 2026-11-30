@@ -23,7 +23,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
  *   badge_label:string,
  *   is_ignored:bool,
  *   actions:list<CompactSummaryAction>,
- *   drawer_json:string
+ *   drawer_json:string,
+ *   drawer_label:string
  * }
  */
 class ActionsQueueCompactSummaryRowBuilder {
@@ -52,6 +53,8 @@ class ActionsQueueCompactSummaryRowBuilder {
 			'is_ignored'  => $isIgnored,
 			'actions'     => $actions,
 			'drawer_json' => $drawerJson,
+			// An item still to do also opens its drawer from a button among its actions, so the fix is in plain sight.
+			'drawer_label' => $drawerJson === '' ? '' : __( 'How to fix', 'wp-simple-firewall' ),
 		];
 	}
 

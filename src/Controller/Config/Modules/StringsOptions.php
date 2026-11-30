@@ -617,7 +617,7 @@ class StringsOptions {
 					sprintf( __( 'Easily integrate %s to help you manage your site security from within MainWP.', 'wp-simple-firewall' ), $pluginName ),
 					__( "You don't need to install a separate extension for MainWP.", 'wp-simple-firewall' ),
 					sprintf( '%s: %s', __( 'Important', 'wp-simple-firewall' ),
-						__( "If this is a MainWP client site, you should add your MainWP Admin Server's IP address to your IP bypass list.", 'wp-simple-firewall' ) )
+						__( "If this is a MainWP client site, you should add your MainWP Admin Server's IP address to your IP whitelist.", 'wp-simple-firewall' ) )
 				];
 				if ( !$con->caps->canMainwpLevel1() ) {
 					$desc[] = __( 'Please upgrade your plan if you need to run the MainWP integration.', 'wp-simple-firewall' );

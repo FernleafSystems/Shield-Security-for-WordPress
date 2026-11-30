@@ -264,6 +264,26 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		$this->assertNotSame( '', $strip[ 'summaries' ][ 0 ][ 'accessible_label' ] );
 	}
 
+	/**
+	 * One critical to-do among routine ones makes the group critical, but the count is of every to-do, and the line
+	 * beneath says how many of them are critical.
+	 */
+	public function test_dashboard_strip_counts_every_to_do_and_says_how_many_are_critical() :void {
+		$toDos = $this->buildCardData( $this->attentionQuery(
+			[],
+			[
+				$this->attentionItem( 'configuration', 'maintenance', 1, 'critical' ),
+				$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 8, 'warning' ),
+			]
+		) )[ 'dashboard_strip' ][ 'summaries' ][ 1 ];
+
+		$this->assertSame( 'critical', $toDos[ 'status' ] );
+		$this->assertSame( 9, $toDos[ 'count' ] );
+		$this->assertMatchesRegularExpression( '/\b9\b/', $toDos[ 'value' ] );
+		$this->assertMatchesRegularExpression( '/\b1\b/', $toDos[ 'summary' ] );
+		$this->assertDoesNotMatchRegularExpression( '/\b9\b/', $toDos[ 'summary' ] );
+	}
+
 	public function test_dashboard_strip_keeps_security_items_to_review_out_of_critical() :void {
 		$strip = $this->buildCardData( $this->attentionQuery(
 			[ $this->attentionItem( 'file_locker_unlocked', 'scans', 3, 'warning' ) ],

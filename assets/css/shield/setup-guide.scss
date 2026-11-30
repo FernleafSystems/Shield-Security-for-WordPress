@@ -586,6 +586,8 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 		display: flex;
 		font-weight: 600;
 		gap: 0.75rem;
+		// A step's name stays on a line or two beside the sentence that says what it means.
+		min-width: 13rem;
 	}
 
 	.shield-setup-guide__check {
@@ -598,19 +600,50 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 	}
 }
 
+// What a step means for the site, as a sentence: plain for a step set up, muted for one that isn't, as its mark says.
 .shield-setup-guide__summary-status {
-	background: #f0f0f1;
-	border-radius: 999px;
 	color: $setup-guide-muted;
-	display: inline-block;
-	font-size: 11.5px;
-	font-weight: 600;
-	padding: 1px 9px;
-	white-space: nowrap;
 
 	.is-done & {
-		background: #e6f5e6;
-		color: $status-color-good;
+		color: #1d2327;
+	}
+}
+
+// On a phone each step is a block of its own: its name, what it means beneath, lined up with the name, then the way
+// back to it. The column headings go, as each block says the same.
+@media (max-width: 782px) {
+	.shield-setup-guide__summary-table {
+		thead {
+			display: none;
+		}
+
+		tr {
+			display: grid;
+			gap: 0.3rem;
+			padding: 0.65rem 0.85rem;
+		}
+
+		tbody tr + tr {
+			border-top: 1px solid $setup-guide-soft-line;
+		}
+
+		td {
+			border-top: 0;
+			padding: 0;
+		}
+
+		td:nth-child(2) {
+			padding-left: calc(20px + 0.75rem); // the mark and the gap after it
+		}
+
+		.shield-setup-guide__summary-step {
+			min-width: 0;
+		}
+
+		.shield-setup-guide__summary-back {
+			padding-left: calc(20px + 0.75rem);
+			text-align: left;
+		}
 	}
 }
 

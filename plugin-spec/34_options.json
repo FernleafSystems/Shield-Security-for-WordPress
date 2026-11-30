@@ -3621,7 +3621,7 @@
         "premium": true,
         "cap": "user_password_policies",
         "type": "select",
-        "default": "3",
+        "default": "0",
         "value_options": [
             {
                 "value_key": "0",

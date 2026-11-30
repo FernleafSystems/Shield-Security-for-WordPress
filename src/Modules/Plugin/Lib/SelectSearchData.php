@@ -129,6 +129,7 @@ class SelectSearchData {
 			'path'        => '',
 			'summary'     => $summary,
 			'value'       => $value,
+			'is_pro_only' => false,
 			'href'        => self::con()->plugin_urls->ipAnalysis( $ip ),
 			'is_external' => false,
 			'classes'     => \array_merge( [ 'offcanvas_ip_analysis' ], $classes ),

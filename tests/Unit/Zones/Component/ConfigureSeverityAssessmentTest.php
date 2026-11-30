@@ -501,19 +501,36 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		);
 	}
 
-	public function test_waf_aggressive_rule_disabled_is_warning_when_primary_rules_are_enabled() :void {
-		$this->installController( [
+	/**
+	 * The recommended level leaves the rules only Strong turns on switched off, so they're said, never raised. Any
+	 * other rule switched off is Important.
+	 */
+	public function test_waf_rules_only_strong_turns_on_are_only_said_when_off() :void {
+		$allOn = [
 			'block_dir_traversal'    => 'Y',
 			'block_sql_queries'      => 'Y',
 			'block_field_truncation' => 'Y',
 			'block_php_code'         => 'Y',
-			'block_aggressive'       => 'N',
-		] );
+			'block_aggressive'       => 'Y',
+		];
+		foreach ( [
+			'block_php_code'         => EnumEnabledStatus::GOOD,
+			'block_aggressive'       => EnumEnabledStatus::GOOD,
+			'block_field_truncation' => EnumEnabledStatus::OKAY,
+		] as $ruleOff => $level ) {
+			$this->installController( \array_merge( $allOn, [ $ruleOff => 'N' ] ) );
 
-		$row = $this->firstConfigureRow( new WebApplicationFirewall() );
+			$row = $this->firstConfigureRow( new WebApplicationFirewall() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
-		$this->assertCount( 1, $row[ 'explanations' ] );
+			$this->assertSame( $level, $row[ 'enabled_status' ], $ruleOff );
+			$this->assertCount( 1, $row[ 'explanations' ], $ruleOff );
+			$this->assertSame( $ruleOff, $this->fixedBy( $row[ 'explanations' ][ 0 ] ), $ruleOff );
+			$this->assertSame(
+				$level === EnumEnabledStatus::GOOD ? 'info' : 'warning',
+				WebApplicationFirewall::explanationSeverity( $row[ 'explanations' ][ 0 ], $row[ 'enabled_status' ] ),
+				$ruleOff
+			);
+		}
 	}
 
 	public function test_firewall_zone_owns_core_rule_components() :void {
@@ -633,25 +650,27 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 	 * the setting itself is off, or both. The reason always sits on the component's own setting.
 	 */
 	public function test_password_settings_say_which_switch_stops_them_working() :void {
+		// With policies off a setting is only said: the Password Policies component raises them being off, once. With
+		// them on, pwned passwords allowed is Important, while no minimum strength is how policies start, so only said.
 		$cases = [
 			'pass_prevent_pwned' => [
 				fn() => new PwnedPasswords(),
 				[ 'pass_prevent_pwned' => 'N' ],
 				[ 'pass_prevent_pwned' => 'Y' ],
+				EnumEnabledStatus::OKAY,
 			],
 			'pass_min_strength'  => [
 				fn() => new PasswordStrength(),
 				[ 'pass_min_strength' => 2 ],
 				[ 'pass_min_strength' => 4 ],
+				EnumEnabledStatus::OFF,
 			],
 		];
 
-		foreach ( $cases as $optionKey => [ $build, $settingOff, $settingOn ] ) {
+		foreach ( $cases as $optionKey => [ $build, $settingOff, $settingOn, $levelWithPoliciesOn ] ) {
 			$explanations = [];
-			// With policies on, the setting being off or weak is Important. With them off it's only said: the
-			// Password Policies component raises them being off, once.
 			foreach ( [
-				[ $settingOff, true, EnumEnabledStatus::OKAY ],
+				[ $settingOff, true, $levelWithPoliciesOn ],
 				[ $settingOn, false, EnumEnabledStatus::OFF ],
 				[ $settingOff, false, EnumEnabledStatus::OFF ],
 			] as [ $opts, $policiesOn, $level ] ) {

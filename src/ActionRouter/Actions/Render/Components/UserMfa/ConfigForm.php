@@ -55,9 +55,12 @@ class ConfigForm extends UserMfaBase {
 				'subtitle'      => $this->fields()->string( 'subtitle' ),
 				'not_logged_in' => __( 'Not currently logged-in.', 'wp-simple-firewall' ),
 				'no_providers'  => __( 'There are currently no 2FA providers available on your account.', 'wp-simple-firewall' ),
+				'configure'     => __( 'Choose the two-factor methods your site offers', 'wp-simple-firewall' ),
 			],
 			'vars'    => [
-				'providers' => $providerVars,
+				'providers'      => $providerVars,
+				// With none to offer, whoever can change Shield's settings is shown where methods are turned on.
+				'configure_href' => self::con()->isPluginAdmin() ? self::con()->plugin_urls->cfgForTopic( 'accounts', 'two_factor' ) : '',
 			],
 		] );
 	}

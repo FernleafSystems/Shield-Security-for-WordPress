@@ -38,7 +38,10 @@
 								</span>
 							{% endif %}
 						</span>
-						{% if result.value is not empty %}
+						{% if result.is_pro_only %}
+							{# Drawn as Configure's own "Pro only", without being a button of its own inside the link. #}
+							<span class="shield-search-results__value shield-pro-only-button"><i class="bi bi-lock-fill" aria-hidden="true"></i>{{ result.value }}</span>
+						{% elseif result.value is not empty %}
 							<span class="shield-search-results__value">{{ result.value }}</span>
 						{% elseif result.is_external %}
 							<span class="shield-search-results__value"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>

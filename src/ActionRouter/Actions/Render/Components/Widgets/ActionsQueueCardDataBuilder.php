@@ -139,8 +139,8 @@ class ActionsQueueCardDataBuilder {
 			$title = __( 'Critical Action Required', 'wp-simple-firewall' );
 			$summary = $this->buildDashboardOverallSummary(
 				sprintf(
-					/* translators: %s: number of issues */
-					_n( '%s issue needs your attention.', '%s issues need your attention.', $totalCount, 'wp-simple-firewall' ),
+					/* translators: %s: number of security issues and to-dos together */
+					_n( '%s item needs your attention.', '%s items need your attention.', $totalCount, 'wp-simple-firewall' ),
 					$totalCount
 				)
 			);
@@ -188,16 +188,14 @@ class ActionsQueueCardDataBuilder {
 				$this->buildDashboardStripSummary(
 					'scans',
 					__( 'Security Issues', 'wp-simple-firewall' ),
-					$scanCount,
-					$scanStatus,
+					$zoneGroups[ 'scans' ],
 					$href,
 					$this->ignoredText( $scanIgnored )
 				),
 				$this->buildDashboardStripSummary(
 					'maintenance',
 					__( 'To-dos', 'wp-simple-firewall' ),
-					$maintenanceCount,
-					$this->localDashboardStatus( $maintenance ),
+					$maintenance,
 					$href,
 					$this->ignoredText( $maintenanceIgnored )
 				),
@@ -227,18 +225,26 @@ class ActionsQueueCardDataBuilder {
 	}
 
 	/**
+	 * One group's line on the strip: its whole count, and a detail line that says how many of them are critical, as
+	 * the group's status is critical when any one of its items is.
+	 * @param AttentionGroup $group
 	 * @return DashboardStripSummary
 	 */
 	private function buildDashboardStripSummary(
 		string $id,
 		string $label,
-		int $count,
-		string $status,
+		array $group,
 		string $href,
 		string $ignoredText
 	) :array {
-		$value = $this->buildDashboardStripSummaryValue( $id, $count, $status );
-		$summary = $this->buildDashboardStripSummaryDetail( $id, $count, $status );
+		$count = $group[ 'total' ];
+		$status = $this->localDashboardStatus( $group );
+		$criticalCount = (int)\array_sum( \array_column( \array_filter(
+			$group[ 'items' ],
+			fn( array $item ) :bool => $this->normalizeSeverity( $item[ 'severity' ] ) === 'critical'
+		), 'count' ) );
+		$value = $this->buildDashboardStripSummaryValue( $id, $count );
+		$summary = $this->buildDashboardStripSummaryDetail( $id, $count, $status, $criticalCount );
 
 		return [
 			'id'               => $id,
@@ -253,7 +259,11 @@ class ActionsQueueCardDataBuilder {
 		];
 	}
 
-	private function buildDashboardStripSummaryValue( string $id, int $count, string $status ) :string {
+	/**
+	 * The group's whole count. How many of them are critical is the detail line's to say, as a group's status is
+	 * critical when any one of its items is.
+	 */
+	private function buildDashboardStripSummaryValue( string $id, int $count ) :string {
 		if ( $count < 1 ) {
 			return $id === 'scans'
 				? __( 'None waiting', 'wp-simple-firewall' )
@@ -267,17 +277,14 @@ class ActionsQueueCardDataBuilder {
 			return sprintf( _n( '%s issue', '%s issues', $count, 'wp-simple-firewall' ), $count );
 		}
 
-		return $status === 'critical'
-			/* translators: %s: number of critical to-dos */
-			? sprintf( _n( '%s critical to-do', '%s critical to-dos', $count, 'wp-simple-firewall' ), $count )
-			/* translators: %s: number of to-dos */
-			: sprintf( _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ), $count );
+		/* translators: %s: number of to-dos */
+		return sprintf( _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ), $count );
 	}
 
-	private function buildDashboardStripSummaryDetail( string $id, int $count, string $status ) :string {
+	private function buildDashboardStripSummaryDetail( string $id, int $count, string $status, int $criticalCount ) :string {
 		if ( $count < 1 ) {
 			return $id === 'scans'
-				? __( 'Nothing needs urgent action.', 'wp-simple-firewall' )
+				? __( 'No security issues found.', 'wp-simple-firewall' )
 				: __( 'Nothing to review.', 'wp-simple-firewall' );
 		}
 
@@ -288,7 +295,8 @@ class ActionsQueueCardDataBuilder {
 		}
 
 		return $status === 'critical'
-			? __( 'Critical to-dos need review.', 'wp-simple-firewall' )
+			/* translators: %s: number of critical to-dos */
+			? sprintf( _n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ), $criticalCount )
 			: __( 'Routine items to review when you have time.', 'wp-simple-firewall' );
 	}
 

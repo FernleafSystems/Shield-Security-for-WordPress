@@ -93,6 +93,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
  *   summary:string,
  *   path:string,
  *   value:string,
+ *   is_pro_only:bool,
  *   selection_json:string,
  *   focus_request_json:string,
  *   href:string

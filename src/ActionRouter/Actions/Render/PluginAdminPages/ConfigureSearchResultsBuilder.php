@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsSections;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Profiles\Levels;
@@ -50,15 +51,18 @@ class ConfigureSearchResultsBuilder {
 	}
 
 	/**
-	 * Each setting's current value, beside it in the results. Read only for the results shown: reading a setting
-	 * can correct its stored value, and a search mustn't change settings it doesn't show.
+	 * Each setting's current value, beside it in the results, or that it's Pro only where the site's plan doesn't
+	 * include it, as its value then is only its default. Read only for the results shown: reading a setting can
+	 * correct its stored value, and a search mustn't change settings it doesn't show.
 	 * @param list<SearchDestination> $destinations ranked
 	 * @return list<SearchDestination>
 	 */
 	public function withCurrentValues( array $destinations ) :array {
 		return \array_map( function ( array $destination ) :array {
 			if ( $destination[ 'kind' ] === 'setting' ) {
-				$destination[ 'configure' ][ 'value' ] = $this->currentValueLabel( \substr( $destination[ 'id' ], \strlen( 'option:' ) ) );
+				$destination[ 'configure' ][ 'value' ] = $destination[ 'configure' ][ 'is_pro_only' ]
+					? BuildOptionsForDisplay::outsidePlanLabel()
+					: $this->currentValueLabel( \substr( $destination[ 'id' ], \strlen( 'option:' ) ) );
 			}
 			return $destination;
 		}, $destinations );
@@ -95,6 +99,7 @@ class ConfigureSearchResultsBuilder {
 					'summary'            => $summary,
 					'path'               => '',
 					'value'              => '',
+					'is_pro_only'        => false,
 					'selection_json'     => $diagnosis[ 'zone_selection_json' ],
 					'focus_request_json' => '',
 					'href'               => self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
@@ -158,6 +163,7 @@ class ConfigureSearchResultsBuilder {
 						'summary'            => $row[ 'summary' ],
 						'path'               => $diagnosis[ 'zone_label' ],
 						'value'              => '',
+						'is_pro_only'        => false,
 						'selection_json'     => $diagnosis[ 'zone_selection_json' ],
 						'focus_request_json' => OperatorChromeContract::encodeJson( $focusQueryArgs ),
 						'href'               => URL::Build(
@@ -228,6 +234,7 @@ class ConfigureSearchResultsBuilder {
 					'summary'            => $this->buildOptionSummary( $focusTarget[ 'row_title' ], $optionStrings ),
 					'path'               => \implode( ' › ', \array_filter( [ $focusTarget[ 'zone_label' ], \trim( $focusTarget[ 'row_title' ] ) ] ) ),
 					'value'              => '',
+					'is_pro_only'        => !self::con()->opts->optHasAccess( $optionKey ),
 					'selection_json'     => $focusTarget[ 'selection_json' ],
 					'focus_request_json' => OperatorChromeContract::encodeJson( $focusQueryArgs ),
 					'href'               => URL::Build(
