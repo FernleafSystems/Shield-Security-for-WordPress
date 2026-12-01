@@ -1,8 +1,8 @@
 {#
 	One maintenance item, or one passing check, as a flat row: what it is, a line of detail, and its
-	actions written out ("Manage Plugins", "Ignore") rather than as bare icons. An item with more to show than
-	fits a row opens in a drawer: its name is the button, the whole row answers for it, and an item still to do
-	has a "How to fix" button among its actions too.
+	actions written out ("Ignore", "Vulnerability Lookup") rather than as bare icons. An item with more to show than
+	fits a row opens in a drawer: its name is the button, marked with a small icon, and the whole row answers for it.
+	An action offered only in the drawer is kept here out of sight, as the drawer's button presses it.
 #}
 {% set opens_drawer = row.drawer_json is not empty %}
 {% set name = row.title is not empty ? row.title : row.summary %}
@@ -15,6 +15,7 @@
 			{% if opens_drawer %}
 				<button type="button" class="actions-queue-row__open stretched-link" data-actions-queue-row-drawer="{{ row.drawer_json|e('html_attr') }}">
 					{{ name }}
+					<i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
 				</button>
 			{% else %}
 				{{ name }}
@@ -30,18 +31,13 @@
 			<span class="actions-queue-row__desc">{{ row.summary }}</span>
 		{% endif %}
 	</div>
-	{% if ( row.actions is not empty or opens_drawer ) and not is_passing %}
+	{% if row.actions is not empty and not is_passing %}
 		<span class="actions-queue-row__links">
-			{% if opens_drawer %}
-				<button type="button" class="actions-queue-row__button action" data-actions-queue-row-drawer="{{ row.drawer_json|e('html_attr') }}">
-					<i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
-					{{ row.drawer_label }}
-				</button>
-			{% endif %}
 			{% for action in row.actions %}
 				{% if action.is_action %}
 					<button type="button"
 							class="actions-queue-row__ignore action"
+							{% if action.is_drawer_only is defined and action.is_drawer_only %}hidden{% endif %}
 							{% if action.tooltip is not empty %}title="{{ action.tooltip|e('html_attr') }}"{% endif %}
 							data-actions-queue-maintenance-kind="{{ action.kind|e('html_attr') }}"
 							{% if action.ajax_action_json is not empty %}data-actions-queue-maintenance-action="{{ action.ajax_action_json|e('html_attr') }}"{% endif %}>

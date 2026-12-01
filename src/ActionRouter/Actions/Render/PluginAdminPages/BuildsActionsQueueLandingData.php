@@ -180,6 +180,9 @@ trait BuildsActionsQueueLandingData {
 					'compare_plans'  => __( 'Compare plans', 'wp-simple-firewall' ),
 					'turn_on'        => __( 'Turn on', 'wp-simple-firewall' ),
 					'review'         => __( 'Review', 'wp-simple-firewall' ),
+					'more_info'      => __( 'More info', 'wp-simple-firewall' ),
+					/* translators: %s: name of a link, such as "Manage Vulnerable Plugins" */
+					'opens_new_tab'  => __( '%s (opens in a new tab)', 'wp-simple-firewall' ),
 					'ignore_all'     => __( 'Ignore all', 'wp-simple-firewall' ),
 					'stop_ignoring_all' => __( 'Stop ignoring all', 'wp-simple-firewall' ),
 					/* translators: %s: how many of a group's items are ignored */

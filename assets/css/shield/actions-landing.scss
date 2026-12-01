@@ -1080,8 +1080,47 @@ $aq-pro-bg: #f2ebfc;
 	}
 }
 
-// A group's own link (Manage Plugins) is a quiet button like Ignore, at the end of its heading. Only the first of
-// them takes the spare room, or they'd share it and land wherever the heading's length left them.
+// Small icons beside a group's name: "More info", which opens the drawer explaining the group, and where its plugins
+// or themes are managed. Each names itself in a tooltip, and is big enough to be an easy target (24px at least).
+.actions-queue-row-group__tool {
+	align-items: center;
+	background: none;
+	border: 0;
+	border-radius: 4px;
+	color: #646970;
+	cursor: pointer;
+	display: inline-flex;
+	flex: 0 0 auto;
+	font-size: 14px;
+	height: 26px;
+	justify-content: center;
+	line-height: 1;
+	padding: 0;
+	text-decoration: none;
+	width: 26px;
+
+	&:hover,
+	&:focus {
+		background: #dcdcde;
+		color: #1d2327;
+		text-decoration: none;
+	}
+
+	&:focus-visible {
+		@include shield-focus-ring();
+	}
+
+	& + & {
+		margin-left: -4px;
+	}
+}
+
+// A heading that folds its group stops at the end of its name, so the icons sit beside the name.
+.actions-queue-box-toggle:has(+ .actions-queue-row-group__tool) {
+	flex-grow: 0;
+}
+
+// "N ignored" is a quiet button like Ignore, at the end of its group's heading.
 .actions-queue-row-group__link {
 	align-items: center;
 	background: #ffffff;
@@ -1108,16 +1147,6 @@ $aq-pro-bg: #f2ebfc;
 
 	&:focus-visible {
 		@include shield-focus-ring();
-	}
-
-	& + & {
-		margin-left: 0;
-	}
-
-	// The same width whichever it is, so the "N ignored" beside each lines up from one group to the next.
-	@at-root a#{&} {
-		justify-content: center;
-		min-width: 132px;
 	}
 
 	.actions-queue-box-toggle:hover > & {

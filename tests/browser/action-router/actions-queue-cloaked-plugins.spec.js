@@ -2,8 +2,9 @@ const { openShieldRoute, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
- * Cloaked plugins are listed in the Actions Queue itself, each opening in a drawer that holds its details and the
- * same actions as its row. Ignoring one takes it out of the count but leaves it a
+ * Cloaked plugins are listed in the Actions Queue itself, each opening in a drawer that holds its details and its
+ * actions: those on its row, and "Always ignore", which is offered only there. Ignoring one takes it out of the count
+ * but leaves it a
  * click away, faded, behind "1 ignored" in the group's heading, from where it can be restored.
  */
 
@@ -120,9 +121,13 @@ test( 'cloaked plugins can be ignored and restored in the queue, singly and toge
 		await expect( ignoreButtons( page ) ).toHaveCount( 2, { timeout: 20_000 } );
 		await expect( ignoredToggle( page ) ).toHaveCount( 0 );
 
-		// "Always ignore" sits beside "Ignore" on each row, outside "Ignore all", and works on its own.
+		// "Always ignore" is offered in the drawer, outside "Ignore all": each row keeps it out of sight, for its drawer
+		// to press, and it works on its own.
 		await expect( alwaysIgnoreButtons( page ) ).toHaveCount( 2 );
-		await alwaysIgnoreButtons( page ).first().click();
+		await expect( alwaysIgnoreButtons( page ).first() ).toBeHidden();
+		await openRows.first().click();
+		await drawer.locator( '[data-actions-queue-drawer-press=""]' ).click();
+		await expect( drawer ).toBeHidden();
 		await expect( alwaysIgnoreButtons( page ) ).toHaveCount( 1, { timeout: 20_000 } );
 		await expect( ignoredToggle( page ) ).toHaveText( /\b1\b/ );
 
