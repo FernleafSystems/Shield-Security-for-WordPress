@@ -3,12 +3,15 @@ const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
  * While Shield holds its first scan alerts for a report email, choosing one leads Review next in the Actions Queue.
- * The item can't be ignored, and its link opens the setup guide on the report email step, which can't be skipped
- * either. Either save on that step ends the hold, and the item goes.
+ * The item can't be ignored, and the link in its drawer opens the setup guide on the report email step, which can't be
+ * skipped either. Either save on that step ends the hold, and the item goes.
  */
 
 const review = ( page ) => page.locator( '[data-actions-queue-section-key="review"]' );
-const reportEmailLink = ( page ) => review( page ).locator( 'a[href*="setup_step=report_email"]' );
+const reportEmailRow = ( page ) => review( page ).locator(
+	'[data-actions-queue-group-key="maintenance_shield"] .actions-queue-row--item:has([data-actions-queue-row-drawer*="report_email"])'
+);
+const reportEmailLink = ( page ) => page.locator( '#AptoOffcanvas.show a[href*="setup_step=report_email"]' );
 const reportEmailPane = ( page ) => page.locator( '#ShieldSetupGuide [data-setup-guide-pane="report_email"]' );
 // The step's second way of saving: the button that belongs to the form holding the "use the site admin email" choice.
 const useSiteAdminEmail = ( page ) => reportEmailPane( page ).locator( '[type="submit"][form^="ReportEmailUseAdmin"]' );
@@ -30,6 +33,12 @@ async function openReviewSection( page ) {
 	while ( await toggles.count() > 0 ) {
 		await toggles.first().click();
 	}
+}
+
+// Where the item is put right is linked from its drawer, which its name opens.
+async function openReportEmailDrawer( page ) {
+	await reportEmailRow( page ).locator( '.actions-queue-row__open' ).click();
+	await expect( reportEmailLink( page ) ).toBeVisible();
 }
 
 /**
@@ -57,18 +66,17 @@ test( 'the report email item leads Review next, cannot be ignored, and keeping t
 		// It's under Shield's own heading, which leads Review next.
 		await expect( review( page ).locator( '[data-actions-queue-box-toggle]' ).first() )
 		.toHaveAttribute( 'data-actions-queue-box-toggle', /maintenance_shield/ );
-		await expect( review( page ).locator( '[data-actions-queue-group-key="maintenance_shield"] a[href*="setup_step=report_email"]' ) )
-		.toHaveCount( 1 );
-		const reportEmailRow = review( page ).locator( '.actions-queue-row--item', { has: page.locator( 'a[href*="setup_step=report_email"]' ) } );
-		await expect( reportEmailRow.locator( '[data-actions-queue-maintenance-kind="ignore"]' ) ).toHaveCount( 0 );
+		await expect( reportEmailRow( page ) ).toHaveCount( 1 );
+		await expect( reportEmailRow( page ).locator( '[data-actions-queue-maintenance-kind="ignore"]' ) ).toHaveCount( 0 );
 
+		await openReportEmailDrawer( page );
 		await reportEmailLink( page ).click();
 		await expect( reportEmailPane( page ) ).toBeVisible();
 		await useSiteAdminEmail( page ).click();
 		await expectReportEmail( fixtureApi, contract.site_admin_email );
 
 		await openReviewSection( page );
-		await expect( reportEmailLink( page ) ).toHaveCount( 0 );
+		await expect( reportEmailRow( page ) ).toHaveCount( 0 );
 	} );
 } );
 
@@ -176,6 +184,7 @@ test( 'the licence step has one way to skip it, beside its button', async ( { pa
 test( 'a typed report email saved from the queue link ends the hold', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withReportEmailHoldFixture( async () => {
 		await openReviewSection( page );
+		await openReportEmailDrawer( page );
 		await reportEmailLink( page ).click();
 		await expect( reportEmailPane( page ) ).toBeVisible();
 
@@ -184,6 +193,6 @@ test( 'a typed report email saved from the queue link ends the hold', async ( { 
 		await expectReportEmail( fixtureApi, 'agency@example.test' );
 
 		await openReviewSection( page );
-		await expect( reportEmailLink( page ) ).toHaveCount( 0 );
+		await expect( reportEmailRow( page ) ).toHaveCount( 0 );
 	} );
 } );
