@@ -300,9 +300,10 @@ class SetupGuideDataBuilder {
 				__( 'Visitors who keep misbehaving are blocked automatically, and the firewall stops common attacks on your site.', 'wp-simple-firewall' ),
 				__( 'Your protection settings are as they were.', 'wp-simple-firewall' ),
 			],
-			// Email codes are asked of the roles chosen for them, which by default are the people who run the site.
+			// The step is in place with any method switched on, which not everyone may have set up yet, so it says
+			// only that two-factor login can be used.
 			Steps\TwoFactorEmail::SLUG       => [
-				__( 'Logging in to the accounts that run your site also asks for a code, so a stolen password alone is no longer enough.', 'wp-simple-firewall' ),
+				__( 'Two-factor login is now available to your users.', 'wp-simple-firewall' ),
 				__( 'A stolen password is all someone needs to log in.', 'wp-simple-firewall' ),
 			],
 			Steps\LeakedPasswords::SLUG      => [
