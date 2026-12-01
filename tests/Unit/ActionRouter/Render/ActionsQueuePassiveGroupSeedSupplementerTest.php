@@ -121,8 +121,9 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 				'action'        => 'Manage Users',
 				'target'        => '',
 				'cta'           => [
-					'href'  => '/wp-admin/users.php',
-					'label' => 'Manage Users',
+					'href'   => '/wp-admin/users.php',
+					'label'  => 'Manage Users',
+					'target' => '',
 				],
 				'toggle_action' => [],
 				'expansion'     => [],

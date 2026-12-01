@@ -361,14 +361,17 @@ class CloakedPluginsQueueIssueProvider implements ActionsQueueSecurityCheckProvi
 
 		// Ignoring is all that's done from here. Removing a plugin is left to whoever has its files: WordPress's own
 		// delete runs the plugin's uninstall code first, and takes everything in the plugin's folder.
-		// "Ignore all" takes only the "until it changes" ignores (kind 'ignore'). A file that can't be read can't be
-		// held to its contents, so it can only be ignored wherever it is.
+		// "Ignore all" takes only the "until it changes" ignores (kind 'ignore'). Ignoring it wherever it is, whatever it
+		// holds, is the rarer choice, offered beside "Ignore" only in the drawer, with what it means. A file that can't
+		// be read can't be held to its contents, so that's its one way to be ignored, and it stays on the row.
 		$actions = [];
 		$contentsHash = $finding->contentsHash();
 		if ( $contentsHash !== '' ) {
 			$actions[] = $this->ignoreAction( $finding, CloakedPluginState::IGNORE_MODE_CONTENTS, $contentsHash );
 		}
-		$actions[] = $this->ignoreAction( $finding, CloakedPluginState::IGNORE_MODE_PATH, '' );
+		$actions[] = $this->ignoreAction( $finding, CloakedPluginState::IGNORE_MODE_PATH, '' ) + [
+			'is_drawer_only' => $contentsHash !== '',
+		];
 		return $actions;
 	}
 

@@ -63,6 +63,10 @@ class LoadTextDomain {
 	 * A locale downloaded later in the same request (e.g. by the download cron) isn't queued again.
 	 */
 	public function queueLocalesForDownload() :void {
+		// A download queued as the plugin is deleted would schedule it again, after its scheduled jobs were removed.
+		if ( self::con()->plugin_deleting ) {
+			return;
+		}
 		$transDownloaderCon = self::con()->comps->translation_downloads;
 		$locales = $this->localesToQueue;
 		$this->localesToQueue = [];

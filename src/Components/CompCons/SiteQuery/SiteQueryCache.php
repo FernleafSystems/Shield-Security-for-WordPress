@@ -64,6 +64,11 @@ class SiteQueryCache {
 		return $value;
 	}
 
+	public function delete() :void {
+		$this->entries = null;
+		\delete_transient( $this->transientKey() );
+	}
+
 	/**
 	 * @return array<string,array{fingerprint:string,value:mixed}>
 	 */

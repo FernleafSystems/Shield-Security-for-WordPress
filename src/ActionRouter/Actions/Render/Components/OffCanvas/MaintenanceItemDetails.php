@@ -4,7 +4,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\OperatorChromeContract;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
+	MaintenanceQueueItemDisplayNormalizer,
+	OperatorChromeContract
+};
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\{
 	AdminTwoFactor,
@@ -56,6 +59,8 @@ class MaintenanceItemDetails extends OffCanvasBase {
 		$provider = new MaintenanceIssueStateProvider();
 		$state = $provider->buildStates()[ $key ] ?? null;
 		$guidance = $state === null ? null : $provider->guidanceFor( $key );
+		// Where it's put right, as the queue would link it: from here, not from its row.
+		$cta = $state === null ? [] : ( new MaintenanceQueueItemDisplayNormalizer() )->ctaFor( $state );
 
 		return self::con()
 				   ->comps
@@ -68,6 +73,7 @@ class MaintenanceItemDetails extends OffCanvasBase {
 						   'why'        => __( 'Why it matters', 'wp-simple-firewall' ),
 						   'what_to_do' => __( 'What you can do', 'wp-simple-firewall' ),
 						   'practice'   => __( 'Good practice', 'wp-simple-firewall' ),
+						   'new_tab'    => __( '(opens in a new tab)', 'wp-simple-firewall' ),
 					   ],
 					   'vars'    => [
 						   'item' => $guidance === null ? null : [
@@ -77,6 +83,11 @@ class MaintenanceItemDetails extends OffCanvasBase {
 							   // Something ignored is still there to be put right.
 							   'has_issue'  => $state[ 'count' ] > 0 || $state[ 'ignored_count' ] > 0,
 							   'guidance'   => $guidance,
+							   'cta'        => empty( $cta ) ? [] : [
+								   'href'       => $cta[ 'href' ],
+								   'label'      => $cta[ 'label' ],
+								   'is_new_tab' => $cta[ 'target' ] === '_blank',
+							   ],
 						   ],
 					   ],
 				   ] )

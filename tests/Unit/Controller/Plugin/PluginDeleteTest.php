@@ -11,6 +11,8 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Plugin;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginDelete;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TempDirLifecycleTrait;
@@ -40,14 +42,30 @@ class PluginDeleteTest extends BaseUnitTest {
 
 	private array $servicesSnapshot = [];
 	private array $deletedTransients = [];
+	private array $deletedOptions = [];
+	private array $deletedUserMetaForAll = [];
 
 	protected function setUp() :void {
 		parent::setUp();
 		$this->deletedTransients = [];
+		$this->deletedOptions = [];
+		$this->deletedUserMetaForAll = [];
 		Functions\when( 'delete_transient' )->alias( function ( string $key ) :bool {
 			$this->deletedTransients[] = $key;
 			return true;
 		} );
+		Functions\when( 'delete_option' )->alias( function ( string $key ) :bool {
+			$this->deletedOptions[] = $key;
+			return true;
+		} );
+		Functions\when( 'delete_metadata' )->alias(
+			function ( string $type, int $objectID, string $key, $value, bool $deleteAll ) :bool {
+				if ( $type === 'user' && $objectID === 0 && $deleteAll ) {
+					$this->deletedUserMetaForAll[] = $key;
+				}
+				return true;
+			}
+		);
 		$this->servicesSnapshot = ServicesState::snapshot();
 		$this->db = new CacheStoreTestDb( 'wp_install_a_' );
 		$this->fs = new CacheStoreTestFs();
@@ -75,29 +93,7 @@ class PluginDeleteTest extends BaseUnitTest {
 	public function test_run_deletes_only_the_current_external_namespace() :void {
 		$sharedParent = $this->makeTempDir( 'shared-parent' );
 		$assetCoordinator = new PluginDeleteTestAssetCoordinator();
-		$controller = UnitTestControllerFactory::install( null, null, (object)[
-			'cfg'               => (object)[
-				'paths'      => [
-					'cache' => 'shield',
-				],
-				'properties' => [
-					'slug_parent' => 'icwp',
-					'slug_plugin' => 'wpsf',
-				],
-			],
-			'labels'            => (object)[
-				'Name' => 'Shield',
-			],
-			'opts'              => new class {
-				public function delete() :void {
-				}
-			},
-			'comps'             => (object)[
-				'asset_coordinator' => $assetCoordinator,
-			],
-			'db_con'            => $this->newDbCon(),
-			'cache_dir_handler' => new CacheDirHandler( '', $sharedParent ),
-		] );
+		$controller = $this->installController( $sharedParent, $assetCoordinator, new PluginDeleteTestSiteQuery() );
 
 		$rootA = $controller->cache_dir_handler->dir();
 		$this->assertMatchesRegularExpression( '#/shield-v2-[a-f0-9]{32}$#', $rootA );
@@ -145,35 +141,67 @@ class PluginDeleteTest extends BaseUnitTest {
 		}
 	}
 
+	public function test_run_deletes_every_table_and_everything_kept_outside_them() :void {
+		$siteQuery = new PluginDeleteTestSiteQuery();
+		$controller = $this->installController(
+			$this->makeTempDir( 'shared-parent' ),
+			new PluginDeleteTestAssetCoordinator(),
+			$siteQuery
+		);
+
+		( new PluginDelete() )->run();
+
+		// Every table Shield has, so that one added later can't be left out.
+		$this->assertCount( 1, $this->db->droppedTables );
+		$this->assertEqualsCanonicalizing(
+			\array_keys( DbCon::MAP ),
+			\explode( '`,`', $this->db->droppedTables[ 0 ] )
+		);
+		$this->assertSame( 1, $siteQuery->deletions );
+		foreach ( [ 'importexport_client_observation', 'importexport_unassociated_rejection' ] as $observation ) {
+			$this->assertContains( $controller->prefix( $observation, '_' ), $this->deletedOptions );
+		}
+		$this->assertSame( [ $controller->prefix( 'meta' ) ], $this->deletedUserMetaForAll );
+	}
+
+	private function installController(
+		string $sharedParent,
+		PluginDeleteTestAssetCoordinator $assetCoordinator,
+		PluginDeleteTestSiteQuery $siteQuery
+	) :Controller {
+		return UnitTestControllerFactory::install( null, null, (object)[
+			'cfg'               => (object)[
+				'paths'      => [
+					'cache' => 'shield',
+				],
+				'properties' => [
+					'slug_parent' => 'icwp',
+					'slug_plugin' => 'wpsf',
+				],
+			],
+			'labels'            => (object)[
+				'Name' => 'Shield',
+			],
+			'opts'              => new class {
+				public function delete() :void {
+				}
+			},
+			'comps'             => (object)[
+				'asset_coordinator' => $assetCoordinator,
+				'site_query'        => $siteQuery,
+			],
+			'db_con'            => $this->newDbCon(),
+			'cache_dir_handler' => new CacheDirHandler( '', $sharedParent ),
+		] );
+	}
+
 	private function newDbCon() :object {
 		$dbCon = new class extends \stdClass {
 			public function reset() :void {
 			}
 		};
 
-		foreach ( [
-			'activity_logs_meta',
-			'activity_logs',
-			'activity_snapshots',
-			'scan_results',
-			'scan_result_item_meta',
-			'scan_result_items',
-			'scan_items',
-			'scans',
-			'file_locker',
-			'malware',
-			'crowdsec_signals',
-			'bot_signals',
-			'ip_rules',
-			'mfa',
-			'req_logs',
-			'user_meta',
-			'ip_meta',
-			'ips',
-			'events',
-			'reports',
-			'rules',
-		] as $table ) {
+		foreach ( \array_keys( DbCon::MAP ) as $table ) {
 			$dbCon->{$table} = new PluginDeleteTestDbHandler( $table );
 		}
 
@@ -194,6 +222,15 @@ class PluginDeleteTest extends BaseUnitTest {
 }
 
 class PluginDeleteTestAssetCoordinator {
+
+	public int $deletions = 0;
+
+	public function deleteState() :void {
+		$this->deletions++;
+	}
+}
+
+class PluginDeleteTestSiteQuery {
 
 	public int $deletions = 0;
 

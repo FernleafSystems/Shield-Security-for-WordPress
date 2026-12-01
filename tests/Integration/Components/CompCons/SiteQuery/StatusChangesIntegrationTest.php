@@ -89,6 +89,35 @@ class StatusChangesIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	/**
+	 * Deleting the plugin deletes its settings and deactivates it, changes that mark the status. None of them may put
+	 * back what the deletion removed.
+	 */
+	public function test_nothing_kept_is_left_after_the_plugin_is_deleted() :void {
+		$con = $this->requireController();
+		$siteQuery = $con->comps->site_query;
+		$changes = new StatusChanges();
+		$cacheKey = $con->prefix( 'site_query_cache', '_' );
+		// The first time it's worked out it can save what it found, a change that stops that first status being kept.
+		$siteQuery->attention();
+		$siteQuery->clearMemoized();
+		$siteQuery->attention();
+		$this->assertNotSame( '', $changes->current() );
+		$this->assertNotFalse( \get_transient( $cacheKey ) );
+
+		$con->plugin_deleting = true;
+		try {
+			$siteQuery->deleteState();
+			\do_action( 'delete_option_'.$con->prefix( 'opts_all', '_' ) );
+			\do_action( 'deactivated_plugin', 'some-plugin/some-plugin.php', false );
+			$this->assertSame( '', $changes->current() );
+			$this->assertFalse( \get_transient( $cacheKey ) );
+		}
+		finally {
+			$con->plugin_deleting = false;
+		}
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private function attentionKeys() :array {

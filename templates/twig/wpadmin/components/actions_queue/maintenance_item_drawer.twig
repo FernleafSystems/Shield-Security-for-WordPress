@@ -17,6 +17,17 @@
 					<span class="actions-queue-row__title">{{ item.title }}</span>
 					<span class="actions-queue-row__desc">{{ item.status }}</span>
 				</div>
+				{# Where it's put right: linked from here, as a row of the queue links it, rather than from its row. #}
+				{% if item.has_issue and item.cta is not empty %}
+					<span class="actions-queue-row__links">
+						<a class="actions-queue-row__button action" href="{{ item.cta.href }}"
+						   {% if item.cta.is_new_tab %}target="_blank" rel="noopener noreferrer"{% endif %}>
+							<i class="{{ item.cta.is_new_tab ? 'bi bi-box-arrow-up-right' : 'bi bi-arrow-right' }}" aria-hidden="true"></i>
+							{{ item.cta.label }}
+							{% if item.cta.is_new_tab %}<span class="visually-hidden">{{ strings.new_tab }}</span>{% endif %}
+						</a>
+					</span>
+				{% endif %}
 			</div>
 		</div>
 

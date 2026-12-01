@@ -58,6 +58,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		);
 		Functions\when( 'number_format_i18n' )->alias( static fn( int $number ) :string => (string)$number );
 		Functions\when( 'wp_create_nonce' )->alias( static fn( string $action ) :string => 'nonce-'.$action );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ) :string => '/wp-admin/'.\ltrim( $path, '/' ) );
 		Functions\when( 'wp_hash' )->alias(
 			static fn( string $data, string $scheme = 'auth' ) :string => 'hash-'.$scheme.'-'.$data
 		);
@@ -648,8 +649,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Open Site Health',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/site-health.php',
-						'label' => 'Open Site Health',
+						'href'   => '/wp-admin/site-health.php',
+						'label'  => 'Open Site Health',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
@@ -695,8 +697,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Updates',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Updates',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Updates',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
@@ -715,8 +718,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Users',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/users.php',
-						'label' => 'Manage Users',
+						'href'   => '/wp-admin/users.php',
+						'label'  => 'Manage Users',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
@@ -752,8 +756,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Update now',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Plugins',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Plugins',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [
@@ -882,17 +887,19 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 
 		$systemGroup = $activeGroups[ 'maintenance_system' ];
 		$this->assertArrayHasKey( 'icon_class', $systemGroup );
-		$this->assertSame( [], $systemGroup[ 'management_link' ] );
+		$this->assertSame( [], $systemGroup[ 'management_links' ] );
 		$this->assertSame( 'warning', $systemGroup[ 'status' ] );
 		$this->assertSame( 1, $systemGroup[ 'item_count' ] );
 		$systemRows = \array_values( $systemGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 2, $systemRows );
 		$this->assertSame( 'SSL Certificate', $systemRows[ 0 ][ 'title' ] );
-		$this->assertSame( '', $systemRows[ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] );
-		$this->assertFalse( $systemRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		// A to-do's row has only what's done to it there and then, and this one can't be ignored: where it's put right is
+		// linked from its drawer, not from the row.
+		$this->assertSame( [], $systemRows[ 0 ][ 'actions' ] );
 		$this->assertFalse( $systemRows[ 0 ][ 'is_ignored' ] );
-		// A to-do's row opens that to-do's drawer.
+		// A to-do's row opens that to-do's drawer, and the group of several to-dos has none of its own.
 		$this->assertSame( 'drawer:system_ssl_certificate', $systemRows[ 0 ][ 'drawer_json' ] );
+		$this->assertSame( '', $systemGroup[ 'heading_drawer_json' ] );
 		$this->assertSame( [], $systemGroup[ 'ignored_rows' ] );
 
 		// The ignored item comes last, faded, and can be restored.
@@ -906,14 +913,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		);
 
 		$wordpressGroup = $activeGroups[ 'maintenance_wordpress' ];
-		$this->assertSame( [], $wordpressGroup[ 'management_link' ] );
+		$this->assertSame( [], $wordpressGroup[ 'management_links' ] );
 		$this->assertSame( 'warning', $wordpressGroup[ 'status' ] );
 		$this->assertSame( 1, $wordpressGroup[ 'item_count' ] );
 		$wordpressRows = \array_values( $wordpressGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 1, $wordpressRows );
 		$this->assertSame( 'WordPress Version', $wordpressRows[ 0 ][ 'title' ] );
-		$this->assertSame( '/wp-admin/update-core.php', $wordpressRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] );
-		$this->assertFalse( $wordpressRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		$this->assertSame( [], $this->linkActions( $wordpressRows[ 0 ] ) );
 
 		$wordpressHealthyGroup = $healthyGroups[ 'maintenance_wordpress:healthy' ];
 		$this->assertSame( 'WordPress', $wordpressHealthyGroup[ 'label' ] );
@@ -922,8 +928,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$wordpressHealthyRows = \array_values( $wordpressHealthyGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 2, $wordpressHealthyRows );
 		$this->assertSame( [ 'Default Admin User', 'MySQL DB Password' ], \array_column( $wordpressHealthyRows, 'title' ) );
-		$this->assertSame( '/wp-admin/users.php', $wordpressHealthyRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] );
-		$this->assertFalse( $wordpressHealthyRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		$this->assertSame( [], $this->linkActions( $wordpressHealthyRows[ 0 ] ) );
 		$this->assertSame( [], $wordpressHealthyRows[ 1 ][ 'actions' ] );
 
 		$pluginUpdatesGroup = $activeGroups[ 'wp_plugins_updates' ];
@@ -932,23 +937,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'href'       => '/wp-admin/update-core.php',
 				'target'     => '',
 				'rel'        => '',
-				'icon_class' => 'bi-arrow-right',
+				// The link shows as an icon of what it manages: the to-do's own icon.
+				'icon_class' => $pluginUpdatesGroup[ 'icon_class' ],
 			],
-			[
-				'href'       => $pluginUpdatesGroup[ 'management_link' ][ 'href' ] ?? '',
-				'target'     => $pluginUpdatesGroup[ 'management_link' ][ 'target' ] ?? '',
-				'rel'        => $pluginUpdatesGroup[ 'management_link' ][ 'rel' ] ?? '',
-				'icon_class' => $pluginUpdatesGroup[ 'management_link' ][ 'icon_class' ] ?? '',
-			]
+			\array_intersect_key(
+				$pluginUpdatesGroup[ 'management_links' ][ 0 ],
+				\array_flip( [ 'href', 'target', 'rel', 'icon_class' ] )
+			)
 		);
+		$this->assertCount( 1, $pluginUpdatesGroup[ 'management_links' ] );
 		$this->assertNotEmpty( $pluginUpdatesGroup[ 'maintenance_rows' ] );
 		$this->assertSame(
 			'maintenance_item_ignore',
 			$this->decodeAjaxAction( $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
 		);
 		$this->assertTrue( $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'actions' ][ 0 ][ 'is_action' ] ?? false );
-		// As does each plugin's row, for the to-do the plugin is listed under.
-		$this->assertSame( 'drawer:wp_plugins_updates', $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'drawer_json' ] );
+		// The plugins all share the to-do's drawer, so the group's heading opens it and no plugin's row does.
+		$this->assertSame( 'drawer:wp_plugins_updates', $pluginUpdatesGroup[ 'heading_drawer_json' ] );
+		$this->assertSame( '', $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'drawer_json' ] );
 		$this->assertSame( '', $pluginUpdatesGroup[ 'drill_hint' ] );
 		$this->assertSame( 'maintenance', $pluginUpdatesGroup[ 'detail_shell' ] );
 	}
@@ -978,10 +984,18 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$group = $payload[ 'selected_group' ];
 		$this->assertSame( 2, $group[ 'item_count' ] );
 		$this->assertSame( '2 plugins/themes contain known vulnerabilities.', $group[ 'narrative' ] );
-		// A vulnerable plugin puts the Plugins screen's Vulnerable view in the group's heading, in a new tab.
-		$this->assertSame( 'Manage Vulnerable Plugins', $group[ 'management_link' ][ 'label' ] );
-		$this->assertSame( '/wp-admin/plugins.php?plugin_status=vulnerable', $group[ 'management_link' ][ 'href' ] );
-		$this->assertSame( '_blank', $group[ 'management_link' ][ 'target' ] );
+		// A vulnerable plugin puts the Plugins screen's Vulnerable view in the group's heading, and a vulnerable theme the
+		// Themes screen, each in a new tab.
+		$this->assertSame(
+			[
+				[ '/wp-admin/plugins.php?plugin_status=vulnerable', '_blank' ],
+				[ '/wp-admin/themes.php', '_blank' ],
+			],
+			\array_map(
+				static fn( array $link ) :array => [ $link[ 'href' ], $link[ 'target' ] ],
+				$group[ 'management_links' ]
+			)
+		);
 		$this->assertFalse( $group[ 'is_interactive' ] );
 		$this->assertSame( [], $group[ 'selection' ][ 'detail_render_action' ] );
 		$this->assertSame( [], $group[ 'render_action_data' ] );
@@ -1086,8 +1100,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Updates',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Updates',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Updates',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
@@ -1106,8 +1121,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Users',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/users.php',
-						'label' => 'Manage Users',
+						'href'   => '/wp-admin/users.php',
+						'label'  => 'Manage Users',
+						'target' => '',
 					],
 					'toggle_action' => [
 						'kind'             => 'unignore',
@@ -1168,17 +1184,17 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertArrayNotHasKey( 'next_move', $payload[ 'selected_group' ] );
 		$this->assertSame( 'maintenance_wordpress', $payload[ 'selected_group' ][ 'key' ] );
 		$this->assertSame( 2, $payload[ 'selected_group' ][ 'item_count' ] );
-		$this->assertSame( [], $payload[ 'selected_group' ][ 'management_link' ] );
+		$this->assertSame( [], $payload[ 'selected_group' ][ 'management_links' ] );
 		$selectedRows = \array_values( $payload[ 'selected_group' ][ 'maintenance_rows' ] );
 		$this->assertCount( 1, $selectedRows );
-		$this->assertSame( '/wp-admin/update-core.php', $selectedRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] ?? '' );
-		// The ignored item is listed apart, so it can be restored.
+		$this->assertSame( [], $this->linkActions( $selectedRows[ 0 ] ) );
+		// The ignored item is listed apart, so it can be restored, and restoring is all its row offers.
 		$ignoredRows = \array_values( $payload[ 'selected_group' ][ 'ignored_rows' ] );
 		$this->assertCount( 1, $ignoredRows );
-		$this->assertSame( '/wp-admin/users.php', $ignoredRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] ?? '' );
+		$this->assertCount( 1, $ignoredRows[ 0 ][ 'actions' ] );
 		$this->assertSame(
 			'maintenance_item_unignore',
-			$this->decodeAjaxAction( $ignoredRows[ 0 ][ 'actions' ][ 1 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
+			$this->decodeAjaxAction( $ignoredRows[ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
 		);
 	}
 
@@ -1830,6 +1846,14 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 	private function decodeAjaxAction( string $ajaxActionJson ) :array {
 		$decoded = \json_decode( $ajaxActionJson, true );
 		return \is_array( $decoded ) ? $decoded : [];
+	}
+
+	/**
+	 * A row's actions that take you somewhere else, rather than acting on the item there and then.
+	 * @return list<array<string,mixed>>
+	 */
+	private function linkActions( array $row ) :array {
+		return \array_values( \array_filter( $row[ 'actions' ], static fn( array $action ) :bool => !$action[ 'is_action' ] ) );
 	}
 
 	/**

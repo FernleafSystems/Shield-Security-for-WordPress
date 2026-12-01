@@ -174,6 +174,15 @@ class SiteQueryCon {
 	}
 
 	/**
+	 * Everything kept between requests, for when the plugin is deleted or reset.
+	 */
+	public function deleteState() :void {
+		$this->clearMemoized();
+		$this->cache()->delete();
+		$this->statusChanges()->delete();
+	}
+
+	/**
 	 * @template T
 	 * @param callable():T $producer
 	 * @return T

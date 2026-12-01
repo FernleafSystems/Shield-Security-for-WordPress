@@ -260,8 +260,9 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 							'action'        => 'Open',
 							'target'        => '',
 							'cta'           => [
-								'label' => 'Open',
-								'href'  => '/wp-admin/update-core.php',
+								'label'  => 'Open',
+								'href'   => '/wp-admin/update-core.php',
+								'target' => '',
 							],
 							'toggle_action' => [
 								'label'       => 'Stop ignoring',

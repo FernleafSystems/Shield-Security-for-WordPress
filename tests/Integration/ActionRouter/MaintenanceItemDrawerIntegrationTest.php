@@ -4,12 +4,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\OffCanvas\MaintenanceItemDetails;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\MaintenanceQueueItemDisplayNormalizer;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
 /**
- * Every to-do in the Actions Queue opens in a drawer that explains its check. The steps that put it right show only
- * while there's something to put right.
+ * Every to-do in the Actions Queue opens in a drawer that explains its check. The steps that put it right, and the link
+ * to where it's put right, show only while there's something to put right.
  */
 class MaintenanceItemDrawerIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -39,13 +40,20 @@ class MaintenanceItemDrawerIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
+	/**
+	 * Where a to-do is put right is linked from its drawer, not from its row in the queue.
+	 */
+	public function test_a_todo_that_needs_doing_links_to_where_it_is_put_right() :void {
+		$this->ensureDefaultAdminUser();
+		$state = ( new MaintenanceIssueStateProvider() )->buildStates()[ 'default_admin_user' ];
+		$cta = ( new MaintenanceQueueItemDisplayNormalizer() )->ctaFor( $state );
+		$this->assertNotEmpty( $cta );
+
+		$this->assertStringContainsString( 'href="'.$cta[ 'href' ].'"', $this->drawerText( 'default_admin_user' ) );
+	}
+
 	public function test_a_todo_that_needs_doing_shows_its_steps_even_when_ignored() :void {
-		if ( !get_user_by( 'login', 'admin' ) instanceof \WP_User ) {
-			self::factory()->user->create( [
-				'user_login' => 'admin',
-				'role'       => 'administrator',
-			] );
-		}
+		$this->ensureDefaultAdminUser();
 		$firstStep = ( new MaintenanceIssueStateProvider() )->guidanceFor( 'default_admin_user' )[ 'steps' ][ 0 ];
 
 		$this->assertStringContainsString( $firstStep, $this->drawerText( 'default_admin_user' ) );
@@ -71,6 +79,15 @@ class MaintenanceItemDrawerIntegrationTest extends ShieldIntegrationTestCase {
 			if ( $state[ 'count' ] === 0 && $state[ 'ignored_count' ] === 0 && !empty( $guidance[ 'steps' ] ) ) {
 				$this->assertStringNotContainsString( $guidance[ 'steps' ][ 0 ], $drawer, $key );
 			}
+		}
+	}
+
+	private function ensureDefaultAdminUser() :void {
+		if ( !get_user_by( 'login', 'admin' ) instanceof \WP_User ) {
+			self::factory()->user->create( [
+				'user_login' => 'admin',
+				'role'       => 'administrator',
+			] );
 		}
 	}
 
