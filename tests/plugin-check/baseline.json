@@ -179,6 +179,13 @@
         },
         {
             "type": "WARNING",
+            "code": "mismatched_plugin_name",
+            "file": "readme.txt",
+            "message": "Plugin name \"Shield – Multi-Layer Site Security & Expert Guidance in One\" is different from the name declared in plugin header \"Shield Security\".",
+            "count": 1
+        },
+        {
+            "type": "WARNING",
             "code": "trademarked_term",
             "file": "icwp-wpsf.php",
             "message": "The plugin slug includes a restricted term. Your plugin slug - \"wp-simple-firewall\" - contains the restricted term \"wp\" which cannot be used at all in your plugin slug.",
