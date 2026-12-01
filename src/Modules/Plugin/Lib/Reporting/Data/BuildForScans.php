@@ -113,16 +113,16 @@ class BuildForScans extends BuildBase {
 				$afsMalwareItems, 'is_mal', __( 'Potential Malware', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isEnabledMalwareScanPHP()
 			),
-			Afs::SCAN_SLUG.'_wp'      => $this->buildAfsEntry(
+			Afs::SCAN_SLUG.'_wp'      => $this->buildAfsGroupedEntry(
 				$afsAssetItems, 'is_in_core', __( 'WordPress Files', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isScanEnabledWpCore()
 			),
-			Afs::SCAN_SLUG.'_plugin'  => $this->buildAfsEntry(
-				$afsAssetItems, 'is_in_plugin', __( 'Plugin Files', 'wp-simple-firewall' ),
+			Afs::SCAN_SLUG.'_plugin'  => $this->buildAfsGroupedEntry(
+				$afsAssetItems, 'is_in_plugin', __( 'Plugins With Changed Files', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isScanEnabledPlugins()
 			),
-			Afs::SCAN_SLUG.'_theme'   => $this->buildAfsEntry(
-				$afsAssetItems, 'is_in_theme', __( 'Theme Files', 'wp-simple-firewall' ),
+			Afs::SCAN_SLUG.'_theme'   => $this->buildAfsGroupedEntry(
+				$afsAssetItems, 'is_in_theme', __( 'Themes With Changed Files', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isScanEnabledThemes()
 			),
 		];
@@ -194,25 +194,18 @@ class BuildForScans extends BuildBase {
 						$isNew = true;
 					}
 				}
-				if ( \strpos( $slug, '/' ) !== false ) {
-					$asset = Services::WpPlugins()->getPluginAsVo( $slug );
-					$label = !empty( $asset ) ? $asset->Title.' v'.$asset->Version : $slug;
-				}
-				else {
-					$asset = Services::WpThemes()->getThemeAsVo( $slug );
-					$label = !empty( $asset ) ? $asset->Name.' v'.$asset->Version : $slug;
-				}
-				$items[] = [ 'label' => $label, 'is_new' => $isNew ];
+				$items[] = [ 'label' => $this->assetLabel( $slug, true ), 'is_new' => $isNew ];
 			}
 		}
 
 		\usort( $items, fn( $a, $b ) => (int)$b[ 'is_new' ] - (int)$a[ 'is_new' ] );
 		$itemsTotal = \count( $items );
 
+		// Each vulnerable plugin or theme counts once, as it's listed and named, however many vulnerabilities it has.
 		return [
-			'name'        => $scansCon->WPV()->getScanName(),
-			'count'       => $cActive->countVulnerableAssets(),
-			'new_count'   => $cNew->countVulnerableAssets(),
+			'name'        => __( 'Vulnerable Plugins & Themes', 'wp-simple-firewall' ),
+			'count'       => $cActive->countDistinctVulnerableAssets(),
+			'new_count'   => $cNew->countDistinctVulnerableAssets(),
 			'available'   => $scansCon->WPV()->isEnabled(),
 			'items'       => \array_slice( $items, 0, self::ITEMS_CAP ),
 			'items_total' => $itemsTotal,
@@ -228,17 +221,10 @@ class BuildForScans extends BuildBase {
 		if ( !$scansCon->APC()->isRestricted() ) {
 			$apcItems = $scansCon->APC()->getResultsForDisplay()->getAllItems();
 			foreach ( $apcItems as $item ) {
-				$slug = $item->VO->item_id;
-				$isNew = $item->VO->notified_at === 0;
-				if ( \strpos( $slug, '/' ) !== false ) {
-					$asset = Services::WpPlugins()->getPluginAsVo( $slug );
-					$label = !empty( $asset ) ? $asset->Title : $slug;
-				}
-				else {
-					$asset = Services::WpThemes()->getThemeAsVo( $slug );
-					$label = !empty( $asset ) ? $asset->Name : $slug;
-				}
-				$items[] = [ 'label' => $label, 'is_new' => $isNew ];
+				$items[] = [
+					'label'  => $this->assetLabel( $item->VO->item_id, false ),
+					'is_new' => $item->VO->notified_at === 0,
+				];
 			}
 		}
 
@@ -247,8 +233,8 @@ class BuildForScans extends BuildBase {
 
 		return [
 			'name'        => $scansCon->APC()->getScanName(),
-			'count'       => $cActive->countAbandoned(),
-			'new_count'   => $cNew->countAbandoned(),
+			'count'       => $cActive->countDistinctAbandonedAssets(),
+			'new_count'   => $cNew->countDistinctAbandonedAssets(),
 			'available'   => $scansCon->APC()->isEnabled(),
 			'items'       => \array_slice( $items, 0, self::ITEMS_CAP ),
 			'items_total' => $itemsTotal,
@@ -257,8 +243,9 @@ class BuildForScans extends BuildBase {
 	}
 
 	/**
+	 * Malware counts each file found, and lists each file.
 	 * @param list<ResultItem> $allAfsItems
-	 * @phpstan-param 'is_mal'|'is_in_core'|'is_in_plugin'|'is_in_theme' $filterField
+	 * @phpstan-param 'is_mal' $filterField
 	 * @phpstan-return ScanReportRowBase
 	 */
 	private function buildAfsEntry( array $allAfsItems, string $filterField, string $name, bool $available ) :array {
@@ -289,6 +276,76 @@ class BuildForScans extends BuildBase {
 			'items_total' => $itemsTotal,
 			'notification_target_ids' => $notificationTargetIDs,
 		];
+	}
+
+	/**
+	 * Changed files counted as the Actions Queue counts them: one for each plugin or theme with changed files, and one
+	 * for WordPress core however many of its files changed. Each is listed with how many of its files changed.
+	 * @param list<ResultItem> $allAfsItems
+	 * @phpstan-param 'is_in_core'|'is_in_plugin'|'is_in_theme' $filterField
+	 * @phpstan-return ScanReportRowBase
+	 */
+	private function buildAfsGroupedEntry( array $allAfsItems, string $filterField, string $name, bool $available ) :array {
+		/** @var array<string,array{files:int,is_new:bool}> $groups */
+		$groups = [];
+		$notificationTargetIDs = [];
+		foreach ( $allAfsItems as $item ) {
+			if ( $item->{$filterField} ) {
+				$groupKey = $filterField === 'is_in_core' ? '' : (string)$item->ptg_slug;
+				$isNew = $item->VO->notified_at === 0;
+				$groups[ $groupKey ] ??= [ 'files' => 0, 'is_new' => false ];
+				$groups[ $groupKey ][ 'files' ]++;
+				$groups[ $groupKey ][ 'is_new' ] = $groups[ $groupKey ][ 'is_new' ] || $isNew;
+				if ( $isNew ) {
+					$notificationTargetIDs[] = (int)$item->VO->resultitem_id;
+				}
+			}
+		}
+
+		$items = [];
+		foreach ( $groups as $groupKey => $group ) {
+			$items[] = [
+				'label'  => \sprintf(
+					/* translators: %1$s: plugin, theme or WordPress, %2$s: how many of its files changed */
+					__( '%1$s (%2$s)', 'wp-simple-firewall' ),
+					$groupKey === '' ? 'WordPress' : $this->assetLabel( (string)$groupKey, false ),
+					\sprintf(
+						/* translators: %s: number of files */
+						_n( '%s file', '%s files', $group[ 'files' ], 'wp-simple-firewall' ),
+						$group[ 'files' ]
+					)
+				),
+				'is_new' => $group[ 'is_new' ],
+			];
+		}
+
+		\usort( $items, fn( $a, $b ) => (int)$b[ 'is_new' ] - (int)$a[ 'is_new' ] );
+		$itemsTotal = \count( $items );
+
+		return [
+			'name'        => $name,
+			'count'       => $itemsTotal,
+			'new_count'   => \count( \array_filter( $items, fn( array $item ) :bool => $item[ 'is_new' ] ) ),
+			'available'   => $available,
+			'items'       => \array_slice( $items, 0, self::ITEMS_CAP ),
+			'items_total' => $itemsTotal,
+			'notification_target_ids' => $notificationTargetIDs,
+		];
+	}
+
+	private function assetLabel( string $slug, bool $withVersion ) :string {
+		if ( \strpos( $slug, '/' ) !== false ) {
+			$asset = Services::WpPlugins()->getPluginAsVo( $slug );
+			$name = empty( $asset ) ? '' : $asset->Title;
+		}
+		else {
+			$asset = Services::WpThemes()->getThemeAsVo( $slug );
+			$name = empty( $asset ) ? '' : $asset->Name;
+		}
+		if ( $name === '' ) {
+			return $slug;
+		}
+		return $withVersion ? $name.' v'.$asset->Version : $name;
 	}
 
 	private function shouldDeferPendingMalwareAlert( ResultItem $item, int $now ) :bool {

@@ -41,8 +41,6 @@ class ScansController {
 
 	private ?Results\Counts $scanResultsStatus = null;
 
-	private ?Results\AdminBarScanSummaryCache $adminBarScanSummaryCache = null;
-
 	/**
 	 * Testing whether the site can connect to itself is an HTTP request that can wait out a timeout, so it's made
 	 * at most once a request.
@@ -63,7 +61,7 @@ class ScansController {
 		$this->setupCronHooks();
 		// A new install's first scan is the scheduled scan, brought forward, so it holds off for the same reasons.
 		add_action( self::con()->prefix( self::HOOK_FIRST_SCAN ), [ $this, 'runCron' ] );
-		$this->setupAdminBarScanSummaryCacheHooks();
+		$this->setupScanQueueCompletedHooks();
 		$this->handlePostScanCron();
 	}
 
@@ -147,8 +145,11 @@ class ScansController {
 		return $this->scanResultsStatus ??= new Results\Counts();
 	}
 
+	/**
+	 * @deprecated 22.4.4 For code from an earlier version still running during an in-place upgrade.
+	 */
 	public function getAdminBarScanSummaryCache() :Results\AdminBarScanSummaryCache {
-		return $this->adminBarScanSummaryCache ??= new Results\AdminBarScanSummaryCache();
+		return new Results\AdminBarScanSummaryCache();
 	}
 
 	public function resetScanResultsCountMemoization() :void {
@@ -156,7 +157,6 @@ class ScansController {
 		foreach ( $this->scanCons as $scanCon ) {
 			$scanCon->resetResultsMemoization();
 		}
-		$this->getAdminBarScanSummaryCache()->invalidate();
 		self::con()->comps->site_query->statusChanged();
 	}
 
@@ -177,11 +177,8 @@ class ScansController {
 		}
 	}
 
-	private function setupAdminBarScanSummaryCacheHooks() :void {
-		add_action( 'shield/scan_queue_completed', function () {
-			$this->resetScanResultsCountMemoization();
-			$this->getAdminBarScanSummaryCache()->refresh( $this->getScanResultsCount() );
-		} );
+	private function setupScanQueueCompletedHooks() :void {
+		add_action( 'shield/scan_queue_completed', fn() => $this->resetScanResultsCountMemoization() );
 	}
 
 	private function handlePostScanCron() {

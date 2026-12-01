@@ -27,7 +27,7 @@
 	{% set is_collapsible = collapsible and not is_all_ignored %}
 	{# Shield's own to-dos start open; other groups start folded. #}
 	{% set is_open = is_collapsible and starts_open %}
-	{# The heading counts what still needs doing; ignored rows listed among them are counted apart. #}
+	{# The heading counts what still needs doing (the lane's own count for its box); ignored rows listed among them are counted apart. #}
 	{% set ignored_in_rows = group_rows|filter( r => r.is_ignored )|length %}
 	{% set body_id = 'AqGroupBody-' ~ random() %}
 	{% set ignored_id = 'AqGroupIgnored-' ~ random() %}
@@ -48,7 +48,7 @@
 					{% if is_all_ignored %}
 						<span class="actions-queue-row-group__link">{{ ignored_label }}</span>
 					{% else %}
-						<span class="actions-queue-box-toggle__count">{{ group_rows|length - ignored_in_rows }}</span>
+						<span class="actions-queue-box-toggle__count">{{ count }}</span>
 						{% if ignored_in_rows > 0 %}
 							<span class="actions-queue-box-toggle__ignored">{{ strings.ignored_count|format( ignored_in_rows ) }}</span>
 						{% endif %}
@@ -58,6 +58,9 @@
 			{% else %}
 				<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
 				<span class="actions-queue-row-group__label">{{ group.label }}</span>
+				{% if count > 0 %}
+					<span class="actions-queue-box-toggle__count">{{ count }}</span>
+				{% endif %}
 			{% endif %}
 			{#
 				Small icons beside the group's name, each named in a tooltip: the explanation its items all share, opened

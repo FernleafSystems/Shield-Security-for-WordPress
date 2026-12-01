@@ -144,7 +144,11 @@ class BuildAttentionItems {
 	 * @return ActionsQueueScanState
 	 */
 	protected function buildScanState() :array {
-		return ( new ActionsQueueScanStateBuilder() )->build();
+		$siteQuery = self::con()->comps->site_query;
+		// An earlier version's SiteQueryCon can still be running during an in-place upgrade, without scanState().
+		return \method_exists( $siteQuery, 'scanState' )
+			? $siteQuery->scanState()
+			: ( new ActionsQueueScanStateBuilder() )->build();
 	}
 
 	/**

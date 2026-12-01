@@ -307,7 +307,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 
 		this.updateOperatorRootStep( landingRefresh.root_step_json );
 		this.updateSidebarCounts( landingRefresh );
-		this.updateAdminBarCounts( landingRefresh.admin_bar_counters_html );
+		this.updateAdminBarCounts( landingRefresh.admin_bar_counters_html, landingRefresh.admin_bar_scan_counts );
 
 		if ( landingRefresh.has_drilldown_content === false ) {
 			const drilldown = this.rootEl.querySelector( '[data-actions-queue-section="drilldown"]' );
@@ -355,14 +355,24 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 	}
 
 	/**
-	 * The admin bar beside the plugin's name shows the sidebar's counts, so they change together.
+	 * The admin bar beside the plugin's name shows the sidebar's counts, so they change together. Its menu of scan
+	 * results counts each kind of finding as the queue does; a kind with nothing left goes from the menu, as it would
+	 * on the next page.
 	 * @param {string} countersHtml
+	 * @param {Object<string,string>} scanCounts
 	 */
-	updateAdminBarCounts( countersHtml ) {
+	updateAdminBarCounts( countersHtml, scanCounts ) {
 		const counters = document.querySelector( '#wpadminbar [data-shield-attention-counters="1"]' );
 		if ( counters !== null ) {
 			counters.insertAdjacentHTML( 'afterend', countersHtml );
 			counters.remove();
+		}
+		for ( const [ key, label ] of Object.entries( scanCounts ) ) {
+			const counter = document.querySelector( `#wpadminbar [data-shield-scan-count="${key}"]` );
+			if ( counter !== null ) {
+				counter.querySelector( 'span' ).textContent = label;
+				counter.closest( 'li' ).style.display = label === '0' ? 'none' : '';
+			}
 		}
 	}
 

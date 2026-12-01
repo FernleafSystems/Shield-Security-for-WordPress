@@ -20,7 +20,8 @@ class WpvAddPluginRows {
 	}
 
 	protected function canRun() :bool {
-		return $this->isWpvulnPluginsHighlightEnabled() && $this->countVulnerablePlugins() > 0;
+		return $this->isWpvulnPluginsHighlightEnabled()
+			   && self::con()->comps->scans->getScanResultsCount()->countVulnerableAssets() > 0;
 	}
 
 	private function isWpvulnPluginsHighlightEnabled() :bool {
@@ -85,11 +86,9 @@ class WpvAddPluginRows {
 	 */
 	public function filterPluginsToView( $plugins ) {
 		if ( Services::Request()->query( 'plugin_status' ) == 'vulnerable' ) {
-			/** @var Wpv\ResultsSet $vulnerableRes */
-			$vulnerableRes = self::con()->comps->scans->WPV()->getResultsForDisplay();
 			global $status;
 			$status = 'vulnerable';
-			$plugins = \array_intersect_key( $plugins, \array_flip( $vulnerableRes->getUniqueSlugs() ) );
+			$plugins = \array_intersect_key( $plugins, \array_flip( $this->vulnerableSlugs() ) );
 		}
 		return $plugins;
 	}
@@ -105,7 +104,19 @@ class WpvAddPluginRows {
 		return $cols;
 	}
 
+	/**
+	 * Each vulnerable plugin once, as the Vulnerable view lists them: themes and vulnerabilities aren't counted.
+	 */
 	private function countVulnerablePlugins() :int {
-		return self::con()->comps->scans->getScanResultsCount()->countVulnerableAssets();
+		return \count( \array_intersect( $this->vulnerableSlugs(), Services::WpPlugins()->getInstalledPluginFiles() ) );
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function vulnerableSlugs() :array {
+		/** @var Wpv\ResultsSet $vulnerableRes */
+		$vulnerableRes = self::con()->comps->scans->WPV()->getResultsForDisplay();
+		return \array_values( \array_map( 'strval', $vulnerableRes->getUniqueSlugs() ) );
 	}
 }

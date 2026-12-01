@@ -97,7 +97,7 @@ class ScanResultsTableAction extends BaseAction {
 				$result = ( new RetrieveMalwareMalaiStatus() )->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_MANUAL );
 			}
 			finally {
-				$this->refreshScanSummary();
+				self::con()->comps->scans->resetScanResultsCountMemoization();
 			}
 			$response[ 'success' ] = !$result[ 'has_failures' ];
 			if ( $result[ 'has_failures' ] ) {
@@ -115,12 +115,6 @@ class ScanResultsTableAction extends BaseAction {
 		return $response;
 	}
 
-	private function refreshScanSummary() :void {
-		$scans = self::con()->comps->scans;
-		$scans->resetScanResultsCountMemoization();
-		$scans->getAdminBarScanSummaryCache()->refresh( $scans->getScanResultsCount() );
-	}
-
 	/**
 	 * @throws \Exception
 	 */
@@ -132,7 +126,7 @@ class ScanResultsTableAction extends BaseAction {
 		}
 
 		if ( $successfulItemCount > 0 ) {
-			$this->refreshScanSummary();
+			self::con()->comps->scans->resetScanResultsCountMemoization();
 		}
 
 		return $this->buildActionResponse( $action, $itemCount, $successfulItemCount );

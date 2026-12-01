@@ -90,7 +90,8 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 			[ $malwareOnlyID, $mixedID ],
 			$entries[ 'afs_malware' ][ 'notification_target_ids' ]
 		);
-		$this->assertSame( 2, $entries[ 'afs_plugin' ][ 'count' ] );
+		// Both files are in the one plugin, which counts once.
+		$this->assertSame( 1, $entries[ 'afs_plugin' ][ 'count' ] );
 		$this->assertEqualsCanonicalizing(
 			[ $malwareOnlyID, $mixedID ],
 			$entries[ 'afs_plugin' ][ 'notification_target_ids' ]
