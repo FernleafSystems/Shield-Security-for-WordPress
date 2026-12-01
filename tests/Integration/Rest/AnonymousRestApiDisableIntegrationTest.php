@@ -25,6 +25,8 @@ class AnonymousRestApiDisableIntegrationTest extends ShieldIntegrationTestCase {
 		$this->servicesSnapshot = ServicesState::snapshot();
 		$this->snapshotHook( 'init' );
 		$this->snapshotHook( 'rest_authentication_errors' );
+		$this->snapshotHook( 'wp_is_application_passwords_available' );
+		$this->snapshotHook( 'application_password_is_api_request' );
 
 		\wp_set_current_user( 0 );
 		$this->setRestOptions();
@@ -34,6 +36,10 @@ class AnonymousRestApiDisableIntegrationTest extends ShieldIntegrationTestCase {
 		$this->restoreSelectedOptions( $this->optionSnapshot );
 		ServicesState::restore( $this->servicesSnapshot );
 		$this->restoreHooks();
+		unset( $_SERVER[ 'PHP_AUTH_USER' ], $_SERVER[ 'PHP_AUTH_PW' ] );
+		$GLOBALS[ 'wp_rest_application_password_status' ] = null;
+		$GLOBALS[ 'wp_rest_application_password_uuid' ] = null;
+		$GLOBALS[ 'wp_rest_server' ] = null;
 		\wp_set_current_user( 0 );
 
 		parent::tear_down();
@@ -169,49 +175,102 @@ class AnonymousRestApiDisableIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [], $this->getCapturedEventsByKey( 'block_anonymous_restapi' ) );
 	}
 
-	public function test_execute_registers_rest_authentication_filter_for_anonymous_requests_when_enabled() :void {
-		$this->clearHook( 'init' );
-		$this->clearHook( 'rest_authentication_errors' );
+	public function test_logged_in_user_passes_through_without_event() :void {
+		$this->setRestNamespace( 'wp' );
+		\wp_set_current_user( self::factory()->user->create() );
+		$this->captureShieldEvents();
+
+		$this->assertNull( ( new AnonRestApiDisable() )->disableAnonymousRestApi( null ) );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'block_anonymous_restapi' ) );
+	}
+
+	public function test_application_password_request_is_not_blocked_as_anonymous() :void {
+		$userId = self::factory()->user->create();
+		$this->sendApplicationPassword( $userId, true );
+		$this->captureShieldEvents();
+
+		$result = $this->checkRestAuthentication();
+
+		$this->assertNotWPError( $result );
+		$this->assertSame( $userId, \get_current_user_id() );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'block_anonymous_restapi' ) );
+	}
+
+	public function test_wrong_application_password_is_blocked_as_anonymous() :void {
+		$this->sendApplicationPassword( self::factory()->user->create(), false );
+		$this->captureShieldEvents();
+
+		$result = $this->checkRestAuthentication();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'shield_block_anon_restapi', $result->get_error_code() );
+		$this->assertSame( 0, \get_current_user_id() );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'block_anonymous_restapi' ) );
+	}
+
+	public function test_execute_registers_rest_authentication_filter_on_init_when_enabled() :void {
 		$this->setRestOptions( [
 			'disable_anonymous_restapi' => 'Y',
 		] );
-		\wp_set_current_user( 0 );
+
+		$component = $this->executeThroughInit();
+
+		$this->assertSame( 99, \has_filter( 'rest_authentication_errors', [ $component, 'disableAnonymousRestApi' ] ) );
+	}
+
+	public function test_execute_does_not_register_rest_filter_when_option_is_disabled() :void {
+		$this->setRestOptions( [
+			'disable_anonymous_restapi' => 'N',
+		] );
+
+		$component = $this->executeThroughInit();
+
+		$this->assertFalse( \has_filter( 'rest_authentication_errors', [ $component, 'disableAnonymousRestApi' ] ) );
+	}
+
+	/**
+	 * Boots the component, then runs only the component's own 'init' work.
+	 */
+	private function executeThroughInit() :AnonRestApiDisable {
+		$this->clearHook( 'init' );
 
 		$component = new AnonRestApiDisable();
 		$component->execute();
 		\do_action( 'init' );
 
-		$this->assertSame( 99, \has_filter( 'rest_authentication_errors', [ $component, 'disableAnonymousRestApi' ] ) );
+		return $component;
 	}
 
-	public function test_execute_does_not_register_rest_filter_for_logged_in_requests() :void {
-		$this->clearHook( 'init' );
-		$this->clearHook( 'rest_authentication_errors' );
-		$this->setRestOptions( [
-			'disable_anonymous_restapi' => 'Y',
-		] );
-		$userId = self::factory()->user->create( [
-			'role' => 'administrator',
-		] );
-		\wp_set_current_user( $userId );
+	/**
+	 * Sends Basic Auth credentials for a real Application Password of the user: the right password, or a wrong one.
+	 */
+	private function sendApplicationPassword( int $userId, bool $correct ) :void {
+		\add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		// Stands in for REST_REQUEST, which WordPress defines only once it routes a REST request.
+		\add_filter( 'application_password_is_api_request', '__return_true' );
 
-		( new AnonRestApiDisable() )->execute();
-		\do_action( 'init' );
+		$created = \WP_Application_Passwords::create_new_application_password( $userId, [ 'name' => 'automation' ] );
+		$this->assertNotWPError( $created );
 
-		$this->assertFalse( \has_filter( 'rest_authentication_errors' ) );
+		$_SERVER[ 'PHP_AUTH_USER' ] = \get_userdata( $userId )->user_login;
+		$_SERVER[ 'PHP_AUTH_PW' ] = $correct ? $created[ 0 ] : \wp_generate_password( 24, false );
 	}
 
-	public function test_execute_does_not_register_rest_filter_when_option_is_disabled() :void {
-		$this->clearHook( 'init' );
-		$this->clearHook( 'rest_authentication_errors' );
-		$this->setRestOptions( [
-			'disable_anonymous_restapi' => 'N',
-		] );
+	/**
+	 * Follows a real REST request: WordPress runs 'init' while the visitor still looks anonymous and sets up
+	 * the REST server, then WP_REST_Server::serve_request() drops the cached anonymous user so an
+	 * Application Password can authenticate, and checks authentication.
+	 * @return \WP_Error|true|null
+	 */
+	private function checkRestAuthentication() {
+		$this->setRestNamespace( 'wp' );
 		\wp_set_current_user( 0 );
 
-		( new AnonRestApiDisable() )->execute();
-		\do_action( 'init' );
+		$component = $this->executeThroughInit();
+		$this->assertSame( 99, \has_filter( 'rest_authentication_errors', [ $component, 'disableAnonymousRestApi' ] ) );
 
-		$this->assertFalse( \has_filter( 'rest_authentication_errors' ) );
+		$server = \rest_get_server();
+		$GLOBALS[ 'current_user' ] = null;
+		return $server->check_authentication();
 	}
 }
