@@ -1,4 +1,4 @@
-﻿=== Shield Security ===
+﻿=== Shield – Multi-Layer Site Security & Expert Guidance in One ===
 Contributors: paultgoodchild, getshieldsecurity
 Donate link: https://clk.shldscrty.com/bw
 License: GPLv3
@@ -9,167 +9,157 @@ Requires PHP: 7.4
 Recommended PHP: 8.2
 Tested up to: 7.2
 Stable tag: 22.4.3
-Smart WordPress security that blocks bots automatically, guides you to what matters, and repairs problems — without drowning you in noise.
+Blocks bots and attacks automatically, finds what's wrong with your site, and shows you only what needs your attention.
 
 == Description ==
 
-Most security plugins hand you a dashboard full of alerts and expect you to know what to do next. Shield works differently.
+Shield protects your WordPress site in layers: a firewall and bot blocking at the front door, two-factor authentication (2FA) for your logins, file scanning, and an activity log of what happens on your site. When something needs you, it tells you what to do and how.
 
-It blocks threats automatically, repairs what it can on its own, and then **shows you exactly what still needs your attention** — ranked by impact, not volume. Less noise. More action.
+https://vimeo.com/1251652995
 
-= 🤖 Security That Runs Itself =
+= Can I use it on my site? =
 
-The most powerful thing Shield does is what it handles without you:
+Yes. Shield is free, and needs no account, no API keys and no outside service. It works inside WordPress, alongside any firewall your host provides.
 
-* **Automatic IP Blocking** — every visitor is quietly scored as they interact with your site. Failed logins, firewall blocks, silentCAPTCHA failures, and other signals accumulate into a reputation score. When a visitor's score crosses the threshold, Shield blocks them — automatically, without you lifting a finger
-* **Automatic File Repair** — when a file integrity scan finds a changed WordPress core file, Shield pulls the original from WordPress.org and restores it. Detected and fixed, without waiting for you to act
-* **Automatic Bot Recognition** — Shield identifies legitimate crawlers (Google, Bing, DuckDuckGo, Yandex, Apple) and known services (ManageWP, Pingdom, Stripe, CloudFlare) and never blocks them. Your SEO and monitoring tools keep working
+= Is it easy to use? =
 
-= 🧭 Guided Security, Not Just a Dashboard =
+Yes. Shield starts protecting your site the moment you activate it, with no settings to change first:
 
-Shield organises your security into four focused areas so you always know where to look:
+* The **firewall** blocks common attacks.
+* **Bots** are stopped at your login page.
+* Visitors who keep misbehaving are blocked.
+* Your WordPress files are checked for changes.
 
-* **Queue** — things that need your attention, ranked by priority. Not everything at once — just what matters right now
-* **Investigate** — dig into blocked IPs, security events, and the specific signals that triggered each one
-* **Configure** — guided setup for each protection area, with clear recommendations matched to your site
-* **Reports** — a clear view of what Shield has blocked, detected, and repaired over time
+**Get started with the setup guide**
 
-The goal: guide you quickly towards action, not bury you in data.
+The setup guide takes you through the choices that matter most and explains each one as you go. You can skip any step and come back to it later.
 
-= 🛡️ Free Protection =
+* Where security reports go
+* A PIN that locks Shield's settings
+* How strict to be
+* Two-factor authentication (2FA) for logins
+* Refusing leaked passwords
 
-**Bot Blocking & Firewall**
+= How do I use it day to day? =
 
-* **`silentCAPTCHA`** — blocks bad bots on login, registration, lost password, and comment forms using passive signals invisible to real visitors. No CAPTCHA keys. No external requests. No JavaScript that breaks your forms. Everything runs on your server (GDPR friendly).
-* Firewall rules blocking common WordPress attack patterns — SQL injection probes, known exploit signatures, suspicious request parameters
-* XML-RPC protection — disable or restrict entirely, including pingbacks and trackbacks
-* REST API firewall — block unauthenticated requests
-* Fake crawler detection — identifies bots spoofing legitimate search engines
+Mostly, you don't need to. The **Actions Queue** tells you what needs doing, and when:
 
-**Login & Account Security**
+* **Fix now**: anything urgent, such as malware or a vulnerable plugin.
+* **Review next**: things to do when you have time, such as updates and settings.
 
-* **Two-factor authentication (2FA)** — email codes, Google Authenticator, or YubiKey OTP for all users
-* Brute force protection with configurable login attempt limits and cooldown
-* Session locking — tie sessions to a browser or IP to stop account theft after a successful login
-* User enumeration blocking — closes off `?author=` probes used to harvest usernames before an attack
+Each item explains how to put it right. When nothing needs you, the queue says so.
 
-**Scanning & Integrity**
+Everything else lives in three more areas:
 
-* **Core file scanning** — compares WordPress core against official checksums and repairs changed files automatically
-* Suspicious PHP detection — flags PHP files in locations where they have no business being
-* Abandoned plugin detection — identifies unmaintained plugins most likely to carry unpatched vulnerabilities
+* **Investigate**: search for a user, IP address, plugin or theme, and read the activity log of what happened.
+* **Configure**: your protection grouped by goal, with each setting rated by how much it matters.
+* **Reports**: email summaries and alerts, and charts of what Shield blocked and found.
 
-**Visibility & Control**
+= What does it protect against? =
 
-* **Security Admin PIN** — lock Shield's own settings so other administrators cannot quietly weaken your configuration
-* Security activity log — logins, user changes, plugin and theme events, post edits, and suspicious requests: Everything in one clear view
-* IP Rules — automatic & manual block and bypass rules, CIDR range support, full per-IP request history
+Each layer covers a different way sites get hurt, so one gap doesn't leave your site open.
 
-= 🤝 CrowdSec Integration =
+**Keep hackers out**
 
-Shield is the only WordPress security plugin with a native CrowdSec integration. CrowdSec aggregates threat signals from millions of sites into a shared IP reputation network — your site blocks known attackers before they ever probe you, using intelligence far beyond your own traffic history.
+* **silentCAPTCHA** stops bots on login, registration, lost password and comment forms. Visitors never see a puzzle.
+* **Firewall** rules block common WordPress attacks such as SQL injection and directory traversal.
+* **Automatic IP blocking.** Failed logins, firewall hits and bot signals add up, and a visitor who keeps misbehaving is blocked.
+* **CrowdSec** blocks IP addresses already caught attacking other sites.
+* Search engines and services such as ManageWP, Pingdom and Stripe are recognised and never blocked.
 
-= ShieldBACKUPS Disaster Recovery =
+**Protect your users**
 
-ShieldPRO includes **ShieldBACKUPS**: fast, off-site WordPress backups built for recovery after hacks, broken updates, or server failure.
+* **Two-factor authentication (2FA)** by email code, authenticator app or YubiKey, with backup codes.
+* **Leaked passwords are refused**, using Have I Been Pwned.
+* **Security Admin PIN** stops other administrators changing Shield's settings.
+* **Passkeys**, session locking, password strength rules and suspension of idle accounts (ShieldPRO).
 
-Your backup is kept away from the site it protects, so you have a clean recovery path when WordPress itself is down, damaged, or under attack.
+**Find what's wrong**
 
-There are no cloud storage costs, backups are encrypted and copied securely, and there are no storage API keys or authentication details stored on your WordPress site.
+* **WordPress core files** are checked against the official copies. Restore a changed file with one click.
+* **Abandoned plugins** are flagged, because they no longer get security fixes.
+* **To-dos** list plugin and theme updates, inactive plugins and themes, and settings that leave gaps.
+* **Malware scanning** with MAL{ai}, **vulnerability scanning** with automatic updates for vulnerable plugins, and plugin and theme file checks (ShieldPRO).
 
-= ✨ ShieldPRO =
+**Recover when things go wrong**
 
-* **ShieldBACKUPS** — off-site backups and disaster recovery for WordPress sites
-* **Passkeys** — phishing-resistant, passwordless login for users
-* **Backup login codes** — emergency 2FA access when a device is lost
-* **AI-based malware scanner** — detects known and unknown PHP malware
-* **Plugin & theme file scanning** — compares installed files against WordPress.org originals, flagging unauthorised changes
-* **Vulnerability scanning** — active checks across all installed plugins and themes
-* **Broader spam protection** — WooCommerce, EDD, Contact Form 7, Ninja Forms, Elementor, and more
-* **Traffic rate limiting** — cap request rates per IP to absorb high-volume bot floods
-* **User suspension** — manual or automatic suspension of idle accounts
-* **MainWP integration**
-* **White Label** — rename and rebrand Shield for client sites
+* **Activity log** of logins, user changes, and plugin, theme and post activity, so you can see what happened.
+* **ShieldBACKUPS** (ShieldPRO): encrypted off-site backups for recovery after a hack, a broken update or a server failure. No storage costs, and no storage keys kept on your site.
+* **Automatic file repair** (ShieldPRO) restores changed core, plugin and theme files.
+* **Site Lockdown** (ShieldPRO) shuts the site to everyone but you while you deal with an attack.
 
-= Who It's For =
+= What's free and what's in ShieldPRO? =
 
-Shield suits site owners, agencies, and MSPs who want protection that runs itself — not a plugin that demands constant attention to be useful.
+Everything above is free unless it's marked ShieldPRO. ShieldPRO also adds spam protection for WooCommerce, Contact Form 7, Elementor and other form plugins, traffic rate limiting, live traffic, MainWP integration and White Label for client sites.
 
-If you have been burned by security plugins that generate more noise than protection, or dashboards that tell you everything is wrong without telling you what to fix, Shield was built to be the alternative.
+= silentCAPTCHA partners =
 
-= Partnerships & Integrations =
-
-We believe that [silentCAPTCHA](https://clk.shldscrty.com/ol) is one of the simplest and most powerful solutions available today for all WordPress site owners to block and eliminate automated bot spam.
-
-That's why we've started a collaboration campaign with other WordPress plugin developers to adapt their plugins to natively support Shield's silentCAPTCHA solution, alongside Google reCAPTCHA & Cloudflare Turnstile.
-
-When you use one of the products from any of our partners, you will be able to activate Shield's silentCAPTCHA bot spam protection so that your forms are protected from automated spam. You won't need any site/API keys, custom integrations, or JavaScript that can break your forms. It all works automatically for you when you enable the feature.
-
-As of this release, we have partnered with the following WordPress form providers:
+These form plugins support Shield's [silentCAPTCHA](https://clk.shldscrty.com/ol) natively, alongside Google reCAPTCHA and Cloudflare Turnstile:
 
 * [Everest Forms](https://wordpress.org/plugins/everest-forms/) v3.5+
 * [Easy Form Builder](https://wordpress.org/plugins/easy-form-builder/) v4+
 
 == Installation ==
 
-1. Browse to Plugins -> Add New in your WordPress admin area.
+1. In your WordPress admin, go to Plugins > Add New.
 1. Search for `Shield Security`.
 1. Click Install Now, then Activate.
-1. Open `Shield` from the admin menu and follow the guided setup.
+1. Open Shield from the admin menu and follow the setup guide.
 
 == Frequently Asked Questions ==
 
-Please see the dedicated security [help centre](https://clk.shldscrty.com/firewallhelp) for details on features and some FAQs.
+The [help centre](https://clk.shldscrty.com/firewallhelp) covers every feature in detail.
 
-= How does automatic IP blocking work? =
+= My host already has a firewall. Do I need Shield? =
 
-Shield assigns offense points to visitors who trigger security rules — failed logins, firewall blocks, silentCAPTCHA failures, and other signals. When a visitor's points reach the configured threshold, they are blocked automatically. You can review blocked IPs, adjust thresholds, or add manual rules from the IP Rules section.
-
-= How does silentCAPTCHA detect bots without interrupting real visitors? =
-
-It analyses passive signals — timing, form interaction behaviour, and request characteristics — to distinguish automated requests from genuine visitors. There is no challenge to complete, no external site keys to set up, and no JavaScript that can break your forms. Everything stays on your server.
-
-= My server already has a firewall. Why do I need Shield too? =
-
-Your host or network firewall protects the server perimeter. Shield works inside WordPress, where it understands login attempts, user changes, plugin activity, file integrity, and attack patterns specific to WordPress. The two layers solve different problems and complement each other.
-
-= Can Shield block comment SPAM? =
-
-Yes. `silentCAPTCHA` protects the WordPress comment form in the free plugin. ShieldPRO extends coverage to Contact Form 7, Ninja Forms, WooCommerce, and a range of other integrations.
+Your host's firewall protects the server. Shield works inside WordPress, where it can see logins, users, plugins and files. The two complement each other.
 
 = Can I use Shield alongside another security plugin? =
 
-Generally, no. Running two plugins that control the same login or request flows leads to duplicate blocking, noisier logs, and harder troubleshooting. If you keep another plugin active, disable the areas where they overlap.
+We don't recommend it. Two plugins controlling the same logins and requests block things twice and are harder to troubleshoot. If you keep another one, switch off the features that overlap.
 
-= I've locked myself out of my site. What do I do? =
+= How does silentCAPTCHA tell bots from people? =
 
-This usually happens after adding your own IP to the block list, or enabling 2FA when your site cannot deliver email codes.
+It runs a small check in the visitor's browser and looks at how the request arrives. There is nothing for a person to solve, no site keys to set up, and nothing is sent to an outside service.
 
-1. Open an FTP or file manager connection to `<your WordPress root>/wp-content/plugins/wp-simple-firewall/`.
-1. Create a file in that folder called `forceoff`.
-1. Load any page on your site — Shield will switch off.
+= Can Shield block comment spam? =
 
-Delete `forceoff` from the server once you are back in.
+Yes. silentCAPTCHA protects the WordPress comment form in the free plugin. ShieldPRO adds Contact Form 7, WooCommerce and many other form plugins.
 
-= I'm not receiving my 2FA email code. =
+= How does automatic IP blocking work? =
 
-Email delivery depends on your site's mail configuration, not Shield. If it is unreliable, set up a dedicated transactional email service or switch users to an authenticator app instead.
+Each time a visitor triggers a security rule, such as a failed login, a firewall block or a silentCAPTCHA failure, they collect offense points. When they reach the limit, they are blocked. You can review blocked IP addresses, change the limit, or add your own rules under IP Rules in Investigate.
 
-= Does the IP bypass list support ranges, and does it take precedence over block rules? =
+= Does the IP bypass list support ranges? =
 
-Yes to both. Shield supports CIDR notation for IP ranges, and bypass entries always take precedence over block rules.
+Yes. Use CIDR notation for ranges. Bypass entries always take precedence over block rules.
 
-= Is White Label available? =
+= I've locked myself out. What do I do? =
 
-Yes. ShieldPRO includes White Label controls to rename and rebrand Shield for client sites.
+1. Using FTP or your host's file manager, open `wp-content/plugins/wp-simple-firewall/`.
+1. Create an empty file called `forceoff`.
+1. Load any page on your site. Shield is now switched off.
+
+Delete `forceoff` once you are back in.
+
+= I'm not receiving my two-factor email code. =
+
+Email delivery depends on your site's mail setup, not Shield. Use a transactional email service, or switch to an authenticator app.
 
 == Screenshots ==
 
-1. Security overview with current site status, important recommendations, and recent security events.
-2. IP Rules and investigation tools for reviewing blocked, bypassed, or suspicious visitors.
-3. Activity Log for authentication events, user changes, and plugin or theme activity.
-4. User session and login security controls for hardening accounts and access.
-5. Configuration screens for firewall, scans, login protection, and advanced settings.
+1. The Actions Queue puts urgent problems first: here, suspected malware and a vulnerable plugin (ShieldPRO).
+2. The same problems in the sections layout, with Review next and passing checks below.
+3. Review next holds the to-dos: plugin updates and inactive plugins.
+4. The same to-dos in the sections layout.
+5. All clear: nothing to fix, nothing to review, and every check passing.
+6. All clear in the sections layout.
+7. The dashboard shows your site's status at a glance, with the last 7 days of blocks and offences.
+8. When something needs you, the dashboard says what and takes you straight to it.
+9. Two-factor authentication (2FA) on each user's profile: email codes, authenticator apps, backup codes and passkeys (ShieldPRO).
+10. Charts of what Shield blocked over time: logins, IP offences, bots and more.
+11. The activity log records logins, changes and blocked attacks: who, what and from where.
+12. Hide Login moves the WordPress login page to an address only you know.
 
 == Changelog ==
 

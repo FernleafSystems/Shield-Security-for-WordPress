@@ -704,7 +704,8 @@ $aq-pro-bg: #f2ebfc;
 	font-size: 13px;
 }
 
-// A row's name, when it opens the item in a drawer.
+// A row's name, when it opens the item in a drawer. On a narrow screen the name breaks where it must, and its icon
+// moves to the next line, rather than the row running past its box.
 .actions-queue-row__open {
 	align-items: center;
 	background: none;
@@ -712,8 +713,10 @@ $aq-pro-bg: #f2ebfc;
 	color: inherit;
 	cursor: pointer;
 	display: inline-flex;
+	flex-wrap: wrap;
 	font: inherit;
 	gap: 6px;
+	overflow-wrap: anywhere;
 	padding: 0;
 	text-align: left;
 
