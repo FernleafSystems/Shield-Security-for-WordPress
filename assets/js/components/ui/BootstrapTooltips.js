@@ -4,6 +4,13 @@ import { Popover, Tooltip } from 'bootstrap';
 export class BootstrapTooltips extends BaseComponent {
 	init() {
 		this.tooltips();
+		// A tooltip, shown on hover or focus, can be dismissed without moving the pointer or focus away.
+		document.addEventListener( 'keydown', ( evt ) => {
+			if ( evt.key === 'Escape' ) {
+				BootstrapTooltips.collectTooltipTargetsWithin( document )
+				.forEach( ( targetEl ) => Tooltip.getInstance( targetEl )?.hide() );
+			}
+		} );
 	}
 
 	tooltips() {

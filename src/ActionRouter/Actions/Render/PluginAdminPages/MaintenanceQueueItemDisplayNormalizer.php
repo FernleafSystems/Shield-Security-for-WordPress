@@ -21,7 +21,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @phpstan-type MaintenanceItemCta array{
  *   href:string,
  *   label:string,
- *   target?:string
+ *   target:''|'_blank'
  * }
  * @phpstan-type MaintenanceUiAction array{
  *   href:string,
@@ -197,7 +197,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 			return $item;
 		}
 
-		$item[ 'cta' ] = $this->buildCta( $item );
+		$item[ 'cta' ] = $this->ctaFor( $item );
 		// Every to-do explains itself in a drawer, opened from the name of any of its rows.
 		$item[ 'drawer_json' ] = MaintenanceItemDetails::requestJsonFor( $item[ 'key' ] );
 		$item[ 'toggle_action' ] = $this->buildToggleAction( $item, $state );
@@ -206,10 +206,12 @@ class MaintenanceQueueItemDisplayNormalizer {
 	}
 
 	/**
-	 * @param QueueItem $item
+	 * Where a to-do is put right, and what the link there says: shown in its drawer, or in its group's heading for
+	 * plugin and theme housekeeping.
+	 * @param array{key:string,href:string,action:string,target:string} $item
 	 * @return array{}|MaintenanceItemCta
 	 */
-	private function buildCta( array $item ) :array {
+	public function ctaFor( array $item ) :array {
 		$href = $item[ 'href' ];
 		$target = $item[ 'target' ];
 
@@ -251,11 +253,11 @@ class MaintenanceQueueItemDisplayNormalizer {
 			return [];
 		}
 
-		return \array_filter( [
+		return [
 			'href'   => $href,
 			'label'  => $label,
-			'target' => $target,
-		], static fn( $value ) :bool => !\in_array( $value, [ '', null ], true ) );
+			'target' => $target === '_blank' ? '_blank' : '',
+		];
 	}
 
 	/**

@@ -146,7 +146,7 @@ class ActionsQueueGroupSeedCollector {
 				'status'           => 'good',
 				'narrative'        => '',
 				'detail_shell'     => $definition[ 'detail_shell' ],
-				'management_link'  => [],
+				'management_links' => [],
 				'attention_items'  => [],
 				'maintenance_rows' => [],
 				'summary_row'      => [],
@@ -179,7 +179,7 @@ class ActionsQueueGroupSeedCollector {
 			'status'                       => $item[ 'severity' ],
 			'narrative'                    => $item[ 'description' ],
 			'detail_shell'                 => $definition[ 'detail_shell' ],
-			'management_link'              => [],
+			'management_links'             => [],
 			'is_interactive_override'      => true,
 			'attention_items'              => [ $item ],
 			'maintenance_rows'             => [],
@@ -278,16 +278,10 @@ class ActionsQueueGroupSeedCollector {
 		$rowBuilder = new ActionsQueueCompactSummaryRowBuilder();
 		$seeds[ $definitionKey ][ 'maintenance_rows' ] = $rowBuilder->buildForAssets( $section[ 'items' ] );
 		$seeds[ $definitionKey ][ 'ignored_rows' ] = $rowBuilder->buildForAssets( $section[ 'ignored_items' ] );
-		if ( $definitionKey === 'vulnerabilities'
-			 && \in_array( 'plugin', \array_column( $section[ 'items' ], 'asset_type' ), true ) ) {
-			$seeds[ $definitionKey ][ 'management_link' ] = [
-				'label'      => __( 'Manage Vulnerable Plugins', 'wp-simple-firewall' ),
-				'href'       => self::con()->plugin_urls->vulnerablePlugins(),
-				'target'     => '_blank',
-				'rel'        => 'noopener noreferrer',
-				'icon_class' => 'bi-box-arrow-up-right',
-			];
-		}
+		$seeds[ $definitionKey ][ 'management_links' ] = ( new ActionsQueueAssetManagementLinks() )->forAssets(
+			$definitionKey,
+			\array_merge( $section[ 'items' ], $section[ 'ignored_items' ] )
+		);
 		return \array_values( $seeds );
 	}
 
@@ -311,7 +305,7 @@ class ActionsQueueGroupSeedCollector {
 			'status'           => $status,
 			'narrative'        => $summary[ 'stat_text' ],
 			'detail_shell'     => 'direct_table',
-			'management_link'  => [],
+			'management_links' => [],
 			'render_action_class_override' => ActionsQueueAssetFileStatusDetail::class,
 			'render_action_data_override'  => $renderActionData,
 			'attention_items'  => $attentionItems,

@@ -3,9 +3,10 @@ import { OffCanvasService } from "../ui/OffCanvasService";
 import { focusElement } from "../ui/ShieldA11y";
 
 /**
- * An Actions Queue row whose name opens the item in a drawer. The drawer says which item it shows, and a button in
- * it stands for that item's own row button of the same kind: pressing it presses the row's, so the queue handles
- * it exactly as it does from the row, and the drawer closes.
+ * An Actions Queue row whose name opens the item in a drawer, or a group heading's icon that opens the drawer its
+ * items share. The drawer says which item it shows, and a button in it stands for that item's own row button of the
+ * same kind: pressing it presses the row's, so the queue handles it exactly as it does from the row, and the drawer
+ * closes.
  */
 export class ActionsQueueRowDrawer extends BaseAutoExecComponent {
 

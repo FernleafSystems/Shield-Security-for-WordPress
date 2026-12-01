@@ -158,7 +158,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                      => 'good',
 				'narrative'                   => __( 'No active results remain in this group.', 'wp-simple-firewall' ),
 				'detail_shell'                => $definition[ 'detail_shell' ],
-				'management_link'             => [],
+				'management_links'            => [],
 				'is_interactive_override'     => true,
 				'render_action_data_override' => $definition[ 'render_action_data' ],
 				'attention_items'             => [],
@@ -189,7 +189,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                  => 'neutral',
 				'narrative'               => $availability[ 'disabled_message' ],
 				'detail_shell'            => $definition[ 'detail_shell' ],
-				'management_link'         => [],
+				'management_links'        => [],
 				'is_interactive_override' => true,
 				'attention_items'         => [],
 				'maintenance_rows'        => [],
@@ -251,7 +251,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                      => 'good',
 				'narrative'                   => $this->combineHealthyAssessmentNarratives( $rows ),
 				'detail_shell'                => $definition[ 'detail_shell' ],
-				'management_link'             => [],
+				'management_links'            => [],
 				'is_interactive_override'     => $interaction[ 'is_interactive' ],
 				'render_action_data_override' => $interaction[ 'render_action_data' ],
 				'attention_items'             => [],
@@ -259,10 +259,10 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'summary_row'                 => [],
 			];
 			if ( $definitionKey === 'abandoned' ) {
-				// Everything here may be ignored, and each still needs its way back.
-				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets(
-					$this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ]
-				);
+				// Everything here may be ignored, and each still needs its way back, and to where it's managed.
+				$ignoredItems = $this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ];
+				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets( $ignoredItems );
+				$seed[ 'management_links' ] = ( new ActionsQueueAssetManagementLinks() )->forAssets( $definitionKey, $ignoredItems );
 			}
 			if ( $definitionKey === 'hidden_plugins' ) {
 				$seed[ 'ignored_rows' ] = $this->scanSource->cloakedPluginRows()[ 'ignored' ];

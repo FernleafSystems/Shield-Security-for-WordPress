@@ -447,7 +447,7 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 			'status'          => 'warning',
 			'narrative'       => '',
 			'detail_shell'    => 'direct_table',
-			'management_link' => [],
+			'management_links' => [],
 			'attention_items' => [],
 			'maintenance_rows' => [],
 			'summary_row'     => [],

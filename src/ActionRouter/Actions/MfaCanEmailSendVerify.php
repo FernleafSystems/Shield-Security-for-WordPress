@@ -11,6 +11,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
  * Only an administrator can use the link. Security Admin isn't required, because the link goes to the report address,
  * which may belong to an administrator other than the Security Admin. Anyone else who opens it changes nothing, and
  * the link keeps working.
+ *
+ * Not requiring Security Admin here is deliberate, not a gap; the owner confirmed it after a security review flagged it
+ * in December 2026. Turning on two-factor by email and sending this email both require Security Admin, so the link
+ * decides nothing. It only records that the email arrived, which opening it proves, and finishes the setup guide step
+ * the Security Admin started.
  */
 class MfaCanEmailSendVerify extends BaseAction {
 

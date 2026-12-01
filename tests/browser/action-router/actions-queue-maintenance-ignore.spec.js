@@ -1,11 +1,14 @@
 const { openShieldRoute, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
+const { expectNoAxeViolations } = require( './support/accessibility' );
 
 /**
  * Ignoring maintenance items from the Actions Queue landing refreshes the queue in place: the section that
  * was open stays open, and a group of like items can be ignored all at once, in one request. A group whose
  * items are all ignored stays in its lane, faded, with its items behind "N ignored" so they can be restored.
- * Each item's row also opens the item in a drawer, without getting in the way of the row's own buttons.
+ * A to-do's row also opens it in a drawer, without getting in the way of the row's own buttons. A group of plugins or
+ * themes, which all share one explanation, opens it from a small icon in its heading instead of from each row, beside a
+ * small icon link to where they're managed.
  */
 
 const section = ( page, key ) => page.locator( `[data-actions-queue-section-key="${key}"]` );
@@ -57,6 +60,8 @@ test( 'a to-do opens in its drawer from anywhere on its row, and from its name b
 		const drawer = page.locator( '#AptoOffcanvas' );
 		// A drawer that found its item lays it out in rows; one that couldn't has none.
 		const shownItem = drawer.locator( '.actions-queue-drawer .actions-queue-row--item' ).first();
+		// A to-do's row has only what's done to it there and then: where it's put right is linked from its drawer.
+		await expect( section( page, 'review' ).locator( '.actions-queue-row.is-actionable a.actions-queue-row__button' ) ).toHaveCount( 0 );
 
 		// Off its name, at its icon, the row still opens it.
 		await row.click( { position: { x: 20, y: 20 } } );
@@ -67,6 +72,39 @@ test( 'a to-do opens in its drawer from anywhere on its row, and from its name b
 		await row.locator( '.actions-queue-row__open' ).focus();
 		await page.keyboard.press( 'Enter' );
 		await expect( shownItem ).toBeVisible();
+	} );
+} );
+
+test( 'a group of plugins or themes opens its drawer from its heading, and none of its rows does', async ( { page, fixtureApi } ) => {
+	// The fixture leaves a plugin installed and inactive, so the group is always there.
+	await fixtureApi.withActionsQueueFixture( 'inactive_plugins', async () => {
+		await openReviewSection( page );
+		const group = section( page, 'review' ).locator( '[data-actions-queue-group-key="wp_plugins_inactive"]' );
+		const info = group.locator( '.actions-queue-row-group__info' );
+		await expect( info ).toHaveCount( 1 );
+		await expect( group.locator( '.actions-queue-row--item' ).first() ).toBeVisible();
+		await expect( group.locator( '.actions-queue-row [data-actions-queue-row-drawer]' ) ).toHaveCount( 0 );
+		await expect( info ).toHaveAccessibleName( /\S/ );
+
+		// The heading's icons are named, and each says what it is in a tooltip, on hover or keyboard focus, that
+		// Escape dismisses.
+		const manage = group.locator( '.actions-queue-row-group__manage' );
+		await expect( manage ).toHaveCount( 1 );
+		await expect( manage ).toHaveAccessibleName( /\S/ );
+		await info.hover();
+		await expect( page.locator( '.tooltip.show' ) ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+		await expect( page.locator( '.tooltip.show' ) ).toHaveCount( 0 );
+		await manage.focus();
+		await expect( page.locator( '.tooltip.show' ) ).toBeVisible();
+		await expectNoAxeViolations( page, '[data-actions-queue-section-key="review"] [data-actions-queue-group-key="wp_plugins_inactive"]' );
+
+		await info.click();
+		const drawer = page.locator( '#AptoOffcanvas' );
+		await expect( drawer.locator( '.actions-queue-drawer' ) ).toBeVisible();
+		await drawer.locator( '.btn-close' ).click();
+		await expect( drawer ).toBeHidden();
+		await expect( info ).toBeFocused();
 	} );
 } );
 

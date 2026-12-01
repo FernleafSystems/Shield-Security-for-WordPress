@@ -59,18 +59,33 @@
 				<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
 				<span class="actions-queue-row-group__label">{{ group.label }}</span>
 			{% endif %}
+			{#
+				Small icons beside the group's name, each named in a tooltip: the explanation its items all share, opened
+				from here rather than from each of its rows, and where its plugins or themes are managed.
+			#}
+			{% if group.heading_drawer_json is not empty %}
+				<button type="button" class="actions-queue-row-group__tool actions-queue-row-group__info"
+						data-actions-queue-row-drawer="{{ group.heading_drawer_json|e('html_attr') }}"
+						data-bs-toggle="tooltip" title="{{ strings.more_info|e('html_attr') }}"
+						aria-label="{{ ( strings.more_info ~ ': ' ~ group.label )|e('html_attr') }}">
+					<i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
+				</button>
+			{% endif %}
+			{% for link in group.management_links %}
+				{% set manage_name = link.target == '_blank' ? strings.opens_new_tab|format( link.label ) : link.label %}
+				<a class="actions-queue-row-group__tool actions-queue-row-group__manage"
+				   href="{{ link.href }}"
+				   {% if link.target is not empty %}target="{{ link.target }}"{% endif %}
+				   {% if link.rel is not empty %}rel="{{ link.rel }}"{% endif %}
+				   data-bs-toggle="tooltip" title="{{ manage_name|e('html_attr') }}"
+				   aria-label="{{ manage_name|e('html_attr') }}">
+					<i class="{{ link.icon_class }}" aria-hidden="true"></i>
+				</a>
+			{% endfor %}
 			{% if ignored_rows is not empty and not is_all_ignored %}
 				<button type="button" class="actions-queue-row-group__link"
 						data-actions-queue-box-toggle="ignored:{{ group.key|e('html_attr') }}"
 						aria-expanded="false" aria-controls="{{ ignored_id }}">{{ ignored_label }}</button>
-			{% endif %}
-			{% if group.management_link is not empty %}
-				<a class="actions-queue-row-group__link"
-				   href="{{ group.management_link.href }}"
-				   {% if group.management_link.target is not empty %}target="{{ group.management_link.target }}"{% endif %}
-				   {% if group.management_link.rel is not empty %}rel="{{ group.management_link.rel }}"{% endif %}>
-					<i class="bi {{ group.management_link.icon_class }}" aria-hidden="true"></i>{{ group.management_link.label }}
-				</a>
 			{% endif %}
 			{#
 				Housekeeping that never ends (updates, inactive plugins and themes) can be left out of the queue.

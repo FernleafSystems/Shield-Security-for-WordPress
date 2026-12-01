@@ -17,7 +17,8 @@ use FernleafSystems\Wordpress\Services\Services;
  *   label:string,
  *   type:string,
  *   icon?:string,
- *   attributes?:array<string,string>
+ *   attributes?:array<string,string>,
+ *   is_asset_link?:bool
  * }
  * @phpstan-type IgnoreToggleAction array{
  *   kind:'ignore'|'unignore',
@@ -372,8 +373,10 @@ class ScansVulnerabilitiesBuilder {
 	}
 
 	/**
+	 * Where the asset is updated, when it can be; otherwise the asset itself on the Plugins or Themes screen, which is
+	 * marked as such for lists whose heading already links there.
 	 * @param WpPluginVo|WpThemeVo $asset
-	 * @return array{href:string,label:string,type:string}
+	 * @return array{href:string,label:string,type:string,is_asset_link?:bool}
 	 */
 	private function buildNativeAction( $asset, bool $isVulnerable ) :array {
 		$isPlugin = $asset instanceof WpPluginVo;
@@ -387,13 +390,14 @@ class ScansVulnerabilitiesBuilder {
 		}
 
 		return [
-			'href'  => $isPlugin
+			'href'          => $isPlugin
 				? self::con()->plugin_urls->pluginInPluginsScreen( $asset->Title, $isVulnerable ? 'vulnerable' : 'all' )
 				: self::con()->plugin_urls->themeInThemesScreen( $asset->stylesheet ),
-			'label' => $isPlugin
+			'label'         => $isPlugin
 				? __( 'Go to plugin', 'wp-simple-firewall' )
 				: __( 'Go to theme', 'wp-simple-firewall' ),
-			'type'  => 'navigate',
+			'type'          => 'navigate',
+			'is_asset_link' => true,
 		];
 	}
 

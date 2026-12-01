@@ -54,7 +54,14 @@ class StatusChanges {
 	}
 
 	public function mark() :void {
-		Services::WpGeneral()->updateOption( $this->optionKey(), \uniqid( '', true ) );
+		// Deleting the plugin deletes its settings and deactivates it, changes that would otherwise put the mark back.
+		if ( !self::con()->plugin_deleting ) {
+			Services::WpGeneral()->updateOption( $this->optionKey(), \uniqid( '', true ) );
+		}
+	}
+
+	public function delete() :void {
+		Services::WpGeneral()->deleteOption( $this->optionKey() );
 	}
 
 	/**
