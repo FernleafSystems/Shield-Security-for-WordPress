@@ -259,10 +259,10 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'summary_row'                 => [],
 			];
 			if ( $definitionKey === 'abandoned' ) {
-				// Everything here may be ignored, and each still needs its way back.
-				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets(
-					$this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ]
-				);
+				// Everything here may be ignored, and each still needs its way back, and to where it's managed.
+				$ignoredItems = $this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ];
+				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets( $ignoredItems );
+				$seed[ 'management_links' ] = ( new ActionsQueueAssetManagementLinks() )->forAssets( $definitionKey, $ignoredItems );
 			}
 			if ( $definitionKey === 'hidden_plugins' ) {
 				$seed[ 'ignored_rows' ] = $this->scanSource->cloakedPluginRows()[ 'ignored' ];
