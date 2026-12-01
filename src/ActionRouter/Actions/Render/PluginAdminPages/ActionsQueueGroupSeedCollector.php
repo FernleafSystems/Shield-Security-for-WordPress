@@ -2,15 +2,12 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\ActionsQueueItemIcons;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
-use FernleafSystems\Wordpress\Services\Services;
 
 /**
  * @phpstan-import-type AttentionItem from \FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems
  * @phpstan-import-type BucketSource from ActionsQueueBucketsBuilder
- * @phpstan-import-type GroupManagementLink from ActionsQueueGroupsBuilder
  * @phpstan-import-type GroupSeed from ActionsQueueGroupContractBuilder
  * @phpstan-import-type MaintenanceQueueItem from MaintenanceQueueItemDisplayNormalizer
  * @phpstan-import-type QueueAssetSummaryRecord from ActionsQueueScanAssetCardsBuilder
@@ -281,46 +278,11 @@ class ActionsQueueGroupSeedCollector {
 		$rowBuilder = new ActionsQueueCompactSummaryRowBuilder();
 		$seeds[ $definitionKey ][ 'maintenance_rows' ] = $rowBuilder->buildForAssets( $section[ 'items' ] );
 		$seeds[ $definitionKey ][ 'ignored_rows' ] = $rowBuilder->buildForAssets( $section[ 'ignored_items' ] );
-		$seeds[ $definitionKey ][ 'management_links' ] = $this->buildAssetManagementLinks(
+		$seeds[ $definitionKey ][ 'management_links' ] = ( new ActionsQueueAssetManagementLinks() )->forAssets(
 			$definitionKey,
-			\array_column( \array_merge( $section[ 'items' ], $section[ 'ignored_items' ] ), 'asset_type' )
+			\array_merge( $section[ 'items' ], $section[ 'ignored_items' ] )
 		);
 		return \array_values( $seeds );
-	}
-
-	/**
-	 * Where the group's plugins and themes are managed, from its heading rather than from each of its rows: the Plugins
-	 * screen (only the vulnerable ones, for vulnerabilities), and the Themes screen.
-	 * @param list<string> $assetTypes
-	 * @return list<GroupManagementLink>
-	 */
-	private function buildAssetManagementLinks( string $definitionKey, array $assetTypes ) :array {
-		$icons = new ActionsQueueItemIcons();
-		$links = [];
-		if ( \in_array( 'plugin', $assetTypes, true ) ) {
-			$isVulnerable = $definitionKey === 'vulnerabilities';
-			$links[] = [
-				'label'      => $isVulnerable
-					? __( 'Manage Vulnerable Plugins', 'wp-simple-firewall' )
-					: __( 'Manage Plugins', 'wp-simple-firewall' ),
-				'href'       => $isVulnerable
-					? self::con()->plugin_urls->vulnerablePlugins()
-					: Services::WpGeneral()->getAdminUrl_Plugins(),
-				'target'     => '_blank',
-				'rel'        => 'noopener noreferrer',
-				'icon_class' => $icons->iconClassForScanKey( 'plugins' ),
-			];
-		}
-		if ( \in_array( 'theme', $assetTypes, true ) ) {
-			$links[] = [
-				'label'      => __( 'Manage Themes', 'wp-simple-firewall' ),
-				'href'       => Services::WpGeneral()->getAdminUrl_Themes(),
-				'target'     => '_blank',
-				'rel'        => 'noopener noreferrer',
-				'icon_class' => $icons->iconClassForScanKey( 'themes' ),
-			];
-		}
-		return $links;
 	}
 
 	/**

@@ -76,11 +76,13 @@ test( 'a to-do opens in its drawer from anywhere on its row, and from its name b
 } );
 
 test( 'a group of plugins or themes opens its drawer from its heading, and none of its rows does', async ( { page, fixtureApi } ) => {
-	await fixtureApi.withActionsQueueFixture( 'direct_table', async () => {
+	// The fixture leaves a plugin installed and inactive, so the group is always there.
+	await fixtureApi.withActionsQueueFixture( 'inactive_plugins', async () => {
 		await openReviewSection( page );
-		const info = section( page, 'review' ).locator( '.actions-queue-row-group__info' ).first();
-		test.skip( await info.count() === 0, 'This site has no plugins or themes listed in a group.' );
-		const group = info.locator( 'xpath=ancestor::*[@data-actions-queue-group-key][1]' );
+		const group = section( page, 'review' ).locator( '[data-actions-queue-group-key="wp_plugins_inactive"]' );
+		const info = group.locator( '.actions-queue-row-group__info' );
+		await expect( info ).toHaveCount( 1 );
+		await expect( group.locator( '.actions-queue-row--item' ).first() ).toBeVisible();
 		await expect( group.locator( '.actions-queue-row [data-actions-queue-row-drawer]' ) ).toHaveCount( 0 );
 		await expect( info ).toHaveAccessibleName( /\S/ );
 
@@ -95,7 +97,7 @@ test( 'a group of plugins or themes opens its drawer from its heading, and none 
 		await expect( page.locator( '.tooltip.show' ) ).toHaveCount( 0 );
 		await manage.focus();
 		await expect( page.locator( '.tooltip.show' ) ).toBeVisible();
-		await expectNoAxeViolations( page, `[data-actions-queue-group-key="${await group.getAttribute( 'data-actions-queue-group-key' )}"]` );
+		await expectNoAxeViolations( page, '[data-actions-queue-section-key="review"] [data-actions-queue-group-key="wp_plugins_inactive"]' );
 
 		await info.click();
 		const drawer = page.locator( '#AptoOffcanvas' );

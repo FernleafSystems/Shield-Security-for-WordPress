@@ -1281,6 +1281,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'good', $group[ 'status' ] );
 		$this->assertSame( [], $group[ 'maintenance_rows' ] );
 		$this->assertSame( 'Ignored Plugin', $group[ 'ignored_rows' ][ 0 ][ 'title' ] );
+		// Its heading still links to where its plugins are managed, as its rows don't.
+		$this->assertSame( [ '/wp-admin/plugins.php' ], \array_column( $group[ 'management_links' ], 'href' ) );
 	}
 
 	private function assetItem( string $prefix, string $label, string $ignoreKind = '' ) :array {
