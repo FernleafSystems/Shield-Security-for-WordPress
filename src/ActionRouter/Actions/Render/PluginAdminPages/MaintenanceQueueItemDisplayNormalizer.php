@@ -129,7 +129,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 	 * @return list<MaintenanceQueueItem>
 	 */
 	private function normalizeItems( array $items, ?string $healthyBucketKey ) :array {
-		$statesByKey = $this->buildMaintenanceIssueStateProvider()->buildStates();
+		$statesByKey = $this->buildMaintenanceStates();
 		$normalized = [];
 		$seenKeys = [];
 
@@ -217,7 +217,6 @@ class MaintenanceQueueItemDisplayNormalizer {
 			case 'scans_blocked':
 			case 'report_email':
 			case 'default_admin_user':
-			case 'admin_two_factor':
 				return $this->buildMappedCta( $href, $item[ 'action' ], $target );
 
 			case 'wp_updates':
@@ -667,6 +666,13 @@ class MaintenanceQueueItemDisplayNormalizer {
 
 	protected function buildMaintenanceIssueStateProvider() :MaintenanceIssueStateProvider {
 		return new MaintenanceIssueStateProvider();
+	}
+
+	/**
+	 * @return array<string,MaintenanceState>
+	 */
+	protected function buildMaintenanceStates() :array {
+		return self::con()->comps->site_query->maintenanceStates();
 	}
 
 	/**

@@ -3,6 +3,7 @@ import { Forms } from "../../util/Forms";
 import { ConfigureZoneTools } from "../mode/ConfigureZoneTools";
 import { OptionsFormSubmit } from "./OptionsFormSubmit";
 import { sendEncodedOptionsSave } from "./OptionsSaveRequest";
+import { ShieldOverlay } from "../ui/ShieldOverlay";
 
 /**
  * One save bar for a Configure zone page. Every open component form on the page saves in a
@@ -209,10 +210,12 @@ export class ConfigureSaveBar extends BaseAutoExecComponent {
 			}
 			if ( resp.data.page_reload ) {
 				// The AJAX service reloads the page once its message has been seen. Nothing is unsaved any more,
-				// so that reload mustn't raise the browser's unsaved-changes warning.
+				// so that reload mustn't raise the browser's unsaved-changes warning. Until then the page is
+				// covered: what it shows, such as a PIN still to be set, is from before the save.
 				forms.forEach( ( form ) => this.markSaved( form ) );
 				this.refreshFor( forms[ 0 ] );
 				this.returnHereOnReload( root );
+				ShieldOverlay.Show();
 				return;
 			}
 			if ( root.closest( '[data-configure-landing="1"]' ) === null ) {

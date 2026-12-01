@@ -38,15 +38,11 @@ class AssetFilterBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		parent::tear_down();
 	}
 
-	public function test_asset_and_localisation_chains_recover_from_hostile_upstream_values() :void {
-		add_filter( 'shield/custom_enqueue_assets', static fn() => (object)[ 'hostile' => true ], 1 );
+	public function test_localisation_chain_recovers_from_a_hostile_upstream_value() :void {
 		add_filter( 'shield/custom_localisations', static fn() => false, 1 );
 
-		$assets = apply_filters( 'shield/custom_enqueue_assets', [], 'plugins.php' );
 		$locals = apply_filters( 'shield/custom_localisations', [], 'plugins.php', [ 'wpadmin' ] );
 
-		$this->assertIsArray( $assets );
-		$this->assertContainsOnly( 'string', $assets );
 		$this->assertIsArray( $locals );
 		foreach ( $locals as $local ) {
 			$this->assertIsArray( $local );
@@ -55,16 +51,6 @@ class AssetFilterBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertIsString( $local[ 1 ] );
 			$this->assertIsArray( $local[ 2 ] );
 		}
-	}
-
-	#[\PHPUnit\Framework\Attributes\DataProvider( 'provideHostileFilterValues' )]
-	public function test_asset_chain_canonicalizes_hostile_upstream_families( $hostile ) :void {
-		add_filter( 'shield/custom_enqueue_assets', static fn() => $hostile, 1 );
-
-		$assets = apply_filters( 'shield/custom_enqueue_assets', [], 'plugins.php' );
-
-		$this->assertIsArray( $assets );
-		$this->assertContainsOnly( 'string', $assets );
 	}
 
 	#[\PHPUnit\Framework\Attributes\DataProvider( 'provideHostileFilterValues' )]

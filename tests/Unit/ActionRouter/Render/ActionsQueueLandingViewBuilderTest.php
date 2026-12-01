@@ -20,6 +20,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	UnitTestControllerFactory,
 	UnitTestOptionsComponent,
 	UnitTestRequest,
+	UnitTestSiteQueryCon,
 	UnitTestUsers
 };
 
@@ -304,7 +305,7 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 	}
 
 	private function installControllerStub() :void {
-		UnitTestControllerFactory::install(
+		$controller = UnitTestControllerFactory::install(
 			null,
 			null,
 			(object)[
@@ -333,6 +334,7 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 				] ),
 			]
 		);
+		$controller->comps->site_query = new UnitTestSiteQueryCon();
 	}
 
 	private function installServices( array $pluginFixture = [], array $themeFixture = [] ) :void {

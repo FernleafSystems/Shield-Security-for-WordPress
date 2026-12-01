@@ -14,8 +14,12 @@ class EmailDeliveryVerifiedDialog {
 
 	use PluginControllerConsumer;
 
+	/**
+	 * Not when the setup guide opens on its two-factor step instead, which says the same in its place.
+	 */
 	public function isRequired() :bool {
-		return self::con()->this_req->email_delivery_verified_by_link === true;
+		$req = self::con()->this_req;
+		return $req->email_delivery_verified_by_link === true && !\is_string( $req->setup_guide_return_step );
 	}
 
 	/**

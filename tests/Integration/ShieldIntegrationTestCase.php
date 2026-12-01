@@ -37,6 +37,7 @@ abstract class ShieldIntegrationTestCase extends ShieldWordPressTestCase {
 			RuntimeTestState::resetMfaProviderCache();
 			$this->resetThisRequestState();
 			RuntimeTestState::resetRequestLoggerState();
+			RuntimeTestState::resetSiteQueryRequestState();
 		}
 		$this->capturedEvents = [];
 		$this->transactionScopedTables = [];

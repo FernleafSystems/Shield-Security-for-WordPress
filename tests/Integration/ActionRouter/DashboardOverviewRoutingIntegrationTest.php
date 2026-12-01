@@ -305,7 +305,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertNotSame( '', $warning );
 		$this->assertSame( 'warning', (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'status' ] ?? '' ) );
-		$this->assertSame( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
+		// The counts stay, and the warning that results may lag follows them.
+		$this->assertStringEndsWith( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
 	}
 
 	public function test_operator_mode_landing_exposes_strict_strip_and_destination_contracts() :void {
@@ -316,7 +317,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertSame( [ 'overall', 'summaries' ], \array_keys( $strip ) );
 		$this->assertSame(
-			[ 'status', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text' ],
+			[ 'status', 'icon', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text', 'ignored_href' ],
 			\array_keys( $strip[ 'overall' ] )
 		);
 		$this->assertSame( [ 'scans', 'maintenance' ], \array_column( $strip[ 'summaries' ], 'id' ) );
@@ -384,7 +385,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertArrayNotHasKey( 'minimize', $liveMonitor );
 		$this->assertArrayNotHasKey( 'expand', $liveMonitor );
 		$this->assertSame(
-			[ 'dashboard_activity_chart_data_json', 'dashboard_activity_charts', 'dashboard_activity_charts_heading', 'dashboard_activity_charts_link', 'dashboard_activity_charts_href', 'dashboard_activity_charts_empty', 'dashboard_recent_events', 'dashboard_recent_events_heading', 'dashboard_recent_events_week_label', 'dashboard_recent_events_link', 'dashboard_recent_events_href', 'dashboard_recent_events_empty', 'dashboard_launchpad_heading', 'dashboard_strip', 'launchpad', 'destination_cards', 'dashboard_task_guide', 'dashboard_tour', 'live_monitor' ],
+			[ 'dashboard_activity_chart_data_json', 'dashboard_activity_charts', 'dashboard_activity_charts_heading', 'dashboard_activity_charts_link', 'dashboard_activity_charts_href', 'dashboard_activity_charts_empty', 'dashboard_recent_events', 'dashboard_recent_events_heading', 'dashboard_recent_events_week_label', 'dashboard_recent_events_link', 'dashboard_recent_events_href', 'dashboard_recent_events_empty', 'dashboard_launchpad_heading', 'dashboard_strip', 'launchpad', 'destination_cards', 'dashboard_task_guide', 'live_monitor' ],
 			\array_keys( $renderData[ 'vars' ] ?? [] )
 		);
 		$chartData = \json_decode(

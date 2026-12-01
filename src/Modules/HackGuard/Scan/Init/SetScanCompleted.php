@@ -80,6 +80,9 @@ class SetScanCompleted {
 			return true;
 		}
 
+		// A finished scan can end the to-do that says scans are overdue, before the rest of the queue finishes.
+		$con->comps->site_query->statusChanged();
+
 		try {
 			$this->resolveStaleItemsForRun( $scanID, $scanRecord, $now );
 

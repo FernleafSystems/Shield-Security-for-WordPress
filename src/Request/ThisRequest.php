@@ -37,6 +37,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Sessions\SessionV
  * ** Dynamic **
  * @property bool            $is_trusted_request
  * @property ?bool           $email_delivery_verified_by_link - set when this request's emailed link verified delivery
+ * @property ?string         $setup_guide_return_step - set when this request's emailed link finished a setup guide step
  */
 class ThisRequest extends \FernleafSystems\Wordpress\Services\Request\ThisRequest {
 

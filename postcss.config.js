@@ -179,12 +179,6 @@ module.exports = {
 					/^toolbar/,
 
 					// ===================
-					// INTRO.JS PATTERNS
-					// ===================
-					/^introjs-/,
-					/^introjsFloatingElement/,
-
-					// ===================
 					// DATEPICKER PATTERNS
 					// ===================
 					/^datepicker-/,

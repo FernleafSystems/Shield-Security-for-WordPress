@@ -17,7 +17,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Actions\MfaEmailAutoLogin,
 	Actions\MfaEmailSendIntent,
 	Actions\MfaRemoveAll,
-	Actions\PluginMarkTourFinished,
 	Actions\PluginSetTracking,
 	Actions\RuleBuilderAction,
 	Actions\ScansFileLockerAction,
@@ -94,7 +93,6 @@ class MalformedRequestFieldsIntegrationTest extends ShieldIntegrationTestCase {
 			'email code resend nonce as a list'      => [ MfaEmailSendIntent::class, [ 'wp_user_id' => 1, 'login_nonce' => [ 'x' ] ], 'login_nonce' ],
 			'licence handshake nonce as a list'      => [ LicenseHandshakeVerifyKeyless::class, [ 'nonce' => [ 'x' ] ], 'nonce' ],
 			'report link ID as a list'               => [ DisplayReport::class, [ 'report_unique_id' => [ 'x' ] ], 'report_unique_id' ],
-			'tour key as a list'                     => [ PluginMarkTourFinished::class, [ 'tour_key' => [ 'not', 'text' ] ], 'tour_key' ],
 			'rule builder form sent as text'         => [ RuleBuilderAction::class, [ 'rule_form' => 'name=x' ], 'rule_form' ],
 			'rule builder step as a list'            => [ RuleBuilderAction::class, [ 'rule_form' => [ 'name' => 'x' ], 'builder_action' => [ 'reset' ] ], 'builder_action' ],
 		];

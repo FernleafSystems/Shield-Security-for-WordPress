@@ -55,12 +55,38 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'Unknown', $data[ 'vars' ][ 'signals' ][ 'negative' ][ 'rows' ][ 0 ][ 'name' ] );
 	}
 
-	private function builder( bool $available ) :GeneralViewDataBuilder {
-		return new class( $available ) extends GeneralViewDataBuilder {
-			private bool $available;
+	/**
+	 * Shield has never seen the address: every signal reads "Never Recorded", so the score is made only of what hasn't
+	 * happened. It's shown as having no rating, never as a bot, however that score falls.
+	 */
+	public function test_an_address_never_seen_has_no_rating_and_is_never_called_a_bot() :void {
+		$overview = $this->builder( true, false, true )->build( '203.0.113.50' )[ 'vars' ][ 'overview' ];
 
-			public function __construct( bool $available ) {
+		$this->assertNotSame( '', $overview[ 'never_seen_note' ] );
+		$this->assertSame( 'bi-question-circle', $overview[ 'verdict_icon_class' ] );
+		$this->assertSame( 'secondary', $overview[ 'verdict_text_class' ] );
+		$this->assertSame( 'secondary', $overview[ 'local_reputation_badge_class' ] );
+		$this->assertSame( 'success', $overview[ 'shieldnet_reputation_badge_class' ] );
+	}
+
+	public function test_an_address_with_history_is_rated() :void {
+		$overview = $this->builder( true, true, true )->build( '203.0.113.51' )[ 'vars' ][ 'overview' ];
+
+		$this->assertSame( '', $overview[ 'never_seen_note' ] );
+		$this->assertSame( 'bi-robot', $overview[ 'verdict_icon_class' ] );
+		$this->assertSame( 'danger', $overview[ 'verdict_text_class' ] );
+	}
+
+	private function builder( bool $available, bool $hasHistory = true, bool $isBot = false ) :GeneralViewDataBuilder {
+		return new class( $available, $hasHistory, $isBot ) extends GeneralViewDataBuilder {
+			private bool $available;
+			private bool $hasHistory;
+			private bool $isBot;
+
+			public function __construct( bool $available, bool $hasHistory, bool $isBot ) {
 				$this->available = $available;
+				$this->hasHistory = $hasHistory;
+				$this->isBot = $isBot;
 			}
 
 			protected function buildAnalysisData( string $ip ) :array {
@@ -71,6 +97,7 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 						'is_blocked' => false,
 						'is_bypass'  => false,
 						'block_type' => '',
+						'unblock_confirm' => '',
 					],
 					'identity'             => [
 						'key'  => 'unknown',
@@ -89,7 +116,8 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 					],
 					'bot'                  => [
 						'is_available'       => true,
-						'is_bot'             => false,
+						'has_history'        => $this->hasHistory,
+						'is_bot'             => $this->isBot,
 						'human_probability'  => 82,
 						'local_score'        => 100,
 						'bot_risk_score'     => 18,

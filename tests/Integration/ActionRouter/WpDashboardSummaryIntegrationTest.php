@@ -101,20 +101,10 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 		return self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
 	}
 
-	private function rowsByKey( array $renderData ) :array {
-		$this->assertArrayHasKey( 'vars', $renderData );
-		$this->assertIsArray( $renderData[ 'vars' ] );
-		$this->assertArrayHasKey( 'rows', $renderData[ 'vars' ] );
-		$this->assertIsArray( $renderData[ 'vars' ][ 'rows' ] );
-
-		$rowsByKey = [];
-		foreach ( $renderData[ 'vars' ][ 'rows' ] as $row ) {
-			$this->assertIsArray( $row );
-			$this->assertArrayHasKey( 'key', $row );
-			$rowsByKey[ (string)$row[ 'key' ] ] = $row;
-		}
-
-		return $rowsByKey;
+	private function card( array $renderData ) :array {
+		$this->assertNull( $renderData[ 'vars' ][ 'pointer' ] );
+		$this->assertIsArray( $renderData[ 'vars' ][ 'card' ] );
+		return $renderData[ 'vars' ][ 'card' ];
 	}
 
 	private function setPluginUpdateAvailable() :void {
@@ -137,30 +127,24 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 			->store();
 	}
 
-	public function test_render_returns_actions_queue_widget_template_and_payload_contract() :void {
+	public function test_render_returns_the_dashboards_card() :void {
 		$payload = $this->renderSummaryPayloadWithPluginAdminBypass();
-		$renderData = $payload[ 'render_data' ];
+		$card = $this->card( $payload[ 'render_data' ] );
 
 		$this->assertSame( '/wpadmin/components/widget/dashboard_actions_queue.twig', $payload[ 'render_template' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_count' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_details' ] );
-		$this->assertSame( $this->expectedActionsQueueHref(), $renderData[ 'hrefs' ][ 'cta' ] );
-		$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
+		$this->assertSame( $this->expectedActionsQueueHref(), $card[ 'launchpad' ][ 'queue_href' ] );
 	}
 
-	public function test_all_clear_renders_green_widget_contract_when_no_items_exist() :void {
+	public function test_all_clear_renders_green_with_nothing_listed() :void {
 		$this->ignoreCurrentMaintenanceIssues();
 
-		$renderData = $this->renderSummaryData();
+		$card = $this->card( $this->renderSummaryData() );
 
-		$this->assertFalse( $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertSame( 'good', $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 0, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( [], $renderData[ 'vars' ][ 'rows' ] );
+		$this->assertSame( 'good', $card[ 'dashboard_strip' ][ 'overall' ][ 'status' ] );
+		$this->assertSame( [], $card[ 'launchpad' ][ 'items' ] );
 	}
 
-	public function test_scan_findings_render_critical_rows_from_shared_queue_builder() :void {
+	public function test_scan_findings_are_listed_critical_from_the_shared_queue_builder() :void {
 		$afsId = TestDataFactory::insertCompletedScan( 'afs' );
 		TestDataFactory::insertScanResultMeta( $afsId, 'is_mal' );
 		TestDataFactory::insertScanResultMeta( $afsId, 'is_mal' );
@@ -168,34 +152,26 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 		$wpvId = TestDataFactory::insertCompletedScan( 'wpv' );
 		TestDataFactory::insertScanResultMeta( $wpvId, 'is_vulnerable' );
 
-		$renderData = $this->renderSummaryData();
-		$rowsByKey = $this->rowsByKey( $renderData );
+		$card = $this->card( $this->renderSummaryData() );
+		$items = $card[ 'launchpad' ][ 'items' ];
 
-		$this->assertTrue( $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertSame( 'critical', $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 3, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertArrayHasKey( 'malware', $rowsByKey );
-		$this->assertArrayHasKey( 'vulnerable_assets', $rowsByKey );
-		$this->assertSame( 2, $rowsByKey[ 'malware' ][ 'count' ] );
-		$this->assertSame( 1, $rowsByKey[ 'vulnerable_assets' ][ 'count' ] );
-		$this->assertSame( 'critical', $rowsByKey[ 'malware' ][ 'severity' ] );
-		$this->assertArrayNotHasKey( 'icon_class', $rowsByKey[ 'malware' ] );
+		$this->assertSame( 'critical', $card[ 'dashboard_strip' ][ 'overall' ][ 'status' ] );
+		$this->assertSame( [ 2, 1 ], \array_column( $items, 'count' ) );
+		$this->assertSame( [ 'critical', 'critical' ], \array_column( $items, 'severity' ) );
 	}
 
-	public function test_operational_issue_renders_warning_maintenance_only_state() :void {
+	public function test_an_operational_to_do_is_listed_as_a_to_do() :void {
 		$this->setPluginUpdateAvailable();
 
-		$renderData = $this->renderSummaryData();
-		$rows = $renderData[ 'vars' ][ 'rows' ];
+		$card = $this->card( $this->renderSummaryData() );
 
-		$this->assertTrue( $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertSame( 'warning', $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertGreaterThan( 0, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( [ 'maintenance' ], \array_column( $rows, 'key' ) );
-		$this->assertGreaterThan( 0, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'warning', $card[ 'dashboard_strip' ][ 'overall' ][ 'status' ] );
+		$this->assertNotEmpty( $card[ 'launchpad' ][ 'items' ] );
+		$this->assertSame( [ 'warning' ], \array_unique( \array_column( $card[ 'launchpad' ][ 'items' ], 'severity' ) ) );
 	}
 
 	public function test_wp_admin_without_security_admin_feature_renders_actions_queue_link() :void {
+		$this->setPluginUpdateAvailable();
 		self::con()->opts
 			->optSet( 'admin_access_key', '' )
 			->store();
@@ -207,15 +183,11 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 
 		try {
 			$payload = $this->renderSummaryPayload();
-			$renderData = $payload[ 'render_data' ];
+			$card = $this->card( $payload[ 'render_data' ] );
 			$expectedHref = $this->expectedActionsQueueHref();
 			$xpath = $this->dashboardWidgetXPath( $payload[ 'render_output' ] );
 
-			$this->assertFalse( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-			$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_count' ] );
-			$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_details' ] );
-			$this->assertArrayHasKey( 'cta', $renderData[ 'hrefs' ] );
-			$this->assertSame( $expectedHref, $renderData[ 'hrefs' ][ 'cta' ] );
+			$this->assertSame( $expectedHref, $card[ 'launchpad' ][ 'queue_href' ] );
 			$this->assertSame(
 				1,
 				$xpath->query(
@@ -228,7 +200,10 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
-	public function test_wp_admin_without_security_admin_session_receives_restricted_widget_contract() :void {
+	/**
+	 * Without a Security Admin session, the widget only points to Shield: nothing of what's waiting is shown.
+	 */
+	public function test_wp_admin_without_security_admin_session_receives_only_a_pointer() :void {
 		$afsId = TestDataFactory::insertCompletedScan( 'afs' );
 		TestDataFactory::insertScanResultMeta( $afsId, 'is_mal' );
 		TestDataFactory::insertScanResultMeta( $afsId, 'is_mal' );
@@ -244,35 +219,20 @@ class WpDashboardSummaryIntegrationTest extends ShieldIntegrationTestCase {
 
 		try {
 			$payload = $this->renderSummaryPayload();
-			$renderData = $payload[ 'render_data' ];
+			$vars = $payload[ 'render_data' ][ 'vars' ];
 			$expectedHref = self::con()->plugin_urls->adminHome();
 			$xpath = $this->dashboardWidgetXPath( $payload[ 'render_output' ] );
 
-			$this->assertTrue( $renderData[ 'flags' ][ 'has_items' ] );
-			$this->assertTrue( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-			$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_count' ] );
-			$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_details' ] );
-			$this->assertSame( $expectedHref, $renderData[ 'hrefs' ][ 'cta' ] );
-			$this->assertSame( 'warning', $renderData[ 'vars' ][ 'shield_status' ] );
-			$this->assertSame( 0, $renderData[ 'vars' ][ 'issue_count' ] );
-			$this->assertSame( [], $renderData[ 'vars' ][ 'rows' ] );
-			$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
-			$this->assertSame(
-				1,
-				$xpath->query( '//a[@href='.$this->xpathLiteral( $expectedHref ).']' )->length
-			);
-			$this->assertSame(
-				0,
-				$xpath->query(
-					'//*[contains(concat(" ", normalize-space(@class), " "), " shield-dashboard-widget__count ")]'
-				)->length
-			);
-			$this->assertSame(
-				0,
-				$xpath->query(
-					'//*[contains(concat(" ", normalize-space(@class), " "), " shield-dashboard-widget__row ")]'
-				)->length
-			);
+			$this->assertNull( $vars[ 'card' ] );
+			$this->assertSame( $expectedHref, $vars[ 'pointer' ][ 'href' ] );
+			$this->assertSame( 1, $xpath->query( '//a[@href='.$this->xpathLiteral( $expectedHref ).']' )->length );
+			$this->assertSame( 1, $xpath->query( '//a' )->length );
+			foreach ( [ 'shield-dashboard-widget__items', 'shield-dashboard-widget__count', 'shield-dashboard-widget__summaries' ] as $class ) {
+				$this->assertSame(
+					0,
+					$xpath->query( '//*[contains(concat(" ", normalize-space(@class), " "), " '.$class.' ")]' )->length
+				);
+			}
 		}
 		finally {
 			\remove_filter( self::con()->prefix( 'is_plugin_admin' ), $forceNotPluginAdmin, \PHP_INT_MAX );

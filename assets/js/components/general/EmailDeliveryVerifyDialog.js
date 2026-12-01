@@ -24,11 +24,17 @@ import { focusElement } from "../ui/ShieldA11y";
 /**
  * Opens on every Shield page while email 2FA is switched on but email delivery isn't verified. Closing it only hides
  * it on this page: it comes back until the emailed link is clicked, delivery is confirmed here, or email 2FA is
- * turned off. The last two reload the page, as does a resend once there's nothing left to verify.
+ * turned off. The last two reload the page, as does a resend once there's nothing left to verify. A page that opens
+ * the setup guide as it loads leaves it to the guide, whose two-factor step says the same.
  */
 export class EmailDeliveryVerifyDialog extends BaseComponent {
 
 	init() {
+		const guide = document.getElementById( 'ShieldSetupGuide' );
+		if ( guide !== null && ( guide.dataset.openNow === '1' || guide.dataset.autoOpen === '1' ) ) {
+			return;
+		}
+
 		/** @type {EmailDeliveryVerifyConfig} */
 		const config = this._base_data;
 		const s = config.strings;

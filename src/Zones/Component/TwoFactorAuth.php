@@ -121,8 +121,9 @@ class TwoFactorAuth extends Base {
 			$status[ 'exp' ][] = $this->takenOutExplanation( Email::class );
 		}
 		elseif ( $emailVerificationStatus !== EmailDeliveryVerification::STATUS_VERIFIED ) {
+			// Said beside the switch that's on, as what it's waiting for: the verification dialog says where it went.
 			$status[ 'level' ] = EnumEnabledStatus::OFF;
-			$status[ 'exp' ][] = __( 'Email-based verification cannot be relied on until email delivery has been verified.', 'wp-simple-firewall' );
+			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Waiting for email delivery to be verified: email-based verification turns on once the link in the verification email is opened.', 'wp-simple-firewall' ), 'enable_email_authentication' );
 		}
 		elseif ( !$this->hasEmailAudience() ) {
 			$status[ 'level' ] = EnumEnabledStatus::OFF;
@@ -207,8 +208,9 @@ class TwoFactorAuth extends Base {
 	/**
 	 * No email or authenticator app that works, and neither Yubikey nor passkeys switched on and offered at login.
 	 * Switching either of those on is a choice made, so whether it's complete is said on its own, not raised here.
+	 * The setup guide's two-factor step is in place exactly when this isn't so.
 	 */
-	private function hasNoMethod() :bool {
+	public function hasNoMethod() :bool {
 		return empty( $this->usablePrimaryProviderNames() )
 			   && !$this->isSwitchedOnAndOffered( Yubikey::class, 'enable_yubikey' )
 			   && !$this->isSwitchedOnAndOffered( Passkey::class, 'enable_passkeys' );

@@ -14,7 +14,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
 	ServicesState,
-	UnitTestRequest
+	UnitTestRequest,
+	UnitTestSiteQueryCon
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\AssetSnapshots\SnapshotPluginVo;
 use FernleafSystems\Wordpress\Services\Core\{
@@ -659,6 +660,7 @@ class PopulateScanItemsTest extends BaseUnitTest {
 			},
 		];
 		$controller->comps = (object)[
+			'site_query'        => new UnitTestSiteQueryCon(),
 			'asset_coordinator' => $this->assetCoordinator,
 			'scans'  => new class {
 				public function getScanCon( string $scan ) :object {

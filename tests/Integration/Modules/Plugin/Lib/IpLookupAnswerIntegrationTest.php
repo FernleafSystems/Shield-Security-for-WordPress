@@ -44,8 +44,9 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertTrue( $answer[ 'is_blocked' ] );
 		$this->assertStringContainsString( '10.0.7.0/24', $answer[ 'detail' ] );
-		// Unblocking deletes the rules that block the address, so here it would unblock the whole range.
-		$this->assertNull( $answer[ 'unblock' ] );
+		// Unblocking deletes the rules that block the address, so here it unblocks the whole range: it asks so first,
+		// naming the range.
+		$this->assertStringContainsString( '10.0.7.0/24', $answer[ 'unblock' ][ 'attributes' ][ 'data-confirm-message' ] );
 	}
 
 	/**
@@ -56,6 +57,8 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 		$unblock = $this->answer( '10.0.9.5' )[ 'unblock' ];
 		$this->assertNotNull( $unblock );
 		$this->assertContains( 'ip_analyse_action', $unblock[ 'classes' ] );
+		// Only this address is unblocked, so it asks the usual question.
+		$this->assertSame( '', $unblock[ 'attributes' ][ 'data-confirm-message' ] );
 
 		( new ActionProcessor() )->processAction( IpAnalyseAction::SLUG, [
 			'ip'        => $unblock[ 'attributes' ][ 'data-ip' ],

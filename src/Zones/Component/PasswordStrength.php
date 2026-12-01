@@ -40,9 +40,9 @@ class PasswordStrength extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			// With policies off this only names them as the cause: raising it is said once, by the Password Policies
-			// component. With them on, this setting being off or weak is Important.
-			$status[ 'level' ] = $policiesOn ? EnumEnabledStatus::OKAY : EnumEnabledStatus::OFF;
+			// Only said, never raised. With policies off, raising it is said once, by the Password Policies component.
+			// With them on, having no minimum is how they start: they're turned on to block leaked passwords.
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			if ( $policiesOn ) {
 				$exp = __( 'It is recommended to set the minimum password strength to Strong.', 'wp-simple-firewall' );
 			}

@@ -98,8 +98,12 @@ class FileLockerController {
 		return $this->locks ??= ( new Ops\LoadFileLocks() )->loadLocks();
 	}
 
+	/**
+	 * Every change to the locks comes through here, and the site's status counts locked files that changed.
+	 */
 	public function clearLocks(): void {
 		$this->locks = null;
+		self::con()->comps->site_query->statusChanged();
 	}
 
 	public function reconcileForConfigurationChange(): void {

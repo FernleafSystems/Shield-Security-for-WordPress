@@ -17,7 +17,8 @@ async function openTheTodo( page ) {
 	await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
 	await new ActionsQueuePage( page ).showSectionsView();
 	const fixNow = page.locator( '[data-actions-queue-section-key="critical"]' );
-	const opener = fixNow.locator( '[data-actions-queue-row-drawer*="offcanvas_configuration_issues"]' );
+	// The row's name opens it; the row's "How to fix" button opens it too (see below).
+	const opener = fixNow.locator( '.actions-queue-row__open[data-actions-queue-row-drawer*="offcanvas_configuration_issues"]' );
 	await expect( opener ).toHaveCount( 1 );
 	await opener.click();
 	await expect( topicRow( page, 'ip_blocking' ) ).toBeVisible();
@@ -45,7 +46,7 @@ test( 'a topic opens over the list with only the settings that put it right, and
 		await expect( drawer( page ).locator( '.offcanvas-back' ) ).toBeVisible();
 		await drawer( page ).locator( '.btn-close' ).click();
 		await expect( page.locator( '#AptoOffcanvas' ) ).not.toHaveClass( /\bshow\b/ );
-		await page.locator( '[data-actions-queue-section-key="critical"] [data-actions-queue-row-drawer*="offcanvas_configuration_issues"]' ).click();
+		await page.locator( '[data-actions-queue-section-key="critical"] .actions-queue-row__button[data-actions-queue-row-drawer*="offcanvas_configuration_issues"]' ).click();
 		await expect( topicRow( page, 'ip_blocking' ) ).toBeVisible();
 		await expect( drawer( page ).locator( '.offcanvas-back' ) ).toHaveCount( 0 );
 	} );

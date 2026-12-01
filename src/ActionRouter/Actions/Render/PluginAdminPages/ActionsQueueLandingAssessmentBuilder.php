@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  * A row's `is_ignored` marks a to-do that has stopped needing attention only because it's ignored: nothing about it
  * passes.
  *
+ * @phpstan-import-type MaintenanceIssueState from MaintenanceIssueStateProvider
  * @phpstan-type AssessmentRow array{
  *   key:string,
  *   label:string,
@@ -77,7 +78,7 @@ class ActionsQueueLandingAssessmentBuilder {
 	private function buildMaintenanceRows() :array {
 		$rows = [];
 
-		foreach ( $this->buildMaintenanceIssueStateProvider()->buildStates() as $state ) {
+		foreach ( $this->buildMaintenanceStates() as $state ) {
 			$rows[] = [
 				'key'               => $state[ 'key' ],
 				'label'             => $state[ 'label' ],
@@ -216,8 +217,11 @@ class ActionsQueueLandingAssessmentBuilder {
 		];
 	}
 
-	protected function buildMaintenanceIssueStateProvider() :MaintenanceIssueStateProvider {
-		return new MaintenanceIssueStateProvider();
+	/**
+	 * @return array<string,MaintenanceIssueState>
+	 */
+	protected function buildMaintenanceStates() :array {
+		return self::con()->comps->site_query->maintenanceStates();
 	}
 
 	/**

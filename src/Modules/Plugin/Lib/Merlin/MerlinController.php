@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Response;
 
@@ -93,10 +94,10 @@ class MerlinController {
 	}
 
 	/**
-	 * Simply \array_unique(array_merge()) when more wizards are added.
+	 * Every step a form can be sent from: the wizard's, and the setup guide's, which has steps of its own.
 	 * @return class-string<Steps\Base>[]
 	 */
 	private function getAllHandlers() :array {
-		return Wizards::WIZARD_STEPS_WELCOME;
+		return \array_values( \array_unique( \array_merge( Wizards::WIZARD_STEPS_WELCOME, SetupGuideDataBuilder::StepHandlers() ) ) );
 	}
 }

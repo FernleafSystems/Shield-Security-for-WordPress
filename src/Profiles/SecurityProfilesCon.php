@@ -167,7 +167,8 @@ class SecurityProfilesCon {
 			static function ( array $section ) {
 				$section[ 'opts' ] = \array_map(
 					function ( array $opt ) {
-						return \array_merge( $opt, [
+						// A setting that switches something off says so; any other reads as on and off.
+						return \array_merge( [ 'reads_as_disabled' => false ], $opt, [
 							'is_available' => self::con()->opts->optHasAccess( $opt[ 'opt_key' ] ),
 						] );
 					},
@@ -188,7 +189,7 @@ class SecurityProfilesCon {
 						'item_key' => 'transgression_limit',
 						'opt_key'  => 'transgression_limit',
 						'value'    => null,
-						'title'    => __( 'Strikes before an IP address is blocked', 'wp-simple-firewall' ),
+						'title'    => __( 'Offenses before an IP address is blocked', 'wp-simple-firewall' ),
 					],
 					[
 						'item_key' => 'auto_expire',
@@ -268,7 +269,9 @@ class SecurityProfilesCon {
 						'item_key' => 'disable_file_editing',
 						'opt_key'  => 'disable_file_editing',
 						'value'    => 'N',
-						'title'    => __( 'Turn off file editing in the WordPress admin', 'wp-simple-firewall' ),
+						'title'    => __( 'File editing in the WordPress admin', 'wp-simple-firewall' ),
+						// The setting is "disable", so on reads as Disabled rather than as a double negative.
+						'reads_as_disabled' => true,
 					],
 					[
 						'item_key' => 'block_author_discovery',
@@ -280,7 +283,8 @@ class SecurityProfilesCon {
 						'item_key' => 'disable_xmlrpc',
 						'opt_key'  => 'disable_xmlrpc',
 						'value'    => 'N',
-						'title'    => __( 'Turn off XML-RPC (old remote access)', 'wp-simple-firewall' ),
+						'title'    => __( 'XML-RPC (old remote access)', 'wp-simple-firewall' ),
+						'reads_as_disabled' => true,
 					],
 					[
 						'item_key' => 'disable_anonymous_restapi',

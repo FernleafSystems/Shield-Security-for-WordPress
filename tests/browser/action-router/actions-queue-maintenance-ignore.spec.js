@@ -64,7 +64,7 @@ test( 'a to-do opens in its drawer from anywhere on its row, and from its name b
 		await drawer.locator( '.btn-close' ).click();
 		await expect( drawer ).toBeHidden();
 
-		await row.locator( '[data-actions-queue-row-drawer]' ).focus();
+		await row.locator( '.actions-queue-row__open' ).focus();
 		await page.keyboard.press( 'Enter' );
 		await expect( shownItem ).toBeVisible();
 	} );

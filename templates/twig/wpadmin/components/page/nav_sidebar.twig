@@ -5,7 +5,7 @@
 	 data-dashboard-task-guide="1"
 	 data-dashboard-task-guide-graph="{{ sidebar.task_guide.graph_json|e('html_attr') }}">
 
-	<div class="shield-mode-selector" data-shield-tour="sidebar-menu">
+	<div class="shield-mode-selector">
 		{% for nav_item in sidebar.navigation_links %}
 			<a href="{{ nav_item.href }}"
 			   class="mode-item {{ nav_item.classes|join(' ') }}"

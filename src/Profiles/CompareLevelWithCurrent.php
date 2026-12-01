@@ -94,8 +94,8 @@ class CompareLevelWithCurrent {
 		$difference = $this->strictness( $optKey, $after ) <=> $this->strictness( $optKey, $now );
 		return [
 			'title'  => $opt[ 'title' ],
-			'now'    => $this->display( $optKey, $now ),
-			'after'  => $this->display( $optKey, $after ),
+			'now'    => $this->display( $optKey, $now, $opt[ 'reads_as_disabled' ] ),
+			'after'  => $this->display( $optKey, $after, $opt[ 'reads_as_disabled' ] ),
 			'change' => $difference === 0 ? 'same' : ( $difference > 0 ? 'stricter' : 'looser' ),
 		];
 	}
@@ -133,8 +133,12 @@ class CompareLevelWithCurrent {
 
 	/**
 	 * @param mixed $value
+	 * @param bool  $readsAsDisabled whether the setting switches something off, so on reads as Disabled
 	 */
-	private function display( string $optKey, $value ) :string {
+	private function display( string $optKey, $value, bool $readsAsDisabled ) :string {
+		if ( $readsAsDisabled && \is_bool( $value ) ) {
+			return $value ? __( 'Disabled', 'wp-simple-firewall' ) : __( 'Enabled', 'wp-simple-firewall' );
+		}
 		if ( \is_bool( $value ) || ( $optKey === 'transgression_limit' && (int)$value === 0 ) ) {
 			return $value ? __( 'On', 'wp-simple-firewall' ) : __( 'Off', 'wp-simple-firewall' );
 		}

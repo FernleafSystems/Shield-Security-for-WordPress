@@ -34,7 +34,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\Scan\Qu
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
 	ServicesState,
-	UnitTestRequest
+	UnitTestRequest,
+	UnitTestSiteQueryCon
 };
 use FernleafSystems\Wordpress\Services\Core\Db;
 
@@ -1638,8 +1639,9 @@ class QueueRuntimeBehaviorTest extends BaseUnitTest {
 				},
 			],
 			'comps' => (object)[
-				'scans'  => $harness->scans,
-				'events' => new class( $harness ) {
+				'site_query' => new UnitTestSiteQueryCon(),
+				'scans'      => $harness->scans,
+				'events'     => new class( $harness ) {
 					private object $harness;
 
 					public function __construct( object $harness ) {

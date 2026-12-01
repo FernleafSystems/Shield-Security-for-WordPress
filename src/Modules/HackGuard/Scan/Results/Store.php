@@ -15,7 +15,21 @@ class Store {
 
 	use PluginControllerConsumer;
 
+	/**
+	 * Results count towards the site's status as soon as they're stored, while the rest of the scan runs.
+	 */
 	public function store( QueueItemVO $queueItem, array $results ) {
+		try {
+			$this->storeResults( $queueItem, $results );
+		}
+		finally {
+			if ( !empty( $results ) ) {
+				self::con()->comps->site_query->statusChanged();
+			}
+		}
+	}
+
+	private function storeResults( QueueItemVO $queueItem, array $results ) :void {
 		if ( empty( $results ) ) {
 			return;
 		}

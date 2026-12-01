@@ -97,7 +97,7 @@ class AddRule {
 
 			case $dbh::T_MANUAL_BYPASS:
 				if ( $ruleStatus->isBypass() ) {
-					throw new \Exception( sprintf( 'IP (%s) is already on the bypass list.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX responses and WP-CLI show it as text; other callers discard it.
+					throw new \Exception( sprintf( 'IP (%s) is already on the whitelist.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX responses and WP-CLI show it as text; other callers discard it.
 				}
 				if ( $ruleStatus->isAutoBlacklisted() ) {
 					( new DeleteRule() )->byRecord( $ruleStatus->getRuleForAutoBlock() );
@@ -132,7 +132,7 @@ class AddRule {
 			// An IP can never be added unless it doesn't exist on any other list.
 			case $dbh::T_AUTO_BLOCK:
 				if ( $ruleStatus->isBypass() ) {
-					throw new \Exception( sprintf( 'IP (%s) is already on the bypass list.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Auto-block branch: only toAutoBlacklist() reaches it, and it catches the exception and discards the message.
+					throw new \Exception( sprintf( 'IP (%s) is already on the whitelist.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Auto-block branch: only toAutoBlacklist() reaches it, and it catches the exception and discards the message.
 				}
 				if ( $ruleStatus->hasCrowdsecBlock() ) {
 					throw new \Exception( sprintf( 'IP (%s) is currently on the crowdsec list.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Auto-block branch: only toAutoBlacklist() reaches it, and it catches the exception and discards the message.
@@ -147,7 +147,7 @@ class AddRule {
 
 			case $dbh::T_MANUAL_BLOCK:
 				if ( $ruleStatus->isBypass() ) {
-					throw new \Exception( sprintf( 'IP (%s) is on the bypass list and cannot be manually blocked.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX responses and WP-CLI show it as text; other callers discard it.
+					throw new \Exception( sprintf( 'IP (%s) is on the whitelist and cannot be manually blocked.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX responses and WP-CLI show it as text; other callers discard it.
 				}
 				if ( $ruleStatus->hasManualBlock() ) {
 					throw new \Exception( sprintf( 'IP (%s) is already manually blocked.', $ip ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX responses and WP-CLI show it as text; other callers discard it.
