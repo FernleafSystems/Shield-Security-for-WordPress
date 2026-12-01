@@ -2,7 +2,7 @@
   "name": "shield-playground-tools",
   "private": true,
   "devDependencies": {
-    "@wp-playground/cli": "^3.1.41"
+    "@wp-playground/cli": "^3.1.67"
   },
   "overrides": {
     "express": "4.22.3"
