@@ -22,11 +22,10 @@ class StatsWriter extends EventsListener {
 		}
 	}
 
-	/**
-	 * TODO: consider self::con()->is_my_upgrade - potential to skip events during our own upgrades.
-	 */
 	public function isCommit() :bool {
 		$con = self::con();
-		return !empty( $this->stats ) && !$con->is_my_upgrade && $con->db_con->events->isReady();
+		// Checked before the table, as readying it would create it again once the plugin has been deleted.
+		return !empty( $this->stats ) && !$con->plugin_deleting && !$con->is_my_upgrade
+			   && $con->db_con->events->isReady();
 	}
 }

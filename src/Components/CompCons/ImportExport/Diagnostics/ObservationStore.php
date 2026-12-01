@@ -23,6 +23,11 @@ class ObservationStore {
 		$this->delete( self::OPTION_CLIENT_IMPORT );
 	}
 
+	public function deleteAll() :void {
+		$this->delete( self::OPTION_CLIENT_IMPORT );
+		$this->delete( self::OPTION_UNASSOCIATED_REJECTION );
+	}
+
 	public function readUnassociatedRejection() :?array {
 		return $this->read( self::OPTION_UNASSOCIATED_REJECTION );
 	}

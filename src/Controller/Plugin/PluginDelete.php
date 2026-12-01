@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin;
 
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
@@ -22,6 +23,11 @@ class PluginDelete {
 
 		self::con()->comps->asset_coordinator->deleteState();
 		self::con()->opts->delete();
+		// After the settings: on a reset, deleting them marks the site's status as changed.
+		self::con()->comps->site_query->deleteState();
+		( new ObservationStore() )->deleteAll();
+		// Each person's settings and two-factor details kept in WordPress's own user meta, for every user.
+		\delete_metadata( 'user', 0, self::con()->prefix( 'meta' ), '', true );
 
 		foreach (
 			[
@@ -82,6 +88,8 @@ class PluginDelete {
 				$dbCon->events,
 				$dbCon->reports,
 				$dbCon->rules,
+				$dbCon->import_export_sites,
+				$dbCon->import_export_profiles,
 			]
 		) );
 
