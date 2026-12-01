@@ -7,7 +7,6 @@
 			</div>
 
 			<section class="operator-mode-overview__status shield-card"
-					 data-shield-tour="dashboard-actions"
 				         aria-label="{{ vars.dashboard_strip.overall.accessible_label }}">
 				<div class="operator-mode-overview__overall">
 					<div class="shield-card-accent status-{{ vars.dashboard_strip.overall.status }}"></div>
@@ -17,9 +16,9 @@
 					<div class="operator-mode-overview__overall-copy">
 						<h2 class="operator-mode-overview__overall-title">{{ vars.dashboard_strip.overall.title }}</h2>
 						<p class="operator-mode-overview__overall-summary">{{ vars.dashboard_strip.overall.summary }}</p>
-						{# "All Clear" with items ignored says so, and leads to them by the card's one way into the queue. #}
+						{# "All Clear" with items ignored says so, and leads to where the queue lists them. #}
 						{% if vars.dashboard_strip.overall.ignored_text is not empty %}
-							<a class="operator-mode-overview__ignored" href="{{ vars.launchpad.queue_href }}">
+							<a class="operator-mode-overview__ignored" href="{{ vars.dashboard_strip.overall.ignored_href }}">
 								<i class="bi bi-eye-slash-fill" aria-hidden="true"></i>{{ vars.dashboard_strip.overall.ignored_text }}
 							</a>
 						{% endif %}
@@ -74,7 +73,6 @@
 					<a href="{{ card.href }}"
 					   class="operator-mode-overview__destination shield-card"
 					   data-mode="{{ card.mode|e('html_attr') }}"
-					   data-shield-tour="dashboard-{{ card.mode|e('html_attr') }}"
 					   aria-label="{{ card.accessible_label }}">
 						<div class="shield-card-accent accent-{{ card.accent }}"></div>
 						<span class="operator-mode-overview__destination-icon accent-{{ card.accent }}" aria-hidden="true">
@@ -111,9 +109,6 @@
 					</span>
 				</button>
 			</div>
-			<p class="dashboard-task-guide__tour">
-				<a href="{{ vars.dashboard_tour.href }}">{{ vars.dashboard_tour.label }}</a>
-			</p>
 		</section>
 
 		<section class="dashboard-activity-charts-section" aria-labelledby="dashboard-activity-charts-heading">

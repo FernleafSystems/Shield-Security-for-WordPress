@@ -228,25 +228,35 @@ class AdminBarMenu {
 	}
 
 	/**
-	 * The count beside the plugin's name: scan results when there are any. On the plugin's own pages, where
-	 * the sidebar counts out everything that needs attention, a clear scan count would contradict it, so the
-	 * counter then shows what the sidebar shows: critical issues, or failing those, the to-dos. Elsewhere in
-	 * the admin it stays the scan count, which is kept ready without working out the rest on every page.
+	 * The counts beside the plugin's name. On the plugin's own pages they're the sidebar's: critical issues and
+	 * to-dos side by side, each only when there are any, so putting one right takes its count away rather than
+	 * swapping it for the other. Elsewhere in the admin it's the scan count, which is kept ready without working
+	 * out the rest on every page.
 	 * @param AdminBarScanSummaryShape $scanSummary
 	 */
 	private function topCounterMarkup( array $scanSummary, bool $isOnPluginPage ) :string {
-		if ( $scanSummary[ 'total' ] === 0 && $isOnPluginPage ) {
-			$counts = self::con()->comps->site_query->attentionCounts();
-			if ( $counts[ 'critical' ] > 0 ) {
-				return $this->counterMarkup( $this->formatCounterLabel( $counts[ 'critical' ] ) );
-			}
-			if ( $counts[ 'todo' ] > 0 ) {
-				return $this->counterMarkup( $this->formatCounterLabel( $counts[ 'todo' ] ), 'shield-counter--todo' );
-			}
+		if ( $isOnPluginPage ) {
+			return $this->attentionCounterMarkup();
 		}
 		return $this->counterMarkup(
 			$this->formatCounterLabel( $scanSummary[ 'total' ], $scanSummary[ 'is_capped' ] ),
 			$scanSummary[ 'total' ] === 0 ? 'shield-counter--ok' : 'shield-counter--issue'
+		);
+	}
+
+	/**
+	 * The sidebar's counts, for the bar on the plugin's own pages. The Actions Queue sends them again whenever it
+	 * redraws, and they're held together in one element so its script can swap them in place.
+	 */
+	public function attentionCounterMarkup() :string {
+		$counts = self::con()->comps->site_query->attentionCounts();
+		$counters = \array_filter( [
+			$counts[ 'critical' ] > 0 ? $this->counterMarkup( $this->formatCounterLabel( $counts[ 'critical' ] ) ) : '',
+			$counts[ 'todo' ] > 0 ? $this->counterMarkup( $this->formatCounterLabel( $counts[ 'todo' ] ), 'shield-counter--todo' ) : '',
+		] );
+		return sprintf(
+			'<span data-shield-attention-counters="1">%s</span>',
+			empty( $counters ) ? $this->counterMarkup( '0', 'shield-counter--ok' ) : \implode( '', $counters )
 		);
 	}
 

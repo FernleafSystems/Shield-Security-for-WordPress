@@ -133,11 +133,11 @@ class StringsOptions {
 				];
 				break;
 			case 'block_aggressive':
-				$name = __( 'Aggressive Scan', 'wp-simple-firewall' );
-				$summary = __( 'Aggressively Block Data', 'wp-simple-firewall' );
+				$name = __( 'Aggressive Rules', 'wp-simple-firewall' );
+				$summary = __( 'Block More Kinds Of Suspicious Request', 'wp-simple-firewall' );
 				$desc = [
-					__( 'Employs a set of aggressive rules to detect and block malicious data submitted to your site.', 'wp-simple-firewall' ),
-					sprintf( '<strong>%s</strong> - %s', __( 'Warning', 'wp-simple-firewall' ), __( 'May cause an increase in false-positive firewall blocks.', 'wp-simple-firewall' ) )
+					__( 'Adds stricter rules that block more kinds of suspicious data sent to your site than the other firewall rules do.', 'wp-simple-firewall' ),
+					sprintf( '<strong>%s</strong> - %s', __( 'Warning', 'wp-simple-firewall' ), __( 'Being stricter, they can sometimes block genuine visitors.', 'wp-simple-firewall' ) )
 				];
 				break;
 			case 'page_params_whitelist':
@@ -617,7 +617,7 @@ class StringsOptions {
 					sprintf( __( 'Easily integrate %s to help you manage your site security from within MainWP.', 'wp-simple-firewall' ), $pluginName ),
 					__( "You don't need to install a separate extension for MainWP.", 'wp-simple-firewall' ),
 					sprintf( '%s: %s', __( 'Important', 'wp-simple-firewall' ),
-						__( "If this is a MainWP client site, you should add your MainWP Admin Server's IP address to your IP bypass list.", 'wp-simple-firewall' ) )
+						__( "If this is a MainWP client site, you should add your MainWP Admin Server's IP address to your IP whitelist.", 'wp-simple-firewall' ) )
 				];
 				if ( !$con->caps->canMainwpLevel1() ) {
 					$desc[] = __( 'Please upgrade your plan if you need to run the MainWP integration.', 'wp-simple-firewall' );

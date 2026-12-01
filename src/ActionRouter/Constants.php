@@ -95,7 +95,6 @@ class Constants {
 		Actions\PluginImportFromFileUpload::class,
 		Actions\PluginImportFromSite::class,
 		Actions\PluginIpDetect::class,
-		Actions\PluginMarkTourFinished::class,
 		Actions\PluginSetUiPreference::class,
 		Actions\SetupGuideUpdate::class,
 		Actions\PluginReinstall::class,

@@ -49,7 +49,8 @@ class ScansBlocked extends Base {
 	}
 
 	public function descProtected() :string {
-		return __( 'Scans can run.', 'wp-simple-firewall' );
+		// Nothing is tested until a scan is overdue, so this says only what's known.
+		return __( 'No scan is overdue.', 'wp-simple-firewall' );
 	}
 
 	public function descUnprotected() :string {

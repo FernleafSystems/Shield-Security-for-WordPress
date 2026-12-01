@@ -48,7 +48,7 @@ class BotSignalNames {
 			'offense'         => __( 'Offense Triggered', 'wp-simple-firewall' ),
 			'blocked'         => __( 'IP Blocked', 'wp-simple-firewall' ),
 			'unblocked'       => __( 'IP Unblocked', 'wp-simple-firewall' ),
-			'bypass'          => __( 'IP Bypassed', 'wp-simple-firewall' ),
+			'bypass'          => __( 'IP Whitelisted', 'wp-simple-firewall' ),
 		];
 	}
 }

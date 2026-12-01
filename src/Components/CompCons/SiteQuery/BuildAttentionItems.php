@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 	MaintenanceIssueStateProvider
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ActionsQueueSecurityCheckSource;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -51,6 +52,8 @@ use FernleafSystems\Wordpress\Services\Services;
  * }
  */
 class BuildAttentionItems {
+
+	use PluginControllerConsumer;
 
 	private const KEY_SORT = [
 		'malware',
@@ -169,7 +172,7 @@ class BuildAttentionItems {
 					'supports_sub_items' => $state[ 'supports_sub_items' ],
 				];
 			},
-			\array_values( ( new MaintenanceIssueStateProvider() )->buildStates() )
+			\array_values( self::con()->comps->site_query->maintenanceStates() )
 		) ) ) );
 	}
 

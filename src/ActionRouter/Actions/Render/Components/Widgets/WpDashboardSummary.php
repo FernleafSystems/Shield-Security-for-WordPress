@@ -6,29 +6,17 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\Security
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
 
 /**
+ * Shield's widget on the WordPress Dashboard. With Security Admin access, or with no PIN set, it's Shield's
+ * dashboard's own Launchpad card. Without that access it's only a pointer: whether anything is waiting for the
+ * Security Admin, with no counts, names or warning colours, as people without the PIN can't see or act on them.
+ *
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
  * @phpstan-import-type ActionsQueueCardData from ActionsQueueCardDataBuilder
- * @phpstan-import-type ActionsQueueCardRow from ActionsQueueCardDataBuilder
- * @phpstan-type WpDashboardWidgetRow array{key:string,label:string,severity:string,count:int}
+ * @phpstan-type WpDashboardWidgetPointer array{title:string,summary:string,href:string,link_label:string}
  * @phpstan-type WpDashboardWidgetData array{
- *   hrefs:array{cta:string},
- *   flags:array{
- *     has_items:bool,
- *     is_security_admin_restricted:bool,
- *     show_issue_count:bool,
- *     show_issue_details:bool
- *   },
- *   strings:array{
- *     status_label:string,
- *     subtitle:string,
- *     all_clear_message:string,
- *     ignored:string,
- *     cta:string
- *   },
  *   vars:array{
- *     shield_status:string,
- *     issue_count:int,
- *     rows:list<WpDashboardWidgetRow>
+ *     card:?ActionsQueueCardData,
+ *     pointer:?WpDashboardWidgetPointer
  *   }
  * }
  */
@@ -44,95 +32,30 @@ class WpDashboardSummary extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 	 */
 	protected function getRenderData() :array {
 		$attentionQuery = $this->buildAttentionQuery();
-
-		return $this->isSecurityAdminRestricted()
-			? $this->buildRestrictedRenderData( $attentionQuery )
-			: $this->buildFullRenderData( $attentionQuery );
-	}
-
-	/**
-	 * @param AttentionQuery $attentionQuery
-	 * @return WpDashboardWidgetData
-	 */
-	private function buildFullRenderData( array $attentionQuery ) :array {
-		$queueCard = $this->buildActionsQueueCardData( $attentionQuery );
+		$isRestricted = $this->isSecurityAdminRestricted();
 
 		return [
-			'hrefs'   => [
-				'cta' => $queueCard[ 'actions_lane' ][ 'href' ],
-			],
-			'flags'   => [
-				'has_items'                    => $queueCard[ 'summary' ][ 'has_items' ],
-				'is_security_admin_restricted' => false,
-				'show_issue_count'             => true,
-				'show_issue_details'           => true,
-			],
-			'strings' => [
-				'status_label'      => $queueCard[ 'actions_lane' ][ 'indicator_text' ],
-				'subtitle'          => $queueCard[ 'subtitle' ],
-				'all_clear_message' => __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
-				'ignored'           => $queueCard[ 'dashboard_strip' ][ 'overall' ][ 'ignored_text' ],
-				'cta'               => __( 'Open Actions Queue', 'wp-simple-firewall' ),
-			],
-			'vars'    => [
-				'shield_status' => $queueCard[ 'shield_status' ],
-				'issue_count'   => $queueCard[ 'summary' ][ 'total_items' ],
-				'rows'          => $this->buildWidgetRows( $queueCard[ 'actions_queue_rows' ] ),
+			'vars' => [
+				'card'    => $isRestricted ? null : $this->buildActionsQueueCardData( $attentionQuery ),
+				'pointer' => $isRestricted ? $this->buildPointer( !$attentionQuery[ 'summary' ][ 'is_all_clear' ] ) : null,
 			],
 		];
 	}
 
 	/**
-	 * @param AttentionQuery $attentionQuery
-	 * @return WpDashboardWidgetData
+	 * @return WpDashboardWidgetPointer
 	 */
-	private function buildRestrictedRenderData( array $attentionQuery ) :array {
-		$hasItems = !$attentionQuery[ 'summary' ][ 'is_all_clear' ];
-
+	private function buildPointer( bool $hasItems ) :array {
 		return [
-			'hrefs'   => [
-				'cta' => self::con()->plugin_urls->adminHome(),
-			],
-			'flags'   => [
-				'has_items'                    => $hasItems,
-				'is_security_admin_restricted' => true,
-				'show_issue_count'             => false,
-				'show_issue_details'           => false,
-			],
-			'strings' => [
-				'status_label'      => $hasItems
-					? __( 'Security Admin Attention Required', 'wp-simple-firewall' )
-					: __( 'All Clear', 'wp-simple-firewall' ),
-				'subtitle'          => $hasItems
-					? __( 'Shield has issues that need a Security Admin to review.', 'wp-simple-firewall' )
-					: __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
-				'all_clear_message' => __( 'No security issues currently need attention.', 'wp-simple-firewall' ),
-				// Without Security Admin access, no detail of the queue is shown.
-				'ignored'           => '',
-				'cta'               => __( 'Open Shield', 'wp-simple-firewall' ),
-			],
-			'vars'    => [
-				'shield_status' => $hasItems ? 'warning' : 'good',
-				'issue_count'   => 0,
-				'rows'          => [],
-			],
+			'title'      => $hasItems
+				? __( 'Items for the Security Admin', 'wp-simple-firewall' )
+				: __( 'Nothing waiting', 'wp-simple-firewall' ),
+			'summary'    => $hasItems
+				? __( 'Shield has items for its Security Admin to review. Only someone with the Security Admin PIN can see them.', 'wp-simple-firewall' )
+				: __( 'Nothing is waiting for the Security Admin.', 'wp-simple-firewall' ),
+			'href'       => self::con()->plugin_urls->adminHome(),
+			'link_label' => __( 'Open Shield', 'wp-simple-firewall' ),
 		];
-	}
-
-	/**
-	 * @param list<ActionsQueueCardRow> $queueRows
-	 * @return list<WpDashboardWidgetRow>
-	 */
-	private function buildWidgetRows( array $queueRows ) :array {
-		return \array_map(
-			static fn( array $row ) :array => [
-				'key'      => $row[ 'key' ],
-				'label'    => $row[ 'label' ],
-				'severity' => $row[ 'severity' ],
-				'count'    => $row[ 'count' ],
-			],
-			$queueRows
-		);
 	}
 
 	/**

@@ -55,6 +55,10 @@ class PageOperatorModeLandingBehaviorTest extends BaseUnitTest {
 			},
 		] );
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'rawurlencode_deep' )->returnArg();
+		Functions\when( 'add_query_arg' )->alias(
+			static fn( array $args, string $url ) :string => $url.'&'.\http_build_query( $args )
+		);
 		Functions\when( 'sanitize_key' )->alias(
 			static fn( $text ) :string => \is_string( $text ) ? \strtolower( \trim( $text ) ) : ''
 		);

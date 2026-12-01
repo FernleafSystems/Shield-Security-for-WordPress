@@ -1,0 +1,39 @@
+{% extends '/components/merlin/steps/base.twig' %}
+
+{#
+	Two-factor login by email. Before it's on, a test email is sent; while that email's link hasn't been opened, the
+	step shows where it went and can send it again.
+#}
+{% block slide_body_video_section_blurb %}
+	{% if flags.is_waiting %}
+		<div class="merlin-waiting" role="status">
+			<i class="{{ vars.waiting_icon }} merlin-waiting__icon" aria-hidden="true"></i>
+			<div>
+				<h5 class="merlin-waiting__heading">{{ strings.waiting_heading }}</h5>
+				<p class="mb-0">{{ strings.waiting_text }}</p>
+				{% if strings.waiting_status is not empty %}
+					<p class="merlin-waiting__status mt-1 mb-0">{{ strings.waiting_status }}</p>
+				{% endif %}
+			</div>
+		</div>
+	{% else %}
+		<p>{{ strings.intro_1 }}</p>
+		<p>{{ strings.intro_roles }}</p>
+		<p>{{ strings.intro_test }}</p>
+	{% endif %}
+{% endblock %}
+
+{% block slide_body_action_area %}
+	{% import '/common/macros.twig' as icwp_macros %}
+
+	<form class="form-horizontal merlin-form ajax-form">
+		{{ icwp_macros.formInput_Hidden( 'step_slug', vars.step_slug ) }}
+		<div class="row">
+			<div class="col">
+				<button type="submit" class="btn btn-secondary">
+					{{ flags.is_waiting ? strings.resend_button : strings.turn_on_button }}
+				</button>
+			</div>
+		</div>
+	</form>
+{% endblock %}

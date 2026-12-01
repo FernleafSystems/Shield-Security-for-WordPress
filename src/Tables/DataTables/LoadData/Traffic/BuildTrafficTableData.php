@@ -304,7 +304,7 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 					$status = sprintf( $badgeTemplate, 'danger', esc_html__( 'Blocked', 'wp-simple-firewall' ) );
 				}
 				elseif ( $ipRuleStatus->isBypass() ) {
-					$status = sprintf( $badgeTemplate, 'success', esc_html__( 'Bypass', 'wp-simple-firewall' ) );
+					$status = sprintf( $badgeTemplate, 'success', esc_html__( 'Whitelisted', 'wp-simple-firewall' ) );
 				}
 				elseif ( $ipRuleStatus->isAutoBlacklisted() ) {
 					$offenses = $ipRuleStatus->getOffenses();

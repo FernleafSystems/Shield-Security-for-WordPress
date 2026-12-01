@@ -41,17 +41,12 @@ class EmailDeliveryVerificationDialog {
 	 * @return Dialog
 	 */
 	public function build() :array {
-		// The fallback WordPress admin email can be blank or malformed. Obfuscation needs an @ and a domain suffix.
-		$recipient = self::con()->comps->opts_lookup->getReportEmailDetails();
-		$email = $recipient[ 'address' ];
-		$separator = \strpos( $email, '@' );
-		$canMaskAddress = $separator !== false && \strrpos( $email, '.' ) > $separator;
 		return [
 			'title'          => __( "Email 2FA isn't on yet", 'wp-simple-firewall' ),
 			'description'    => __( 'It turns on when you click the link in the verification email.', 'wp-simple-firewall' ),
 			'icon_class'     => 'bi bi-envelope-paper',
-			'address'        => $canMaskAddress ? Obfuscate::Email( $email ) : __( 'No email address set', 'wp-simple-firewall' ),
-			'address_source' => $recipient[ 'is_site_admin_fallback' ] ?
+			'address'        => $this->address(),
+			'address_source' => self::con()->comps->opts_lookup->getReportEmailDetails()[ 'is_site_admin_fallback' ] ?
 				__( 'This is the WordPress admin email address, because no Report Email is set in Shield.', 'wp-simple-firewall' )
 				: __( "This is Shield's Report Email address.", 'wp-simple-firewall' ),
 			'delivery'       => $this->delivery( false ),
@@ -74,6 +69,18 @@ class EmailDeliveryVerificationDialog {
 				'confirm' => ActionData::Build( MfaEmailConfirmDelivery::class ),
 			],
 		];
+	}
+
+	/**
+	 * Where the verification email goes, masked, as it's shown wherever the wait for it is. The fallback WordPress
+	 * admin email can be blank or malformed, and masking needs an @ and a domain suffix.
+	 */
+	public function address() :string {
+		$email = self::con()->comps->opts_lookup->getReportEmailDetails()[ 'address' ];
+		$separator = \strpos( $email, '@' );
+		return $separator !== false && \strrpos( $email, '.' ) > $separator
+			? Obfuscate::Email( $email )
+			: __( 'No email address set', 'wp-simple-firewall' );
 	}
 
 	/**

@@ -10,7 +10,7 @@ class IsIpWhitelisted extends Base {
 
 	public function getDescription() :string {
 		/* translators: %s: plugin name */
-		return sprintf( __( "Is the request IP on %s's manual bypass-list/whitelist.", 'wp-simple-firewall' ), self::con()->labels->Name );
+		return sprintf( __( "Is the request IP on %s's manual whitelist.", 'wp-simple-firewall' ), self::con()->labels->Name );
 	}
 
 	protected function execConditionCheck() :bool {

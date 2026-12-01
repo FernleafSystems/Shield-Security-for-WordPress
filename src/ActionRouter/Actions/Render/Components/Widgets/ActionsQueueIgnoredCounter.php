@@ -40,7 +40,7 @@ class ActionsQueueIgnoredCounter {
 	 * @return array<string,array{ignored_count:int}>
 	 */
 	protected function buildMaintenanceStates() :array {
-		return ( new MaintenanceIssueStateProvider() )->buildStates();
+		return self::con()->comps->site_query->maintenanceStates();
 	}
 
 	protected function buildVulnerabilitiesBuilder() :ScansVulnerabilitiesBuilder {

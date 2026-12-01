@@ -720,7 +720,7 @@ class ConfigureGoalPanels {
 				'suspensions'     => [ 'label' => __( 'Suspended accounts', 'wp-simple-firewall' ), 'summary' => __( 'Suspend accounts that are no longer used.', 'wp-simple-firewall' ) ],
 				'login_forms'     => [ 'label' => __( 'Bot protection on forms', 'wp-simple-firewall' ), 'summary' => __( 'Which login and sign-up forms are checked for bots.', 'wp-simple-firewall' ) ],
 				'login_guards'    => [ 'label' => __( 'Password guessing', 'wp-simple-firewall' ), 'summary' => __( 'How Shield reacts to failed logins and username probing.', 'wp-simple-firewall' ) ],
-				'registration'    => [ 'label' => __( 'Fake sign-ups', 'wp-simple-firewall' ), 'summary' => __( 'Checks on the email address of new registrations.', 'wp-simple-firewall' ) ],
+				'registration'    => [ 'label' => __( 'Sign-up checks', 'wp-simple-firewall' ), 'summary' => __( 'Checks on the email address of new registrations.', 'wp-simple-firewall' ) ],
 				'firewall'        => [ 'label' => __( 'Firewall rules', 'wp-simple-firewall' ), 'summary' => __( 'Which kinds of malicious request are blocked.', 'wp-simple-firewall' ) ],
 				'ip_blocking'     => [ 'label' => __( 'Automatic IP blocking', 'wp-simple-firewall' ), 'summary' => __( 'When an IP address is blocked, and for how long.', 'wp-simple-firewall' ) ],
 				'bot_signals'     => [ 'label' => __( 'Bot signals', 'wp-simple-firewall' ), 'summary' => __( 'How hard Shield reacts to each sign of a bot.', 'wp-simple-firewall' ) ],

@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
@@ -266,6 +267,20 @@ class RuntimeTestState {
 		}
 
 		unset( $opts->mod_opts_all, $opts->mod_opts_free, $opts->mod_opts_pro );
+		// Settings changed here may never be saved, and saving them is what tells the site query its status changed.
+		self::controller()->comps->site_query->statusChanged();
+	}
+
+	/**
+	 * Each test is a request of its own: it starts without asking for the status afresh, and with nothing kept from
+	 * an earlier test, whose fixtures may have been written without a change being marked.
+	 */
+	public static function resetSiteQueryRequestState() :void {
+		$siteQuery = self::controller()->comps->site_query;
+		$fresh = new \ReflectionProperty( SiteQueryCon::class, 'freshStatusRequired' );
+		$fresh->setAccessible( true );
+		$fresh->setValue( $siteQuery, false );
+		$siteQuery->statusChanged();
 	}
 
 	public static function resetMfaProviderCache() :void {

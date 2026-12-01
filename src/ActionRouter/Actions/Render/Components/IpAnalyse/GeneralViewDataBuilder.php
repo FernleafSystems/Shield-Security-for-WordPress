@@ -40,9 +40,10 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  * }
  * @phpstan-type GeneralViewVars array{
  *   ip:string,
- *   status:array{offenses:int,is_blocked:bool,is_bypass:bool,snapi_reputation_score:string},
+ *   status:array{offenses:int,is_blocked:bool,is_bypass:bool,unblock_confirm:string,snapi_reputation_score:string},
  *   overview:array{
  *     verdict_label:string,
+ *     never_seen_note:string,
  *     verdict_icon_class:string,
  *     verdict_text_class:string,
  *     verdict_color:string,
@@ -82,13 +83,13 @@ class GeneralViewDataBuilder {
 		$bot = $analysis[ 'bot' ];
 		$rules = $analysis[ 'ip_rules' ];
 		$shieldNet = $analysis[ 'shieldnet_reputation' ];
-		$isBot = $bot[ 'is_bot' ];
-		$scoreAvailable = $bot[ 'is_available' ];
-		$riskClass = $bot[ 'is_high_bot_risk' ] ? 'danger' : 'success';
-
-		if ( !$scoreAvailable ) {
-			$riskClass = 'secondary';
-		}
+		// An address Shield has never seen has a score made only of what hasn't happened, so it isn't rated at all:
+		// it's said to have no rating, never to be a bot.
+		$isNeverSeen = $bot[ 'is_available' ] && !$bot[ 'has_history' ];
+		$scoreAvailable = $bot[ 'is_available' ] && $bot[ 'has_history' ];
+		$notRated = $isNeverSeen ? __( 'No rating', 'wp-simple-firewall' ) : $dataUnavailable;
+		$isBot = $scoreAvailable && $bot[ 'is_bot' ];
+		$riskClass = $scoreAvailable ? ( $bot[ 'is_high_bot_risk' ] ? 'danger' : 'success' ) : 'secondary';
 
 		return [
 			'hrefs'   => [
@@ -101,12 +102,16 @@ class GeneralViewDataBuilder {
 					'offenses'               => $rules[ 'offenses' ],
 					'is_blocked'             => $rules[ 'is_blocked' ],
 					'is_bypass'              => $rules[ 'is_bypass' ],
+					'unblock_confirm'        => $rules[ 'unblock_confirm' ],
 					'snapi_reputation_score' => $shieldNet[ 'is_available' ] ? (string)$shieldNet[ 'score' ] : $dataUnavailable,
 				],
 				'overview' => [
 					'verdict_label'                    => $scoreAvailable
 						? ( $isBot ? __( 'Likely Bot', 'wp-simple-firewall' ) : __( 'Likely Human', 'wp-simple-firewall' ) )
-						: $dataUnavailable,
+						: $notRated,
+					'never_seen_note'                  => $isNeverSeen
+						? __( 'This IP address has never been seen on your site.', 'wp-simple-firewall' )
+						: '',
 					'verdict_icon_class'               => $scoreAvailable ? ( $isBot ? 'bi-robot' : 'bi-person-fill' ) : 'bi-question-circle',
 					'verdict_text_class'               => $scoreAvailable ? ( $isBot ? 'danger' : 'success' ) : 'secondary',
 					'verdict_color'                    => $scoreAvailable ? ( $isBot ? '#c62f3e' : '#008000' ) : '#6c757d',
@@ -114,9 +119,9 @@ class GeneralViewDataBuilder {
 					'verdict_background_color'         => $scoreAvailable ? ( $isBot ? '#fdeaec' : '#e6f5e6' ) : '#f3f4f5',
 					'verdict_card_border_color'        => $scoreAvailable ? ( $isBot ? '#f3c2c8' : '#b8d8b8' ) : '#d5d9dd',
 					'verdict_card_background_color'    => $scoreAvailable ? ( $isBot ? '#fff6f7' : '#f4fbf4' ) : '#fafafa',
-					'score_label'                      => $scoreAvailable ? $this->formatScoreLabel( $bot[ 'local_score' ] ) : $dataUnavailable,
+					'score_label'                      => $scoreAvailable ? $this->formatScoreLabel( $bot[ 'local_score' ] ) : $notRated,
 					'score_text_class'                 => $scoreAvailable ? ( $bot[ 'local_score' ] < 0 ? 'danger' : 'success' ) : 'secondary',
-					'bot_risk_label'                   => $scoreAvailable ? \sprintf( '%s%%', $bot[ 'bot_risk_score' ] ) : $dataUnavailable,
+					'bot_risk_label'                   => $scoreAvailable ? \sprintf( '%s%%', $bot[ 'bot_risk_score' ] ) : $notRated,
 					'bot_risk_text_class'              => $riskClass,
 					'local_reputation_badge_class'     => $riskClass,
 					'shieldnet_reputation_badge_class' => $shieldNet[ 'is_available' ] ? ( $isBot ? 'warning text-dark' : 'success' ) : 'secondary',
@@ -167,8 +172,8 @@ class GeneralViewDataBuilder {
 			'reset_offenses'   => __( 'Reset', 'wp-simple-firewall' ),
 			'block_ip'         => __( 'Block IP', 'wp-simple-firewall' ),
 			'unblock_ip'       => __( 'Unblock IP', 'wp-simple-firewall' ),
-			'bypass_ip'        => __( 'Add Bypass', 'wp-simple-firewall' ),
-			'unbypass_ip'      => __( 'Remove IP Bypass', 'wp-simple-firewall' ),
+			'bypass_ip'        => __( 'Add to Whitelist', 'wp-simple-firewall' ),
+			'unbypass_ip'      => __( 'Remove from Whitelist', 'wp-simple-firewall' ),
 			'delete_notbot'    => __( 'Reset', 'wp-simple-firewall' ),
 			'see_details'      => __( 'See Details', 'wp-simple-firewall' ),
 			'signal_score'     => __( 'Signal Score', 'wp-simple-firewall' ),
@@ -183,7 +188,7 @@ class GeneralViewDataBuilder {
 			'status' => [
 				'offenses'            => __( 'Offenses', 'wp-simple-firewall' ),
 				'is_blocked'          => __( 'IP Blocked', 'wp-simple-firewall' ),
-				'is_bypass'           => __( 'Bypass Listed', 'wp-simple-firewall' ),
+				'is_bypass'           => __( 'Whitelisted', 'wp-simple-firewall' ),
 				'ip_reputation'       => __( 'Local Reputation', 'wp-simple-firewall' ),
 				/* translators: %s: name of the ShieldNET reputation service */
 				'snapi_ip_reputation' => \sprintf( __( '%s Score', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'shieldnet' ) ),

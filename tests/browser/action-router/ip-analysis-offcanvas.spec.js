@@ -282,6 +282,35 @@ test( 'IP analysis actions use accessible confirm without native dialog', async 
 	expect( actionRequestCount ).toBe( requestsBeforeConfirm + 1 );
 } );
 
+/**
+ * An action that does more than its label says carries its own question, such as Unblock for an address inside a
+ * blocked range, which unblocks the whole range (the question itself is covered where PHP builds it). The dialog asks
+ * that question rather than the usual one, and cancelling it sends nothing.
+ */
+test( 'an IP analysis action that carries its own question asks it', async ( { page } ) => {
+	const { offcanvas } = await openIpAnalysisOffcanvas( page, '198.51.100.20' );
+	const action = offcanvas.locator( IP_ANALYSIS_CONFIRM_ACTION_SELECTOR ).first();
+	await expect( action ).toBeVisible();
+	const expectedAction = await action.getAttribute( 'data-ip_action' );
+	await action.evaluate( ( element ) => element.setAttribute( 'data-confirm-message', 'SENTINEL-OWN-QUESTION' ) );
+
+	let actionRequestCount = 0;
+	page.on( 'request', ( request ) => {
+		if ( isIpAnalysisActionRequest( request, expectedAction ) ) {
+			actionRequestCount++;
+		}
+	} );
+
+	await action.click();
+	const confirmModal = page.locator( CONFIRM_DIALOG_ACTIVE_SELECTOR );
+	await expect( confirmModal ).toContainText( 'SENTINEL-OWN-QUESTION' );
+
+	await confirmModal.locator( CANCEL_BUTTON_SELECTOR ).click();
+	await expectModalHiddenWithoutAriaModal( page, CONFIRM_DIALOG_SELECTOR );
+	await page.waitForTimeout( 500 );
+	expect( actionRequestCount ).toBe( 0 );
+} );
+
 test( 'preloaded IP analysis offcanvas loads investigation tables without runtime errors', async ( { page } ) => {
 	const runtimeErrors = collectRuntimeErrors( page );
 

@@ -1,25 +1,15 @@
-#ShieldDashboardWidget {
-  --shield-widget-good: #008000;
-  --shield-widget-good-soft: #eef8ef;
-  --shield-widget-good-border: #b8d8b8;
-  --shield-widget-warning: #b98900;
-  --shield-widget-warning-soft: #fff8e6;
-  --shield-widget-warning-border: #ecd28a;
-  --shield-widget-critical: #c62f3e;
-  --shield-widget-critical-soft: #fff1f2;
-  --shield-widget-critical-border: #efb4bc;
-  --shield-widget-surface: #ffffff;
-  --shield-widget-border: #dcdcde;
-  --shield-widget-text: #1d2327;
-  --shield-widget-muted: #50575e;
-  --shield-widget-link: #2271b1;
-  color: var(--shield-widget-text);
-  font-size: 13px;
-}
+// Shield's widget on the WordPress Dashboard: a compact copy of the Launchpad status card on Shield's own
+// dashboard, in the same colours. This file is also built on its own into the WordPress-admin bundle, which has no
+// Bootstrap, so the theme colours the status palette derives from are given here when nothing has set them.
+$primary: #008000 !default;
+$info: #0ea8c7 !default;
+$warning: #edb41d !default;
+$danger: #c62f3e !default;
+@import './status-colors';
 
-#ShieldDashboardWidget a {
-  color: inherit !important;
-  text-decoration: none;
+#ShieldDashboardWidget {
+  color: #1d2327;
+  font-size: 13px;
 }
 
 #ShieldDashboardWidget p {
@@ -28,300 +18,281 @@
 
 #ShieldDashboardWidget .shield-dashboard-widget__loading {
   align-items: center;
-  color: var(--shield-widget-muted);
+  color: #646970;
   display: flex;
   justify-content: center;
   min-height: 120px;
 }
 
+#ShieldDashboardWidget .shield-dashboard-widget__icon {
+  flex: 0 0 auto;
+  height: 13px;
+  width: 13px;
+}
+
 #ShieldDashboardWidget .shield-dashboard-widget__card {
-  background: var(--shield-widget-surface);
-  border: 1px solid var(--shield-widget-border);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  background: #fff;
+  border: 1px solid $border-color-neutral-strong;
+  border-radius: $card-border-radius;
+  box-shadow: $card-box-shadow;
   overflow: hidden;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-good {
-  border-color: var(--shield-widget-good-border);
-  background: linear-gradient(180deg, var(--shield-widget-good-soft) 0%, var(--shield-widget-surface) 52%);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-warning {
-  border-color: var(--shield-widget-warning-border);
-  background: linear-gradient(180deg, var(--shield-widget-warning-soft) 0%, var(--shield-widget-surface) 52%);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-critical {
-  border-color: var(--shield-widget-critical-border);
-  background: linear-gradient(180deg, var(--shield-widget-critical-soft) 0%, var(--shield-widget-surface) 52%);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__accent {
-  height: 4px;
-  background: var(--shield-widget-good);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-warning .shield-dashboard-widget__accent {
-  background: var(--shield-widget-warning);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-critical .shield-dashboard-widget__accent {
-  background: var(--shield-widget-critical);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__body {
-  padding: 14px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__header {
-  display: flex;
+// The headline, with its accent down the left side, tinted by status as on Shield's dashboard.
+#ShieldDashboardWidget .shield-dashboard-widget__overall {
   align-items: flex-start;
+  background: $card-bg-good;
+  display: flex;
+  gap: 12px;
+  padding: 14px 14px 14px 18px;
+  position: relative;
+
+  &::before {
+    background: $status-color-good;
+    bottom: 0;
+    content: "";
+    left: 0;
+    position: absolute;
+    top: 0;
+    width: $card-accent-height;
+  }
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__tile {
+  align-items: center;
+  background: $badge-good-bg;
+  border-radius: $card-border-radius;
+  color: $status-color-good;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+
+  .shield-dashboard-widget__icon {
+    height: 20px;
+    width: 20px;
+  }
+}
+
+#ShieldDashboardWidget [data-shield-status="warning"] {
+  .shield-dashboard-widget__overall {
+    background: $card-bg-warning;
+
+    &::before {
+      background: $status-color-warning;
+    }
+  }
+
+  .shield-dashboard-widget__tile {
+    background: $badge-warning-bg;
+    color: $status-color-warning;
+  }
+}
+
+#ShieldDashboardWidget [data-shield-status="critical"] {
+  .shield-dashboard-widget__overall {
+    background: $card-bg-critical;
+
+    &::before {
+      background: $status-color-critical;
+    }
+  }
+
+  .shield-dashboard-widget__tile {
+    background: $badge-critical-bg;
+    color: $status-color-critical;
+  }
+}
+
+// The pointer shown without Security Admin access: the WordPress widget's own box frames it, so it has no card of
+// its own, and no status colour at all.
+#ShieldDashboardWidget .shield-dashboard-widget__pointer {
+  align-items: flex-start;
+  display: flex;
   gap: 12px;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__orb {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  color: var(--shield-widget-good);
-  display: inline-flex;
-  flex: 0 0 42px;
-  height: 42px;
-  justify-content: center;
-  width: 42px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-warning .shield-dashboard-widget__orb {
-  color: var(--shield-widget-warning);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-critical .shield-dashboard-widget__orb {
-  color: var(--shield-widget-critical);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__status-mark {
-  display: block;
-  height: 18px;
-  position: relative;
-  width: 18px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__status-mark::before {
-  border-bottom: 3px solid currentColor;
-  border-left: 3px solid currentColor;
-  content: "";
-  height: 7px;
-  left: 3px;
-  position: absolute;
-  top: 4px;
-  transform: rotate(-45deg);
-  width: 12px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-warning .shield-dashboard-widget__status-mark::before,
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-critical .shield-dashboard-widget__status-mark::before {
-  background: currentColor;
-  border: 0;
-  border-radius: 999px;
-  height: 11px;
-  left: 8px;
-  top: 2px;
-  transform: none;
-  width: 3px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-warning .shield-dashboard-widget__status-mark::after,
-#ShieldDashboardWidget .shield-dashboard-widget__card.is-critical .shield-dashboard-widget__status-mark::after {
-  background: currentColor;
-  border-radius: 999px;
-  bottom: 1px;
-  content: "";
-  height: 3px;
-  left: 8px;
-  position: absolute;
-  width: 3px;
+#ShieldDashboardWidget [data-shield-status="pointer"] .shield-dashboard-widget__tile {
+  background: $surface-color-neutral-base;
+  color: #50575e;
 }
 
 #ShieldDashboardWidget .shield-dashboard-widget__copy {
-  flex: 1 1 auto;
+  flex: 1;
   min-width: 0;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__eyebrow {
-  color: var(--shield-widget-good);
-  font-size: 11px;
+#ShieldDashboardWidget .shield-dashboard-widget__title {
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  margin-bottom: 3px;
-  text-transform: uppercase;
+  line-height: 1.25;
+  margin-top: 1px;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__eyebrow.status-warning {
-  color: var(--shield-widget-warning);
+#ShieldDashboardWidget .shield-dashboard-widget__summary {
+  color: #646970;
+  line-height: 1.4;
+  margin-top: 3px;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__eyebrow.status-critical {
-  color: var(--shield-widget-critical);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__subtitle {
-  color: var(--shield-widget-text);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__count {
+// Beside "All Clear": how many items are ignored. Not good news, so not in green.
+#ShieldDashboardWidget .shield-dashboard-widget__ignored,
+#ShieldDashboardWidget .shield-dashboard-widget__summary-ignored {
   align-items: center;
-  background: rgba(0, 128, 0, 0.08);
-  border: 1px solid rgba(0, 128, 0, 0.16);
-  border-radius: 999px;
-  color: var(--shield-widget-good);
+  color: #646970;
   display: inline-flex;
-  flex: 0 0 auto;
   font-size: 12px;
-  font-weight: 700;
-  justify-content: center;
-  line-height: 1;
-  margin-left: auto;
-  min-width: 32px;
-  padding: 7px 10px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__count.is-warning {
-  background: rgba(185, 137, 0, 0.10);
-  border-color: rgba(185, 137, 0, 0.2);
-  color: var(--shield-widget-warning);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__count.is-critical {
-  background: rgba(198, 47, 62, 0.10);
-  border-color: rgba(198, 47, 62, 0.2);
-  color: var(--shield-widget-critical);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__list {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(208, 215, 222, 0.75);
-  border-radius: 10px;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: auto 1fr auto;
-  padding: 9px 10px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row-icon {
-  background: currentColor;
-  border-radius: 999px;
-  color: var(--shield-widget-muted);
-  height: 9px;
-  width: 9px;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row.is-warning .shield-dashboard-widget__row-icon,
-#ShieldDashboardWidget .shield-dashboard-widget__row-count.is-warning {
-  color: var(--shield-widget-warning);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row.is-critical .shield-dashboard-widget__row-icon,
-#ShieldDashboardWidget .shield-dashboard-widget__row-count.is-critical {
-  color: var(--shield-widget-critical);
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row-label {
-  color: var(--shield-widget-text);
-  font-weight: 600;
-  min-width: 0;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__row-count {
-  color: var(--shield-widget-good);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-#ShieldDashboardWidget .shield-dashboard-widget__all-clear {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1px dashed rgba(0, 128, 0, 0.2);
-  border-radius: 10px;
-  color: var(--shield-widget-muted);
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 12px;
+  gap: 5px;
+  margin-top: 5px;
 }
 
 #ShieldDashboardWidget .shield-dashboard-widget__ignored {
-  font-weight: 600;
-  margin-left: auto;
-  white-space: nowrap;
+  text-decoration: underline;
+
+  &:hover,
+  &:focus {
+    color: #1d2327;
+  }
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__all-clear-icon {
-  border: 2px solid currentColor;
-  border-radius: 999px;
-  color: var(--shield-widget-good);
-  flex: 0 0 16px;
-  height: 16px;
-  position: relative;
-  width: 16px;
+#ShieldDashboardWidget .shield-dashboard-widget__items {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+
+  li {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    margin: 0;
+  }
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__all-clear-icon::before {
-  border-bottom: 2px solid currentColor;
-  border-left: 2px solid currentColor;
-  content: "";
-  height: 4px;
-  left: 3px;
-  position: absolute;
-  top: 4px;
-  transform: rotate(-45deg);
+#ShieldDashboardWidget .shield-dashboard-widget__dot {
+  background: $status-color-warning;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  height: 8px;
   width: 8px;
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__footer {
-  border-top: 1px solid rgba(220, 220, 222, 0.9);
-  margin-top: 14px;
-  padding-top: 10px;
+#ShieldDashboardWidget .status-critical > .shield-dashboard-widget__dot {
+  background: $status-color-critical;
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__count {
+  font-weight: 700;
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__more {
+  color: #646970;
+  padding-left: 16px;
 }
 
 #ShieldDashboardWidget .shield-dashboard-widget__cta {
   align-items: center;
-  color: var(--shield-widget-link) !important;
+  background: $status-color-warning;
+  border-radius: 4px;
+  color: #1d2327;
   display: inline-flex;
   font-weight: 600;
   gap: 6px;
+  margin-top: 12px;
+  padding: 5px 11px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus {
+    color: #1d2327;
+    filter: brightness(0.94);
+  }
 }
 
-#ShieldDashboardWidget .shield-dashboard-widget__cta-arrow {
-  border-bottom: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-  display: inline-block;
-  height: 7px;
-  transform: rotate(-45deg);
-  width: 7px;
+#ShieldDashboardWidget [data-shield-status="critical"] .shield-dashboard-widget__cta {
+  background: $status-color-critical;
+  color: #fff;
 }
 
-@media (max-width: 782px) {
-  #ShieldDashboardWidget .shield-dashboard-widget__body {
-    padding: 12px;
+#ShieldDashboardWidget .shield-dashboard-widget__link {
+  align-items: center;
+  color: #2271b1;
+  display: inline-flex;
+  font-weight: 600;
+  gap: 5px;
+  margin-top: 10px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus {
+    color: #135e96;
+  }
+}
+
+// The Security Issues and To-dos boxes, side by side, stacked in a narrow dashboard column.
+#ShieldDashboardWidget .shield-dashboard-widget__summaries {
+  border-top: 1px solid $border-color-neutral-subtle;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__summary-box {
+  box-shadow: -1px 0 0 $border-color-neutral-subtle, 0 -1px 0 $border-color-neutral-subtle;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus {
+    background: $card-bg-good;
+    color: inherit;
   }
 
-  #ShieldDashboardWidget .shield-dashboard-widget__header {
-    flex-wrap: wrap;
+  &.status-warning:hover,
+  &.status-warning:focus {
+    background: $card-bg-warning;
   }
 
-  #ShieldDashboardWidget .shield-dashboard-widget__count {
-    margin-left: 54px;
+  &.status-critical:hover,
+  &.status-critical:focus {
+    background: $card-bg-critical;
   }
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__summary-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__summary-value {
+  align-items: center;
+  color: $status-color-good;
+  display: inline-flex;
+  font-size: 13.5px;
+  font-weight: 700;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+#ShieldDashboardWidget .status-warning .shield-dashboard-widget__summary-value {
+  color: $badge-warning-color;
+}
+
+#ShieldDashboardWidget .status-critical .shield-dashboard-widget__summary-value {
+  color: $status-color-critical;
+}
+
+#ShieldDashboardWidget .shield-dashboard-widget__summary-text {
+  color: #646970;
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 3px;
 }

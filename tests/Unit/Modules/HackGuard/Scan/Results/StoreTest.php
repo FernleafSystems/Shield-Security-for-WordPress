@@ -19,7 +19,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
 	ServicesState,
-	UnitTestRequest
+	UnitTestRequest,
+	UnitTestSiteQueryCon
 };
 use FernleafSystems\Wordpress\Services\Core\Db;
 
@@ -635,7 +636,8 @@ class StoreTest extends BaseUnitTest {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
 		$controller->comps = (object)[
-			'scans' => new class {
+			'site_query' => new UnitTestSiteQueryCon(),
+			'scans'      => new class {
 				public function getScanCon( string $scan ) :object {
 					unset( $scan );
 					return new class {

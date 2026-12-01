@@ -15,6 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 	ConfigureLandingViewBuilder,
 	ConfigureSearchResultsBuilder
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrainMonkeyWordPressWrapperFunctions;
@@ -98,8 +99,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			],
 			'block_aggressive' => [
 				'section'         => 'section_firewall_blocking_options',
-				'name'            => 'Aggressive Scan',
-				'summary'         => 'Aggressively Block Data',
+				'name'            => 'Aggressive Rules',
+				'summary'         => 'Block More Kinds Of Suspicious Request',
 				'description'     => [ 'Employs a set of aggressive rules to detect and block malicious data submitted to your site.' ],
 				'zone_comp_slugs' => [ 'web_application_firewall', 'module_firewall' ],
 			],
@@ -270,11 +271,42 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$this->installControllerStub();
 
 		$values = \array_column( \array_column( $this->newBuilder()->withCurrentValues( \array_map(
-			static fn( string $key ) :array => [ 'id' => 'option:'.$key, 'kind' => 'setting', 'configure' => [ 'value' => '' ] ],
+			static fn( string $key ) :array => [ 'id' => 'option:'.$key, 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => false ] ],
 			[ 'test_plain', 'test_secret' ]
 		) ), 'configure' ), 'value' );
 
 		$this->assertSame( [ 'sentinel-plain', '' ], $values );
+	}
+
+	public function test_a_setting_outside_the_plan_is_found_as_pro_only() :void {
+		$this->optionDefs[ 'pass_min_strength' ][ 'test_outside_plan' ] = true;
+		$this->installControllerStub();
+
+		$isProOnly = [];
+		foreach ( $this->newBuilder()->destinations() as $destination ) {
+			if ( \in_array( $destination[ 'id' ], [ 'option:pass_min_strength', 'option:pass_prevent_pwned' ], true ) ) {
+				$isProOnly[ $destination[ 'id' ] ] = $destination[ 'configure' ][ 'is_pro_only' ];
+			}
+		}
+
+		$this->assertSame( [ 'option:pass_prevent_pwned' => false, 'option:pass_min_strength' => true ], $isProOnly );
+	}
+
+	/**
+	 * Outside the plan a setting's value is only its default, so in place of a value it says it's Pro only, as
+	 * Configure marks it.
+	 */
+	public function test_a_setting_outside_the_plan_shows_pro_only_in_place_of_its_value() :void {
+		$this->optionDefs[ 'test_plain' ] = [ 'type' => 'text', 'test_value' => 'sentinel-plain' ];
+		$this->optionDefs[ 'test_pro' ] = [ 'type' => 'text', 'test_value' => 'sentinel-pro' ];
+		$this->installControllerStub();
+
+		$values = \array_column( \array_column( $this->newBuilder()->withCurrentValues( [
+			[ 'id' => 'option:test_plain', 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => false ] ],
+			[ 'id' => 'option:test_pro', 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => true ] ],
+		] ), 'configure' ), 'value' );
+
+		$this->assertSame( [ 'sentinel-plain', BuildOptionsForDisplay::outsidePlanLabel() ], $values );
 	}
 
 	public function test_option_name_matches_rank_above_summary_only_matches() :void {
@@ -330,7 +362,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			}
 		}
 
-		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Scan' ], [
+		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Rules' ], [
 			'zone'        => 'firewall',
 			'row_key'     => 'web_application_firewall',
 			'config_item' => 'block_aggressive',
@@ -340,7 +372,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'row_key'     => 'web_application_firewall',
 				'config_item' => 'block_aggressive',
 			],
-			\json_decode( (string)( $optionResults[ 'Aggressive Scan' ][ 'focus_request_json' ] ?? '' ), true )
+			\json_decode( (string)( $optionResults[ 'Aggressive Rules' ][ 'focus_request_json' ] ?? '' ), true )
 		);
 		$this->assertResultHrefQueryMatches( $optionResults[ 'Firewall Blocks' ], [
 			'zone'        => 'reports_alerts',
@@ -1169,6 +1201,10 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 			public function optGet( string $key ) {
 				return $this->optionDefs[ $key ][ 'test_value' ] ?? null;
+			}
+
+			public function optHasAccess( string $key ) :bool {
+				return !( $this->optionDefs[ $key ][ 'test_outside_plan' ] ?? false );
 			}
 
 			public function optDefault( string $key ) {

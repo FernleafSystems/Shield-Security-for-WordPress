@@ -16,6 +16,7 @@
 		 data-skipped-label="{{ guide.strings.skipped|e('html_attr') }}"
 		 data-go-back-label="{{ guide.strings.summary_go_back|e('html_attr') }}"
 		 {% if guide.open_now %}data-open-now="1"{% endif %}
+		 {% if guide.with_every_form %}data-with-every-form="1"{% endif %}
 		 {% if guide.auto_open %}data-auto-open="1"{% endif %}
 		 {% if guide.is_minimised %}data-minimised="1"{% endif %}
 		 {% if guide.reload_on_close %}data-reload-on-close="1"{% endif %}
@@ -70,6 +71,8 @@
 					<button type="button"
 							class="shield-setup-guide__step{{ state_class }}"
 							data-setup-guide-step="{{ step.slug }}"
+							data-outcome-set-up="{{ step.outcome_set_up|e('html_attr') }}"
+							data-outcome-not-set-up="{{ step.outcome_not_set_up|e('html_attr') }}"
 							aria-current="{{ step.slug == guide.open_step ? 'step' : 'false' }}">
 						<span class="shield-setup-guide__check" aria-hidden="true"><i class="bi bi-check-lg"></i><i class="bi bi-dash-lg"></i></span>
 						<span class="shield-setup-guide__step-copy">
@@ -104,7 +107,7 @@
 					 {% if step.slug != guide.open_step %}hidden{% endif %}>
 					<h3 class="shield-setup-guide__pane-title">{{ step.name }}</h3>
 					{% if step.is_set_up %}
-						<p class="shield-setup-guide__done-note"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> {{ step.status_label }}</p>
+						<p class="shield-setup-guide__done-note"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> <span><strong>{{ step.status_label }}.</strong> {{ step.outcome_set_up }}</span></p>
 					{% endif %}
 					{% if step.body is not empty %}
 						<div class="shield-setup-guide__step-body">{{ step.body|raw }}</div>
@@ -141,7 +144,7 @@
 				</table>
 				<p class="shield-setup-guide__actions">
 					<button type="button" class="shield-setup-guide__button" data-setup-guide-close="1">{{ guide.strings.finish }}</button>
-					<a class="shield-setup-guide__link" href="{{ guide.tour_href }}">{{ guide.strings.summary_tour }}</a>
+					<a class="shield-setup-guide__link" href="{{ guide.queue_href }}">{{ guide.strings.summary_queue }}</a>
 				</p>
 			</div>
 		</div>

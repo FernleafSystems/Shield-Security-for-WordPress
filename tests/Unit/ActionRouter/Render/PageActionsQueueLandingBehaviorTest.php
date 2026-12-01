@@ -15,7 +15,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ActionsQueueRef
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
 	PageActionsQueueLanding
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Assets\Urls;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Labels;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
@@ -31,6 +30,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	UnitTestPluginUrls,
 	UnitTestRequest,
 	UnitTestScansComponent,
+	UnitTestSiteQueryCon,
 	UnitTestUsers
 };
 
@@ -458,7 +458,7 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 				'comps'         => (object)[
 					'scans'       => new UnitTestScansComponent(),
 					'license'     => new UnitTestLicenseComponent( false ),
-					'site_query'  => new SiteQueryCon(),
+					'site_query'  => new UnitTestSiteQueryCon(),
 					'file_locker' => new class {
 						public function isEnabled() :bool {
 							return false;

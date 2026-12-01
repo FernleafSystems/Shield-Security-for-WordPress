@@ -57,6 +57,28 @@ test( 'super search opens a named dialog and restores focus to launcher', async 
 	await expect( launcher ).toBeFocused();
 } );
 
+test( 'an IP address found by search opens its panel in place of the search dialog', async ( { page } ) => {
+	await openShieldRoute( page, {
+		nav: 'dashboard',
+		nav_sub: 'overview',
+	} );
+
+	const launcher = page.locator( '#SuperSearchLaunchButton' );
+	await launcher.click();
+	const input = page.locator( '#ModalSuperSearchInput' );
+	await expect( input ).toBeFocused();
+
+	await submitSuperSearch( page, input, '203.0.113.5' );
+	await page.locator( '#ModalSuperSearchBox .offcanvas_ip_analysis' ).first().click();
+
+	await expect( page.locator( '#AptoOffcanvas.show' ) ).toBeVisible();
+	await expectModalHiddenWithoutAriaModal( page, '#ModalSuperSearchBox' );
+
+	await page.keyboard.press( 'Escape' );
+	await expect( page.locator( '#AptoOffcanvas.show' ) ).toHaveCount( 0 );
+	await expect( launcher ).toBeFocused();
+} );
+
 /**
  * A confirmation asked from inside the search dialog (Unblock, beside a blocked address) sits above it. The search
  * dialog pulls focus back into itself, so without care the confirmation can't be used by keyboard.

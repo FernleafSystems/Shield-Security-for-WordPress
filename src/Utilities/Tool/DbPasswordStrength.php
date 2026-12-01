@@ -17,7 +17,7 @@ class DbPasswordStrength {
 		$password = (string)\DB_PASSWORD;
 		return (bool)self::con()->comps->site_query->cache()->remember(
 			'wp_db_password_is_strong',
-			$password,
+			fn() :string => $password,
 			fn() :bool => ( ( new Zxcvbn() )->passwordStrength( $password )[ 'score' ] ?? 0 ) >= 4
 		);
 	}

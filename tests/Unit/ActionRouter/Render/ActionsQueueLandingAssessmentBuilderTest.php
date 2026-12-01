@@ -365,8 +365,8 @@ class ActionsQueueLandingAssessmentBuilderTestDouble extends ActionsQueueLanding
 		return $this->securityCheckRows;
 	}
 
-	protected function buildMaintenanceIssueStateProvider() :UnitTestMaintenanceIssueStateProvider {
-		return new UnitTestMaintenanceIssueStateProvider(
+	protected function buildMaintenanceStates() :array {
+		return ( new UnitTestMaintenanceIssueStateProvider(
 			\array_map(
 				static fn( array $state, string $key ) :array => \array_merge(
 					[
@@ -392,6 +392,6 @@ class ActionsQueueLandingAssessmentBuilderTestDouble extends ActionsQueueLanding
 				$this->maintenanceStates,
 				\array_keys( $this->maintenanceStates )
 			)
-		);
+		) )->buildStates();
 	}
 }

@@ -66,14 +66,19 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 	/**
 	 * Opens the section (or tab) and folded box holding the linked kind of problem, scrolls to it and highlights it
 	 * briefly. A kind listed in a lane has a box of its own; one that's passing is a single tile, by its group key.
+	 * "ignored", from a count of ignored items, links to the first group listing ignored items, with them shown.
 	 */
 	focusLinkedKind() {
 		if ( this.focusKind === '' ) {
 			return;
 		}
+		const isIgnored = this.focusKind === 'ignored';
 		const key = CSS.escape( this.focusKind );
-		const target = document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} [data-actions-queue-kind="${key}"]` )
-			|| document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} [data-actions-queue-group-key="${key}"]` );
+		const target = isIgnored
+			? document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} [data-actions-queue-box-toggle^="ignored:"]` )
+				?.closest( '[data-actions-queue-group-key]' )
+			: document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} [data-actions-queue-kind="${key}"]` )
+				|| document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} [data-actions-queue-group-key="${key}"]` );
 		if ( !( target instanceof HTMLElement ) ) {
 			return;
 		}
@@ -88,8 +93,9 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 			const head = section.querySelector( '[data-actions-queue-section-toggle="1"]' );
 			head.getAttribute( 'aria-expanded' ) === 'false' && head.click();
 		}
-		const boxToggle = target.querySelector(
-			'[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"])[aria-expanded="false"]'
+		const boxToggle = target.querySelector( isIgnored
+			? '[data-actions-queue-box-toggle^="ignored:"][aria-expanded="false"]'
+			: '[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"])[aria-expanded="false"]'
 		);
 		boxToggle instanceof HTMLElement && boxToggle.click();
 

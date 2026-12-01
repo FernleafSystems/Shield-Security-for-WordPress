@@ -184,7 +184,7 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 		this.whileBusy(
 			( new AjaxService() )
 			.bg( ObjectOps.Merge( JSON.parse( this.root.dataset.refreshAction ), {
-				with_every_form: this.root.dataset.openNow === '1' ? '1' : '0',
+				with_every_form: this.root.dataset.withEveryForm === '1' ? '1' : '0',
 			} ) )
 			.then( ( resp ) => {
 				const fresh = resp?.success
@@ -358,7 +358,7 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 
 	/**
 	 * The summary is one table of the steps as they stand, in the guide's order: each step's name behind the
-	 * same mark it has in the step list, how it was left (as the step list says it), and a way back to it.
+	 * same mark it has in the step list, what it now means for the site, and a way back to it.
 	 */
 	fillSummary() {
 		const body = this.root.querySelector( '[data-setup-guide-summary="1"]' );
@@ -375,9 +375,10 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 			const stepCell = document.createElement( 'td' );
 			stepCell.append( step_ );
 
+			// What the step means for the site, as it was left: set up, or not.
 			const status = document.createElement( 'span' );
 			status.className = 'shield-setup-guide__summary-status';
-			status.textContent = step.querySelector( '[data-setup-guide-step-hint="1"]' )?.textContent || '';
+			status.textContent = step.classList.contains( 'is-done' ) ? step.dataset.outcomeSetUp : step.dataset.outcomeNotSetUp;
 			const statusCell = document.createElement( 'td' );
 			statusCell.append( status );
 
@@ -414,7 +415,11 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 					return;
 				}
 				this.hasSavedStep = true;
-				this.settleStep( slug, true );
+				// A step left waiting, such as for an emailed link, stays where it is: its fresh drawing says what it's
+				// waiting for.
+				if ( !resp.data?.step_waiting ) {
+					this.settleStep( slug, true );
+				}
 				// What was saved may be what another step shows, such as each protection level compared with the
 				// site's settings, so every step is drawn again from the settings as they now are.
 				this.refresh();
@@ -426,6 +431,10 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 					launcher: form,
 					showTitle: true,
 				} );
+				// A step left waiting, such as on an email that couldn't be sent, is drawn again to say where it stands.
+				if ( resp?.data?.step_waiting ) {
+					this.refresh();
+				}
 			}
 		} )
 		.catch( () => null );

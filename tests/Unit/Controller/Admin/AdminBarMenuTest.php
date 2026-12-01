@@ -145,7 +145,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 	public function test_admin_bar_uses_same_cached_scan_summary_on_plugin_pages() :void {
 		$cache = new AdminBarSummaryCacheSpy( $this->exactSummary() );
 		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installController( true, true, $counts, $cache );
+		$this->installController( true, true, $counts, $cache, null, [ 'critical' => 6, 'todo' => 0 ] );
 
 		$adminBar = $this->buildAdminBar();
 
@@ -181,7 +181,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 	public function test_admin_bar_refreshes_exact_scan_summary_when_cache_missing_on_plugin_pages() :void {
 		$cache = new AdminBarSummaryCacheSpy( null, $this->exactSummary() );
 		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, true, $counts, $cache );
+		$this->installController( true, true, $counts, $cache, null, [ 'critical' => 6, 'todo' => 0 ] );
 
 		$adminBar = $this->buildAdminBar();
 
@@ -199,14 +199,27 @@ class AdminBarMenuTest extends BaseUnitTest {
 		);
 	}
 
-	public function test_on_the_plugins_pages_a_clear_scan_count_gives_way_to_what_needs_attention() :void {
-		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 0, 'todo' => 4 ] );
-		$this->assertTopNode( $this->buildAdminBar(), '/admin/scans/overview?zone=scans', '4', 'shield-counter--todo' );
+	/**
+	 * On the plugin's pages the counts are the sidebar's, side by side: putting the critical issue right takes its
+	 * count away, and the to-dos stay as they were.
+	 */
+	public function test_on_the_plugins_pages_critical_issues_and_to_dos_are_counted_side_by_side() :void {
+		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 1, 'todo' => 8 ] );
+		$title = $this->topLevelNodes( $this->buildAdminBar() )[ 0 ][ 'title' ];
+		$this->assertMatchesRegularExpression( '#shield-counter--issue"><span aria-hidden="true">1</span>#', $title );
+		$this->assertMatchesRegularExpression( '#shield-counter--todo"><span aria-hidden="true">8</span>#', $title );
 	}
 
-	public function test_on_the_plugins_pages_critical_issues_come_before_to_dos() :void {
-		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 2, 'todo' => 4 ] );
-		$this->assertTopNode( $this->buildAdminBar(), '/admin/scans/overview?zone=scans', '2', 'shield-counter--issue' );
+	public function test_on_the_plugins_pages_with_nothing_critical_only_the_to_dos_are_counted() :void {
+		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 0, 'todo' => 8 ] );
+		$title = $this->topLevelNodes( $this->buildAdminBar() )[ 0 ][ 'title' ];
+		$this->assertStringNotContainsString( 'shield-counter--issue', $title );
+		$this->assertMatchesRegularExpression( '#shield-counter--todo"><span aria-hidden="true">8</span>#', $title );
+	}
+
+	public function test_on_the_plugins_pages_nothing_needing_attention_reads_as_clear() :void {
+		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->exactSummary() ), null, [ 'critical' => 0, 'todo' => 0 ] );
+		$this->assertTopNode( $this->buildAdminBar(), '/admin/scans/overview?zone=scans', '0', 'shield-counter--ok' );
 	}
 
 	public function test_elsewhere_in_the_admin_the_counter_stays_the_scan_count() :void {

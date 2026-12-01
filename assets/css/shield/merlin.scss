@@ -195,6 +195,34 @@
   }
 }
 
+/* ── A step waiting on something outside the page, such as two-factor login on its emailed link ── */
+.merlin-waiting {
+  align-items: flex-start;
+  background: $card-bg-info;
+  border: 1px solid $panel-border-info-subtle;
+  border-radius: 6px;
+  display: flex;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+
+  &__icon {
+    color: $status-text-color-info;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__heading {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 0.35rem;
+  }
+
+  &__status {
+    color: #646970;
+    font-size: 13px;
+  }
+}
+
 /* ── Protection levels: pick a level, see what changes ── */
 // Three choices, then the chosen level's settings as "now" and "after". Shown in the wizard and in the setup guide.
 .protection-levels {

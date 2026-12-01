@@ -49,7 +49,7 @@ test( 'the queue fits a phone, with nothing cut off by its box', async ( { page,
 
 			// A plugin's drawer takes the screen's width rather than run off its edge.
 			const drawer = page.locator( '#AptoOffcanvas' );
-			await cloakedGroup( page ).locator( '[data-actions-queue-row-drawer]' ).first().click();
+			await cloakedGroup( page ).locator( '.actions-queue-row__open' ).first().click();
 			await expect( drawer.locator( '.actions-queue-drawer' ) ).toBeVisible();
 			await expect( drawer ).not.toHaveClass( /showing/ );
 			const box = await drawer.boundingBox();
@@ -91,9 +91,9 @@ test( 'cloaked plugins can be ignored and restored in the queue, singly and toge
 		await expect( firstRow.locator( '.actions-queue-row__desc' ) ).not.toBeEmpty();
 		await expect( firstRow.locator( 'details' ) ).toHaveCount( 0 );
 		const drawer = page.locator( '#AptoOffcanvas' );
-		const openRows = cloakedGroup( page ).locator( '.actions-queue-row--item:not(.is-ignored) [data-actions-queue-row-drawer]' );
-		const firstName = ( await firstRow.locator( '[data-actions-queue-row-drawer]' ).innerText() ).trim();
-		await firstRow.locator( '[data-actions-queue-row-drawer]' ).click();
+		const openRows = cloakedGroup( page ).locator( '.actions-queue-row--item:not(.is-ignored) .actions-queue-row__open' );
+		const firstName = ( await firstRow.locator( '.actions-queue-row__open' ).innerText() ).trim();
+		await firstRow.locator( '.actions-queue-row__open' ).click();
 		await expect( drawer.locator( '.actions-queue-drawer code' ).first() ).toContainText( 'wp-content/plugins/shield-browser-cloaked-fixture' );
 
 		// A button in the drawer does what the row's does: the plugin is ignored, and the drawer closes.
@@ -106,7 +106,7 @@ test( 'cloaked plugins can be ignored and restored in the queue, singly and toge
 
 		// An ignored plugin's drawer stops ignoring it.
 		await ignoredToggle( page ).click();
-		await cloakedGroup( page ).locator( '.actions-queue-row.is-ignored [data-actions-queue-row-drawer]' ).click();
+		await cloakedGroup( page ).locator( '.actions-queue-row.is-ignored .actions-queue-row__open' ).click();
 		await drawer.locator( '[data-actions-queue-drawer-press="unignore"]' ).click();
 		await expect( drawer ).toBeHidden();
 		await expect( ignoreButtons( page ) ).toHaveCount( 2, { timeout: 20_000 } );

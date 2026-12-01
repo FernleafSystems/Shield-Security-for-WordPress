@@ -95,7 +95,7 @@ class IpAnalyseAction extends BaseAction {
 							->setIP( $ip )
 							->toManualWhitelist();
 						$success = true;
-						$msg = __( 'IP address added to Bypass list.', 'wp-simple-firewall' );
+						$msg = __( 'IP address added to the whitelist.', 'wp-simple-firewall' );
 					}
 					catch ( \Exception $e ) {
 						$msg = $e->getMessage();
@@ -106,8 +106,8 @@ class IpAnalyseAction extends BaseAction {
 					foreach ( $ruleStatus->getRulesForBypass() as $record ) {
 						$success = ( new IpRules\DeleteRule() )->byRecord( $record );
 					}
-					$msg = $success ? __( 'IP address removed from Bypass list.', 'wp-simple-firewall' )
-						: __( "IP address couldn't be removed from Bypass list at this time.", 'wp-simple-firewall' );
+					$msg = $success ? __( 'IP address removed from the whitelist.', 'wp-simple-firewall' )
+						: __( "IP address couldn't be removed from the whitelist at this time.", 'wp-simple-firewall' );
 					break;
 
 				case 'delete_notbot':

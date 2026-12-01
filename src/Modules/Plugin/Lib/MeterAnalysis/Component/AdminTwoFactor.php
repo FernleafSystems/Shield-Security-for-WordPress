@@ -3,11 +3,10 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\AdminTwoFactorCoverage;
-use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
- * A to-do while any administrator has no two-factor authentication on their account.
+ * A to-do while any administrator has no two-factor authentication on their account. It has no link of its own: its
+ * drawer is where it's put right, with your own account's setup and each administrator without two-factor.
  */
 class AdminTwoFactor extends Base {
 
@@ -31,25 +30,6 @@ class AdminTwoFactor extends Base {
 
 	protected function testIfProtected() :bool {
 		return $this->counts()[ 'unprotected' ] === 0;
-	}
-
-	protected function hrefFull() :string {
-		return URL::Build( Services::WpGeneral()->getAdminUrl( 'users.php' ), [
-			'role' => 'administrator',
-		] );
-	}
-
-	protected function hrefFullTargetBlank() :bool {
-		return true;
-	}
-
-	protected function text() :array {
-		return \array_merge(
-			parent::text(),
-			[
-				'fix' => __( 'Manage Users', 'wp-simple-firewall' ),
-			]
-		);
 	}
 
 	public function title() :string {

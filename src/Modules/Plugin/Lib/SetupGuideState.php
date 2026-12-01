@@ -62,6 +62,28 @@ class SetupGuideState {
 	}
 
 	/**
+	 * Two-factor login by email was turned on from the guide, so the emailed link that finishes it comes back here.
+	 * The link is known by the time its email was sent, which is what the link itself carries: an email sent since
+	 * from anywhere else, such as after turning email 2FA off and on again in Configure, isn't the guide's.
+	 */
+	public function startTwoFactorEmail( int $sentAt ) :void {
+		$this->store( \array_merge( $this->stored(), [ 'two_factor_email_sent_at' => $sentAt ] ) );
+	}
+
+	/**
+	 * The emailed link from the send at that time was opened, verifying email delivery. When the guide sent it, its
+	 * step is done.
+	 * @return bool whether the guide sent it, and so the guide is where to go back to
+	 */
+	public function finishTwoFactorEmail( int $sentAt ) :bool {
+		$state = $this->stored();
+		$guideSentAt = $state[ 'two_factor_email_sent_at' ] ?? 0;
+		unset( $state[ 'two_factor_email_sent_at' ] );
+		$this->store( $state );
+		return $sentAt > 0 && $guideSentAt === $sentAt && $this->markDone( Steps\TwoFactorEmail::SLUG );
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	public function doneSlugs() :array {
