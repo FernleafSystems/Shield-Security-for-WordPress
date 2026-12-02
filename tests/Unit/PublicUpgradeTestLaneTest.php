@@ -54,7 +54,7 @@ class PublicUpgradeTestLaneTest extends TestCase {
 		$this->assertSame( 'Updated', $summary[ 'update_result' ][ 'status' ] ?? null );
 		$this->assertNotEmpty( $summary[ 'upgrade_contract' ][ 'after_upgrade_cleanup' ][ 'canonical_wakeup' ] ?? [] );
 		$this->assertCommandContains( $runner, 'wp plugin install wp-simple-firewall --activate' );
-		$this->assertCommandContains( $runner, 'wp plugin update wp-simple-firewall --format=json' );
+		$this->assertCommandContains( $runner, 'wp plugin update wp-simple-firewall --format=json --context=cli' );
 		$this->assertCommandContains( $runner, 'wp cron event run --due-now' );
 		$this->assertCommandContains( $runner, 'wp eval-file /app/tests/fixtures/upgrade-public/prime-shield-options.php' );
 		$this->assertNoCommandContains( $runner, 'plugin install wp-simple-firewall --force' );
