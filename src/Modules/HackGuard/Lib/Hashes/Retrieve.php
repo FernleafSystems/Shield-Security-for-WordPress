@@ -43,21 +43,6 @@ class Retrieve {
 	}
 
 	/**
-	 * @throws AssetHashesNotFound
-	 * @throws \Exception
-	 */
-	public function bySlug( string $slug ) :array {
-		$vo = Services::WpPlugins()->getPluginAsVo( $slug, true );
-		if ( empty( $vo ) ) {
-			$vo = Services::WpThemes()->getThemeAsVo( $slug, true );
-			if ( empty( $vo ) ) {
-				throw new \Exception( sprintf( 'Plugin or theme not installed for slug: %s', $slug ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: scan callers catch it and ignore or log it with error_log; never shown.
-			}
-		}
-		return $this->byVO( $vo );
-	}
-
-	/**
 	 * @param WpPluginVo|WpThemeVo $vo
 	 * @return array<string,list<string>>
 	 * @throws AssetHashesNotFound|\Exception
@@ -89,7 +74,7 @@ class Retrieve {
 		$source = self::$sources[ $cacheKey ] ?? $this->byVOFromStoredSnapshot( $vo );
 		if ( \is_null( $source ) ) {
 			/* translators: %s: plugin or theme slug */
-			throw new AssetHashesNotFound( sprintf( __( 'Could not locate hashes for VO: %s', 'wp-simple-firewall' ), $vo->slug ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: Scan\Controller\Afs ignores it and ProcessQueueItem logs it with error_log; never shown.
+			throw new AssetHashesNotFound( sprintf( __( 'Could not locate hashes for VO: %s', 'wp-simple-firewall' ), $vo->slug ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: Scan\Controller\Afs ignores it and ProcessQueueItem logs it with ErrorLog::write(); never shown.
 		}
 		return $source;
 	}

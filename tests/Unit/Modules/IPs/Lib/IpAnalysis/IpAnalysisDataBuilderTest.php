@@ -179,8 +179,8 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 				return $this->contract[ 'snapi' ];
 			}
 
-			protected function buildBotAnalysis( string $ip ) :array {
-				unset( $ip );
+			protected function buildBotAnalysis( string $ip, ?BotSignalRecord $record ) :array {
+				unset( $ip, $record );
 				$scores = $this->contract[ 'scores' ];
 				return [
 					'is_available'       => true,

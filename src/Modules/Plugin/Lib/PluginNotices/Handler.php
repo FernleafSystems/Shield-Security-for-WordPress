@@ -21,7 +21,6 @@ class Handler {
 				LegacyDashboardNotices::class,
 				SiteInLockdown::class,
 				GloballyDisabled::class,
-				HighReputation::class,
 				ImportExportNetworkInvite::class,
 				IpStatus::class,
 				LicenseStatus::class,

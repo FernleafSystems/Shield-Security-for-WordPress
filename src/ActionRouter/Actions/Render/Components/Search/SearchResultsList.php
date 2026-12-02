@@ -40,7 +40,7 @@ class SearchResultsList {
 	 */
 	public static function fromDestination( array $destination, bool $opensInPlace ) :array {
 		if ( $destination[ 'configure' ] !== null ) {
-			return self::fromConfigureResult( $destination[ 'configure' ], $opensInPlace );
+			return self::fromConfigureResult( $destination, $destination[ 'configure' ], $opensInPlace );
 		}
 		$link = $destination[ 'link' ];
 		return [
@@ -62,14 +62,15 @@ class SearchResultsList {
 	/**
 	 * A setting, topic or goal found in Configure. Within Configure, a result opens its goal in place,
 	 * so it carries what the page needs for that; elsewhere its link opens Configure on it.
+	 * @param SearchDestination     $destination
 	 * @param ConfigureSearchResult $result
 	 * @return SearchListResult
 	 */
-	private static function fromConfigureResult( array $result, bool $opensInPlace ) :array {
+	private static function fromConfigureResult( array $destination, array $result, bool $opensInPlace ) :array {
 		return [
-			'label'       => $result[ 'label' ],
+			'label'       => $destination[ 'label' ],
 			// Settings are the norm, so only goals are labelled.
-			'type_label'  => $result[ 'type' ] === 'zone' ? __( 'Goal', 'wp-simple-firewall' ) : '',
+			'type_label'  => $destination[ 'kind' ] === 'goal' ? __( 'Goal', 'wp-simple-firewall' ) : '',
 			'path'        => $result[ 'path' ],
 			'summary'     => $result[ 'summary' ],
 			'value'       => $result[ 'value' ],

@@ -18,7 +18,7 @@ class SetupGuideState {
 
 	/** Nothing has been decided for the step yet. */
 	public const STEP_TODO = 'todo';
-	/** The step was saved from the guide or the wizard. */
+	/** The step was saved. */
 	public const STEP_DONE = 'done';
 	/** The step's setting was in place without the step being saved. */
 	public const STEP_ALREADY = 'already';
@@ -116,7 +116,7 @@ class SetupGuideState {
 	}
 
 	/**
-	 * Only the guide's own steps are recorded. The wizard's other steps, and anything else a request names, are not.
+	 * Only the guide's own steps are recorded. Anything else a request names is not.
 	 */
 	public function markDone( string $stepSlug ) :bool {
 		return $this->record( $stepSlug, 'done', 'skipped' );

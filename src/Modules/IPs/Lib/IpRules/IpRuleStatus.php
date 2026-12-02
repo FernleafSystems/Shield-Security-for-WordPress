@@ -232,21 +232,12 @@ class IpRuleStatus {
 		return $this->isBlockedByShield() || $this->isBlockedByCrowdsec();
 	}
 
+	/**
+	 * Whether the address's auto-block has been lifted: it stays on the auto-block list, with its offences.
+	 */
 	public function isUnBlocked() :bool {
-		$isUnblocked = false;
-		if ( $this->isAutoBlacklisted() ) {
-			$rule = $this->getRuleForAutoBlock();
-			$isUnblocked = $rule->unblocked_at > $rule->blocked_at;
-		}
-		elseif ( $this->hasCrowdsecBlock() ) {
-			foreach ( $this->getRulesForCrowdsec() as $rule ) {
-				if ( !$rule->is_range && $rule->unblocked_at > $rule->blocked_at ) {
-					$isUnblocked = true;
-					break;
-				}
-			}
-		}
-		return $isUnblocked;
+		$rule = $this->getRuleForAutoBlock();
+		return $rule !== null && $rule->unblocked_at > $rule->blocked_at;
 	}
 
 	private function removeRecordFromCache( IpRuleRecord $recordToRemove ) {

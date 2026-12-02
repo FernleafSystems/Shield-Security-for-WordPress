@@ -128,7 +128,7 @@ class LocalDbWriter extends AbstractProcessingHandler {
 		$inserter = $dbh->getQueryInserter();
 		$log = $inserter->insertGetRecord( $record );
 		if ( empty( $log ) ) {
-			throw new \Exception( __( 'Failed to insert.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught by write() and logged with error_log; never shown.
+			throw new \Exception( __( 'Failed to insert.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught by write() and logged with ErrorLog::write(); never shown.
 		}
 		return $log;
 	}
@@ -156,13 +156,16 @@ class LocalDbWriter extends AbstractProcessingHandler {
 	}
 
 	private function logActivityFailureMessage( string $message ) :void {
-		ErrorLog::write( 'Shield activity log write failed: '.$this->formatLogContext( \array_merge(
-			[
-				'message'  => $message,
-				'db_error' => $this->currentDbError(),
-			],
-			$this->buildRequestContext()
-		) ) );
+		ErrorLog::write( 'Shield activity log write failed: '.ErrorLog::context(
+			\array_merge(
+				[
+					'message'  => $message,
+					'db_error' => $this->currentDbError(),
+				],
+				$this->buildRequestContext()
+			),
+			[ 'message', 'db_error', 'event', 'req_id', 'path', 'ip' ]
+		) );
 	}
 
 	private function buildRequestContext() :array {
@@ -176,26 +179,6 @@ class LocalDbWriter extends AbstractProcessingHandler {
 			'path'   => $requestMeta[ 'path' ] ?? '',
 			'ip'     => $requestMeta[ 'ip' ] ?? '',
 		];
-	}
-
-	private function formatLogContext( array $context ) :string {
-		$parts = [];
-		foreach ( [ 'message', 'db_error', 'event', 'req_id', 'path', 'ip' ] as $key ) {
-			$parts[] = \sprintf( '%s=%s', $key, $this->normaliseLogValue( $context[ $key ] ?? '' ) );
-		}
-		return \implode( '; ', $parts );
-	}
-
-	private function normaliseLogValue( $value ) :string {
-		$value = \is_scalar( $value ) ? (string)$value : '';
-		$value = \preg_replace( '/[\r\n\t;]+/', ' ', \trim( $value ) );
-		if ( \is_string( $value ) ) {
-			$queryPos = \strpos( $value, '?' );
-			if ( $queryPos !== false && \str_starts_with( $value, '/' ) ) {
-				$value = \substr( $value, 0, $queryPos );
-			}
-		}
-		return \is_string( $value ) ? \substr( $value, 0, 300 ) : '';
 	}
 
 	private function currentDbError() :string {

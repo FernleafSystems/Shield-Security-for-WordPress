@@ -5,7 +5,7 @@ import { Forms } from "../../util/Forms";
 
 /**
  * The setup guide on Shield admin pages: a bar along the bottom that opens into a panel over the page.
- * Step forms are the welcome wizard's own forms and save through the same wizard action. Skipping a
+ * Step forms are Merlin step forms and save through the Merlin action. Skipping a
  * step, minimising the guide and closing it for good are stored for the site. When settings are saved, in a step or
  * elsewhere on the page, the guide is fetched again so its steps reflect them.
  */
@@ -107,7 +107,7 @@ export class SetupGuideBar extends BaseAutoExecComponent {
 			}
 		} );
 
-		// Capture phase: the wizard's own submit handler only runs on the wizard page.
+		// Capture phase, so a step's form is sent the guide's way before any other submit handler on the page sees it.
 		this.root.addEventListener( 'submit', ( evt ) => {
 			const form = evt.target;
 			if ( form instanceof HTMLFormElement && form.matches( 'form.merlin-form' ) ) {

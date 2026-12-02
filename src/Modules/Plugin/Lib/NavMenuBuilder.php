@@ -245,9 +245,7 @@ class NavMenuBuilder {
 			'is_action' => true,
 		];
 
-		// Guided Setup opens the setup guide: in place when it's on the page, or by its link.
-		$toolItemsById[ 'tool_guidedsetup' ][ 'href' ] = self::con()->plugin_urls->setupGuide();
-		$toolItemsById[ 'tool_guidedsetup' ][ 'active' ] = false;
+		// The setup guide opens in place when it's on the page, or by its link.
 		$toolItemsById[ 'tool_guidedsetup' ][ 'data' ] = [ 'setup-guide-open' => '1' ];
 
 		// Configure sidebar mixes route links and zone offcanvas actions, so final UI order lives here.
@@ -295,16 +293,19 @@ class NavMenuBuilder {
 	 *   title:string,
 	 *   icon:string,
 	 *   nav:string,
-	 *   subnav:string
+	 *   subnav:string,
+	 *   href?:string
 	 * } $definition
 	 */
 	private function buildToolItemFromDefinition( array $definition ) :array {
+		// A tool with a link of its own isn't a page, so it's never the page being shown.
+		$hasOwnLink = isset( $definition[ 'href' ] );
 		return $this->buildToolItem(
 			$definition[ 'nav' ].'-'.$definition[ 'subnav' ],
 			$definition[ 'title' ],
 			$definition[ 'icon' ],
-			self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
-			$this->isCurrentRoute( $definition[ 'nav' ], $definition[ 'subnav' ] )
+			$definition[ 'href' ] ?? self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
+			!$hasOwnLink && $this->isCurrentRoute( $definition[ 'nav' ], $definition[ 'subnav' ] )
 		);
 	}
 

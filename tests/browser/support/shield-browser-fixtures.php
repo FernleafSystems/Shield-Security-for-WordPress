@@ -289,7 +289,6 @@ function shield_browser_fixture_allowed_actions() :array {
 		'live-traffic-toggle' => [ 'seed', 'cleanup', 'inspect' ],
 		'login-guard-core' => [ 'seed', 'cleanup', 'inspect' ],
 		'mainwp-sites' => [ 'seed', 'cleanup' ],
-		'merlin-welcome' => [ 'seed', 'cleanup' ],
 		'mfa-profile' => [ 'seed', 'cleanup', 'inspect' ],
 		'notbot-altcha' => [ 'seed', 'cleanup', 'inspect', 'mode', 'add-ip', 'timing' ],
 		'plugin-disabled' => [ 'seed', 'cleanup', 'inspect' ],
@@ -298,6 +297,7 @@ function shield_browser_fixture_allowed_actions() :array {
 		'security-admin' => [ 'seed', 'cleanup', 'inspect' ],
 		'security-headers' => [ 'seed', 'cleanup' ],
 		'setup-guide-state' => [ 'seed', 'cleanup' ],
+		'unlicensed' => [ 'seed', 'cleanup' ],
 		'user-ui-state' => [ 'reset' ],
 	];
 }
@@ -323,7 +323,6 @@ function shield_browser_fixture_require_helpers() :void {
 		'tests/Helpers/ActionRouter/LiveTrafficToggleFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/LoginGuardCoreFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/MainwpSitesFixtureBuilder.php',
-		'tests/Helpers/ActionRouter/MerlinWelcomeFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/MfaProfileFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/NotBotAltchaFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/PublicBlockRecoveryFixtureBuilder.php',
@@ -331,6 +330,7 @@ function shield_browser_fixture_require_helpers() :void {
 		'tests/Helpers/ActionRouter/SecurityAdminFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/SecurityHeadersFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/SetupGuideStateFixtureBuilder.php',
+		'tests/Helpers/ActionRouter/UnlicensedFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/UserUiStateFixtureBuilder.php',
 	] as $relativePath ) {
 		require_once $pluginRoot.'/'.$relativePath;

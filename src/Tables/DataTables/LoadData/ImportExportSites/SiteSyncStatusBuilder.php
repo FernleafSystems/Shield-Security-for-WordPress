@@ -253,11 +253,11 @@ class SiteSyncStatusBuilder {
 
 		return \sprintf(
 			'<div class="import-export-sync-status" data-shield-sync-state="%s"><div class="d-flex align-items-center gap-2">%s%s</div><div class="small mt-1">%s</div><div class="small text-muted">%s</div></div>',
-			$this->escAttr( $state ),
+			esc_attr( $state ),
 			$this->badgeHtml( $this->stateLabel( $state ), $this->stateBadgeTone( $state ) ),
 			$this->detailsButtonHtml( $detailsHtml ),
-			$this->escHtml( $reason ),
-			$this->escHtml( \sprintf( '%s: %s | %s: %s',
+			esc_html( $reason ),
+			esc_html( \sprintf( '%s: %s | %s: %s',
 				__( 'Last export request', 'wp-simple-firewall' ),
 				$lastRequest,
 				__( 'Last export', 'wp-simple-firewall' ),
@@ -430,10 +430,10 @@ class SiteSyncStatusBuilder {
 		$title = __( 'Sync Details', 'wp-simple-firewall' );
 		return \sprintf(
 			'<button type="button" class="btn btn-sm btn-link p-0 import-export-sync-details__trigger" aria-label="%s" data-bs-toggle="popover" data-shield-sync-details-trigger="1" data-shield-sync-details-title="%s" data-shield-sync-details="%s">%s</button>',
-			$this->escAttr( $title ),
-			$this->htmlForDataAttribute( $this->escHtml( $title ) ),
+			esc_attr( $title ),
+			$this->htmlForDataAttribute( esc_html( $title ) ),
 			$this->htmlForDataAttribute( $detailsHtml ),
-			$this->escHtml( $label )
+			esc_html( $label )
 		);
 	}
 
@@ -449,8 +449,8 @@ class SiteSyncStatusBuilder {
 	private function detailRow( string $label, string $value ) :string {
 		return \sprintf(
 			'<div class="d-flex gap-2 align-items-start"><dt class="text-muted flex-shrink-0">%s</dt><dd class="mb-1">%s</dd></div>',
-			$this->escHtml( $label ),
-			$this->escHtml( $value )
+			esc_html( $label ),
+			esc_html( $value )
 		);
 	}
 
@@ -530,8 +530,8 @@ class SiteSyncStatusBuilder {
 	private function badgeHtml( string $label, string $tone ) :string {
 		return \sprintf(
 			'<span class="badge text-bg-%s">%s</span>',
-			$this->escAttr( $tone ),
-			$this->escHtml( $label )
+			esc_attr( $tone ),
+			esc_html( $label )
 		);
 	}
 
@@ -625,14 +625,6 @@ class SiteSyncStatusBuilder {
 	private function shortText( string $text ) :string {
 		$text = \trim( $text );
 		return \strlen( $text ) > 160 ? \substr( $text, 0, 157 ).'...' : $text;
-	}
-
-	private function escHtml( string $value ) :string {
-		return esc_html( $value );
-	}
-
-	private function escAttr( string $value ) :string {
-		return esc_attr( $value );
 	}
 
 	private function importIDPresenter() :ImportIDPresenter {

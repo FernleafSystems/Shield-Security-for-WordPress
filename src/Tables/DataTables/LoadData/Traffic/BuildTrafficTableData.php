@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ReqLogs\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Data\Lib\GeoIP\LookupMeta;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Traffic\Lib\Utility\{
 	RequestLogDisplayPathBuilder,
 	RequestQueryRedactor
@@ -300,7 +301,10 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 			else {
 				$badgeTemplate = '<span class="badge text-bg-%s">%s</span>';
 				$ipRuleStatus = new IpRuleStatus( $ip );
-				if ( $ipRuleStatus->isBlocked() ) {
+				if ( ( new IsHighReputationIP() )->setIP( $ip )->exemptsFromBlock( $ipRuleStatus ) ) {
+					$status = sprintf( $badgeTemplate, 'warning', esc_html__( 'Blocked/High Reputation', 'wp-simple-firewall' ) );
+				}
+				elseif ( $ipRuleStatus->isBlocked() ) {
 					$status = sprintf( $badgeTemplate, 'danger', esc_html__( 'Blocked', 'wp-simple-firewall' ) );
 				}
 				elseif ( $ipRuleStatus->isBypass() ) {

@@ -28,9 +28,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	MaintenancePluginsService,
 	PluginControllerInstaller,
 	PluginUrlsControllerInstaller,
-	ServicesState
+	ServicesState,
+	UnitTestOptionsComponent
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
 use FernleafSystems\Wordpress\Services\Core\{
 	General,
 	Request,
@@ -419,15 +419,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					}
 				},
 			],
-			'caps'   => new class {
-				public function canScanMalwareLocal() :bool {
-					return false;
-				}
-
-				public function canScanPluginsThemesLocal() :bool {
-					return false;
-				}
-			},
+			'opts'   => new UnitTestOptionsComponent( [], UnitTestOptionsComponent::FREE_PLAN_EXCLUDES ),
 			'labels' => (object)[ 'Name' => 'Plugin' ],
 		];
 		$controller->method( '__get' )->willReturnCallback( static fn( string $key ) => $parts[ $key ] ?? null );
@@ -568,6 +560,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
@@ -579,6 +572,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -843,6 +837,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'default_admin_user',
@@ -854,6 +849,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'wp_db_password',
@@ -865,6 +861,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 			]
@@ -1168,6 +1165,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'default_admin_user',
@@ -1179,6 +1177,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 			]
@@ -1276,6 +1275,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1337,6 +1337,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
@@ -1348,6 +1349,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1390,6 +1392,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1422,6 +1425,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-patch-check-fill',
 					'is_ignored'        => false,
+					'is_waiting'        => false,
 				] ],
 				'maintenance' => [],
 			]
@@ -1445,7 +1449,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'show_in_actions_queue' => true,
 				],
 			],
-			[],
 			[
 				'malware:malware' => [
 					'active_count'  => 0,
@@ -1496,6 +1499,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
@@ -1507,6 +1511,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1579,6 +1584,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
@@ -1590,6 +1596,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1659,6 +1666,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1698,6 +1706,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'plugin_files',
@@ -1709,6 +1718,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'theme_files',
@@ -1720,6 +1730,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1773,6 +1784,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'theme_files',
@@ -1784,6 +1796,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
 						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1902,7 +1915,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		array $vulnerabilities = [],
 		array $maintenanceItems = [],
 		array $tabAvailability = [],
-		array $pendingFileLockDisplays = [],
 		array $scopeCountsByActionScope = []
 	) :ActionsQueueGroupsBuilder {
 		return new class(
@@ -1911,7 +1923,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 			$vulnerabilities,
 			$maintenanceItems,
 			$tabAvailability,
-			$pendingFileLockDisplays,
 			$scopeCountsByActionScope
 		) extends ActionsQueueGroupsBuilder {
 
@@ -1922,7 +1933,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 			private array $vulnerabilities;
 			private array $maintenanceItems;
 			private array $tabAvailability;
-			private array $pendingFileLockDisplays;
 			private array $scopeCountsByActionScope;
 
 			public function __construct(
@@ -1931,7 +1941,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				array $vulnerabilities,
 				array $maintenanceItems,
 				array $tabAvailability,
-				array $pendingFileLockDisplays,
 				array $scopeCountsByActionScope
 			) {
 				$this->pluginCards = $pluginCards;
@@ -1939,7 +1948,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				$this->vulnerabilities = $vulnerabilities;
 				$this->maintenanceItems = $maintenanceItems;
 				$this->tabAvailability = $tabAvailability;
-				$this->pendingFileLockDisplays = $pendingFileLockDisplays;
 				$this->scopeCountsByActionScope = $scopeCountsByActionScope;
 			}
 
@@ -2004,21 +2012,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 							'active_count'  => (int)( $counts[ 'active_count' ] ?? 0 ),
 							'ignored_count' => (int)( $counts[ 'ignored_count' ] ?? 0 ),
 						];
-					}
-				};
-			}
-
-			protected function buildPendingFileLockDisplays() :GetPendingFileLockDisplays {
-				return new class( $this->pendingFileLockDisplays ) extends GetPendingFileLockDisplays {
-
-					private array $displays;
-
-					public function __construct( array $displays ) {
-						$this->displays = $displays;
-					}
-
-					public function run() :array {
-						return $this->displays;
 					}
 				};
 			}

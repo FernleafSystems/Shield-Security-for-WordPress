@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
 	IpRuleStatus,
 	UnblockConfirmation
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPReputation;
@@ -21,7 +22,7 @@ use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
  * @phpstan-type SignalRow array{key:string,name:string,when:string,score:int}
  * @phpstan-type IpAnalysisData array{
  *   ip:string,
- *   ip_rules:array{offenses:int,is_blocked:bool,is_bypass:bool,block_type:string,unblock_confirm:string},
+ *   ip_rules:array{offenses:int,is_blocked:bool,is_exempt:bool,is_bypass:bool,block_type:string,unblock_confirm:string},
  *   identity:array{key:string,name:string},
  *   geo:array{country_code:string},
  *   rdns:array{is_available:bool,hostname:string},
@@ -40,8 +41,9 @@ class IpAnalysisDataBuilder {
 	 */
 	public function build( string $ip ) :array {
 		$rules = $this->buildIpRules( $ip );
-		$bot = $this->buildBotAnalysis( $ip );
+		// One record of the address's bot signals, for its scores, its history and whether it's exempt alike.
 		$record = $this->loadSignalRecord( $ip );
+		$bot = $this->buildBotAnalysis( $ip, $record );
 		$signals = $this->buildSignals( $bot[ 'scores' ], $record );
 
 		return [
@@ -49,8 +51,10 @@ class IpAnalysisDataBuilder {
 			'ip_rules'              => [
 				'offenses'   => $rules->getOffenses(),
 				'is_blocked' => $rules->isBlocked(),
+				// Blocked, but a high reputation lets it in, as request handling decides it.
+				'is_exempt'  => $this->isExemptFromBlock( $ip, $rules, $record ),
 				'is_bypass'  => $rules->isBypass(),
-				'block_type' => $rules->isBlocked() ? (string)$rules->getBlockType() : '',
+				'block_type' => $rules->getBlockType(),
 				// What Unblock asks first, when unblocking the address unblocks a whole range.
 				'unblock_confirm' => $rules->isBlocked() ? ( new UnblockConfirmation() )->forStatus( $rules ) : '',
 			],
@@ -62,7 +66,7 @@ class IpAnalysisDataBuilder {
 			'shieldnet_reputation'  => $this->buildShieldNetReputation( $ip ),
 			'bot'                   => [
 				'is_available'       => $bot[ 'is_available' ],
-				'has_history'        => $this->hasSignalHistory( $bot[ 'scores' ], $record ),
+				'has_history'        => $this->hasSignalHistory( $record ),
 				'is_bot'             => $bot[ 'is_bot' ],
 				'human_probability'  => $bot[ 'human_probability' ],
 				'local_score'        => $bot[ 'local_score' ],
@@ -77,6 +81,14 @@ class IpAnalysisDataBuilder {
 
 	protected function buildIpRules( string $ip ) :IpRuleStatus {
 		return new IpRuleStatus( $ip );
+	}
+
+	protected function isExemptFromBlock( string $ip, IpRuleStatus $rules, ?BotSignalRecord $record ) :bool {
+		$isHighReputation = ( new IsHighReputationIP() )->setIP( $ip );
+		if ( $record !== null ) {
+			$isHighReputation->setSignals( $record );
+		}
+		return $isHighReputation->exemptsFromBlock( $rules );
 	}
 
 	/**
@@ -168,7 +180,7 @@ class IpAnalysisDataBuilder {
 	 *   scores:array<string,int>
 	 * }
 	 */
-	protected function buildBotAnalysis( string $ip ) :array {
+	protected function buildBotAnalysis( string $ip, ?BotSignalRecord $record ) :array {
 		$scores = [];
 		$localScore = 0;
 		$humanProbability = 0;
@@ -176,6 +188,9 @@ class IpAnalysisDataBuilder {
 
 		try {
 			$calculator = $this->createScoreCalculator( $ip );
+			if ( $record !== null ) {
+				$calculator->setRecord( $record );
+			}
 			$scores = \array_map( '\intval', $calculator->scores() );
 			$localScore = \array_sum( $scores );
 			$humanProbability = $this->clampPercent( $calculator->probability() );
@@ -225,19 +240,12 @@ class IpAnalysisDataBuilder {
 	}
 
 	/**
-	 * Whether Shield has seen anything of the address: any signal of something it did, with a time recorded. With
-	 * none, every such signal reads "Never Recorded" and the score is made only of what hasn't happened, so the address
-	 * has no rating at all. Being blocked, unblocked or whitelisted isn't something the address did: those times come
-	 * from IP rules, such as a blocked range the address sits in, so they don't count.
-	 * @param array<string,int> $scores
+	 * Whether Shield has seen the address active on the site (BotSignalRecord::hasActivity(), which the search answer
+	 * reads too). With no activity, every signal of something it did reads "Never Recorded" and the score is made only
+	 * of what hasn't happened, so the address has no rating at all.
 	 */
-	protected function hasSignalHistory( array $scores, ?BotSignalRecord $record ) :bool {
-		return !empty( $record ) && !empty( \array_filter(
-			\array_keys( $scores ),
-			fn( $scoreKey ) :bool => !$this->isUntimedSignal( (string)$scoreKey )
-									 && !\in_array( $scoreKey, [ 'blocked', 'unblocked', 'bypass' ], true )
-									 && !empty( $record->{$scoreKey.'_at'} )
-		) );
+	protected function hasSignalHistory( ?BotSignalRecord $record ) :bool {
+		return $record !== null && $record->hasActivity();
 	}
 
 	/**

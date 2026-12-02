@@ -5,9 +5,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 
 /**
+ * A site with no Shield licence: its licence options are kept aside and premium capabilities turned off.
  * @phpstan-type FixtureState array{options_snapshot:array<string,mixed>}
  */
-class MerlinWelcomeFixtureBuilder {
+class UnlicensedFixtureBuilder {
 
 	private const OPTION_KEYS = [
 		'license_activated_at',

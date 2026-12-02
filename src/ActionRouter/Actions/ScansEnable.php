@@ -34,24 +34,20 @@ class ScansEnable extends BaseAction {
 	];
 
 	/**
-	 * Whether the site's plan includes one of them.
+	 * Whether the site's plan includes one of them, by the same rule as Configure and the scanner: a file area is
+	 * one choice of the file areas setting, and the others are switches that store "Y", which is no such choice.
 	 */
 	public static function isInPlan( string $key ) :bool {
-		$caps = self::con()->caps;
-		switch ( $key ) {
-			case 'malware':
-				$inPlan = $caps->canScanMalwareLocal();
-				break;
-			case 'plugins':
-			case 'themes':
-				$inPlan = $caps->canScanPluginsThemesLocal();
-				break;
-			case 'vulnerabilities':
-				$inPlan = $caps->canScanVulnerabilities();
-				break;
-			default:
-				$inPlan = isset( self::SCANS[ $key ] );
-				break;
+		$scan = self::SCANS[ $key ] ?? null;
+		$opts = self::con()->opts;
+		if ( $scan === null ) {
+			$inPlan = false;
+		}
+		elseif ( $scan[ 'option' ] === 'file_scan_areas' ) {
+			$inPlan = $opts->optValueHasAccess( 'file_scan_areas', $scan[ 'value' ] );
+		}
+		else {
+			$inPlan = $opts->optHasAccess( $scan[ 'option' ] );
 		}
 		return $inPlan;
 	}

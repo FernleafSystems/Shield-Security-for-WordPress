@@ -5,8 +5,9 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\IpRuleRecord;
 
 /**
- * What unblocking an address asks before it goes ahead. Unblocking removes every rule that blocks the address, so for
- * an address blocked by a range it unblocks the whole range: that's said plainly, naming the range.
+ * What unblocking an address asks before it goes ahead. Unblocking (DeleteRule::unblock()) removes every rule that
+ * blocks the address, so for an address blocked by a range it unblocks the whole range: that's said plainly, naming
+ * the range.
  */
 class UnblockConfirmation {
 

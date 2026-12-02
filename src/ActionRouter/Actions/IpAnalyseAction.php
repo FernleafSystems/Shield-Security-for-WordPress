@@ -82,9 +82,7 @@ class IpAnalyseAction extends BaseAction {
 					break;
 
 				case 'unblock':
-					foreach ( $ruleStatus->getRulesForBlock() as $record ) {
-						$success = ( new IpRules\DeleteRule() )->byRecord( $record );
-					}
+					$success = ( new IpRules\DeleteRule() )->unblock( $ruleStatus );
 					$msg = $success ? __( 'IP address unblocked.', 'wp-simple-firewall' )
 						: __( "IP address couldn't be unblocked at this time.", 'wp-simple-firewall' );
 					break;
@@ -103,9 +101,7 @@ class IpAnalyseAction extends BaseAction {
 					break;
 
 				case 'unbypass':
-					foreach ( $ruleStatus->getRulesForBypass() as $record ) {
-						$success = ( new IpRules\DeleteRule() )->byRecord( $record );
-					}
+					$success = ( new IpRules\DeleteRule() )->removeBypass( $ruleStatus );
 					$msg = $success ? __( 'IP address removed from the whitelist.', 'wp-simple-firewall' )
 						: __( "IP address couldn't be removed from the whitelist at this time.", 'wp-simple-firewall' );
 					break;

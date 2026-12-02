@@ -14,7 +14,7 @@ class ProtectionLevelPicker {
 	use PluginControllerConsumer;
 
 	/**
-	 * The setup guide's step (and the welcome wizard, which shares it).
+	 * The setup guide's step.
 	 */
 	public const PLACE_SETUP = 'setup';
 

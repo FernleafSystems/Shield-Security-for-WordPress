@@ -93,17 +93,7 @@ class SiteQueryCon {
 	 * @return array{critical:int,todo:int}
 	 */
 	public function attentionCounts() :array {
-		$attention = $this->attention();
-		$critical = 0;
-		foreach ( $attention[ 'items' ] as $item ) {
-			if ( $item[ 'severity' ] === 'critical' ) {
-				$critical += (int)$item[ 'count' ];
-			}
-		}
-		return [
-			'critical' => $critical,
-			'todo'     => \max( 0, $attention[ 'summary' ][ 'total' ] - $critical ),
-		];
+		return BuildAttentionItems::countsOf( $this->attention()[ 'items' ] );
 	}
 
 	/**

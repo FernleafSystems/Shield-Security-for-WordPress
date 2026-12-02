@@ -38,7 +38,6 @@ class FileScanning extends Base {
 	private function isTempFolderMissing() :bool {
 		$con = self::con();
 		return !$con->cache_dir_handler->exists()
-			   && $con->caps->canScanPluginsThemesLocal()
 			   && !empty( \array_intersect( [ 'plugins', 'themes' ], $con->comps->scans->AFS()->getFileScanAreas() ) );
 	}
 

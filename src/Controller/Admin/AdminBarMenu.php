@@ -171,7 +171,7 @@ class AdminBarMenu {
 			],
 			'wp_files'          => [
 				'suffix'     => 'wp',
-				'label'      => esc_html__( 'WordPress Core Files', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'WordPress Files', 'wp-simple-firewall' ),
 				'queue_kind' => 'wordpress',
 			],
 			'plugin_files'      => [

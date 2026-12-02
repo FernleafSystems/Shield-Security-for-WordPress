@@ -5,15 +5,18 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plug
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionProcessor;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\InvestigateLookup;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\IpAnalyseAction;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\IPs\IPRecords;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 
 /**
- * "Is this IP address blocked?" answered for a whole address, by the check that blocks requests: an address inside a
- * blocked range is blocked though Shield has no record of it, and an address it has never recorded is not blocked.
+ * "Is this IP address blocked?" answered for a whole address, from its IP rules: an address inside a blocked range is
+ * blocked though it has no rule of its own, an address with no rule and no activity is not blocked, and a high
+ * reputation that lets an auto-blocked address in is said.
  */
 class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -21,20 +24,76 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 		parent::set_up();
 		$this->requireDb( 'ips' );
 		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'bot_signals' );
 		$this->loginAsSecurityAdmin();
 		$this->requireController()->this_req->wp_is_ajax = false;
 	}
 
-	public function test_an_address_with_no_record_is_not_blocked_and_says_it_has_none() :void {
+	/**
+	 * Whether the address has been active is read from its signals, as the IP analysis panel reads it: a record of the
+	 * address alone isn't activity.
+	 */
+	public function test_an_address_never_active_on_the_site_says_so_and_one_that_has_been_does_not() :void {
 		$unknown = $this->answer( '203.0.113.77' );
 		$this->assertFalse( $unknown[ 'is_blocked' ] );
 		$this->assertNotSame( '', $unknown[ 'detail' ] );
 
-		// A recorded address with nothing against it is simply not blocked: there's no "no record" to say.
 		TestDataFactory::createIpRecord( '203.0.113.76' );
-		$recorded = $this->answer( '203.0.113.76' );
-		$this->assertFalse( $recorded[ 'is_blocked' ] );
-		$this->assertSame( '', $recorded[ 'detail' ] );
+		$this->assertSame( $unknown[ 'detail' ], $this->answer( '203.0.113.76' )[ 'detail' ] );
+
+		TestDataFactory::insertBotSignal( '203.0.113.75', [ 'frontpage_at' => Services::Request()->ts() - 60 ] );
+		$active = $this->answer( '203.0.113.75' );
+		$this->assertFalse( $active[ 'is_blocked' ] );
+		$this->assertSame( '', $active[ 'detail' ] );
+	}
+
+	public function test_searching_an_address_adds_no_record_of_it() :void {
+		$this->answer( '203.0.113.74' );
+
+		$this->expectException( \Exception::class );
+		( new IPRecords() )->loadIP( '203.0.113.74', false, false );
+	}
+
+	/**
+	 * An auto-blocked address with a high reputation is let in, as request handling decides it. It's still on the block
+	 * list, so it can still be unblocked. A manual block isn't exempt.
+	 */
+	public function test_a_high_reputation_auto_blocked_address_is_said_to_be_let_in_and_can_still_be_unblocked() :void {
+		$snapshot = $this->snapshotSelectedOptions( [ 'antibot_high_reputation_minimum' ] );
+		$this->requireController()->opts->optSet( 'antibot_high_reputation_minimum', 200 );
+		Transient::Delete( 'shield-bot-scoring-logic' );
+		try {
+			$now = Services::Request()->ts();
+			$goodSignals = [
+				'auth_at'   => $now - 60,
+				'altcha_at' => $now - 45,
+				'notbot_at' => $now - 30,
+			];
+
+			TestDataFactory::insertAutoBlock( '198.51.100.71' );
+			TestDataFactory::insertBotSignal( '198.51.100.71', $goodSignals );
+			$exempt = $this->answer( '198.51.100.71' );
+			$this->assertTrue( $exempt[ 'is_blocked' ] );
+			$this->assertTrue( $exempt[ 'is_exempt' ] );
+			$this->assertNotNull( $exempt[ 'unblock' ] );
+			$this->resetIpCaches();
+			$this->assertContains( 'is-blocked-exempt', ( new SelectSearchData() )->ipResults( '198.51.100.71' )[ 0 ][ 'classes' ] );
+
+			TestDataFactory::insertAutoBlock( '198.51.100.72' );
+			$lowReputation = $this->answer( '198.51.100.72' );
+			$this->assertTrue( $lowReputation[ 'is_blocked' ] );
+			$this->assertFalse( $lowReputation[ 'is_exempt' ] );
+
+			TestDataFactory::insertManualBlock( '198.51.100.73' );
+			TestDataFactory::insertBotSignal( '198.51.100.73', $goodSignals );
+			$manual = $this->answer( '198.51.100.73' );
+			$this->assertTrue( $manual[ 'is_blocked' ] );
+			$this->assertFalse( $manual[ 'is_exempt' ] );
+		}
+		finally {
+			Transient::Delete( 'shield-bot-scoring-logic' );
+			$this->restoreSelectedOptions( $snapshot );
+		}
 	}
 
 	public function test_an_address_inside_a_blocked_range_is_blocked_and_names_the_range() :void {
@@ -120,6 +179,6 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 
 	private function answer( string $ip ) :?array {
 		$this->resetIpCaches();
-		return ( new IpLookupAnswer() )->forSearch( $ip );
+		return ( new IpLookupAnswer() )->lookup( $ip, SelectSearchData::IP_LIMIT )[ 'answer' ];
 	}
 }

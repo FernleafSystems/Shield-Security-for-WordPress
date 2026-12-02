@@ -10,7 +10,6 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
  * @phpstan-import-type AttentionGroup from BuildAttentionItems
- * @phpstan-import-type AttentionGroups from BuildAttentionItems
  * @phpstan-import-type AttentionItem from BuildAttentionItems
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
  * @phpstan-type LaunchpadItem array{label:string,count:int,severity:string}
@@ -78,7 +77,7 @@ class ActionsQueueCardDataBuilder {
 
 		return [
 			'launchpad'       => $this->buildLaunchpad( $attentionQuery[ 'items' ], $queueHref ),
-			'dashboard_strip' => $this->buildDashboardStrip( $attentionQuery[ 'groups' ], $queueHref ),
+			'dashboard_strip' => $this->buildDashboardStrip( $attentionQuery, $queueHref ),
 		];
 	}
 
@@ -111,15 +110,18 @@ class ActionsQueueCardDataBuilder {
 	}
 
 	/**
-	 * @param AttentionGroups $zoneGroups
+	 * @param AttentionQuery $attentionQuery
 	 * @return DashboardStrip
 	 */
-	private function buildDashboardStrip( array $zoneGroups, string $href ) :array {
+	private function buildDashboardStrip( array $attentionQuery, string $href ) :array {
+		$zoneGroups = $attentionQuery[ 'groups' ];
 		$maintenance = $zoneGroups[ 'maintenance' ];
 		$scanCount = $zoneGroups[ 'scans' ][ 'total' ];
 		$maintenanceCount = $maintenance[ 'total' ];
 		$totalCount = $scanCount + $maintenanceCount;
-		$criticalCount = $this->criticalCount( $zoneGroups[ 'scans' ] ) + $this->criticalCount( $maintenance );
+		// The sidebar's and admin bar's two counts: what needs action now, and what can wait.
+		$counts = BuildAttentionItems::countsOf( $attentionQuery[ 'items' ] );
+		$criticalCount = $counts[ 'critical' ];
 		// Ignored items count for nothing, so a group with nothing waiting says how many it's leaving out.
 		$scanIgnored = $scanCount === 0 ? $this->ignoredCounter()->securityIssues() : 0;
 		$maintenanceIgnored = $maintenanceCount === 0 ? $this->ignoredCounter()->toDos() : 0;
@@ -133,10 +135,9 @@ class ActionsQueueCardDataBuilder {
 			$summary = $this->buildDashboardOverallSummary( __( 'Nothing needs your attention.', 'wp-simple-firewall' ) );
 		}
 		elseif ( $criticalCount > 0 ) {
-			// What needs action now, apart from what can wait: the sidebar's and admin bar's two counts.
 			$status = 'critical';
 			$title = __( 'Critical Action Required', 'wp-simple-firewall' );
-			$restCount = $totalCount - $criticalCount;
+			$restCount = $counts[ 'todo' ];
 			$summary = $this->buildDashboardOverallSummary( \trim( sprintf(
 				/* translators: %s: number of critical items */
 				_n( '%s needs action now.', '%s need action now.', $criticalCount, 'wp-simple-firewall' ),
@@ -233,16 +234,6 @@ class ActionsQueueCardDataBuilder {
 	}
 
 	/**
-	 * @param AttentionGroup $group
-	 */
-	private function criticalCount( array $group ) :int {
-		return (int)\array_sum( \array_column( \array_filter(
-			$group[ 'items' ],
-			fn( array $item ) :bool => $this->normalizeSeverity( $item[ 'severity' ] ) === 'critical'
-		), 'count' ) );
-	}
-
-	/**
 	 * One group's line on the strip: its whole count, and a detail line that says how many of them are critical.
 	 * To-dos are orange even when one is critical, as they are in the sidebar and admin bar; the headline is what
 	 * turns red.
@@ -261,7 +252,7 @@ class ActionsQueueCardDataBuilder {
 		if ( $id === 'maintenance' && $status === 'critical' ) {
 			$status = 'warning';
 		}
-		$criticalCount = $this->criticalCount( $group );
+		$criticalCount = BuildAttentionItems::countsOf( $group[ 'items' ] )[ 'critical' ];
 		$value = $this->buildDashboardStripSummaryValue( $id, $count );
 		$summary = $this->buildDashboardStripSummaryDetail( $id, $count, $status, $criticalCount );
 

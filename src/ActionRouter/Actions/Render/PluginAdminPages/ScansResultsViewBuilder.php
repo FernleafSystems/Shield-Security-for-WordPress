@@ -7,7 +7,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Investigation\InvestigationTableContract;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\{
+	ActionsQueueItemIcons,
+	PluginNavs
+};
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans\ScansFileLockerDiff;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetFileLockCandidateDisplays;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
@@ -227,7 +230,7 @@ class ScansResultsViewBuilder {
 		if ( \is_array( $definition ) ) {
 			return [
 				'label'        => $definition[ 'label' ],
-				'icon_class'   => PluginNavs::actionsLandingScanRailIconClass( $key ),
+				'icon_class'   => ( new ActionsQueueItemIcons() )->iconClassForScanKey( $key ),
 				'summary_keys' => $definition[ 'summary_keys' ],
 			];
 		}

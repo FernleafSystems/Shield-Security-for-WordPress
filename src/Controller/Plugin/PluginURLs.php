@@ -49,10 +49,19 @@ class PluginURLs {
 	 * Configure, with the setup guide opened, even when it was finished or dismissed, optionally on one step.
 	 */
 	public function setupGuide( string $stepSlug = '' ) :string {
-		return URL::Build( $this->configureHome(), \array_filter( [
+		return URL::Build( $this->rootAdminPage(), self::setupGuideRouteParams( $stepSlug ) );
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function setupGuideRouteParams( string $stepSlug = '' ) :array {
+		return \array_filter( [
+			'nav'         => PluginNavs::NAV_ZONES,
+			'nav_sub'     => PluginNavs::SUBNAV_ZONES_OVERVIEW,
 			'setup_guide' => 'open',
 			'setup_step'  => $stepSlug,
-		] ) );
+		] );
 	}
 
 	public function investigateHome() :string {
@@ -221,14 +230,6 @@ class PluginURLs {
 		return $url;
 	}
 
-	public function investigatePluginVulnerabilities( string $pluginFile = '' ) :string {
-		return $this->investigateByPlugin( $pluginFile ).'#tab-navlink-plugin-vulnerabilities';
-	}
-
-	public function investigateThemeVulnerabilities( string $stylesheet = '' ) :string {
-		return $this->investigateByTheme( $stylesheet ).'#tab-navlink-theme-vulnerabilities';
-	}
-
 	public function vulnerabilityLookupByPlugin( string $pluginSlug, string $version = '' ) :string {
 		return URL::Build( 'https://clk.shldscrty.com/shieldvulnerabilitylookup', [
 			'type'    => 'plugin',
@@ -243,14 +244,6 @@ class PluginURLs {
 			'slug'    => $stylesheet,
 			'version' => $version,
 		] );
-	}
-
-	public function trafficLog() :string {
-		return $this->adminTopNav( PluginNavs::NAV_TRAFFIC, PluginNavs::SUBNAV_LOGS );
-	}
-
-	public function trafficLive() :string {
-		return $this->adminTopNav( PluginNavs::NAV_TRAFFIC, PluginNavs::SUBNAV_LIVE );
 	}
 
 	public function cfgForZoneComponent( string $componentSlug ) :string {
@@ -424,6 +417,10 @@ class PluginURLs {
 		}
 		elseif ( $nav === PluginNavs::NAV_TOOLS && $subNav === PluginNavs::SUBNAV_TOOLS_SESSIONS ) {
 			return [ 'nav' => 'activity', 'nav_sub' => 'sessions' ];
+		}
+		elseif ( $nav === 'merlin' ) {
+			// The welcome wizard's page: the setup guide took its place.
+			return self::setupGuideRouteParams();
 		}
 		elseif ( $nav === PluginNavs::NAV_ZONE_COMPONENTS
 				 && isset( self::con()->comps->zones->enumZoneComponents()[ $subNav ] ) ) {

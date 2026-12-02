@@ -9,7 +9,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\UserMeta\MetaRecords;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\Email;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\{
+	Email,
+	GoogleAuth
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\AdminTwoFactor;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
@@ -101,6 +104,28 @@ class AdminTwoFactorIntegrationTest extends ShieldIntegrationTestCase {
 		}
 		finally {
 			\remove_filter( 'shield/2fa_providers', $withLookalike );
+			RuntimeTestState::resetMfaProviderCache();
+		}
+	}
+
+	public function test_a_method_from_another_plugin_covers_whoever_has_it_set_up() :void {
+		// With none of Shield's methods on, no administrator can have one.
+		RuntimeTestState::restoreOptions( [ 'enable_email_authentication' => 'N' ], true );
+		RuntimeTestState::resetMfaProviderCache();
+		$this->assertSame( [ 1, 0 ], $this->counts() );
+
+		$withThirdParty = static fn( array $providers ) :array => \array_merge(
+			$providers,
+			[ AdminTwoFactorThirdPartyMethod::class ]
+		);
+		\add_filter( 'shield/2fa_providers', $withThirdParty );
+		RuntimeTestState::resetMfaProviderCache();
+		try {
+			$this->assertTrue( $this->requireController()->comps->mfa->isProviderOffered( AdminTwoFactorThirdPartyMethod::class ) );
+			$this->assertSame( [ 0, 0 ], $this->counts() );
+		}
+		finally {
+			\remove_filter( 'shield/2fa_providers', $withThirdParty );
 			RuntimeTestState::resetMfaProviderCache();
 		}
 	}
@@ -230,4 +255,20 @@ class AdminTwoFactorIntegrationTest extends ShieldIntegrationTestCase {
  * Another plugin's method that happens to use the slug of Shield's own email method.
  */
 class AdminTwoFactorEmailLookalike extends Email {
+}
+
+/**
+ * Another plugin's method, built on one of Shield's with a slug of its own, that every user has set up.
+ */
+class AdminTwoFactorThirdPartyMethod extends GoogleAuth {
+
+	protected const SLUG = 'thirdpartyotp';
+
+	public function isProviderAvailableToUser() :bool {
+		return true;
+	}
+
+	public function isProfileActive() :bool {
+		return true;
+	}
 }

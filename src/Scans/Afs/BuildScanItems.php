@@ -199,10 +199,10 @@ class BuildScanItems {
 		if ( $action->scope_type === 'core' ) {
 			$scanCon = self::con()->comps->scans->AFS();
 			$rootDirs = [];
-			if ( \in_array( 'wproot', $scanCon->getFileScanAreas(), true ) && self::con()->caps->canScanAllFiles() ) {
+			if ( $scanCon->isScanEnabledWpRoot() ) {
 				$rootDirs[ ABSPATH ] = 1;
 			}
-			if ( \in_array( 'wp', $scanCon->getFileScanAreas(), true ) ) {
+			if ( $scanCon->isScanEnabledWpCore() ) {
 				$rootDirs[ path_join( ABSPATH, WPINC ) ] = 0;
 				$rootDirs[ path_join( ABSPATH, 'wp-admin' ) ] = 0;
 			}

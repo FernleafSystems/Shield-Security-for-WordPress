@@ -542,11 +542,6 @@ class ScanActionConfigContractTest extends BaseUnitTest {
 				return [];
 			}
 		};
-		$controller->caps = new class {
-			public function canScanAllFiles() :bool {
-				return true;
-			}
-		};
 		$controller->comps = (object)[
 			'license' => new class {
 				public function hasValidWorkingLicense() :bool {

@@ -4,16 +4,23 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 class StaticToolDefinitions {
 
+	use PluginControllerConsumer;
+
 	/**
+	 * A tool links to its page, at its nav and subnav, unless it has a link of its own (href). The setup guide has:
+	 * it opens over Configure, and isn't a page to be on. A tool's search_tokens are untranslated English keywords
+	 * that match on a site in any language, so they repeat words from its label and aliases on purpose.
 	 * @return list<array{
 	 *   id:string,
 	 *   title:string,
 	 *   icon:string,
 	 *   nav:string,
 	 *   subnav:string,
+	 *   href?:string,
 	 *   modes:list<string>,
 	 *   search_text?:string,
 	 *   search_tokens?:string,
@@ -30,7 +37,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_SCANS_RUN,
 				'modes'        => [ PluginNavs::MODE_ACTIONS ],
 				'search_text'  => __( 'Run A File Scan', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool scan scans run file files modified hacked missing core wordpress plugins themes malware',
+				'search_tokens'=> 'scan run file modified hacked missing core wordpress plugins themes malware',
 				'show_in_search' => true,
 			],
 			[
@@ -41,7 +48,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_IPS_RULES,
 				'modes'        => [ PluginNavs::MODE_INVESTIGATE ],
 				'search_text'  => __( 'Manage IP Rules', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool ips ip address analyse analysis rules rule manager block black white list lists bypass crowdsec table',
+				'search_tokens'=> 'ip address analyse analysis rule manager block black white list bypass crowdsec table',
 				'show_in_search' => true,
 			],
 			[
@@ -52,7 +59,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_LOGS,
 				'modes'        => [ PluginNavs::MODE_INVESTIGATE ],
 				'search_text'  => __( 'View User Activity Log', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool audit trail activity log table traffic request requests bots review',
+				'search_tokens'=> 'audit trail activity log table review',
 				'show_in_search' => true,
 			],
 			[
@@ -63,7 +70,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_LOGS,
 				'modes'        => [ PluginNavs::MODE_INVESTIGATE ],
 				'search_text'  => __( 'View Traffic and Request Log', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool activity log table traffic request requests bots review',
+				'search_tokens'=> 'log table traffic request bots review',
 				'show_in_search' => true,
 			],
 			[
@@ -74,7 +81,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_ACTIVITY_SESSIONS,
 				'modes'        => [ PluginNavs::MODE_INVESTIGATE ],
 				'search_text'  => __( 'View User Sessions', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool user users session sessions expire discard logout',
+				'search_tokens'=> 'user session expire discard logout',
 				'show_in_search' => true,
 			],
 			[
@@ -84,7 +91,7 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_RULES,
 				'subnav'       => PluginNavs::SUBNAV_RULES_MANAGE,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
-				'search_tokens'=> 'custom rules rule conditions responses',
+				'search_tokens'=> 'custom rule conditions responses',
 				'show_in_search' => true,
 			],
 			[
@@ -113,7 +120,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_IMPORT,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
 				'search_text'  => __( 'Import / Export Settings', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool sync import export transfer download settings configuration options slave master network',
+				'search_tokens'=> 'sync import export transfer download settings configuration options slave master network',
 				'show_in_search' => true,
 			],
 			[
@@ -123,7 +130,7 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_TOOLS,
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_WHITELABEL,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
-				'search_tokens'=> 'white label branding brand name logo',
+				'search_tokens'=> 'white label brand name logo',
 				'show_in_search' => true,
 			],
 			[
@@ -141,11 +148,12 @@ class StaticToolDefinitions {
 				// Named as the guide it opens is named everywhere else.
 				'title'        => __( 'Setup Guide', 'wp-simple-firewall' ),
 				'icon'         => 'compass',
-				'nav'          => PluginNavs::NAV_WIZARD,
-				'subnav'       => PluginNavs::SUBNAV_WIZARD_WELCOME,
+				'nav'          => PluginNavs::NAV_ZONES,
+				'subnav'       => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+				'href'         => self::con()->plugin_urls->setupGuide(),
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
 				'search_text'  => __( 'Open the Setup Guide', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool setup guide guided wizard',
+				'search_tokens'=> 'setup guide wizard',
 				'show_in_search' => true,
 			],
 			[
@@ -156,7 +164,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_TOOLS_DEBUG,
 				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
 				'search_text'  => __( 'View Debug Info', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool debug info help',
+				'search_tokens'=> 'debug info help',
 				'show_in_search' => true,
 			],
 			[
@@ -166,7 +174,7 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_LICENSE,
 				'subnav'       => PluginNavs::SUBNAV_LICENSE_CHECK,
 				'modes'        => [],
-				'search_tokens'=> 'tool pro license shieldpro upgrade buy purchase pricing',
+				'search_tokens'=> 'pro license shieldpro upgrade buy purchase pricing',
 				'show_in_search' => true,
 			],
 			[
@@ -177,7 +185,7 @@ class StaticToolDefinitions {
 				'subnav'       => PluginNavs::SUBNAV_DASHBOARD_OVERVIEW,
 				'modes'        => [],
 				'search_text'  => __( 'My Security Overview', 'wp-simple-firewall' ),
-				'search_tokens'=> 'tool overview grade grading charts performance dashboard summary',
+				'search_tokens'=> 'overview grade charts performance dashboard summary',
 				'show_in_search' => true,
 			],
 			[
@@ -187,7 +195,7 @@ class StaticToolDefinitions {
 				'nav'          => PluginNavs::NAV_REPORTS,
 				'subnav'       => PluginNavs::SUBNAV_REPORTS_OVERVIEW,
 				'modes'        => [],
-				'search_tokens'=> 'reports report reporting alert alerts',
+				'search_tokens'=> 'report alert',
 				'show_in_search' => true,
 			],
 		];
@@ -200,6 +208,7 @@ class StaticToolDefinitions {
 	 *   icon:string,
 	 *   nav:string,
 	 *   subnav:string,
+	 *   href?:string,
 	 *   modes:list<string>,
 	 *   search_text?:string,
 	 *   search_tokens?:string,
@@ -220,6 +229,7 @@ class StaticToolDefinitions {
 	 *   icon:string,
 	 *   nav:string,
 	 *   subnav:string,
+	 *   href?:string,
 	 *   modes:list<string>,
 	 *   search_text?:string,
 	 *   search_tokens?:string,
