@@ -65,6 +65,7 @@ class BrowserTestLane {
 	public function runWithConsumer( string $rootDir, callable $consumer, array $options = [] ) :int {
 		return $this->execute(
 			$rootDir,
+			// An explicit worker count, so every lane is waited for.
 			[ '--workers='.$this->resolveLaneCount( $options[ 'lanes' ] ?? null ) ],
 			$options,
 			$consumer
