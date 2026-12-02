@@ -253,10 +253,11 @@ class CrossSitePairManagerTest extends TestCase {
 		$this->assertContains( 'root', $install );
 		$this->assertContains( 'wp-cli-master', $install );
 		$this->assertNotContains( '--volume', $install );
-		$this->findProcessCommandContaining(
+		$versionRead = $this->findProcessCommandContaining(
 			$runner,
 			'plugin get wp-simple-firewall --field=version'
 		);
+		$this->assertContains( '--context=cli', $versionRead );
 		$this->assertCount( 2, $runner->calls );
 	}
 

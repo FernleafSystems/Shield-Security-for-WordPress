@@ -208,13 +208,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'items' => [
 					[
 						'key'      => 'wp_files',
-						'count'    => 4,
+						'count'    => 1,
 						'severity' => 'critical',
 						'zone'     => 'scans',
 					],
 					[
 						'key'      => 'plugin_files',
-						'count'    => 3,
+						'count'    => 1,
 						'severity' => 'critical',
 						'zone'     => 'scans',
 					],
@@ -261,7 +261,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( 'critical', $data[ 'bucket_selection' ][ 'key' ] );
 		$this->assertSame( 'critical', $data[ 'bucket_selection' ][ 'status' ] );
-		$this->assertSame( 17, $data[ 'bucket_selection' ][ 'item_count' ] );
+		$this->assertSame( 12, $data[ 'bucket_selection' ][ 'item_count' ] );
 		$this->assertSame(
 			[
 				[ 'wordpress', 'plugins:example-plugin', 'themes:example-theme', 'malware', 'file_locker' ],
@@ -272,6 +272,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertSame( [], $data[ 'healthy_sections' ] );
 		$this->assertSame( [ 'expandable' ], \array_values( \array_unique( \array_column( $groups, 'card_type' ) ) ) );
 		$groups = \array_column( $groups, null, 'key' );
+		// Core files and each plugin count once in the queue; what's inside them is their files.
+		$this->assertSame( 1, $groups[ 'wordpress' ][ 'queue_count' ] );
+		$this->assertSame( 40, $groups[ 'wordpress' ][ 'item_count' ] );
+		$this->assertSame( 1, $groups[ 'plugins:example-plugin' ][ 'queue_count' ] );
+		$this->assertSame( 3, $groups[ 'plugins:example-plugin' ][ 'item_count' ] );
+		$this->assertSame( 2, $groups[ 'malware' ][ 'queue_count' ] );
+		$this->assertSame( 2, $groups[ 'malware' ][ 'item_count' ] );
 		$this->assertSame( Wordpress::SLUG, $groups[ 'wordpress' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
 		$this->assertSame( Malware::SLUG, $groups[ 'malware' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
 		$this->assertSame( FileLocker::SLUG, $groups[ 'file_locker' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
@@ -2104,6 +2111,10 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 								],
 								'ignored' => [ $rows->build( 'bi bi-plug', 'Cloaked Three', 'Hidden', 'Ignored', true ) ],
 							];
+						}
+
+						public function wordpressFileCount() :int {
+							return 40;
 						}
 
 						public function getVulnerabilitiesPayloadCalls() :int {

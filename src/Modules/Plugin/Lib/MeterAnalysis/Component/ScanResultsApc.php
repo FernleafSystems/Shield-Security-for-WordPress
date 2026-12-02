@@ -8,7 +8,7 @@ class ScanResultsApc extends ScanResultsBase {
 	public const WEIGHT = 4;
 
 	protected function countResults() :int {
-		return self::con()->comps->scans->getScanResultsCount()->countAbandoned();
+		return self::con()->comps->scans->getScanResultsCount()->countDistinctAbandonedAssets();
 	}
 
 	public function title() :string {

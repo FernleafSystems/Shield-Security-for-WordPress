@@ -46,27 +46,41 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_build_counts_plugin_tab_from_queue_visible_asset_summaries() :void {
+	public function test_build_counts_each_plugin_with_changed_files_once() :void {
 		$builder = new ActionsQueueScanStateBuilder();
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'plugins' ) );
 		$assetBuilder = $this->newScanAssetCardsBuilderStub( [
 			'plugin' => [
-				$this->assetSummary( 'plugin-a/plugin-a.php' ),
+				$this->assetSummary( 'plugin-a/plugin-a.php', 2 ),
 				$this->assetSummary( 'plugin-b/plugin-b.php' ),
-				$this->assetSummary( 'plugin-c/plugin-c.php' ),
+				$this->assetSummary( 'plugin-c/plugin-c.php', 5 ),
 				$this->assetSummary( 'plugin-d/plugin-d.php' ),
 			],
 		] );
 		$this->setPrivateProperty( $builder, 'scanAssetCardsBuilder', $assetBuilder );
 
-		$state = $builder->build();
+		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( 4, $state[ 'tabs' ][ 'plugins' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'plugins' ][ 'status' ] );
-		$this->assertSame( 4, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( [ 'plugin_files' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 'critical', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'plugin_files' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 4, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
 		$this->assertSame( [ 'plugin' ], $assetBuilder->buildSummaryCalls );
+	}
+
+	public function test_build_counts_each_theme_with_changed_files_once() :void {
+		$builder = new ActionsQueueScanStateBuilder();
+		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'themes' ) );
+		$this->setPrivateProperty( $builder, 'scanAssetCardsBuilder', $this->newScanAssetCardsBuilderStub( [
+			'theme' => [
+				$this->assetSummary( 'theme-a', 3, 'theme' ),
+				$this->assetSummary( 'theme-b', 1, 'theme' ),
+			],
+		] ) );
+
+		$rows = $builder->build()[ 'rows' ];
+
+		$this->assertSame( [ 'theme_files' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
 	}
 
 	public function test_build_ignores_fully_ignored_plugins_when_no_active_results() :void {
@@ -74,14 +88,7 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'plugins' ) );
 		$this->setPrivateProperty( $builder, 'scanAssetCardsBuilder', $this->newScanAssetCardsBuilderStub() );
 
-		$state = $builder->build();
-
-		$this->assertSame( 0, $state[ 'tabs' ][ 'plugins' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'plugins' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'summary' ][ 'status' ] );
-		$this->assertSame( 'good', $state[ 'rail_accent_status' ] );
-		$this->assertSame( [], $state[ 'rows' ] );
+		$this->assertSame( [], $builder->build()[ 'rows' ] );
 	}
 
 	public function test_build_ignores_fully_ignored_themes_when_no_active_results() :void {
@@ -91,187 +98,120 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 			'theme' => [],
 		] ) );
 
-		$state = $builder->build();
-
-		$this->assertSame( 0, $state[ 'tabs' ][ 'themes' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'themes' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'summary' ][ 'status' ] );
-		$this->assertSame( [], $state[ 'rows' ] );
+		$this->assertSame( [], $builder->build()[ 'rows' ] );
 	}
 
 	public function test_build_treats_ignored_wordpress_results_as_clear_when_no_active_results() :void {
 		$this->installWpVersion( '6.8.1' );
 
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [ 'countWPFiles' ] )
-					   ->getMock();
-		$counts->method( 'countWPFiles' )->willReturn( 0 );
-
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countWPFiles' => 0 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'wordpress' ) );
 
-		$state = $builder->build();
-
-		$this->assertSame( 0, $state[ 'tabs' ][ 'wordpress' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'wordpress' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( [], $state[ 'rows' ] );
+		$this->assertSame( [], $builder->build()[ 'rows' ] );
 	}
 
-	public function test_build_keeps_active_wordpress_results_critical_when_ignored_results_exist() :void {
+	public function test_build_counts_changed_wordpress_core_files_as_one() :void {
 		$this->installWpVersion( '6.8.1' );
 
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [ 'countWPFiles' ] )
-					   ->getMock();
-		$counts->method( 'countWPFiles' )->willReturn( 1 );
-
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countWPFiles' => 40 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'wordpress' ) );
 
-		$state = $builder->build();
+		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( 1, $state[ 'tabs' ][ 'wordpress' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'wordpress' ][ 'status' ] );
-		$this->assertSame( [ 'wp_files' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 'critical', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'wp_files' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 1, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
+		$this->assertStringContainsString( '40', $rows[ 0 ][ 'text' ] );
 	}
 
 	public function test_build_treats_ignored_malware_results_as_clear_when_no_active_results() :void {
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [ 'countMalware' ] )
-					   ->getMock();
-		$counts->method( 'countMalware' )->willReturn( 0 );
-
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countMalware' => 0 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'malware' ) );
 
-		$state = $builder->build();
-
-		$this->assertSame( 0, $state[ 'tabs' ][ 'malware' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'malware' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( [], $state[ 'rows' ] );
+		$this->assertSame( [], $builder->build()[ 'rows' ] );
 	}
 
-	public function test_build_marks_active_malware_results_critical() :void {
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [ 'countMalware' ] )
-					   ->getMock();
-		$counts->method( 'countMalware' )->willReturn( 3 );
-
+	public function test_build_counts_each_malware_result() :void {
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countMalware' => 3 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'malware' ) );
 
-		$state = $builder->build();
+		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( 3, $state[ 'tabs' ][ 'malware' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'malware' ][ 'status' ] );
-		$this->assertSame( [ 'malware' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 'critical', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'malware' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 3, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
 	}
 
-	public function test_build_routes_abandoned_assets_to_separate_abandoned_tab_and_deduped_summary() :void {
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [
-						   'countDistinctVulnerableAssets',
-						   'countDistinctAbandonedAssets',
-						   'countDistinctVulnerabilityReviewAssets',
-					   ] )
-					   ->getMock();
-		$counts->method( 'countDistinctVulnerableAssets' )->willReturn( 0 );
-		$counts->method( 'countDistinctAbandonedAssets' )->willReturn( 2 );
-		$counts->method( 'countDistinctVulnerabilityReviewAssets' )->willReturn( 2 );
-
+	public function test_build_counts_abandoned_assets_apart_from_vulnerable_ones() :void {
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [
+			'countDistinctVulnerableAssets' => 0,
+			'countDistinctAbandonedAssets'  => 2,
+		] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'vulnerabilities', 'abandoned' ) );
 
-		$state = $builder->build();
+		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( 0, $state[ 'tabs' ][ 'vulnerabilities' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'vulnerabilities' ][ 'status' ] );
-		$this->assertSame( 2, $state[ 'tabs' ][ 'abandoned' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'abandoned' ][ 'status' ] );
-		$this->assertSame( 2, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'summary' ][ 'status' ] );
-		$this->assertSame( 'critical', $state[ 'rail_accent_status' ] );
-		$this->assertSame( [ 'abandoned' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 'critical', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'abandoned' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
 	}
 
-	public function test_build_keeps_summary_vulnerability_count_deduped_when_same_asset_is_vulnerable_and_abandoned() :void {
-		$counts = $this->getMockBuilder( Counts::class )
-					   ->disableOriginalConstructor()
-					   ->onlyMethods( [
-						   'countDistinctVulnerableAssets',
-						   'countDistinctAbandonedAssets',
-						   'countDistinctVulnerabilityReviewAssets',
-					   ] )
-					   ->getMock();
-		$counts->method( 'countDistinctVulnerableAssets' )->willReturn( 1 );
-		$counts->method( 'countDistinctAbandonedAssets' )->willReturn( 1 );
-		$counts->method( 'countDistinctVulnerabilityReviewAssets' )->willReturn( 1 );
-
+	public function test_build_counts_an_asset_both_vulnerable_and_abandoned_in_each_row() :void {
 		$builder = new ActionsQueueScanStateBuilder();
-		$this->setPrivateProperty( $builder, 'displayCounts', $counts );
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [
+			'countDistinctVulnerableAssets' => 1,
+			'countDistinctAbandonedAssets'  => 1,
+		] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'vulnerabilities', 'abandoned' ) );
 
-		$state = $builder->build();
+		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( 1, $state[ 'tabs' ][ 'vulnerabilities' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'vulnerabilities' ][ 'status' ] );
-		$this->assertSame( 1, $state[ 'tabs' ][ 'abandoned' ][ 'count' ] );
-		$this->assertSame( 1, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( [ 'vulnerable_assets', 'abandoned' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( [ 'critical', 'critical' ], \array_column( $state[ 'rows' ], 'severity' ) );
+		$this->assertSame( [ 'vulnerable_assets', 'abandoned' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( [ 1, 1 ], \array_column( $rows, 'count' ) );
+		$this->assertSame( [ 'critical', 'critical' ], \array_column( $rows, 'severity' ) );
 	}
 
-	public function test_build_surfaces_healthy_file_locker_row_without_changing_summary_count() :void {
-		$state = $this->newFileLockerStateBuilder( 0, 0 )->build();
+	public function test_build_surfaces_healthy_file_locker_row() :void {
+		$rows = $this->newFileLockerStateBuilder( 0, 0 )->build()[ 'rows' ];
 
-		$this->assertSame( 0, $state[ 'tabs' ][ 'file_locker' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'file_locker' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'summary' ][ 'status' ] );
-		$this->assertSame( 'good', $state[ 'rail_accent_status' ] );
-		$this->assertSame( [ 'file_locker' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 0, $state[ 'rows' ][ 0 ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 0, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'good', $rows[ 0 ][ 'severity' ] );
 	}
 
-	public function test_build_surfaces_pending_file_locker_copy_without_changing_summary_count() :void {
-		$state = $this->newFileLockerStateBuilder( 0, 2 )->build();
+	public function test_build_surfaces_pending_file_locker_row_without_counting_it() :void {
+		$rows = $this->newFileLockerStateBuilder( 0, 2 )->build()[ 'rows' ];
 
-		$this->assertSame( 0, $state[ 'tabs' ][ 'file_locker' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'file_locker' ][ 'status' ] );
-		$this->assertSame( 0, $state[ 'tabs' ][ 'summary' ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'tabs' ][ 'summary' ][ 'status' ] );
-		$this->assertSame( 'good', $state[ 'rail_accent_status' ] );
-		$this->assertSame( [ 'file_locker' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 0, $state[ 'rows' ][ 0 ][ 'count' ] );
-		$this->assertSame( 'good', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 0, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'good', $rows[ 0 ][ 'severity' ] );
 	}
 
-	public function test_build_marks_changed_file_locker_files_critical() :void {
-		$state = $this->newFileLockerStateBuilder( 2, 0 )->build();
+	public function test_build_counts_each_changed_locked_file() :void {
+		$rows = $this->newFileLockerStateBuilder( 2, 0 )->build()[ 'rows' ];
 
-		$this->assertSame( 2, $state[ 'tabs' ][ 'file_locker' ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'tabs' ][ 'file_locker' ][ 'status' ] );
-		$this->assertSame( 'critical', $state[ 'rail_accent_status' ] );
-		$this->assertSame( [ 'file_locker' ], \array_column( $state[ 'rows' ], 'key' ) );
-		$this->assertSame( 2, $state[ 'rows' ][ 0 ][ 'count' ] );
-		$this->assertSame( 'critical', $state[ 'rows' ][ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
+		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
+	}
+
+	/**
+	 * @param array<string,int> $returns
+	 */
+	private function newCountsStub( array $returns ) :Counts {
+		$counts = $this->getMockBuilder( Counts::class )
+					   ->disableOriginalConstructor()
+					   ->onlyMethods( \array_keys( $returns ) )
+					   ->getMock();
+		foreach ( $returns as $method => $value ) {
+			$counts->method( $method )->willReturn( $value );
+		}
+		return $counts;
 	}
 
 	private function setPrivateProperty( object $subject, string $property, $value ) :void {

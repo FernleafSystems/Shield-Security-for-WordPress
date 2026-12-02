@@ -21,7 +21,8 @@ class CaptureRedirects {
 			return;
 		}
 
-		if ( is_admin() && !Services::WpGeneral()->isAjax() ) {
+		// WP-CLI runs some commands as admin requests, and a redirect would end the command without its output.
+		if ( is_admin() && !Services::WpGeneral()->isAjax() && !Services::WpGeneral()->isWpCli() ) {
 
 			$redirectTo = null;
 			// The admin page URL's values: only text is used.

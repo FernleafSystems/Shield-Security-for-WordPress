@@ -16,23 +16,25 @@ class AnonRestApiDisable {
 	}
 
 	protected function run() {
-		// @phpstan-ignore return.void
-		add_action( 'init',
-			fn() => !Services::WpUsers()->isUserLoggedIn()
-					&& add_filter( 'rest_authentication_errors', [ $this, 'disableAnonymousRestApi' ], 99 )
-		);
+		add_action( 'init', function () {
+			add_filter( 'rest_authentication_errors', [ $this, 'disableAnonymousRestApi' ], 99 );
+		} );
 	}
 
 	/**
-	 * Understand that if $mCurrentStatus is null, no check has been made. If true, something has
-	 * authenticated the request, and if WP_Error, then an error is already present
+	 * Understand that if $mStatus is null, no check has been made. If true, something has
+	 * authenticated the request, and if WP_Error, then an error is already present.
+	 *
+	 * The logged-in check must happen here, not earlier: WordPress only accepts an Application Password
+	 * once it is serving a REST request, so until then such a request looks anonymous.
 	 * @param \WP_Error|true|null $mStatus
-	 * @return \WP_Error
+	 * @return \WP_Error|true|null
 	 */
 	public function disableAnonymousRestApi( $mStatus ) {
 
 		$namespace = Services::Rest()->getNamespace();
-		if ( !empty( $namespace ) && $mStatus !== true && !is_wp_error( $mStatus ) ) {
+		if ( !empty( $namespace ) && $mStatus !== true && !is_wp_error( $mStatus )
+			 && !Services::WpUsers()->isUserLoggedIn() ) {
 			$con = self::con();
 
 			$exclusions = $con->comps->opts_lookup->getAnonymousRestApiExclusions();

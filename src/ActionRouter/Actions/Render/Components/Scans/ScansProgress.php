@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Counts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveCount;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
 
@@ -262,18 +261,23 @@ class ScansProgress extends BaseScans {
 	}
 
 	/**
+	 * What each scan found, as the Actions Queue counts it: each malware file, WordPress core once however many of
+	 * its files changed, and each plugin and theme once.
 	 * @param \FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Base $scanCon
 	 */
 	private function countIssues( $scanCon ) :int {
-		$counts = new Counts();
-		switch ( $scanCon->getSlug() ) {
-			case 'wpv':
-				return $counts->countVulnerableAssets();
-			case 'apc':
-				return $counts->countAbandoned();
-			default:
-				return ( new RetrieveCount() )->setScanController( $scanCon )->count();
+		$rowKeys = [
+			'afs' => [ 'malware', 'wp_files', 'plugin_files', 'theme_files' ],
+			'wpv' => [ 'vulnerable_assets' ],
+			'apc' => [ 'abandoned' ],
+		][ $scanCon->getSlug() ] ?? null;
+
+		if ( $rowKeys === null ) {
+			return ( new RetrieveCount() )->setScanController( $scanCon )->count();
 		}
+
+		$rowCounts = \array_column( self::con()->comps->site_query->scanState()[ 'rows' ], 'count', 'key' );
+		return (int)\array_sum( \array_intersect_key( $rowCounts, \array_flip( $rowKeys ) ) );
 	}
 
 	private function resultSummary( string $slug, int $count ) :string {
@@ -281,10 +285,6 @@ class ScansProgress extends BaseScans {
 			return __( 'Nothing found', 'wp-simple-firewall' );
 		}
 		switch ( $slug ) {
-			case 'afs':
-				/* translators: %s: how many files the scan found */
-				$text = _n( '%s file to review', '%s files to review', $count, 'wp-simple-firewall' );
-				break;
 			case 'wpv':
 				/* translators: %s: how many plugins and themes the scan found */
 				$text = _n( '%s vulnerable plugin or theme', '%s vulnerable plugins or themes', $count, 'wp-simple-firewall' );

@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+
 /**
  * @phpstan-import-type CloakedPluginQueueRows from CloakedPluginsQueueIssueProvider
  * @phpstan-import-type QueueAssetSummaryRecord from ActionsQueueScanAssetCardsBuilder
@@ -9,6 +11,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
  * @phpstan-import-type VulnerabilitiesPayload from ScansVulnerabilitiesBuilder
  */
 class ActionsQueueGroupScanSource {
+
+	use PluginControllerConsumer;
 
 	private ActionsQueueScanAssetCardsBuilder $scanAssetCardsBuilder;
 	private ScansVulnerabilitiesBuilder $scansVulnerabilitiesBuilder;
@@ -47,6 +51,10 @@ class ActionsQueueGroupScanSource {
 	 */
 	public function vulnerabilitySection( string $sectionKey ) :array {
 		return $this->vulnerabilitiesPayload()[ 'sections' ][ $sectionKey ];
+	}
+
+	public function wordpressFileCount() :int {
+		return self::con()->comps->scans->getScanResultsCount()->countWPFiles();
 	}
 
 	/**

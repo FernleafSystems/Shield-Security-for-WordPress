@@ -12,10 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\LoadFileLocks;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Counts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\{
-	StatusPriority,
-	WordpressReleaseChannel
-};
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\WordpressReleaseChannel;
 
 /**
  * @phpstan-type RailTabAvailability array{
@@ -35,14 +32,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\{
  *   action:string,
  *   target:string
  * }
- * @phpstan-type ActionsQueueScanTabMetrics array{
- *   count:int,
- *   status:string
- * }
  * @phpstan-type ActionsQueueScanState array{
- *   rows:list<ActionsQueueScanRow>,
- *   tabs:array<string,ActionsQueueScanTabMetrics>,
- *   rail_accent_status:string
+ *   rows:list<ActionsQueueScanRow>
  * }
  */
 class ActionsQueueScanStateBuilder {
@@ -55,65 +46,47 @@ class ActionsQueueScanStateBuilder {
 	private ?ScanResultsDisplayOptions $queueScanResultsOptions = null;
 
 	/**
+	 * Each row's count is how many things there are to put right, which every count of scan findings adds up:
+	 * one for each malware result and each changed locked file, one for each plugin or theme with changed
+	 * files, vulnerable or abandoned, and one for WordPress's core files however many have changed. How many
+	 * files lie behind a row is for its text and what it opens to say.
 	 * @return ActionsQueueScanState
 	 */
 	public function build() :array {
 		/** @var list<ActionsQueueScanRow> $rows */
 		$rows = [];
-		/** @var array<string,ActionsQueueScanTabMetrics> $tabs */
-		$tabs = [];
-		/** @var list<string> $accentStatuses */
-		$accentStatuses = [];
 
-		$this->appendWordpressState( $rows, $tabs, $accentStatuses );
-		$this->appendAssetState( $rows, $tabs, $accentStatuses, 'plugins' );
-		$this->appendAssetState( $rows, $tabs, $accentStatuses, 'themes' );
-		$vulnerabilityReviewCount = $this->appendVulnerabilityStates( $rows, $tabs, $accentStatuses );
-		$this->appendMalwareState( $rows, $tabs, $accentStatuses );
-		$this->appendFileLockerState( $rows, $tabs, $accentStatuses );
-
-		$tabs = \array_merge( [
-			'summary' => [
-				'count'  => $this->buildSummaryCount( $tabs, $vulnerabilityReviewCount ),
-				'status' => StatusPriority::highest( \array_column( $tabs, 'status' ), 'good' ),
-			],
-		], $tabs );
+		$this->appendWordpressState( $rows );
+		$this->appendAssetState( $rows, 'plugins' );
+		$this->appendAssetState( $rows, 'themes' );
+		$this->appendVulnerabilityStates( $rows );
+		$this->appendMalwareState( $rows );
+		$this->appendFileLockerState( $rows );
 
 		return [
-			'rows'               => $rows,
-			'tabs'               => $tabs,
-			'rail_accent_status' => StatusPriority::highest( $accentStatuses, 'good' ),
+			'rows' => $rows,
 		];
 	}
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 */
-	private function appendWordpressState( array &$rows, array &$tabs, array &$accentStatuses ) :void {
+	private function appendWordpressState( array &$rows ) :void {
 		$availability = $this->getTabAvailability( 'wordpress' );
 		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
 			return;
 		}
 
-		$count = $this->getDisplayCounts()->countWPFiles();
-		$status = $this->statusForProblemCount( $count );
-		$tabs[ 'wordpress' ] = [
-			'count'  => $count,
-			'status' => $status,
-		];
-		$accentStatuses[] = $status;
-
+		$fileCount = $this->getDisplayCounts()->countWPFiles();
 		$row = $this->buildScanRow(
 			'wp_files',
 			$this->scanSectionLabel( 'wp_files', __( 'WordPress Files', 'wp-simple-firewall' ) ),
-			$count,
-			$status,
+			\min( 1, $fileCount ),
+			$this->statusForProblemCount( $fileCount ),
 			\sprintf(
 				/* translators: %s: number of WordPress core files */
-				_n( '%s WordPress core file needs review.', '%s WordPress core files need review.', $count, 'wp-simple-firewall' ),
-				$count
+				_n( '%s WordPress core file needs review.', '%s WordPress core files need review.', $fileCount, 'wp-simple-firewall' ),
+				$fileCount
 			),
 			( new WordpressReleaseChannel() )->isDevelopmentBuild()
 				? __( 'Review', 'wp-simple-firewall' )
@@ -126,32 +99,18 @@ class ActionsQueueScanStateBuilder {
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 */
-	private function appendAssetState( array &$rows, array &$tabs, array &$accentStatuses, string $tabKey ) :void {
+	private function appendAssetState( array &$rows, string $tabKey ) :void {
 		$availability = $this->getTabAvailability( $tabKey );
-		if ( !$availability[ 'show_in_actions_queue' ] ) {
-			return;
-		}
-
-		if ( !$availability[ 'is_available' ] ) {
-			$tabs[ $tabKey ] = $this->buildDisabledTabMetrics();
+		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
 			return;
 		}
 
 		$assetType = $tabKey === 'plugins' ? 'plugin' : 'theme';
-		$activeSummaries = $this->getScanAssetCardsBuilder()->buildSummaryRecords(
+		$count = \count( $this->getScanAssetCardsBuilder()->buildSummaryRecords(
 			$assetType,
 			$this->getQueueScanResultsOptions()->activeOnly()
-		);
-		$count = \count( $activeSummaries );
-		$status = $this->statusForProblemCount( $count );
-		$tabs[ $tabKey ] = [
-			'count'  => $count,
-			'status' => $status,
-		];
-		$accentStatuses[] = $status;
+		) );
 
 		$row = $this->buildScanRow(
 			$tabKey === 'plugins' ? 'plugin_files' : 'theme_files',
@@ -162,7 +121,7 @@ class ActionsQueueScanStateBuilder {
 					: __( 'Theme Files', 'wp-simple-firewall' )
 			),
 			$count,
-			$status,
+			$this->statusForProblemCount( $count ),
 			\sprintf(
 				$tabKey === 'plugins' ?
 					/* translators: %s: number of plugins */
@@ -180,56 +139,22 @@ class ActionsQueueScanStateBuilder {
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 */
-	private function appendVulnerabilityStates( array &$rows, array &$tabs, array &$accentStatuses ) :int {
-		$vulnerabilitiesAvailability = $this->getTabAvailability( 'vulnerabilities' );
-		$abandonedAvailability = $this->getTabAvailability( 'abandoned' );
-
-		if ( !$vulnerabilitiesAvailability[ 'show_in_actions_queue' ]
-			 && !$abandonedAvailability[ 'show_in_actions_queue' ] ) {
-			return 0;
+	private function appendVulnerabilityStates( array &$rows ) :void {
+		if ( !$this->getTabAvailability( 'vulnerabilities' )[ 'show_in_actions_queue' ]
+			 && !$this->getTabAvailability( 'abandoned' )[ 'show_in_actions_queue' ] ) {
+			return;
 		}
 
 		$displayCounts = $this->getDisplayCounts();
-		$vulnerableAssetsCount = $displayCounts->countDistinctVulnerableAssets();
-		$abandonedAssetsCount = $displayCounts->countDistinctAbandonedAssets();
-		$vulnerableStatus = $this->statusForProblemCount( $vulnerableAssetsCount );
-		$abandonedStatus = $this->statusForProblemCount( $abandonedAssetsCount );
 
-		if ( $vulnerabilitiesAvailability[ 'show_in_actions_queue' ] ) {
-			if ( !$vulnerabilitiesAvailability[ 'is_available' ] ) {
-				$tabs[ 'vulnerabilities' ] = $this->buildDisabledTabMetrics();
-			}
-			else {
-				$tabs[ 'vulnerabilities' ] = [
-					'count'  => $vulnerableAssetsCount,
-					'status' => $vulnerableStatus,
-				];
-				$accentStatuses[] = $vulnerableStatus;
-			}
-		}
-
-		if ( $abandonedAvailability[ 'show_in_actions_queue' ] ) {
-			if ( !$abandonedAvailability[ 'is_available' ] ) {
-				$tabs[ 'abandoned' ] = $this->buildDisabledTabMetrics();
-			}
-			else {
-				$tabs[ 'abandoned' ] = [
-					'count'  => $abandonedAssetsCount,
-					'status' => $abandonedStatus,
-				];
-				$accentStatuses[] = $abandonedStatus;
-			}
-		}
-
-		if ( $vulnerabilitiesAvailability[ 'is_available' ] ) {
+		if ( $this->getTabAvailability( 'vulnerabilities' )[ 'is_available' ] ) {
+			$vulnerableAssetsCount = $displayCounts->countDistinctVulnerableAssets();
 			$vulnerableRow = $this->buildScanRow(
 				'vulnerable_assets',
 				__( 'Vulnerable Assets', 'wp-simple-firewall' ),
 				$vulnerableAssetsCount,
-				$vulnerableStatus,
+				$this->statusForProblemCount( $vulnerableAssetsCount ),
 				\sprintf(
 					/* translators: %s: number of vulnerable assets */
 					_n( '%s vulnerable asset detected.', '%s vulnerable assets detected.', $vulnerableAssetsCount, 'wp-simple-firewall' ),
@@ -242,12 +167,13 @@ class ActionsQueueScanStateBuilder {
 			}
 		}
 
-		if ( $abandonedAvailability[ 'is_available' ] ) {
+		if ( $this->getTabAvailability( 'abandoned' )[ 'is_available' ] ) {
+			$abandonedAssetsCount = $displayCounts->countDistinctAbandonedAssets();
 			$abandonedRow = $this->buildScanRow(
 				'abandoned',
 				__( 'Abandoned Assets', 'wp-simple-firewall' ),
 				$abandonedAssetsCount,
-				$abandonedStatus,
+				$this->statusForProblemCount( $abandonedAssetsCount ),
 				\sprintf(
 					/* translators: %s: number of abandoned assets */
 					_n( '%s abandoned asset detected.', '%s abandoned assets detected.', $abandonedAssetsCount, 'wp-simple-firewall' ),
@@ -259,44 +185,26 @@ class ActionsQueueScanStateBuilder {
 				$rows[] = $abandonedRow;
 			}
 		}
-
-		return ( $vulnerabilitiesAvailability[ 'is_available' ] || $abandonedAvailability[ 'is_available' ] )
-			? $displayCounts->countDistinctVulnerabilityReviewAssets()
-			: 0;
 	}
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 */
-	private function appendMalwareState( array &$rows, array &$tabs, array &$accentStatuses ) :void {
+	private function appendMalwareState( array &$rows ) :void {
 		$availability = $this->getTabAvailability( 'malware' );
-		if ( !$availability[ 'show_in_actions_queue' ] ) {
-			return;
-		}
-
-		if ( !$availability[ 'is_available' ] ) {
-			$tabs[ 'malware' ] = $this->buildDisabledTabMetrics();
+		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
 			return;
 		}
 
 		$count = $this->getDisplayCounts()->countMalware();
-		$status = $this->statusForProblemCount( $count );
-		$tabs[ 'malware' ] = [
-			'count'  => $count,
-			'status' => $status,
-		];
-		$accentStatuses[] = $status;
-
 		$row = $this->buildScanRow(
 			'malware',
 			$this->scanSectionLabel( 'malware', __( 'Malware', 'wp-simple-firewall' ) ),
 			$count,
-			$status,
+			$this->statusForProblemCount( $count ),
 			\sprintf(
 				/* translators: %s: number of malware issues */
-				_n( '%s malware issue detected.', '%s malware issues detected.', $count, 'wp-simple-firewall' ),
+				_n( '%s potential malware issue detected.', '%s potential malware issues detected.', $count, 'wp-simple-firewall' ),
 				$count
 			),
 			__( 'Review', 'wp-simple-firewall' )
@@ -308,13 +216,11 @@ class ActionsQueueScanStateBuilder {
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 */
-	private function appendFileLockerState( array &$rows, array &$tabs, array &$accentStatuses ) :void {
+	private function appendFileLockerState( array &$rows ) :void {
 		$changedCount = 0;
 		if ( $this->getTabAvailability( 'file_locker' )[ 'show_in_actions_queue' ] ) {
-			$changedCount = $this->appendLockedFilesState( $rows, $tabs, $accentStatuses );
+			$changedCount = $this->appendLockedFilesState( $rows );
 		}
 
 		// Critical files left unlocked are for review, but changes to locked files come first.
@@ -334,25 +240,17 @@ class ActionsQueueScanStateBuilder {
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 * @param list<string> $accentStatuses
 	 * @return int how many locked files have changed
 	 */
-	private function appendLockedFilesState( array &$rows, array &$tabs, array &$accentStatuses ) :int {
+	private function appendLockedFilesState( array &$rows ) :int {
 		$count = $this->getProblemFileLockerCount();
 		$pendingCount = $this->getPendingFileLockerCount();
-		$status = $this->statusForProblemCount( $count );
-		$tabs[ 'file_locker' ] = [
-			'count'  => $count,
-			'status' => $status,
-		];
-		$accentStatuses[] = $status;
 
 		$row = $this->buildScanRow(
 			'file_locker',
 			$this->scanSectionLabel( 'file_locker', __( 'File Locker', 'wp-simple-firewall' ) ),
 			$count,
-			$status,
+			$this->statusForProblemCount( $count ),
 			$count > 0
 				? \sprintf(
 					/* translators: %s: number of locked files */
@@ -376,16 +274,6 @@ class ActionsQueueScanStateBuilder {
 	 */
 	private function statusForProblemCount( int $count ) :string {
 		return $count > 0 ? 'critical' : 'good';
-	}
-
-	/**
-	 * @return ActionsQueueScanTabMetrics
-	 */
-	private function buildDisabledTabMetrics() :array {
-		return [
-			'count'  => 0,
-			'status' => 'neutral',
-		];
 	}
 
 	/**
@@ -475,21 +363,5 @@ class ActionsQueueScanStateBuilder {
 
 	private function pendingFileLockDisplays() :GetPendingFileLockDisplays {
 		return new GetPendingFileLockDisplays();
-	}
-
-	/**
-	 * @param array<string,ActionsQueueScanTabMetrics> $tabs
-	 */
-	private function buildSummaryCount( array $tabs, int $vulnerabilityReviewCount ) :int {
-		$count = $vulnerabilityReviewCount;
-
-		foreach ( $tabs as $tabKey => $tab ) {
-			if ( \in_array( $tabKey, [ 'vulnerabilities', 'abandoned' ], true ) ) {
-				continue;
-			}
-			$count += $tab[ 'count' ];
-		}
-
-		return $count;
 	}
 }

@@ -2315,7 +2315,10 @@ PHP,
 				$definition[ 'wp_cli_service' ],
 				'wp',
 			] ),
-			$wpCliArgs
+			$wpCliArgs,
+			// WP-CLI 3 runs plugin and theme commands as admin requests. Public 22.1.3 redirects the first admin request
+			// after activation and exits, so the command would end with no output.
+			[ '--context=cli' ]
 		);
 		if ( !\in_array( '--allow-root', $wpCliArgs, true ) ) {
 			$command[] = '--allow-root';

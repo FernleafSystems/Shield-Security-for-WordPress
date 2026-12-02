@@ -22,7 +22,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsF
  *   group:GroupData,
  *   bucket_selection:BucketSelection,
  *   heading:string,
- *   icon_class:string
+ *   icon_class:string,
+ *   is_to_do:bool
  * }
  * @phpstan-type LandingBox array{
  *   type:'shared'|'group'|'passing',
@@ -32,6 +33,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsF
  *   collapsible:bool,
  *   starts_open:bool,
  *   two_columns:bool,
+ *   count:int,
  *   entries:list<LandingEntry>,
  *   rows:list<HealthyRow>
  * }
@@ -97,11 +99,13 @@ class ActionsQueueLandingSectionsBuilder {
 						'bucket_selection' => $layer[ 'bucket_selection' ],
 						'heading'          => $groupSection[ 'heading_label' ],
 						'icon_class'       => $groupSection[ 'heading_icon' ],
+						'is_to_do'         => false,
 					];
 					if ( $group[ 'is_pro_upsell' ] || $group[ 'enable_dialog_json' ] !== '' ) {
 						$notCoveredCandidates[] = $entry;
 					}
 					elseif ( $group[ 'status' ] !== 'good' && !$isHealthySection ) {
+						$entry[ 'is_to_do' ] = true;
 						$laneEntries[] = $entry;
 						$toDoEntries[] = $entry;
 						$activeKeys[] = $group[ 'key' ];
@@ -128,6 +132,8 @@ class ActionsQueueLandingSectionsBuilder {
 			// one-line breakdown.
 			$hasNothingToDo = empty( $toDoEntries );
 			$isOpen = !$hasNothingToDo && !$hasOpenLane;
+			// Review next is the longest lane, so its boxes start folded to a heading and a count.
+			$boxes = $this->buildLaneBoxes( $laneEntries, $bucket[ 'key' ] === 'review' );
 			$lanes[] = [
 				'key'            => $bucket[ 'key' ],
 				'status'         => $hasNothingToDo ? 'good' : $bucket[ 'status' ],
@@ -137,14 +143,13 @@ class ActionsQueueLandingSectionsBuilder {
 				'count'          => $hasNothingToDo ? 0 : $bucket[ 'display_count' ],
 				'show_count'     => true,
 				'summary'        => $hasNothingToDo ? '' : $bucket[ 'summary_text' ],
-				'breakdown'      => $this->buildBreakdown( $toDoEntries ),
+				'breakdown'      => $this->buildBreakdown( $boxes ),
 				'selection_json' => $bucket[ 'selection' ][ 'selection_json' ],
 				'is_open'        => $isOpen,
 				'empty_text'     => $hasNothingToDo ? $this->emptyLaneText( $bucket[ 'key' ] ) : '',
 				// How many of the lane's items are ignored. A lane that says there's nothing to do says this too.
 				'ignored_count'  => $ignoredCount,
-				// Review next is the longest lane, so its boxes start folded to a heading and a count.
-				'boxes'          => $this->buildLaneBoxes( $laneEntries, $bucket[ 'key' ] === 'review' ),
+				'boxes'          => $boxes,
 				// As tabs, the lane that starts open is the one showing first.
 				'is_selected_tab' => $isOpen,
 			];
@@ -218,12 +223,14 @@ class ActionsQueueLandingSectionsBuilder {
 	}
 
 	/**
-	 * How much of a group still needs doing: for a group that lists its items, those not ignored.
+	 * How much of a group still needs doing, as the lane counts it: for a group that lists its items, those not
+	 * ignored; otherwise what it adds to the queue's counts, so a plugin with changed files is one however many
+	 * of its files changed.
 	 * @param GroupData $group
 	 */
 	private function countStillToDo( array $group ) :int {
 		if ( $group[ 'card_type' ] !== 'category' ) {
-			return $group[ 'item_count' ];
+			return $group[ 'queue_count' ];
 		}
 		return empty( $group[ 'maintenance_rows' ] )
 			? 1
@@ -231,21 +238,36 @@ class ActionsQueueLandingSectionsBuilder {
 	}
 
 	/**
-	 * A folded lane's one-line summary of what still needs doing, in the order its boxes open.
-	 * @param list<HeadedEntry> $toDoEntries
+	 * A folded lane's one-line summary of what still needs doing: its boxes, in the order they open, each with
+	 * the count its heading shows.
+	 * @param list<LandingBox> $boxes
 	 * @return list<array{label:string,count:int}>
 	 */
-	private function buildBreakdown( array $toDoEntries ) :array {
+	private function buildBreakdown( array $boxes ) :array {
 		$breakdown = [];
-		foreach ( $this->entriesByKind( $toDoEntries ) as $kindEntries ) {
-			foreach ( $kindEntries as $entry ) {
+		foreach ( $boxes as $box ) {
+			if ( $box[ 'count' ] > 0 ) {
 				$breakdown[] = [
-					'label' => $entry[ 'group' ][ 'label' ],
-					'count' => $this->countStillToDo( $entry[ 'group' ] ),
+					'label' => $box[ 'type' ] === 'shared' && $box[ 'heading' ] !== ''
+						? $box[ 'heading' ]
+						: $box[ 'entries' ][ 0 ][ 'group' ][ 'label' ],
+					'count' => $box[ 'count' ],
 				];
 			}
 		}
 		return $breakdown;
+	}
+
+	/**
+	 * What a box's heading counts: what its groups still need doing. Groups left in the lane only for their
+	 * ignored items count for nothing.
+	 * @param list<HeadedEntry> $entries
+	 */
+	private function countBoxToDo( array $entries ) :int {
+		return (int)\array_sum( \array_map(
+			fn( array $entry ) :int => $entry[ 'is_to_do' ] ? $this->countStillToDo( $entry[ 'group' ] ) : 0,
+			$entries
+		) );
 	}
 
 	/**
@@ -295,14 +317,19 @@ class ActionsQueueLandingSectionsBuilder {
 					$heading,
 					$first[ 'group' ][ 'icon_class' ] !== '' ? $first[ 'group' ][ 'icon_class' ] : $first[ 'icon_class' ],
 					$collapsible && $heading !== '',
-					$this->entries( $single )
+					$this->entries( $single ),
+					[],
+					false,
+					false,
+					$this->countBoxToDo( $single )
 				);
 			}
 			foreach ( $listed as $entry ) {
 				$boxes[] = $this->box(
 					'group', (string)$kind, '', '', $collapsible, $this->entries( [ $entry ] ), [],
 					\in_array( $kind, self::CLOSING_KIND_ORDER, true ),
-					ActionsQueueGroupDefinitions::startsOpen( $entry[ 'group' ][ 'key' ] )
+					ActionsQueueGroupDefinitions::startsOpen( $entry[ 'group' ][ 'key' ] ),
+					$this->countBoxToDo( [ $entry ] )
 				);
 			}
 		}
@@ -427,7 +454,7 @@ class ActionsQueueLandingSectionsBuilder {
 	 * @param list<HealthyRow>   $rows
 	 * @return LandingBox
 	 */
-	private function box( string $type, string $kind, string $heading, string $iconClass, bool $collapsible, array $entries, array $rows = [], bool $twoColumns = false, bool $startsOpen = false ) :array {
+	private function box( string $type, string $kind, string $heading, string $iconClass, bool $collapsible, array $entries, array $rows = [], bool $twoColumns = false, bool $startsOpen = false, int $count = 0 ) :array {
 		return [
 			'type'        => $type,
 			'kind'        => $kind,
@@ -436,6 +463,7 @@ class ActionsQueueLandingSectionsBuilder {
 			'collapsible' => $collapsible,
 			'starts_open' => $startsOpen,
 			'two_columns' => $twoColumns,
+			'count'       => $count,
 			'entries'     => $entries,
 			'rows'        => $rows,
 		];

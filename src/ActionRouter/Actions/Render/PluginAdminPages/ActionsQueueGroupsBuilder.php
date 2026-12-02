@@ -28,6 +28,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops
  *   key:string,
  *   label:string,
  *   item_count:int,
+ *   queue_count:int,
  *   status:string,
  *   status_label:string,
  *   icon_class:string,

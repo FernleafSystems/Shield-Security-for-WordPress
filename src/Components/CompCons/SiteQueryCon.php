@@ -5,7 +5,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\{
+	ActionsQueueScanStateBuilder,
+	MaintenanceIssueStateProvider
+};
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PageAdminPluginRouteResolver;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageActionsQueueLanding;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
@@ -23,6 +26,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
+ * @phpstan-import-type ActionsQueueScanState from ActionsQueueScanStateBuilder
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
  * @phpstan-import-type MaintenanceIssueState from MaintenanceIssueStateProvider
  * @phpstan-import-type OverviewQuery from BuildOverview
@@ -41,6 +45,13 @@ class SiteQueryCon {
 	 * due, or a licence running out.
 	 */
 	public const STATUS_KEPT_FOR = 2*\MINUTE_IN_SECONDS;
+
+	/**
+	 * Scan findings change only when a scan runs or its results are acted on, and both mark the status as changed,
+	 * so they're kept longer: the admin bar reads them on every admin page. A whole number of the status's own
+	 * periods, so the status is never worked out from scan findings older than its own.
+	 */
+	public const SCAN_STATE_KEPT_FOR = 5*self::STATUS_KEPT_FOR;
 
 	/**
 	 * @var array<string,mixed>
@@ -93,6 +104,19 @@ class SiteQueryCon {
 			'critical' => $critical,
 			'todo'     => \max( 0, $attention[ 'summary' ][ 'total' ] - $critical ),
 		];
+	}
+
+	/**
+	 * The scan findings, a row for each kind, counted as every count of them adds them up: the status's critical
+	 * issues, the Actions Queue, and the admin bar.
+	 * @return ActionsQueueScanState
+	 */
+	public function scanState() :array {
+		return $this->memoized[ 'scanState' ] ??= $this->rememberStatus(
+			'scanState',
+			fn() :array => $this->buildScanState()->build(),
+			self::SCAN_STATE_KEPT_FOR
+		);
 	}
 
 	/**
@@ -187,8 +211,8 @@ class SiteQueryCon {
 	 * @param callable():T $producer
 	 * @return T
 	 */
-	private function rememberStatus( string $key, callable $producer ) {
-		$source = fn() :string => $this->statusSource();
+	private function rememberStatus( string $key, callable $producer, int $keptFor = self::STATUS_KEPT_FOR ) {
+		$source = fn() :string => $this->statusSource( $keptFor );
 		return $this->isFreshStatusRequired()
 			? $this->cache()->refresh( $key, $source, $producer )
 			: $this->cache()->remember( $key, $source, $producer );
@@ -202,10 +226,10 @@ class SiteQueryCon {
 	 * What a kept status was worked out from: the last change, the time, and what the request it's shown in adds
 	 * to it.
 	 */
-	private function statusSource() :string {
+	private function statusSource( int $keptFor ) :string {
 		return \implode( '|', \array_merge( [
 			$this->statusChanges()->current(),
-			(string)\intdiv( $this->statusTime(), self::STATUS_KEPT_FOR ),
+			(string)\intdiv( $this->statusTime(), $keptFor ),
 		], $this->statusRequestContext() ) );
 	}
 
@@ -261,6 +285,10 @@ class SiteQueryCon {
 
 	protected function statusChanges() :StatusChanges {
 		return $this->statusChanges ??= new StatusChanges();
+	}
+
+	protected function buildScanState() :ActionsQueueScanStateBuilder {
+		return new ActionsQueueScanStateBuilder();
 	}
 
 	protected function buildAttentionItems() :BuildAttentionItems {

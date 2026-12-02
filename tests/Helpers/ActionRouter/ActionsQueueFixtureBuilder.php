@@ -235,6 +235,8 @@ class ActionsQueueFixtureBuilder {
 				return $this->seedAbandonedPlugins( $state );
 			case 'inactive_plugins':
 				return $this->seedInactivePlugins( $state );
+			case 'scan_counts':
+				return $this->seedScanCounts( $state );
 			case 'configuration':
 				return $this->seedConfiguration();
 			case 'scan_enablement':
@@ -958,6 +960,66 @@ class ActionsQueueFixtureBuilder {
 			'expected_detail_shell'       => 'maintenance',
 			'expected_lazy_panel'         => false,
 			'expected_interactivity'      => false,
+			'require_scan_results_table'  => false,
+			'require_populated_scan_results_table' => false,
+		];
+	}
+
+	/**
+	 * Two malware files, and three plugins with changed files: two files in one, one in each of the others. The
+	 * queue, its boxes and the admin bar should all count five: each malware file, and each plugin once.
+	 * @phpstan-param FixtureState $state
+	 * @return ScenarioDefinition
+	 */
+	private function seedScanCounts( array &$state ) :array {
+		RuntimeTestState::applyPremiumCapabilities( [
+			'scan_file_areas',
+			'scan_malware_local',
+			'scan_pluginsthemes_local',
+		] );
+		$values = [
+			'enable_core_file_integrity_scan' => 'Y',
+			'file_scan_areas'                 => [ 'wp', 'plugins', 'malware_php' ],
+		];
+		$opts = RuntimeTestState::controller()->opts;
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
+		RuntimeTestState::primeCacheSubDir( 'browser-fixtures-actions-queue' );
+
+		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->trackId( $state, 'scan_ids', $scanId );
+
+		foreach ( [ 'wp-config.php', 'wp-load.php' ] as $malwarePath ) {
+			$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, $malwarePath, [
+				'is_mal' => 1,
+			] ) );
+		}
+
+		foreach ( [ 'a' => [ 'one.php', 'two.php' ], 'b' => [ 'one.php' ], 'c' => [ 'one.php' ] ] as $letter => $files ) {
+			$slug = 'shield-browser-counts-'.$letter;
+			$pluginFile = $this->createCloakedPluginFixture( $state, $slug, 'Shield Browser Counts '.\strtoupper( $letter ) );
+			foreach ( $files as $file ) {
+				$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked(
+					$scanId,
+					$this->pluginFilePathFragment( $pluginFile, $file ),
+					[
+						'is_in_plugin' => 1,
+						'is_missing'   => 1,
+						'ptg_slug'     => $pluginFile,
+					]
+				) );
+			}
+		}
+
+		return [
+			'scenario'                    => 'scan_counts',
+			'target_group_key'            => 'malware',
+			'expected_detail_shell'       => 'direct_table',
+			'expected_lazy_panel'         => false,
+			'expected_interactivity'      => true,
 			'require_scan_results_table'  => false,
 			'require_populated_scan_results_table' => false,
 		];
