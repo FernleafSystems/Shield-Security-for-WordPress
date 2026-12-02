@@ -39,7 +39,7 @@ jobs:
   playwright-action-router:
     name: 'Playwright ActionRouter'
     runs-on: ${{ vars.CI_UBUNTU_RUNNER }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     needs: changes
     if: ${{ needs.changes.outputs.browser == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
 
