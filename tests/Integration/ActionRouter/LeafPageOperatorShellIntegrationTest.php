@@ -53,6 +53,7 @@ class LeafPageOperatorShellIntegrationTest extends ShieldIntegrationTestCase {
 			'rules builder' => [ PluginAdminPages\PageRulesBuild::class, PluginNavs::MODE_CONFIGURE, [ 'hrefs', 'rules_builder' ] ],
 			'rules summary' => [ PluginAdminPages\PageRulesSummary::class, PluginNavs::MODE_CONFIGURE, [ 'vars', 'rules' ] ],
 			'lockdown' => [ PluginAdminPages\PageToolLockdown::class, PluginNavs::MODE_CONFIGURE, [ 'flags', 'blockdown_active' ] ],
+			'central' => [ PluginAdminPages\PageToolCentral::class, PluginNavs::MODE_CONFIGURE, [ 'flags', 'state' ] ],
 			'debug' => [ PluginAdminPages\PageDebug::class, PluginNavs::MODE_CONFIGURE, [ 'vars', 'debug_data' ] ],
 			'import export' => [ PluginAdminPages\PageImportExport::class, PluginNavs::MODE_CONFIGURE, [ 'vars', 'network_sync' ] ],
 			'license' => [ PluginAdminPages\PageLicense::class, PluginNavs::MODE_CONFIGURE, [ 'vars', 'license_table' ] ],

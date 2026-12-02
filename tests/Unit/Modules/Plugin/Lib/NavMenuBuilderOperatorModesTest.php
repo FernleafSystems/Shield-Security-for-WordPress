@@ -252,6 +252,27 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertFalse( $guideTool[ 'active' ] );
 	}
 
+	public function test_configure_mode_lists_shield_central_only_where_linking_is_on() :void {
+		$this->installController( false, false, true );
+		$this->installRequest( [
+			PluginNavs::FIELD_NAV    => PluginNavs::NAV_TOOLS,
+			PluginNavs::FIELD_SUBNAV => PluginNavs::SUBNAV_TOOLS_CENTRAL,
+		] );
+
+		$toolItems = $this->createBuilder()->build()[ 'tool_items' ];
+		$slugs = \array_column( $toolItems, 'slug' );
+		$centralSlug = PluginNavs::NAV_TOOLS.'-'.PluginNavs::SUBNAV_TOOLS_CENTRAL;
+
+		$this->assertSame(
+			\array_search( PluginNavs::NAV_TOOLS.'-integrations', $slugs, true ) + 1,
+			\array_search( $centralSlug, $slugs, true )
+		);
+		$centralTool = $this->findItemBySlug( $toolItems, $centralSlug );
+		$this->assertIsArray( $centralTool );
+		$this->assertTrue( $centralTool[ 'active' ] );
+		$this->assertNotSame( '', $centralTool[ 'href' ] );
+	}
+
 	public function test_whitelabel_hides_home_connect_items() :void {
 		$this->installController( true );
 		$this->installRequest();
@@ -262,7 +283,7 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertSame( [], $sidebar[ 'home_connect_items' ] );
 	}
 
-	private function installController( bool $isWhitelabelled = false, bool $isPremium = false ) :void {
+	private function installController( bool $isWhitelabelled = false, bool $isPremium = false, bool $isCentralOn = false ) :void {
 		UnitTestControllerFactory::install(
 			new UnitTestPluginUrls(),
 			null,
@@ -283,6 +304,18 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 					'license'    => new UnitTestLicenseComponent( $isPremium ),
 					'whitelabel' => new UnitTestWhitelabelComponent( $isWhitelabelled ),
 					'zones'      => new UnitTestZonesComponent(),
+					'central'    => new class( $isCentralOn ) {
+
+						private bool $enabled;
+
+						public function __construct( bool $enabled ) {
+							$this->enabled = $enabled;
+						}
+
+						public function isEnabled() :bool {
+							return $this->enabled;
+						}
+					},
 				],
 			]
 		);

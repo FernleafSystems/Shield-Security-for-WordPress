@@ -12,6 +12,7 @@ class ShieldCentralCreatePairingToken extends BaseAction {
 
 	public static function ExternalAccess() :array {
 		return [
+			ExternalEntryGuard::ENTRY_AJAX => ExternalEntryGuard::PROOF_NONCE,
 			ExternalEntryGuard::ENTRY_REST => ExternalEntryGuard::PROOF_NONCE,
 		];
 	}

@@ -2,8 +2,8 @@ const { openShieldRoute, test, expect } = require( './support/shield-test' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
 
 /**
- * Site Lockdown, White Label and Hide Login are pages of their own: each opens on where things stand (for
- * White Label, its own on/off switch), lays out its settings, and passes the accessibility checks.
+ * Site Lockdown, White Label, Hide Login and Shield Central are pages of their own: each opens on where things
+ * stand (for White Label, its own on/off switch), lays out its settings, and passes the accessibility checks.
  */
 
 test( 'site lockdown shows where things stand, who still gets in, and the confirmations', async ( { page } ) => {
@@ -31,4 +31,28 @@ test( 'hide login warns plainly that it is not a security setting', async ( { pa
 	await expect( tool.locator( '.shield-tool-warning' ) ).toBeVisible();
 	await expect( tool.locator( '.shield-option-prefixed input[name="rename_wplogin_path"]' ) ).toBeVisible();
 	await expectNoAxeViolations( page, '[data-shield-loginhide="1"]' );
+} );
+
+test( 'shield central gives a one-use linking code, and says nothing of codes where linking is off', async ( { page, fixtureApi } ) => {
+	await openShieldRoute( page, { nav: 'tools', nav_sub: 'central' } );
+	const tool = page.locator( '[data-shield-central="1"]' );
+	await expect( tool.locator( '.shield-tool-status' ) ).toBeVisible();
+	await expect( tool.locator( '[data-central-code-button="1"]' ) ).toHaveCount( 0 );
+
+	await fixtureApi.withCentralFixture( async () => {
+		await openShieldRoute( page, { nav: 'tools', nav_sub: 'central' } );
+		await expect( tool.locator( '[data-central-code-row="1"]' ) ).toBeHidden();
+
+		await tool.locator( '[data-central-code-button="1"]' ).click();
+		const code = tool.locator( '[data-central-code="1"]' );
+		await expect( code ).toHaveValue( /^[a-f0-9]{64}$/ );
+		await expect( code ).toBeFocused();
+		await expect( tool.locator( '[data-central-code-expires="1"]' ) ).toContainText( /\d{1,2}[:.]\d{2}/ );
+		const first = await code.inputValue();
+
+		// A second code replaces the first on the page; each is good for one link.
+		await tool.locator( '[data-central-code-button="1"]' ).click();
+		await expect( code ).not.toHaveValue( first );
+		await expectNoAxeViolations( page, '[data-shield-central="1"]' );
+	} );
 } );

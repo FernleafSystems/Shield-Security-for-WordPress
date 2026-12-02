@@ -1,5 +1,6 @@
 import { AppBase } from "./AppBase";
 import { Blockdown } from "../components/general/Blockdown";
+import { CentralLink } from "../components/general/CentralLink";
 import { WhitelabelPreview } from "../components/general/WhitelabelPreview";
 import { BootstrapTooltips } from "../components/ui/BootstrapTooltips";
 import { ReportsTrendsController } from "../components/charts/ReportsTrendsController";
@@ -81,6 +82,7 @@ export class AppMain extends AppBase {
 		this.components.bootstrap_tooltips = new BootstrapTooltips();
 
 		this.components.blockdown = ( 'blockdown' in comps ) ? new Blockdown( comps.blockdown ) : null;
+		this.components.central_link = ( 'central_link' in comps ) ? new CentralLink( comps.central_link ) : null;
 		this.components.debug_tools = ( 'debug_tools' in comps ) ? new DebugTools( comps.debug_tools ) : null;
 		this.components.reports_trends = ( 'reports_trends' in comps ) ? new ReportsTrendsController( comps.reports_trends ) : null;
 		this.components.import = ( 'import' in comps ) ? new ConfigImport( comps.import ) : null;
