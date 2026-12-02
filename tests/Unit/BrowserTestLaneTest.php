@@ -409,10 +409,47 @@ class BrowserTestLaneTest extends TestCase {
 		$this->assertCount( 0, $playwrightRunner->calls );
 	}
 
+	public function testConsumerGetsItsLanesWhileTheyStayLeasedAndItsFailureStillCleansUp() :void {
+		$this->clearBrowserEnvironment();
+		\putenv( 'SHIELD_BROWSER_LANE_POOL_SIZE=2' );
+		$projectRoot = $this->createTrackedTempDir( 'shield-browser-lane-consumer-' );
+		$shieldPlaywrightRunner = new RecordingProcessRunner();
+		$lanePool = $this->tempLanePool();
+		$resourceSweeper = new RecordingDockerResourceSweeper();
+		$lane = new BrowserTestLane( $shieldPlaywrightRunner, $this->buildSiteManagerMock( 1, 'warm', false ), $lanePool, new RecordingLocalSiteRuntimeHostManifestProvider(), new RecordingSourceGeneratedConfigReadiness(), new RecordingSourceAssetBuildReadiness(), $resourceSweeper );
+		$seenLaneMap = null;
+		$laneFreeDuringConsumer = null;
+
+		$consumer = static function ( array $laneMap ) use ( &$seenLaneMap, &$laneFreeDuringConsumer, $lanePool ) :int {
+			$seenLaneMap = $laneMap;
+			$other = $lanePool->tryAcquire();
+			$laneFreeDuringConsumer = $other === null ? null : $other->laneIndex();
+			if ( $other !== null ) {
+				$other->release();
+			}
+			throw new \RuntimeException( 'consumer failed' );
+		};
+
+		$exitCode = $this->runQuietly(
+			static fn() :int => $lane->runWithConsumer( $projectRoot, $consumer, [ 'lanes' => '1' ] )
+		);
+
+		$this->assertSame( 1, $exitCode );
+		$this->assertCount( 1, $seenLaneMap );
+		$this->assertSame( 1, $seenLaneMap[ 0 ][ 'laneIndex' ] );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{48}$/', $seenLaneMap[ 0 ][ 'fixtureToken' ] );
+		$this->assertSame( 2, $laneFreeDuringConsumer );
+		$this->assertCount( 0, $shieldPlaywrightRunner->calls );
+		$this->assertCount( 1, $resourceSweeper->cleanupRunResourcesCalls );
+		$lease = $lanePool->acquire( static function () :void {} );
+		$this->assertSame( 1, $lease->laneIndex() );
+		$lease->release();
+	}
+
 	/**
 	 * @return LocalSiteManager&MockObject
 	 */
-	private function buildSiteManagerMock( int $prepareCalls, string $expectedMode ) :LocalSiteManager {
+	private function buildSiteManagerMock( int $prepareCalls, string $expectedMode, bool $requirePlaywright = true ) :LocalSiteManager {
 		$siteManager = $this->getMockBuilder( LocalSiteManager::class )
 			->disableOriginalConstructor()
 			->onlyMethods( [ 'prepareBrowserLane' ] )
@@ -422,7 +459,7 @@ class BrowserTestLaneTest extends TestCase {
 			->with(
 				$this->isType( 'string' ),
 				$expectedMode,
-				true,
+				$requirePlaywright,
 				$this->callback( static fn( string $token ) :bool => \preg_match( '/^[a-f0-9]{48}$/', $token ) === 1 ),
 				$this->isType( 'callable' ),
 				$this->isType( 'array' ),

@@ -52,6 +52,30 @@ class BrowserTestLane {
 	 * @param array{mode?:?string,lanes?:?string,show_setup_output?:bool,runtime_refresh?:?string} $options
 	 */
 	public function run( string $rootDir, array $playwrightArgs = [], array $options = [] ) :int {
+		return $this->execute( $rootDir, $playwrightArgs, $options );
+	}
+
+	/**
+	 * Prepares the lanes and hands them to the consumer in place of Shield's own Playwright run. The lanes stay
+	 * leased until the consumer returns, and it waits for every lane it asks for.
+	 *
+	 * @param callable(array<int|string,array<string,int|string>>):int $consumer
+	 * @param array{mode?:?string,lanes?:?string,show_setup_output?:bool,runtime_refresh?:?string} $options
+	 */
+	public function runWithConsumer( string $rootDir, callable $consumer, array $options = [] ) :int {
+		return $this->execute(
+			$rootDir,
+			[ '--workers='.$this->resolveLaneCount( $options[ 'lanes' ] ?? null ) ],
+			$options,
+			$consumer
+		);
+	}
+
+	/**
+	 * @param string[] $playwrightArgs
+	 * @param callable(array<int|string,array<string,int|string>>):int|null $consumer
+	 */
+	private function execute( string $rootDir, array $playwrightArgs, array $options, ?callable $consumer = null ) :int {
 		echo 'Mode: browser'.\PHP_EOL;
 
 		$playwrightArgs = $this->normalizePlaywrightArgs( $playwrightArgs );
@@ -196,14 +220,15 @@ class BrowserTestLane {
 						$fixtureToken,
 						$hostManifest,
 						$labelEnv,
-						$showSetupOutput
+						$showSetupOutput,
+						$consumer === null
 					);
 				}
 				else {
-					( $this->providedSiteManager ?? new LocalSiteManager( $lease->definition() ) )->prepareBrowserLane(
+					( $this->providedSiteManager ?? new LocalSiteManager( $lease->definition(), $this->processRunner ) )->prepareBrowserLane(
 						$rootDir,
 						$runMode,
-						true,
+						$consumer === null,
 						$fixtureToken,
 						$showSetupOutput ? null : static function () :void {},
 						$hostManifest,
@@ -231,11 +256,9 @@ class BrowserTestLane {
 
 		try {
 			if ( $exitCode === 0 ) {
-				$exitCode = $this->runPlaywright(
-					$rootDir,
-					$this->withResolvedWorkers( $playwrightArgs, $workerCount ),
-					$laneMap
-				);
+				$exitCode = $consumer === null
+					? $this->runPlaywright( $rootDir, $this->withResolvedWorkers( $playwrightArgs, $workerCount ), $laneMap )
+					: $this->runConsumer( $consumer, $laneMap );
 			}
 
 			$cleanupFindings = $this->cleanupRunResourcesSafely(
@@ -287,6 +310,20 @@ class BrowserTestLane {
 				'SHIELD_BROWSER_LANE_MAP' => $this->encodeLaneMap( $laneMap ),
 			]
 		);
+	}
+
+	/**
+	 * @param callable(array<int|string,array<string,int|string>>):int $consumer
+	 * @param array<int|string,array<string,int|string>> $laneMap
+	 */
+	private function runConsumer( callable $consumer, array $laneMap ) :int {
+		try {
+			return $consumer( $laneMap );
+		}
+		catch ( \Throwable $throwable ) {
+			$this->writeFailureDiagnostic( 'browser lane consumer', $throwable, null );
+			return 1;
+		}
 	}
 
 	/**
@@ -399,15 +436,17 @@ class BrowserTestLane {
 		string $fixtureToken,
 		?array $hostManifest,
 		array $labelEnv,
-		bool $showSetupOutput
+		bool $showSetupOutput,
+		bool $requirePlaywright
 	) :Process {
 		$process = new Process( [ \PHP_BINARY, __DIR__.'/prepare-browser-lane.php' ], $rootDir );
 		$process->setInput( \json_encode( [
-			'laneIndex'    => $lease->laneIndex(),
-			'mode'         => $runMode,
-			'fixtureToken' => $fixtureToken,
-			'hostManifest' => $hostManifest,
-			'labelEnv'     => $labelEnv,
+			'laneIndex'         => $lease->laneIndex(),
+			'mode'              => $runMode,
+			'requirePlaywright' => $requirePlaywright,
+			'fixtureToken'      => $fixtureToken,
+			'hostManifest'      => $hostManifest,
+			'labelEnv'          => $labelEnv,
 		], \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR ) );
 		$process->setTimeout( self::LANE_PREPARATION_TIMEOUT_SECONDS );
 		$process->start( $showSetupOutput ? static function ( string $type, string $buffer ) :void {

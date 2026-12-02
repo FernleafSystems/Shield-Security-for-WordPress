@@ -12,7 +12,7 @@ try {
 	exit( ( new LocalSiteManager( LocalSiteDefinitions::browserLane( (int)$input[ 'laneIndex' ] ) ) )->prepareBrowserLane(
 		$rootDir,
 		(string)$input[ 'mode' ],
-		true,
+		(bool)$input[ 'requirePlaywright' ],
 		(string)$input[ 'fixtureToken' ],
 		null,
 		$input[ 'hostManifest' ],
