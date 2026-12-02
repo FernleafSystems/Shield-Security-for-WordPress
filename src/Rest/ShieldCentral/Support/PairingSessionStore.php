@@ -9,7 +9,7 @@ class PairingSessionStore {
 	private const TTL_SECONDS = 600;
 
 	public function create( string $pairingToken, string $siteUrl = '' ) :string {
-		$session = $this->generateSessionId();
+		$session = \bin2hex( \random_bytes( 16 ) );
 		\set_site_transient( $this->transientKey( $session ), [
 			'token_hash' => \hash( 'sha256', $pairingToken ),
 			'site_url'   => $siteUrl,
@@ -40,9 +40,5 @@ class PairingSessionStore {
 
 	private function transientKey( string $session ) :string {
 		return self::TRANSIENT_PREFIX.\preg_replace( '/[^a-zA-Z0-9_\-]/', '', $session );
-	}
-
-	private function generateSessionId() :string {
-		return \function_exists( 'wp_generate_uuid4' ) ? \wp_generate_uuid4() : \bin2hex( \random_bytes( 16 ) );
 	}
 }
