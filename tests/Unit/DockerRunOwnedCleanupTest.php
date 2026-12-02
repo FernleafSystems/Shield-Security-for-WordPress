@@ -295,6 +295,29 @@ class DockerRunOwnedCleanupTest extends TestCase {
 		$this->assertSame( [], $runner->removed );
 	}
 
+	public function testSnapshotIgnoresOtherRunsResourcesThatComeAndGo() :void {
+		$runner = new OwnedDockerProcessRunner();
+		$foreign = $runner->add( 'container', 'foreign', $this->labels( 'other', 'transient' ) );
+		$mine = $runner->add( 'container', 'mine', $this->labels( 'mine', 'transient' ) );
+		$sweeper = $this->bound( $runner );
+		$inspected = [];
+		$runner->before = static function ( array $command ) use ( &$inspected ) :void {
+			if ( \array_slice( $command, 0, 3 ) === [ 'docker', 'container', 'inspect' ] ) {
+				$inspected[] = \end( $command );
+			}
+		};
+		$this->assertSame( [ [ 'type' => 'container', 'id' => $mine ] ], $sweeper->snapshotRunResources( $this->root, 'mine' )[ 'resources' ] );
+		$this->assertNotContains( $foreign, $inspected );
+
+		// One of this run's own that has gone by the time it is inspected is simply no longer its resource.
+		$runner->before = static function ( array $command ) use ( $runner, $mine ) :void {
+			if ( \array_slice( $command, 0, 3 ) === [ 'docker', 'container', 'inspect' ] ) {
+				unset( $runner->resources[ 'container' ][ $mine ] );
+			}
+		};
+		$this->assertSame( [], $sweeper->snapshotRunResources( $this->root, 'mine' )[ 'resources' ] );
+	}
+
 	public function testIncompleteDeletionAndDryRunRemainTruthful() :void {
 		$runner = new OwnedDockerProcessRunner();
 		$id = $runner->add( 'volume', 'mine-volume', $this->labels( 'mine', 'transient' ) );
@@ -405,8 +428,10 @@ class OwnedDockerProcessRunner extends ScriptedProcessRunner {
 		if ( $operation === 'ls' ) {
 			$lines = [];
 			foreach ( $this->resources[ $type ] as $id => $data ) {
-				if ( \in_array( '--filter', $command, true ) && ( $data[ 'Labels' ][ DockerHarnessLabels::HARNESS ] ?? null ) !== LocalSiteDefinitions::BROWSER_HARNESS_LABEL_VALUE ) {
-					continue;
+				foreach ( $command as $argument ) {
+					if ( \preg_match( '/^label=([^=]+)=(.*)$/', $argument, $filter ) === 1 && ( $data[ 'Labels' ][ $filter[ 1 ] ] ?? null ) !== $filter[ 2 ] ) {
+						continue 2;
+					}
 				}
 				$lines[] = \in_array( '--format', $command, true ) && $type === 'container' ? $id."\t".$data[ 'Name' ] : $id;
 			}

@@ -232,8 +232,9 @@ class DockerResourceSweeper {
 		$report = new DockerCleanupReport();
 		$resources = [];
 		foreach ( [ 'container', 'volume', 'network' ] as $type ) {
-			foreach ( $this->listLabeledResourceIds( $rootDir, $type, $report, $this->policyForLaneCount( 1 ) ) as $id ) {
-				$data = $this->inspectDockerResource( $rootDir, $type, $id, $report );
+			// Only this run's resources are listed: another run's come and go while this one looks.
+			foreach ( $this->listLabeledResourceIds( $rootDir, $type, $report, $this->policyForLaneCount( 1 ), $runId ) as $id ) {
+				$data = $this->optionalResourceData( $rootDir, $type, $id, $report );
 				if ( $data !== null && $this->isOwnedTransient( $this->labelsFromInspectData( $data ), $runId ) ) {
 					$canonical = $this->canonicalResourceId( $type, $data );
 					if ( $canonical === null ) {
@@ -413,7 +414,7 @@ class DockerResourceSweeper {
 				&& $metadata[ 'harness' ] === LocalSiteDefinitions::BROWSER_HARNESS_LABEL_VALUE
 				&& $this->isValidReusable( $metadata );
 			if ( !$reusable ) {
-				$report->addFinding( 'Docker fixed '.$slot[ 'type' ].' slot is occupied; allocation refused.' );
+				$report->addFinding( 'Docker '.$slot[ 'type' ].' '.$slot[ 'id' ].' is left on the lane by another run; allocation refused. A browser test run or the Docker cleanup command clears it once it has expired.' );
 			}
 		}
 		$this->throwReportFindings( $report );
@@ -483,7 +484,8 @@ class DockerResourceSweeper {
 		string $rootDir,
 		string $type,
 		DockerCleanupReport $report,
-		DockerCleanupPolicy $policy
+		DockerCleanupPolicy $policy,
+		?string $runId = null
 	) :array {
 		$command = [ 'docker', $type, 'ls' ];
 		if ( $type === 'container' ) {
@@ -494,6 +496,9 @@ class DockerResourceSweeper {
 			'--filter',
 			'label='.DockerHarnessLabels::HARNESS.'='.$policy->harnessLabelValue(),
 		] );
+		if ( $runId !== null ) {
+			$command = \array_merge( $command, [ '--filter', 'label='.DockerHarnessLabels::RUN_ID.'='.$runId ] );
+		}
 		$process = $this->runCleanupCommand( $command, $rootDir, $report, 'list '.$type.' resources' );
 		if ( $process === null ) {
 			return [];
