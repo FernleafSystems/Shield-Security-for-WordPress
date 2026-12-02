@@ -112,6 +112,7 @@
 								collapsible: box.collapsible,
 								starts_open: box.starts_open,
 								two_columns: box.two_columns,
+								count: box.count,
 								alert_switch: alert_switches[box.kind] ?? null
 							} only %}
 						</div>
@@ -124,13 +125,16 @@
 											data-actions-queue-box-toggle="kind:{{ box.kind }}"
 											aria-expanded="false" aria-controls="{{ body_id }}">
 										<i class="{{ box.icon_class }}" aria-hidden="true"></i>{{ box.heading }}
-										<span class="actions-queue-box-toggle__count">{{ box.entries|length }}</span>
+										<span class="actions-queue-box-toggle__count">{{ box.count }}</span>
 										<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
 									</button>
 								</div>
 							{% elseif box.heading is not empty %}
 								<div class="actions-queue-box__head">
 									<i class="{{ box.icon_class }}" aria-hidden="true"></i>{{ box.heading }}
+									{% if box.count > 0 %}
+										<span class="actions-queue-box-toggle__count">{{ box.count }}</span>
+									{% endif %}
 								</div>
 							{% endif %}
 							<div id="{{ body_id }}"{% if box.type == 'passing' %} class="actions-queue-passing-grid"{% endif %} {% if box.collapsible %}hidden{% endif %}>
@@ -142,6 +146,7 @@
 										collapsible: false,
 										starts_open: false,
 										two_columns: false,
+										count: 0,
 										alert_switch: null
 									} only %}
 								{% endfor %}

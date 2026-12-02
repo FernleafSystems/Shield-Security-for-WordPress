@@ -6,9 +6,16 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\UserManagement\Lib\Password\
 	QueryUserPasswordExpired,
 	UserPasswordHandler
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
+	RuntimeTestState,
+	ServicesState
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
+use FernleafSystems\Wordpress\Services\Core\{
+	General,
+	Response
+};
 
 class UserPasswordPolicyIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -169,6 +176,71 @@ class UserPasswordPolicyIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( $user->user_login, $events[ 0 ][ 'meta' ][ 'audit_params' ][ 'user_login' ] ?? '' );
 	}
 
+	public function test_expired_password_redirects_an_admin_page_request_to_password_reset() :void {
+		$response = $this->loadAdminWithExpiredPassword( false );
+
+		$this->assertStringContainsString( 'action=rp', $response->redirectTo );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'password_expired' ) );
+	}
+
+	public function test_expired_password_leaves_a_wp_cli_admin_request_alone() :void {
+		$response = $this->loadAdminWithExpiredPassword( true );
+
+		$this->assertSame( '', $response->redirectTo );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'password_expired' ) );
+	}
+
+	private function loadAdminWithExpiredPassword( bool $isWpCli ) :PasswordPolicyResponseCapture {
+		global $current_screen;
+
+		$user = $this->createPasswordUser();
+		\wp_set_current_user( (int)$user->ID );
+		$this->applyCurrentRequestState(
+			[
+				'REQUEST_METHOD' => 'GET',
+				'REQUEST_URI'    => '/wp-admin/',
+			],
+			[],
+			[],
+			[
+				'path' => '/wp-admin/',
+			]
+		);
+		$this->configurePasswordPolicies( [
+			'pass_expire' => 1,
+		] );
+		$this->requireController()->user_metas->for( $user )->record->pass_started_at = \time() - ( 2*\DAY_IN_SECONDS );
+
+		$response = new PasswordPolicyResponseCapture();
+		ServicesState::mergeItems( [
+			'service_response'  => $response,
+			'service_wpgeneral' => new class( $isWpCli ) extends General {
+
+				private bool $isWpCli;
+
+				public function __construct( bool $isWpCli ) {
+					$this->isWpCli = $isWpCli;
+				}
+
+				public function isWpCli() :bool {
+					return $this->isWpCli;
+				}
+			},
+		] );
+		$this->captureShieldEvents();
+
+		$screenSnapshot = $current_screen ?? null;
+		\set_current_screen( 'dashboard' );
+		try {
+			( new UserPasswordHandler() )->onWpLoaded();
+		}
+		finally {
+			$current_screen = $screenSnapshot;
+		}
+
+		return $response;
+	}
+
 	private function configurePasswordPolicies( array $options = [] ) :void {
 		$this->enablePremiumCapabilities( [ 'user_password_policies' ] );
 		RuntimeTestState::restoreOptions( \array_merge( [
@@ -286,5 +358,14 @@ class UserPasswordPolicyIntegrationTest extends ShieldIntegrationTestCase {
 				$GLOBALS[ 'wp_filter' ][ $hook ] = $filter;
 			}
 		}
+	}
+}
+
+class PasswordPolicyResponseCapture extends Response {
+
+	public string $redirectTo = '';
+
+	public function redirect( $url, $queryParams = [], $safe = true, $bProtectAgainstInfiniteLoops = true ) {
+		$this->redirectTo = \is_string( $url ) ? $url : '';
 	}
 }

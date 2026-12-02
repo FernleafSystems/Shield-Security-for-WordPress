@@ -56,12 +56,14 @@ class ActionsQueueRefresh extends BaseAction {
 	 *   nav_status:string,
 	 *   nav_icon_class:string,
 	 *   nav_badges_html:string,
-	 *   admin_bar_counters_html:string
+	 *   admin_bar_counters_html:string,
+	 *   admin_bar_scan_counts:array<string,string>
 	 * }
 	 */
 	private function buildLandingRefresh() :array {
 		$hasDrilldownContent = $this->hasDrilldownContent();
 		$navState = ( new NavMenuBuilder() )->buildActionsQueueNavState();
+		$adminBar = new AdminBarMenu();
 		return [
 			'has_drilldown_content' => $hasDrilldownContent,
 			'root_step_json'        => $this->buildActionsQueueOperatorRootStepJson(),
@@ -72,7 +74,8 @@ class ActionsQueueRefresh extends BaseAction {
 				->setTemplate( '/wpadmin/components/page/mode_badges.twig' )
 				->setData( [ 'badges' => $navState[ 'badges' ] ] )
 				->render(),
-			'admin_bar_counters_html' => ( new AdminBarMenu() )->attentionCounterMarkup(),
+			'admin_bar_counters_html' => $adminBar->attentionCounterMarkup(),
+			'admin_bar_scan_counts'   => $adminBar->scanCounterLabels(),
 		];
 	}
 

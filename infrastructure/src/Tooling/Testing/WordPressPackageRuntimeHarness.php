@@ -450,7 +450,7 @@ class WordPressPackageRuntimeHarness {
 			$artifacts,
 			\array_merge(
 				[ 'run', '--rm', '-T', '--user', 'root', self::WPCLI_SERVICE, 'wp' ],
-				$this->withAllowRoot( $wpCliArgs )
+				$this->withHarnessWpCliArgs( $wpCliArgs )
 			),
 			$label,
 			$testFailureOnError
@@ -474,7 +474,7 @@ class WordPressPackageRuntimeHarness {
 			$artifacts,
 			\array_merge(
 				[ 'run', '--rm', '-T', '--user', 'root', self::WPCLI_SERVICE, 'wp' ],
-				$this->withAllowRoot( $wpCliArgs )
+				$this->withHarnessWpCliArgs( $wpCliArgs )
 			),
 			$label,
 			false,
@@ -764,7 +764,10 @@ class WordPressPackageRuntimeHarness {
 	 * @param string[] $wpCliArgs
 	 * @return string[]
 	 */
-	private function withAllowRoot( array $wpCliArgs ) :array {
+	private function withHarnessWpCliArgs( array $wpCliArgs ) :array {
+		// WP-CLI 3 runs plugin and theme commands as admin requests. A public Shield release or another plugin that
+		// redirects the first admin request after activation would end the command with no output.
+		$wpCliArgs[] = '--context=cli';
 		if ( !\in_array( '--allow-root', $wpCliArgs, true ) ) {
 			$wpCliArgs[] = '--allow-root';
 		}

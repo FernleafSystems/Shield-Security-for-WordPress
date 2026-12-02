@@ -127,6 +127,12 @@ class ActionsQueueGroupSeedCollector {
 			$this->mergeAttentionSeed( $seeds, $definitionKey, $item );
 		}
 
+		// WordPress's core files count once, however many have changed; the group says how many and opens them.
+		if ( isset( $seeds[ 'wordpress' ] ) ) {
+			$seeds[ 'wordpress' ][ 'queue_count' ] = $seeds[ 'wordpress' ][ 'item_count' ];
+			$seeds[ 'wordpress' ][ 'item_count' ] = $this->scanSource->wordpressFileCount();
+		}
+
 		return \array_values( \array_filter( $seeds, static fn( array $seed ) :bool => $seed[ 'label' ] !== '' ) );
 	}
 
@@ -302,6 +308,8 @@ class ActionsQueueGroupSeedCollector {
 			'definition_key'   => $definitionKey,
 			'label'            => $summary[ 'title' ],
 			'item_count'       => \max( 0, (int)( $summary[ 'count_badge' ] ?? 0 ) ),
+			// However many of its files changed, a plugin or theme is one thing to put right.
+			'queue_count'      => 1,
 			'status'           => $status,
 			'narrative'        => $summary[ 'stat_text' ],
 			'detail_shell'     => 'direct_table',

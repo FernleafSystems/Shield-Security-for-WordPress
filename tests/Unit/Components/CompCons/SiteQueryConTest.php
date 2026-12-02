@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 	StatusChanges
 };
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\ActionsQueueScanStateBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
@@ -138,6 +139,35 @@ class SiteQueryConTest extends BaseUnitTest {
 		$this->assertSame( 0, $later->calls[ 'attention' ] );
 	}
 
+	/**
+	 * The admin bar reads the scan findings on every admin page, and only a scan or acting on its results changes
+	 * them, both of which mark a change.
+	 */
+	public function test_scan_findings_are_kept_longer_than_the_rest_of_the_status() :void {
+		$first = $this->request();
+		$first->time = 10*SiteQueryCon::SCAN_STATE_KEPT_FOR;
+		$first->scanState();
+		$this->assertSame( 1, $first->calls[ 'scanState' ] );
+
+		$nextStatusWindow = $this->request();
+		$nextStatusWindow->time = 10*SiteQueryCon::SCAN_STATE_KEPT_FOR + SiteQueryCon::STATUS_KEPT_FOR;
+		$nextStatusWindow->scanState();
+		$nextStatusWindow->attention();
+		$this->assertSame( 0, $nextStatusWindow->calls[ 'scanState' ] );
+		$this->assertSame( 1, $nextStatusWindow->calls[ 'attention' ] );
+
+		$nextScanWindow = $this->request();
+		$nextScanWindow->time = 11*SiteQueryCon::SCAN_STATE_KEPT_FOR;
+		$nextScanWindow->scanState();
+		$this->assertSame( 1, $nextScanWindow->calls[ 'scanState' ] );
+
+		$changed = $this->request();
+		$changed->time = 11*SiteQueryCon::SCAN_STATE_KEPT_FOR;
+		$changed->statusChanged();
+		$changed->scanState();
+		$this->assertSame( 1, $changed->calls[ 'scanState' ] );
+	}
+
 	public function test_repeated_queries_hit_each_builder_once_until_the_status_changes() :void {
 		$queryCon = new SiteQueryConMemoizationTestDouble();
 
@@ -147,6 +177,7 @@ class SiteQueryConTest extends BaseUnitTest {
 		$this->assertSame( $queryCon->recentActivity(), $queryCon->recentActivity() );
 		$this->assertSame( $queryCon->scanRuntime(), $queryCon->scanRuntime() );
 		$this->assertSame( $queryCon->scanFindings( [ 'afs' ], [ 'active' ] ), $queryCon->scanFindings( [ 'afs' ], [ 'active' ] ) );
+		$this->assertSame( $queryCon->scanState(), $queryCon->scanState() );
 
 		$this->assertSame( [
 			'attention'      => 1,
@@ -155,6 +186,7 @@ class SiteQueryConTest extends BaseUnitTest {
 			'recentActivity' => 1,
 			'scanRuntime'    => 1,
 			'scanFindings'   => 1,
+			'scanState'      => 1,
 		], $queryCon->calls );
 
 		$queryCon->statusChanged();
@@ -164,6 +196,7 @@ class SiteQueryConTest extends BaseUnitTest {
 		$queryCon->recentActivity();
 		$queryCon->scanRuntime();
 		$queryCon->scanFindings( [ 'afs' ], [ 'active' ] );
+		$queryCon->scanState();
 
 		$this->assertSame( [
 			'attention'      => 2,
@@ -172,6 +205,7 @@ class SiteQueryConTest extends BaseUnitTest {
 			'recentActivity' => 2,
 			'scanRuntime'    => 2,
 			'scanFindings'   => 2,
+			'scanState'      => 2,
 		], $queryCon->calls );
 	}
 
@@ -218,6 +252,7 @@ class SiteQueryConMemoizationTestDouble extends SiteQueryCon {
 		'recentActivity' => 0,
 		'scanRuntime'    => 0,
 		'scanFindings'   => 0,
+		'scanState'      => 0,
 	];
 
 	/**
@@ -259,6 +294,23 @@ class SiteQueryConMemoizationTestDouble extends SiteQueryCon {
 
 	protected function isActionsQueueRequest() :bool {
 		return $this->isActionsQueue;
+	}
+
+	protected function buildScanState() :ActionsQueueScanStateBuilder {
+		return new class( $this ) extends ActionsQueueScanStateBuilder {
+			private SiteQueryConMemoizationTestDouble $owner;
+
+			public function __construct( SiteQueryConMemoizationTestDouble $owner ) {
+				$this->owner = $owner;
+			}
+
+			public function build() :array {
+				++$this->owner->calls[ 'scanState' ];
+				return [
+					'rows' => [],
+				];
+			}
+		};
 	}
 
 	protected function buildAttentionItems() :BuildAttentionItems {

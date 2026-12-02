@@ -27,7 +27,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\OptsLookup;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Admin\AdminBarMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Enum\EnumDashboardDisplay;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\AdminBarScanSummaryCache;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
@@ -70,9 +69,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 	}
 
 	public function test_admin_bar_menu_filter_defaults_to_enabled() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installGateEnvironment( true, $counts, $cache );
+		$this->installGateEnvironment( true );
 
 		( new AdminBarMenu() )->execute();
 
@@ -80,123 +77,107 @@ class AdminBarMenuTest extends BaseUnitTest {
 	}
 
 	public function test_admin_bar_menu_filter_can_disable_registration_without_loading_scan_status() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installGateEnvironment( false, $counts, $cache );
+		$siteQuery = $this->installGateEnvironment( false );
 
 		( new AdminBarMenu() )->execute();
 
 		$this->assertSame( [], $this->actions[ 'admin_bar_menu' ] ?? [] );
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 0, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
+		$this->assertSame( 0, $siteQuery->scanStateCalls );
 	}
 
 	public function test_admin_bar_menu_is_not_registered_when_not_chosen_for_the_dashboard() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installGateEnvironment( false, $counts, $cache, [ EnumDashboardDisplay::NOTICES, EnumDashboardDisplay::DASHBOARD_WIDGET ] );
+		$siteQuery = $this->installGateEnvironment( false, [ EnumDashboardDisplay::NOTICES, EnumDashboardDisplay::DASHBOARD_WIDGET ] );
 
 		( new AdminBarMenu() )->execute();
 
 		$this->assertSame( [], $this->actions[ 'admin_bar_menu' ] ?? [] );
-		$this->assertSame( 0, $cache->readCalls );
+		$this->assertSame( 0, $siteQuery->scanStateCalls );
 	}
 
 	public function test_admin_bar_menu_filter_can_show_menu_not_chosen_for_the_dashboard() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installGateEnvironment( true, $counts, $cache, [] );
+		$this->installGateEnvironment( true, [] );
 
 		( new AdminBarMenu() )->execute();
 
 		$this->assertCount( 1, $this->actions[ 'admin_bar_menu' ] ?? [] );
 	}
 
-	public function test_security_admin_uses_cached_scan_summary_on_non_plugin_pages() :void {
-		$cache = new AdminBarSummaryCacheSpy( $this->exactSummary() );
-		$counts = new AdminBarCountsSpy( [
-			'counts'    => [],
-			'total'     => 99,
-			'is_capped' => true,
-		] );
-		$this->installController( true, false, $counts, $cache );
+	public function test_elsewhere_in_the_admin_the_counter_and_menu_are_the_queues_scan_counts() :void {
+		// Asking what needs attention here would throw.
+		$this->installController( true, false, $this->scanRows( [
+			'malware'              => 2,
+			'plugin_files'         => 3,
+			// Critical files left unlocked aren't scan findings.
+			'file_locker_unlocked' => 4,
+		] ), null, null );
 
 		$adminBar = $this->buildAdminBar();
 
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 0, $counts->loadCalls );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertSame( 0, $cache->readBoundedCalls );
-		$this->assertSame( 0, $cache->storeBoundedCalls );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '6', 'shield-counter--issue' );
+		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '5', 'shield-counter--issue' );
 		$this->assertCount( 1, $this->topMenuChildGroups( $adminBar ) );
+		$this->assertStringContainsString( '>5<', $this->topMenuChildGroups( $adminBar )[ 0 ][ 'title' ] );
 		$this->assertSame(
-			[ 'shield-problems-scan-malware', 'shield-problems-scan-wp', 'shield-problems-scan-wpv' ],
+			[ 'shield-problems-scan-malware', 'shield-problems-scan-plugin' ],
+			$this->scanChildNodeIds( $adminBar )
+		);
+		$this->assertStringContainsString( '>2<', $this->nodeById( $adminBar, 'shield-problems-scan-malware' )[ 'title' ] );
+		$this->assertStringContainsString( '>3<', $this->nodeById( $adminBar, 'shield-problems-scan-plugin' )[ 'title' ] );
+		$hrefs = \array_column( $adminBar->nodes, 'href', 'id' );
+		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=malware', $hrefs[ 'shield-problems-scan-malware' ] );
+		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=plugins', $hrefs[ 'shield-problems-scan-plugin' ] );
+	}
+
+	public function test_on_the_plugins_pages_the_menu_lists_the_same_scan_counts() :void {
+		$this->installController( true, true, $this->scanRows( [
+			'wp_files'          => 1,
+			'file_locker'       => 2,
+			'vulnerable_assets' => 3,
+		] ), null, [ 'critical' => 6, 'todo' => 0 ] );
+
+		$adminBar = $this->buildAdminBar();
+
+		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '6', 'shield-counter--issue' );
+		$this->assertSame(
+			[ 'shield-problems-scan-wp', 'shield-problems-scan-file-locker', 'shield-problems-scan-wpv' ],
 			$this->scanChildNodeIds( $adminBar )
 		);
 		$hrefs = \array_column( $adminBar->nodes, 'href', 'id' );
-		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=malware', $hrefs[ 'shield-problems-scan-malware' ] );
 		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=wordpress', $hrefs[ 'shield-problems-scan-wp' ] );
+		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=file_locker', $hrefs[ 'shield-problems-scan-file-locker' ] );
 		$this->assertSame( '/admin/scans/overview?zone=scans&aq_focus=vulnerabilities', $hrefs[ 'shield-problems-scan-wpv' ] );
 	}
 
-	public function test_admin_bar_uses_same_cached_scan_summary_on_plugin_pages() :void {
-		$cache = new AdminBarSummaryCacheSpy( $this->exactSummary() );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installController( true, true, $counts, $cache, null, [ 'critical' => 6, 'todo' => 0 ] );
+	/**
+	 * The Actions Queue swaps these into the menu's counters as it redraws, so each counter is tagged with its kind.
+	 */
+	public function test_the_menus_scan_counts_are_given_by_kind_for_the_queue_to_swap_in_place() :void {
+		$this->installController( true, true, $this->scanRows( [
+			'malware'              => 150,
+			'plugin_files'         => 3,
+			'file_locker_unlocked' => 4,
+		] ) );
+
+		$labels = ( new AdminBarMenu() )->scanCounterLabels();
+
+		$this->assertSame( '99+', $labels[ 'total' ] );
+		$this->assertSame( '99+', $labels[ 'malware' ] );
+		$this->assertSame( '3', $labels[ 'plugin_files' ] );
+		$this->assertSame( '0', $labels[ 'wp_files' ] );
+		$this->assertArrayNotHasKey( 'file_locker_unlocked', $labels );
 
 		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '6', 'shield-counter--issue' );
-		$this->assertCount( 1, $this->topMenuChildGroups( $adminBar ) );
-		$this->assertSame(
-			[ 'shield-problems-scan-malware', 'shield-problems-scan-wp', 'shield-problems-scan-wpv' ],
-			$this->scanChildNodeIds( $adminBar )
-		);
+		$this->assertStringContainsString( 'data-shield-scan-count="total"', $this->topMenuChildGroups( $adminBar )[ 0 ][ 'title' ] );
+		$this->assertStringContainsString( 'data-shield-scan-count="plugin_files"', $this->nodeById( $adminBar, 'shield-problems-scan-plugin' )[ 'title' ] );
 	}
 
-	public function test_admin_bar_uses_bounded_scan_summary_when_cache_missing_on_non_plugin_pages() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, false, $counts, $cache );
+	public function test_counts_above_ninety_nine_show_as_ninety_nine_plus() :void {
+		$this->installController( true, false, $this->scanRows( [ 'malware' => 150 ] ), null, null );
 
 		$adminBar = $this->buildAdminBar();
 
-		$this->assertSame( [ false ], $counts->forceExactArgs );
-		$this->assertSame( 1, $counts->loadCalls );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertSame( 1, $cache->readBoundedCalls );
-		$this->assertSame( 1, $cache->storeBoundedCalls );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '99+', 'shield-counter--issue' );
-		$this->assertSame( [], $this->topMenuChildGroups( $adminBar ) );
-	}
-
-	public function test_admin_bar_refreshes_exact_scan_summary_when_cache_missing_on_plugin_pages() :void {
-		$cache = new AdminBarSummaryCacheSpy( null, $this->exactSummary() );
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, true, $counts, $cache, null, [ 'critical' => 6, 'todo' => 0 ] );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 1, $counts->loadCalls );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 1, $cache->refreshCalls );
-		$this->assertSame( 0, $cache->readBoundedCalls );
-		$this->assertSame( 0, $cache->storeBoundedCalls );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '6', 'shield-counter--issue' );
-		$this->assertCount( 1, $this->topMenuChildGroups( $adminBar ) );
-		$this->assertSame(
-			[ 'shield-problems-scan-malware', 'shield-problems-scan-wp', 'shield-problems-scan-wpv' ],
-			$this->scanChildNodeIds( $adminBar )
-		);
+		$this->assertTopCounterLabel( $adminBar, '99+' );
+		$this->assertStringNotContainsString( '150', $this->topLevelNodes( $adminBar )[ 0 ][ 'title' ] );
+		$this->assertStringContainsString( '99+', $this->nodeById( $adminBar, 'shield-problems-scan-malware' )[ 'title' ] );
 	}
 
 	/**
@@ -204,47 +185,35 @@ class AdminBarMenuTest extends BaseUnitTest {
 	 * count away, and the to-dos stay as they were.
 	 */
 	public function test_on_the_plugins_pages_critical_issues_and_to_dos_are_counted_side_by_side() :void {
-		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 1, 'todo' => 8 ] );
+		$this->installController( true, true, [], null, [ 'critical' => 1, 'todo' => 8 ] );
 		$title = $this->topLevelNodes( $this->buildAdminBar() )[ 0 ][ 'title' ];
 		$this->assertMatchesRegularExpression( '#shield-counter--issue"><span aria-hidden="true">1</span>#', $title );
 		$this->assertMatchesRegularExpression( '#shield-counter--todo"><span aria-hidden="true">8</span>#', $title );
 	}
 
 	public function test_on_the_plugins_pages_with_nothing_critical_only_the_to_dos_are_counted() :void {
-		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, [ 'critical' => 0, 'todo' => 8 ] );
+		$this->installController( true, true, [], null, [ 'critical' => 0, 'todo' => 8 ] );
 		$title = $this->topLevelNodes( $this->buildAdminBar() )[ 0 ][ 'title' ];
 		$this->assertStringNotContainsString( 'shield-counter--issue', $title );
 		$this->assertMatchesRegularExpression( '#shield-counter--todo"><span aria-hidden="true">8</span>#', $title );
 	}
 
 	public function test_on_the_plugins_pages_nothing_needing_attention_reads_as_clear() :void {
-		$this->installController( true, true, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->exactSummary() ), null, [ 'critical' => 0, 'todo' => 0 ] );
+		$this->installController( true, true, [], null, [ 'critical' => 0, 'todo' => 0 ] );
 		$this->assertTopNode( $this->buildAdminBar(), '/admin/scans/overview?zone=scans', '0', 'shield-counter--ok' );
 	}
 
-	public function test_elsewhere_in_the_admin_the_counter_stays_the_scan_count() :void {
-		// Asking what needs attention here would throw.
-		$this->installController( true, false, new AdminBarCountsSpy( $this->exactSummary() ), new AdminBarSummaryCacheSpy( $this->emptySummary() ), null, null );
-
-		$this->assertTopNode( $this->buildAdminBar(), '/admin/scans/overview?zone=scans', '0', 'shield-counter--ok' );
-	}
-
-	public function test_admin_bar_shows_top_node_only_when_cached_summary_is_empty() :void {
-		$cache = new AdminBarSummaryCacheSpy( $this->emptySummary() );
-		$counts = new AdminBarCountsSpy( $this->exactSummary() );
-		$this->installController( true, true, $counts, $cache );
+	public function test_with_no_scan_findings_only_the_top_node_shows() :void {
+		$this->installController( true, false, $this->scanRows( [ 'file_locker' => 0 ] ), null, null );
 
 		$adminBar = $this->buildAdminBar();
 
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
 		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '0', 'shield-counter--ok' );
 		$this->assertSame( [], $this->topMenuChildGroups( $adminBar ) );
+		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
 	}
 
-	public function test_non_security_admin_gets_top_scan_status_without_details() :void {
+	public function test_non_security_admin_gets_top_scan_count_without_details() :void {
 		$usersDb = new AdminBarUsersDbSpy( [
 			[
 				'user_id'       => 7,
@@ -253,154 +222,15 @@ class AdminBarMenuTest extends BaseUnitTest {
 				'user_login'    => 'operator',
 			],
 		] );
-		$cache = new AdminBarSummaryCacheSpy( $this->exactSummary() );
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( false, true, $counts, $cache, $usersDb );
+		$this->installController( false, false, $this->scanRows( [ 'malware' => 2, 'wp_files' => 1 ] ), $usersDb, null );
 
 		$adminBar = $this->buildAdminBar();
 
 		$this->assertSame( 0, $usersDb->selectCalls );
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '6', 'shield-counter--issue' );
+		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '3', 'shield-counter--issue' );
 		$this->assertSame( [], $this->topMenuChildGroups( $adminBar ) );
 		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
 		$this->assertNull( $this->maybeNodeById( $adminBar, 'shield-meta-7' ) );
-	}
-
-	public function test_non_security_admin_uses_bounded_status_without_refresh_when_cache_missing() :void {
-		$usersDb = new AdminBarUsersDbSpy( [
-			[
-				'user_id'       => 7,
-				'last_login_at' => 1234,
-				'ip'            => '203.0.113.7',
-				'user_login'    => 'operator',
-			],
-		] );
-		$cache = new AdminBarSummaryCacheSpy( null, $this->exactSummary() );
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( false, true, $counts, $cache, $usersDb );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( 0, $usersDb->selectCalls );
-		$this->assertSame( [ false ], $counts->forceExactArgs );
-		$this->assertSame( 1, $counts->loadCalls );
-		$this->assertSame( 1, $cache->readCalls );
-		$this->assertSame( 0, $cache->refreshCalls );
-		$this->assertSame( 1, $cache->readBoundedCalls );
-		$this->assertSame( 1, $cache->storeBoundedCalls );
-		$this->assertTopNode( $adminBar, '/admin/scans/overview?zone=scans', '99+', 'shield-counter--issue' );
-		$this->assertSame( [], $this->topMenuChildGroups( $adminBar ) );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-		$this->assertNull( $this->maybeNodeById( $adminBar, 'shield-meta-7' ) );
-	}
-
-	public function test_later_request_reuses_bounded_cache_without_loading_counts() :void {
-		$firstCache = new AdminBarSummaryCacheSpy( null );
-		$firstCounts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, false, $firstCounts, $firstCache );
-
-		$this->buildAdminBar();
-
-		$this->assertSame( 1, $firstCounts->loadCalls );
-		$this->assertSame( [ false ], $firstCounts->forceExactArgs );
-		$this->assertSame( 1, $firstCache->storeBoundedCalls );
-		$this->assertSame( $this->boundedSummary(), $firstCache->storedBoundedSummary );
-
-		$this->actions = [];
-		$secondCache = new AdminBarSummaryCacheSpy( null, null, $firstCache->storedBoundedSummary );
-		$secondCounts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installController( true, false, $secondCounts, $secondCache );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( 0, $secondCounts->loadCalls );
-		$this->assertSame( [], $secondCounts->forceExactArgs );
-		$this->assertSame( 1, $secondCache->readBoundedCalls );
-		$this->assertSame( 0, $secondCache->storeBoundedCalls );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-	}
-
-	public function test_uncapped_bounded_cache_never_enables_exact_details() :void {
-		$bounded = [
-			'counts'    => [],
-			'total'     => 4,
-			'is_capped' => false,
-		];
-		$cache = new AdminBarSummaryCacheSpy( null, null, $bounded );
-		$counts = new AdminBarCountsSpy( $this->exactSummary() );
-		$this->installController( true, false, $counts, $cache );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( 0, $counts->loadCalls );
-		$this->assertSame( [], $counts->forceExactArgs );
-		$this->assertTopCounterLabel( $adminBar, '4' );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-	}
-
-	public function test_rejected_bounded_store_keeps_warm_computed_summary_non_exact() :void {
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$cache->acceptBoundedStore = false;
-		$counts = new AdminBarCountsSpy( $this->exactSummary() );
-		$this->installController( true, false, $counts, $cache );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertSame( [ false ], $counts->forceExactArgs );
-		$this->assertSame( 1, $cache->storeBoundedCalls );
-		$this->assertSame( $this->exactSummary(), $cache->storedBoundedSummary );
-		$this->assertTopCounterLabel( $adminBar, '6' );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-	}
-
-	#[\PHPUnit\Framework\Attributes\DataProvider( 'transientFailureProvider' )]
-	public function test_transient_failures_do_not_break_admin_bar_rendering( string $failure ) :void {
-		switch ( $failure ) {
-			case 'get':
-				Functions\when( 'get_transient' )->alias( static function () {
-					throw new \RuntimeException( 'get failed' );
-				} );
-				Functions\when( 'set_transient' )->justReturn( true );
-				break;
-
-			case 'set':
-				Functions\when( 'get_transient' )->justReturn( false );
-				Functions\when( 'set_transient' )->alias( static function () {
-					throw new \RuntimeException( 'set failed' );
-				} );
-				break;
-
-			case 'delete':
-				Functions\when( 'get_transient' )->justReturn( [
-					'counts'    => [ 'invalid' => 1 ],
-					'total'     => 1,
-					'is_capped' => false,
-				] );
-				Functions\when( 'delete_transient' )->alias( static function () {
-					throw new \RuntimeException( 'delete failed' );
-				} );
-				Functions\when( 'set_transient' )->justReturn( true );
-				break;
-		}
-
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, false, $counts, new AdminBarScanSummaryCache() );
-
-		$adminBar = $this->buildAdminBar();
-
-		$this->assertCount( 1, $this->topLevelNodes( $adminBar ) );
-		$this->assertSame( [], $this->scanChildNodeIds( $adminBar ) );
-	}
-
-	public static function transientFailureProvider() :array {
-		return [
-			'get'    => [ 'get' ],
-			'set'    => [ 'set' ],
-			'delete' => [ 'delete' ],
-		];
 	}
 
 	public function test_admin_bar_renders_recent_users_on_security_admin_plugin_pages() :void {
@@ -412,9 +242,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 				'user_login'    => 'operator',
 			],
 		] );
-		$cache = new AdminBarSummaryCacheSpy( $this->emptySummary() );
-		$counts = new AdminBarCountsSpy( $this->emptySummary() );
-		$this->installController( true, true, $counts, $cache, $usersDb );
+		$this->installController( true, true, [], $usersDb );
 
 		$adminBar = $this->buildAdminBar();
 
@@ -434,8 +262,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 				'user_login'    => $markup,
 			],
 		] );
-		$this->installController( true, true, new AdminBarCountsSpy( $this->emptySummary() ),
-			new AdminBarSummaryCacheSpy( $this->emptySummary() ), $usersDb );
+		$this->installController( true, true, [], $usersDb );
 
 		// The admin bar prints node titles as HTML.
 		$title = $this->nodeById( $this->buildAdminBar(), 'shield-meta-7' )[ 'title' ];
@@ -452,9 +279,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 				'user_login'    => 'operator',
 			],
 		] );
-		$cache = new AdminBarSummaryCacheSpy( null );
-		$counts = new AdminBarCountsSpy( $this->boundedSummary() );
-		$this->installController( true, false, $counts, $cache, $usersDb );
+		$this->installController( true, false, [], $usersDb, null );
 
 		$adminBar = $this->buildAdminBar();
 
@@ -546,14 +371,14 @@ class AdminBarMenuTest extends BaseUnitTest {
 	}
 
 	/**
+	 * @param list<array{key:string,count:int}> $scanRows the Actions Queue's scan rows
 	 * @param array{critical:int,todo:int}|null $attentionCounts what the plugin's own pages count out as needing
 	 *                                                           attention; null where it must never be asked for
 	 */
 	private function installController(
 		bool $isPluginAdmin,
 		bool $isPluginAdminPageRequest,
-		AdminBarCountsSpy $counts,
-		?object $cache = null,
+		array $scanRows,
 		?AdminBarUsersDbSpy $usersDb = null,
 		?array $attentionCounts = [ 'critical' => 0, 'todo' => 0 ]
 	) :void {
@@ -563,27 +388,17 @@ class AdminBarMenuTest extends BaseUnitTest {
 			'service_wpusers' => new AdminBarUsersServiceSpy(),
 		] );
 
-		$controller = new class( $isPluginAdmin, $isPluginAdminPageRequest, $counts, $cache, $attentionCounts ) extends Controller {
+		$controller = new class( $isPluginAdmin, $isPluginAdminPageRequest, new AdminBarSiteQuerySpy( $scanRows, $attentionCounts ) ) extends Controller {
 			public UnitTestPluginUrls $plugin_urls;
 			public object $comps;
 			public object $db_con;
 			public object $labels;
 			private bool $pluginAdmin;
 			private bool $pluginAdminPageRequest;
-			private AdminBarCountsSpy $counts;
-			private object $cache;
 
-			public function __construct(
-				bool $pluginAdmin,
-				bool $pluginAdminPageRequest,
-				AdminBarCountsSpy $counts,
-				?object $cache,
-				?array $attentionCounts
-			) {
+			public function __construct( bool $pluginAdmin, bool $pluginAdminPageRequest, AdminBarSiteQuerySpy $siteQuery ) {
 				$this->pluginAdmin = $pluginAdmin;
 				$this->pluginAdminPageRequest = $pluginAdminPageRequest;
-				$this->counts = $counts;
-				$this->cache = $cache ?? new AdminBarSummaryCacheSpy( null );
 				$this->plugin_urls = new UnitTestPluginUrls();
 				$this->labels = (object)[ 'Name' => 'Shield' ];
 				$this->db_con = (object)[
@@ -591,38 +406,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 					'ips'       => new AdminBarTableSpy( 'shield_ips' ),
 				];
 				$this->comps = (object)[
-					'site_query' => new class( $attentionCounts ) {
-						private ?array $attentionCounts;
-
-						public function __construct( ?array $attentionCounts ) {
-							$this->attentionCounts = $attentionCounts;
-						}
-
-						public function attentionCounts() :array {
-							if ( $this->attentionCounts === null ) {
-								throw new \LogicException( 'What needs attention was worked out where only the scan count should be.' );
-							}
-							return $this->attentionCounts;
-						}
-					},
-					'scans' => new class( $this->counts, $this->cache ) {
-						private AdminBarCountsSpy $counts;
-						private object $cache;
-
-						public function __construct( AdminBarCountsSpy $counts, object $cache ) {
-							$this->counts = $counts;
-							$this->cache = $cache;
-						}
-
-						public function getScanResultsCount() :AdminBarCountsSpy {
-							$this->counts->loadCalls++;
-							return $this->counts;
-						}
-
-						public function getAdminBarScanSummaryCache() :object {
-							return $this->cache;
-						}
-					},
+					'site_query' => $siteQuery,
 				];
 			}
 
@@ -648,10 +432,8 @@ class AdminBarMenuTest extends BaseUnitTest {
 	 */
 	private function installGateEnvironment(
 		bool $showMenu,
-		AdminBarCountsSpy $counts,
-		AdminBarSummaryCacheSpy $cache,
 		array $dashboardDisplay = [ EnumDashboardDisplay::NOTICES, EnumDashboardDisplay::ADMIN_BAR, EnumDashboardDisplay::DASHBOARD_WIDGET ]
-	) :void {
+	) :AdminBarSiteQuerySpy {
 		Functions\expect( 'apply_filters' )
 			->once()
 			->with( 'shield/show_admin_bar_menu', \in_array( EnumDashboardDisplay::ADMIN_BAR, $dashboardDisplay, true ) )
@@ -661,12 +443,13 @@ class AdminBarMenuTest extends BaseUnitTest {
 			'service_wpusers' => new AdminBarGateUsersSpy(),
 		] );
 
-		$controller = new class( $counts, $cache, $dashboardDisplay ) extends Controller {
+		$siteQuery = new AdminBarSiteQuerySpy( [], null );
+		$controller = new class( $siteQuery, $dashboardDisplay ) extends Controller {
 			public object $comps;
 			public object $opts;
 			public object $this_req;
 
-			public function __construct( AdminBarCountsSpy $counts, AdminBarSummaryCacheSpy $cache, array $dashboardDisplay ) {
+			public function __construct( AdminBarSiteQuerySpy $siteQuery, array $dashboardDisplay ) {
 				$this->this_req = (object)[
 					'is_force_off' => false,
 					'wp_is_ajax'   => false,
@@ -684,24 +467,7 @@ class AdminBarMenuTest extends BaseUnitTest {
 				};
 				$this->comps = (object)[
 					'opts_lookup' => new OptsLookup(),
-					'scans' => new class( $counts, $cache ) {
-						private AdminBarCountsSpy $counts;
-						private AdminBarSummaryCacheSpy $cache;
-
-						public function __construct( AdminBarCountsSpy $counts, AdminBarSummaryCacheSpy $cache ) {
-							$this->counts = $counts;
-							$this->cache = $cache;
-						}
-
-						public function getScanResultsCount() :AdminBarCountsSpy {
-							$this->counts->loadCalls++;
-							return $this->counts;
-						}
-
-						public function getAdminBarScanSummaryCache() :AdminBarSummaryCacheSpy {
-							return $this->cache;
-						}
-					},
+					'site_query'  => $siteQuery,
 				];
 			}
 
@@ -711,44 +477,22 @@ class AdminBarMenuTest extends BaseUnitTest {
 		};
 
 		PluginControllerInstaller::install( $controller );
+		return $siteQuery;
 	}
 
-	private function exactSummary() :array {
-		return [
-			'counts'    => [
-				'malware'           => 2,
-				'wp_files'          => 1,
-				'plugin_files'      => 0,
-				'theme_files'       => 0,
-				'abandoned'         => 0,
-				'vulnerable_assets' => 3,
-			],
-			'total'     => 6,
-			'is_capped' => false,
-		];
-	}
-
-	private function emptySummary() :array {
-		return [
-			'counts'    => [
-				'malware'           => 0,
-				'wp_files'          => 0,
-				'plugin_files'      => 0,
-				'theme_files'       => 0,
-				'abandoned'         => 0,
-				'vulnerable_assets' => 0,
-			],
-			'total'     => 0,
-			'is_capped' => false,
-		];
-	}
-
-	private function boundedSummary() :array {
-		return [
-			'counts'    => [],
-			'total'     => 99,
-			'is_capped' => true,
-		];
+	/**
+	 * @param array<string,int> $counts by scan row key
+	 * @return list<array{key:string,count:int}>
+	 */
+	private function scanRows( array $counts ) :array {
+		$rows = [];
+		foreach ( $counts as $key => $count ) {
+			$rows[] = [
+				'key'   => $key,
+				'count' => $count,
+			];
+		}
+		return $rows;
 	}
 }
 
@@ -765,91 +509,34 @@ class AdminBarGateUsersSpy extends Users {
 	}
 }
 
-class AdminBarCountsSpy {
+class AdminBarSiteQuerySpy {
 
-	public int $loadCalls = 0;
-
-	/**
-	 * @var list<bool>
-	 */
-	public array $forceExactArgs = [];
+	public int $scanStateCalls = 0;
 
 	/**
-	 * @param array{
-	 *   counts:array<string,int>,
-	 *   total:int,
-	 *   is_capped:bool
-	 * } $summary
+	 * @var list<array{key:string,count:int}>
 	 */
-	private array $summary;
+	private array $scanRows;
 
-	public function __construct( array $summary ) {
-		$this->summary = $summary;
+	private ?array $attentionCounts;
+
+	public function __construct( array $scanRows, ?array $attentionCounts ) {
+		$this->scanRows = $scanRows;
+		$this->attentionCounts = $attentionCounts;
 	}
 
-	public function adminBarScanSummary( bool $forceExact = false ) :array {
-		$this->forceExactArgs[] = $forceExact;
-		return $this->summary;
-	}
-}
-
-class AdminBarSummaryCacheSpy {
-
-	public int $readCalls = 0;
-
-	public int $refreshCalls = 0;
-
-	public int $readBoundedCalls = 0;
-
-	public int $storeBoundedCalls = 0;
-
-	public bool $acceptBoundedStore = true;
-
-	public ?array $storedBoundedSummary = null;
-
-	private ?array $readSummary;
-
-	private ?array $refreshSummary;
-
-	private ?array $boundedReadSummary;
-
-	/**
-	 * @param array{
-	 *   counts:array<string,int>,
-	 *   total:int,
-	 *   is_capped:bool
-	 * }|null $readSummary
-	 */
-	public function __construct(
-		?array $readSummary,
-		?array $refreshSummary = null,
-		?array $boundedReadSummary = null
-	) {
-		$this->readSummary = $readSummary;
-		$this->refreshSummary = $refreshSummary;
-		$this->boundedReadSummary = $boundedReadSummary;
+	public function scanState() :array {
+		$this->scanStateCalls++;
+		return [
+			'rows' => $this->scanRows,
+		];
 	}
 
-	public function read() :?array {
-		$this->readCalls++;
-		return $this->readSummary;
-	}
-
-	public function refresh( AdminBarCountsSpy $counts ) :?array {
-		unset( $counts );
-		$this->refreshCalls++;
-		return $this->refreshSummary ?? $this->readSummary;
-	}
-
-	public function readBounded() :?array {
-		$this->readBoundedCalls++;
-		return $this->boundedReadSummary;
-	}
-
-	public function storeBounded( array $summary ) :?array {
-		$this->storeBoundedCalls++;
-		$this->storedBoundedSummary = $summary;
-		return $this->acceptBoundedStore ? $summary : null;
+	public function attentionCounts() :array {
+		if ( $this->attentionCounts === null ) {
+			throw new \LogicException( 'What needs attention was worked out where only the scan count should be.' );
+		}
+		return $this->attentionCounts;
 	}
 }
 

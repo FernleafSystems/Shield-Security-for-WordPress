@@ -34,10 +34,16 @@ class ActionsQueueLandingSectionsBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'Plugins with scan results', $critical[ 'boxes' ][ 1 ][ 'heading' ] );
 		$this->assertCount( 2, $critical[ 'boxes' ][ 1 ][ 'entries' ] );
 		$this->assertFalse( $critical[ 'boxes' ][ 1 ][ 'collapsible' ] );
+		// Each box's heading counts what its groups add to the lane: two plugins, whatever their files.
+		$this->assertSame( [ 3, 2 ], \array_column( $critical[ 'boxes' ], 'count' ) );
 		$this->assertSame(
-			// The folded summary follows the order of the boxes, not the order the groups came in.
-			[ [ 'label' => 'PHP Malware', 'count' => 3 ], [ 'label' => 'Plugin A', 'count' => 1 ], [ 'label' => 'Plugin B', 'count' => 2 ] ],
-			$critical[ 'breakdown' ]
+			// The folded summary is the boxes, in their order, with their counts.
+			[ 3, 2 ],
+			\array_column( $critical[ 'breakdown' ], 'count' )
+		);
+		$this->assertSame(
+			\array_column( $critical[ 'boxes' ], 'heading' ),
+			\array_column( $critical[ 'breakdown' ], 'label' )
 		);
 	}
 
@@ -271,9 +277,10 @@ class ActionsQueueLandingSectionsBuilderTest extends BaseUnitTest {
 		$groups = [
 			'critical' => $this->layer( 'critical', [
 				$this->section( [
-					$this->group( 'plugins:a', 'Plugin A', 'critical', [ 'item_count' => 1 ] ),
-					$this->group( 'malware', 'PHP Malware', 'critical', [ 'item_count' => 3 ] ),
-					$this->group( 'plugins:b', 'Plugin B', 'warning', [ 'item_count' => 2 ] ),
+					// Each plugin counts once, whatever its files; each malware result counts.
+					$this->group( 'plugins:a', 'Plugin A', 'critical', [ 'item_count' => 1, 'queue_count' => 1 ] ),
+					$this->group( 'malware', 'PHP Malware', 'critical', [ 'item_count' => 3, 'queue_count' => 3 ] ),
+					$this->group( 'plugins:b', 'Plugin B', 'warning', [ 'item_count' => 2, 'queue_count' => 1 ] ),
 					$this->group( 'vulnerabilities', 'Vulnerabilities', 'neutral', [ 'is_pro_upsell' => true ] ),
 				] ),
 			], [
@@ -357,6 +364,7 @@ class ActionsQueueLandingSectionsBuilderTest extends BaseUnitTest {
 			'key'                => $key,
 			'label'              => $label,
 			'item_count'         => 0,
+			'queue_count'        => 0,
 			'status'             => $status,
 			'status_label'       => '',
 			'icon_class'         => '',

@@ -57,8 +57,10 @@ class UserPasswordHandler {
 	}
 
 	public function onWpLoaded() {
-		if ( is_admin() && !Services::WpGeneral()->isAjax() && !Services::Request()->isPost()
-			 && Services::WpUsers()->isUserLoggedIn() ) {
+		// WP-CLI runs some commands as admin requests with an administrator logged in, and a redirect would end the
+		// command without its output.
+		if ( is_admin() && !Services::WpGeneral()->isAjax() && !Services::WpGeneral()->isWpCli()
+			 && !Services::Request()->isPost() && Services::WpUsers()->isUserLoggedIn() ) {
 			$this->processExpiredPassword();
 			$this->processFailedCheckPassword();
 		}

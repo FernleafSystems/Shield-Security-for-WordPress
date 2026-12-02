@@ -36,6 +36,8 @@ class CaptureRedirectsTest extends BaseUnitTest {
 	private Request $request;
 	private RedirectCaptureResponse $responseCapture;
 	private bool $isAjax = false;
+	private bool $isWpCli = false;
+	private RedirectCaptureOptions $opts;
 
 	protected function setUp() :void {
 		parent::setUp();
@@ -78,11 +80,13 @@ class CaptureRedirectsTest extends BaseUnitTest {
 		ServicesState::installItems( [
 			'service_request'  => $this->request,
 			'service_response' => $this->responseCapture,
-			'service_wpgeneral'=> new class( fn() :bool => $this->isAjax ) extends General {
+			'service_wpgeneral'=> new class( fn() :bool => $this->isAjax, fn() :bool => $this->isWpCli ) extends General {
 				private \Closure $isAjaxRequest;
+				private \Closure $isWpCliRequest;
 
-				public function __construct( \Closure $isAjaxRequest ) {
+				public function __construct( \Closure $isAjaxRequest, \Closure $isWpCliRequest ) {
 					$this->isAjaxRequest = $isAjaxRequest;
+					$this->isWpCliRequest = $isWpCliRequest;
 				}
 
 				public function getUrl_AdminPage( string $page = '', bool $networkAdmin = false ) :string {
@@ -91,6 +95,10 @@ class CaptureRedirectsTest extends BaseUnitTest {
 
 				public function isAjax() :bool {
 					return ( $this->isAjaxRequest )();
+				}
+
+				public function isWpCli() :bool {
+					return ( $this->isWpCliRequest )();
 				}
 			},
 		] );
@@ -113,7 +121,16 @@ class CaptureRedirectsTest extends BaseUnitTest {
 			],
 		];
 		$controller->plugin_urls = new PluginURLs();
-		$controller->comps = (object)[ 'zones' => new SecurityZonesCon() ];
+		$controller->comps = (object)[
+			'zones'       => new SecurityZonesCon(),
+			'opts_lookup' => new class {
+				public function getActivatedPeriod() :int {
+					return 5;
+				}
+			},
+		];
+		$this->opts = new RedirectCaptureOptions();
+		$controller->opts = $this->opts;
 
 		PluginControllerInstaller::install( $controller );
 	}
@@ -224,6 +241,37 @@ class CaptureRedirectsTest extends BaseUnitTest {
 		$this->request->query = [ 'page' => 'icwp-wpsf-reports', 'nav_sub' => 'charts' ];
 		( new CaptureRedirects() )->run();
 		$this->assertSame( '', $this->responseCapture->redirectTo );
+	}
+
+	public function test_first_admin_request_after_activation_lands_on_the_dashboard() :void {
+		( new CaptureRedirects() )->run();
+		$this->assertSame( ( new PluginURLs() )->adminHome(), $this->responseCapture->redirectTo );
+		$this->assertGreaterThan( 0, $this->opts->optGet( 'last_wizard_redirect_at' ) );
+	}
+
+	public function test_wp_cli_admin_request_after_activation_is_not_redirected() :void {
+		$this->isWpCli = true;
+		( new CaptureRedirects() )->run();
+		$this->assertSame( '', $this->responseCapture->redirectTo );
+		$this->assertSame( 0, $this->opts->optGet( 'last_wizard_redirect_at' ) );
+	}
+}
+
+class RedirectCaptureOptions {
+
+	private array $values = [ 'last_wizard_redirect_at' => 0 ];
+
+	public function optGet( string $key ) {
+		return $this->values[ $key ] ?? null;
+	}
+
+	public function optSet( string $key, $value ) :self {
+		$this->values[ $key ] = $value;
+		return $this;
+	}
+
+	public function store() :self {
+		return $this;
 	}
 }
 

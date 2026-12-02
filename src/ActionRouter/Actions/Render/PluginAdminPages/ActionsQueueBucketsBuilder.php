@@ -315,8 +315,8 @@ class ActionsQueueBucketsBuilder {
 		switch ( $groupKey ) {
 			case 'vulnerabilities':
 				return \sprintf(
-					/* translators: %s: number of vulnerabilities */
-					_n( '%s vulnerability', '%s vulnerabilities', $count, 'wp-simple-firewall' ),
+					/* translators: %s: number of vulnerable plugins and themes */
+					_n( '%s vulnerable asset', '%s vulnerable assets', $count, 'wp-simple-firewall' ),
 					$count
 				);
 
@@ -335,30 +335,27 @@ class ActionsQueueBucketsBuilder {
 				);
 
 			case 'wordpress':
-				return \sprintf(
-					/* translators: %s: number of WordPress file issues */
-					_n( '%s WordPress file issue', '%s WordPress file issues', $count, 'wp-simple-firewall' ),
-					$count
-				);
+				// Counted once, however many files changed: the box itself says how many.
+				return __( 'WordPress core files changed', 'wp-simple-firewall' );
 
 			case 'plugins':
 				return \sprintf(
-					/* translators: %s: number of plugin file issues */
-					_n( '%s plugin file issue', '%s plugin file issues', $count, 'wp-simple-firewall' ),
+					/* translators: %s: number of plugins with changed files */
+					_n( '%s plugin with changed files', '%s plugins with changed files', $count, 'wp-simple-firewall' ),
 					$count
 				);
 
 			case 'themes':
 				return \sprintf(
-					/* translators: %s: number of theme file issues */
-					_n( '%s theme file issue', '%s theme file issues', $count, 'wp-simple-firewall' ),
+					/* translators: %s: number of themes with changed files */
+					_n( '%s theme with changed files', '%s themes with changed files', $count, 'wp-simple-firewall' ),
 					$count
 				);
 
 			case 'malware':
 				return \sprintf(
 					/* translators: %s: number of malware detections */
-					_n( '%s malware detection', '%s malware detections', $count, 'wp-simple-firewall' ),
+					_n( '%s potential malware detection', '%s potential malware detections', $count, 'wp-simple-firewall' ),
 					$count
 				);
 

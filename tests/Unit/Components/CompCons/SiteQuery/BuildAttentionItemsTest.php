@@ -193,8 +193,6 @@ class BuildAttentionItemsTest extends BaseUnitTest {
 						'target'   => '',
 					],
 				],
-				'tabs'               => [],
-				'rail_accent_status' => 'warning',
 			]
 		) )->build();
 

@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
  *   definition_key:string,
  *   label:string,
  *   item_count:int,
+ *   queue_count?:int,
  *   status:string,
  *   narrative:string,
  *   detail_shell:'asset_cards'|'direct_table'|'maintenance',
@@ -138,6 +139,7 @@ class ActionsQueueGroupContractBuilder {
 			'key'                 => $groupKey,
 			'label'               => $definition[ 'label' ],
 			'item_count'          => 0,
+			'queue_count'         => 0,
 			'status'              => 'good',
 			'status_label'        => $this->standardStatusLabel( 'good' ),
 			'icon_class'          => $definition[ 'icon_class' ],
@@ -203,6 +205,7 @@ class ActionsQueueGroupContractBuilder {
 			'key'                 => $groupKey,
 			'label'               => $metadata[ 'title' ],
 			'item_count'          => 0,
+			'queue_count'         => 0,
 			'status'              => 'good',
 			'status_label'        => $this->standardStatusLabel( 'good' ),
 			'icon_class'          => $metadata[ 'icon_class' ],
@@ -317,7 +320,10 @@ class ActionsQueueGroupContractBuilder {
 		return [
 			'key'                 => $seed[ 'key' ],
 			'label'               => $seed[ 'label' ],
+			// What's inside it, such as files to look at, for its own text and link.
 			'item_count'          => $seed[ 'item_count' ],
+			// What it adds to the queue's counts: one for a plugin or theme, or for WordPress's core files.
+			'queue_count'         => $seed[ 'queue_count' ] ?? $seed[ 'item_count' ],
 			'status'              => $seed[ 'status' ],
 			'status_label'        => $seed[ 'status_label_override' ] ?? $this->standardStatusLabel( $seed[ 'status' ] ),
 			'icon_class'          => $iconClass,
@@ -387,7 +393,7 @@ class ActionsQueueGroupContractBuilder {
 			case 'malware':
 				return \sprintf(
 					/* translators: %s: number of suspected malware results */
-					_n( '%s suspected malware result needs review.', '%s suspected malware results need review.', $itemCount, 'wp-simple-firewall' ),
+					_n( '%s potential malware result needs review.', '%s potential malware results need review.', $itemCount, 'wp-simple-firewall' ),
 					$itemCount
 				);
 
