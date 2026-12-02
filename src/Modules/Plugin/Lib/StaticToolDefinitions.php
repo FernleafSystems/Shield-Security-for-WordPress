@@ -144,6 +144,15 @@ class StaticToolDefinitions {
 				'show_in_search' => true,
 			],
 			[
+				// Not in search: it's listed only where linking is switched on.
+				'id'           => 'tool_central',
+				'title'        => __( 'Shield Central', 'wp-simple-firewall' ),
+				'icon'         => 'link-45deg',
+				'nav'          => PluginNavs::NAV_TOOLS,
+				'subnav'       => PluginNavs::SUBNAV_TOOLS_CENTRAL,
+				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+			],
+			[
 				'id'           => 'tool_guidedsetup',
 				// Named as the guide it opens is named everywhere else.
 				'title'        => __( 'Setup Guide', 'wp-simple-firewall' ),

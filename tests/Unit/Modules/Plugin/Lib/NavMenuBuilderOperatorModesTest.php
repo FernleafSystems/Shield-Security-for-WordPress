@@ -271,6 +271,9 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertIsArray( $centralTool );
 		$this->assertTrue( $centralTool[ 'active' ] );
 		$this->assertNotSame( '', $centralTool[ 'href' ] );
+
+		$this->installController();
+		$this->assertNotContains( $centralSlug, \array_column( $this->createBuilder()->build()[ 'tool_items' ], 'slug' ) );
 	}
 
 	public function test_whitelabel_hides_home_connect_items() :void {
