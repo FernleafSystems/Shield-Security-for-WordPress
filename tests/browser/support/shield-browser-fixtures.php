@@ -2,6 +2,10 @@
 
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrowserFixtureRegistry;
 
+\add_filter( 'shield/central/enabled', static function ( bool $enabled ) :bool {
+	return $enabled || (bool)\get_option( 'shield_browser_fixture_central_enabled', false );
+} );
+
 \add_action( 'after_setup_theme', static function () :void {
 	$timing = \get_option( 'shield_browser_notbot_timing', false );
 	if ( $timing !== false && \function_exists( 'shield_security_get_plugin' ) ) {
@@ -277,6 +281,7 @@ function shield_browser_fixture_allowed_actions() :array {
 	return [
 		'__all__' => [ 'cleanup' ],
 		'actions-queue' => [ 'seed', 'cleanup', 'inspect' ],
+		'central' => [ 'reset', 'issue-token', 'revoke-connection', 'inspect', 'cleanup' ],
 		'scan-progress' => [ 'render' ],
 		'dashboard-activity' => [ 'seed', 'cleanup' ],
 		'dashboard-defaults' => [ 'seed', 'cleanup', 'inspect', 'reset-defaults', 'prepare-actions-all-clear', 'prepare-maintenance-warning' ],
@@ -311,6 +316,7 @@ function shield_browser_fixture_require_helpers() :void {
 		'tests/Helpers/ActionRouter/PluginAdminRouteRuntime.php',
 		'tests/Helpers/ActionRouter/ActionsQueueRuntimeProbe.php',
 		'tests/Helpers/ActionRouter/ActionsQueueFixtureBuilder.php',
+		'tests/Helpers/ActionRouter/CentralFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/RawOptionStoreSnapshot.php',
 		'tests/Helpers/ActionRouter/DashboardActivityFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/DashboardDefaultsFixtureBuilder.php',
