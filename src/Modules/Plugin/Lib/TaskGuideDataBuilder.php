@@ -62,9 +62,9 @@ class TaskGuideDataBuilder {
 					[
 						$this->buildNodeChoice( 'manage_ip_access', __( 'Manage IP access', 'wp-simple-firewall' ), 'bi bi-shield-lock', 'ip_access' ),
 						$this->buildNodeChoice( 'run_or_review_scans', __( 'Run or review scans', 'wp-simple-firewall' ), 'bi bi-clipboard2-pulse', 'scans' ),
-						$this->buildNodeChoice( 'investigate', __( 'Investigate an issue', 'wp-simple-firewall' ), 'bi bi-search', 'investigate' ),
-						$this->buildNodeChoice( 'configure', __( 'Configure the plugin', 'wp-simple-firewall' ), 'bi bi-sliders', 'configure' ),
-						$this->buildNodeChoice( 'view_reports', __( 'View reports', 'wp-simple-firewall' ), 'bi bi-bar-chart-line', 'reports' ),
+						$this->buildNodeChoice( 'investigate', __( 'Investigate an issue', 'wp-simple-firewall' ), $this->modeIconClass( PluginNavs::MODE_INVESTIGATE ), 'investigate' ),
+						$this->buildNodeChoice( 'configure', __( 'Configure the plugin', 'wp-simple-firewall' ), $this->modeIconClass( PluginNavs::MODE_CONFIGURE ), 'configure' ),
+						$this->buildNodeChoice( 'view_reports', __( 'View reports', 'wp-simple-firewall' ), $this->modeIconClass( PluginNavs::MODE_REPORTS ), 'reports' ),
 					]
 				),
 				$this->buildNode(
@@ -129,6 +129,13 @@ class TaskGuideDataBuilder {
 			'title'   => $title,
 			'choices' => $choices,
 		];
+	}
+
+	/**
+	 * A choice that leads into a mode shows the mode's own icon.
+	 */
+	private function modeIconClass( string $mode ) :string {
+		return self::con()->svgs->iconClass( PluginNavs::modeIcon( $mode ) );
 	}
 
 	/**

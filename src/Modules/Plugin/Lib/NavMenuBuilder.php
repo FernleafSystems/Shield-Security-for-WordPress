@@ -125,7 +125,6 @@ class NavMenuBuilder {
 			];
 			if ( $mode === PluginNavs::MODE_ACTIONS ) {
 				$queue = $this->buildActionsQueueState( $actionsSummary );
-				$item[ 'img' ] = $queue[ 'icon_class' ];
 				$item[ 'data' ] = [
 					'queue-status' => $queue[ 'status' ],
 				];
@@ -134,6 +133,16 @@ class NavMenuBuilder {
 			$items[] = $item;
 		}
 		return $items;
+	}
+
+	/**
+	 * A mode's icon as its sidebar item shows it, for anywhere else that names the mode alongside the sidebar: the
+	 * Actions Queue's follows the queue's state.
+	 */
+	public function modeIconClass( string $mode ) :string {
+		return $mode === PluginNavs::MODE_ACTIONS
+			? $this->buildActionsQueueNavState()[ 'icon_class' ]
+			: self::con()->svgs->iconClass( PluginNavs::modeIcon( $mode ) );
 	}
 
 	/**
@@ -186,25 +195,6 @@ class NavMenuBuilder {
 			'active'       => false,
 			'classes'      => [ 'sidebar-task-guide-link' ],
 		];
-	}
-
-	private function modeIconClass( string $mode ) :string {
-		switch ( $mode ) {
-			case PluginNavs::MODE_ACTIONS:
-				$icon = 'exclamation-triangle-fill';
-				break;
-			case PluginNavs::MODE_INVESTIGATE:
-				$icon = 'search';
-				break;
-			case PluginNavs::MODE_REPORTS:
-				$icon = 'bar-chart-line';
-				break;
-			case PluginNavs::MODE_CONFIGURE:
-			default:
-				$icon = 'sliders';
-				break;
-		}
-		return self::con()->svgs->iconClass( $icon );
 	}
 
 	/**

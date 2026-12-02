@@ -1575,6 +1575,15 @@ html.shield-results-overlay-open {
 	}
 }
 
+// Beside each file's name, a padlock: green when the file is locked, red when it isn't yet.
+.actions-queue-file-tab__lock {
+	color: #d63638;
+
+	&.is-locked {
+		color: #008a20;
+	}
+}
+
 // The tab says which file this is, so its panel needs no card, title or close button.
 .actions-queue-file-panel.card[data-mode-panel="1"] {
 	background: none;

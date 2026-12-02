@@ -60,7 +60,13 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
  *   enable_dialog_json:string,
  *   actions:list<QueueAssetAction>,
  *   table:array<string,mixed>,
- *   explanation:string
+ *   explanation:string,
+ *   lock:FileLockerTabLock
+ * }
+ * @phpstan-type FileLockerTabLock array{
+ *   is_locked:bool,
+ *   icon_class:string,
+ *   label:string
  * }
  * @phpstan-import-type PendingFileLockDisplay from GetPendingFileLockDisplays
  * @phpstan-import-type FileLockCandidateDisplay from GetFileLockCandidateDisplays
@@ -706,10 +712,24 @@ class ScansResultsViewBuilder {
 			'meta_text'          => $path,
 			// Why a file is worth locking only helps before it's locked.
 			'explanation'        => '',
+			'lock'               => $this->fileLockerTabLock( true ),
 			'render_action'      => $this->buildAjaxRenderActionData( ScansFileLockerDiff::class, [
 				'rid' => $rid,
 			] ),
 		] );
+	}
+
+	/**
+	 * Each critical file's tab shows a padlock beside its name, so which files are locked shows without opening them.
+	 * A file whose first lock is still being created isn't locked yet.
+	 * @return FileLockerTabLock
+	 */
+	private function fileLockerTabLock( bool $isLocked ) :array {
+		return [
+			'is_locked'  => $isLocked,
+			'icon_class' => $isLocked ? 'bi bi-lock-fill' : 'bi bi-unlock-fill',
+			'label'      => $isLocked ? __( 'Locked', 'wp-simple-firewall' ) : __( 'Not locked', 'wp-simple-firewall' ),
+		];
 	}
 
 	/**
@@ -745,6 +765,7 @@ class ScansResultsViewBuilder {
 			'stat_text'          => __( 'Initial lock is still being created.', 'wp-simple-firewall' ),
 			'meta_text'          => $path,
 			'explanation'        => '',
+			'lock'               => $this->fileLockerTabLock( false ),
 			'body_notice'        => __( 'Shield is still creating the first lock for this file. Check back in about a minute for the full lock details.', 'wp-simple-firewall' ),
 		] );
 	}
@@ -768,6 +789,7 @@ class ScansResultsViewBuilder {
 			'stat_text'          => __( 'This file is not currently protected.', 'wp-simple-firewall' ),
 			'meta_text'          => $path,
 			'explanation'        => ( new FileLockExplanations() )->forFileKey( $fileKey ),
+			'lock'               => $this->fileLockerTabLock( false ),
 			'enable_dialog_json' => ( new ProtectionEnableDialogBuilder() )->forFile( $fileKey, $path ),
 		] );
 	}

@@ -239,6 +239,27 @@ class PluginNavs {
 	}
 
 	/**
+	 * Each mode's icon, wherever the mode is named: the sidebar, the dashboard's cards, and the mode's own pages.
+	 * The Actions Queue shows its queue's state instead, wherever that's known (NavMenuBuilder::modeIconClass()).
+	 */
+	public static function modeIcon( string $mode ) :string {
+		switch ( self::sanitizeOperatorMode( $mode ) ) {
+			case self::MODE_ACTIONS:
+				return 'exclamation-triangle-fill';
+
+			case self::MODE_INVESTIGATE:
+				return 'search';
+
+			case self::MODE_REPORTS:
+				return 'bar-chart-line';
+
+			case self::MODE_CONFIGURE:
+			default:
+				return 'sliders';
+		}
+	}
+
+	/**
 	 * Producer contract for Investigate landing subject definitions.
 	 * Internal consumers must rely on this shape directly and avoid inline defensive casts.
 	 *

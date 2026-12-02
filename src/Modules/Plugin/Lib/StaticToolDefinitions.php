@@ -183,7 +183,7 @@ class StaticToolDefinitions {
 			[
 				'id'           => 'tool_reports',
 				'title'        => __( 'Reports', 'wp-simple-firewall' ),
-				'icon'         => 'clipboard-data-fill',
+				'icon'         => PluginNavs::modeIcon( PluginNavs::MODE_REPORTS ),
 				'nav'          => PluginNavs::NAV_REPORTS,
 				'subnav'       => PluginNavs::SUBNAV_REPORTS_OVERVIEW,
 				'modes'        => [],

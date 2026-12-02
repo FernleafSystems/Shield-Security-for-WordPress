@@ -287,6 +287,7 @@ abstract class BaseRender extends BaseAction {
 				'aar_login_message'            => __( 'Enter your Security Admin PIN', 'wp-simple-firewall' ),
 				'aar_enter_access_key'         => __( 'Security Admin PIN', 'wp-simple-firewall' ),
 				'aar_unlock'                   => __( 'Unlock', 'wp-simple-firewall' ),
+				'aar_caps_lock'                => __( 'Caps Lock is currently switched on.', 'wp-simple-firewall' ),
 				'aar_forget_key'               => __( 'Forgotten PIN', 'wp-simple-firewall' ),
 
 				'offense' => __( 'offense', 'wp-simple-firewall' ),

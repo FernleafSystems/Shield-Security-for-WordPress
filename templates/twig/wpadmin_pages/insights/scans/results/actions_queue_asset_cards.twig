@@ -36,6 +36,8 @@
 							aria-expanded="false">
 						<i class="{{ item.icon_class }} actions-queue-file-tab__icon" aria-hidden="true"></i>
 						{{ item.title }}
+						<i class="{{ item.lock.icon_class }} actions-queue-file-tab__lock{{ item.lock.is_locked ? ' is-locked' : '' }}"
+						   role="img" aria-label="{{ item.lock.label|e('html_attr') }}"></i>
 					</button>
 				{% endfor %}
 			</div>
