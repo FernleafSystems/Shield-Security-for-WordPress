@@ -245,14 +245,6 @@ class NavMenuBuilder {
 			'is_action' => true,
 		];
 
-		$toolItemsById[ 'tool_central' ] = $this->buildToolItem(
-			PluginNavs::NAV_TOOLS.'-'.PluginNavs::SUBNAV_TOOLS_CENTRAL,
-			__( 'Shield Central', 'wp-simple-firewall' ),
-			'link-45deg',
-			self::con()->plugin_urls->adminTopNav( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_CENTRAL ),
-			$this->isCurrentRoute( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_CENTRAL )
-		);
-
 		// The setup guide opens in place when it's on the page, or by its link.
 		$toolItemsById[ 'tool_guidedsetup' ][ 'data' ] = [ 'setup-guide-open' => '1' ];
 
@@ -272,23 +264,20 @@ class NavMenuBuilder {
 	 * @return list<string>
 	 */
 	private function configureToolOrder() :array {
-		return \array_merge(
-			[
-				'tool_rules_manage',
-				'tool_rules_build',
-				'tool_lockdown',
-				'tool_importexport',
-				'tool_whitelabel',
-				'tool_loginhide',
-				'tool_integrations',
-			],
-			// Shield Central is listed only where linking is switched on.
-			self::con()->comps->central->isEnabled() ? [ 'tool_central' ] : [],
-			[
-				'tool_guidedsetup',
-				'tool_debug',
-			]
-		);
+		$order = [
+			'tool_rules_manage',
+			'tool_rules_build',
+			'tool_lockdown',
+			'tool_importexport',
+			'tool_whitelabel',
+			'tool_loginhide',
+			'tool_integrations',
+			'tool_central',
+			'tool_guidedsetup',
+			'tool_debug',
+		];
+		// Shield Central is listed only where linking is switched on.
+		return self::con()->comps->central->isEnabled() ? $order : \array_values( \array_diff( $order, [ 'tool_central' ] ) );
 	}
 
 	/**

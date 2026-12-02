@@ -21,15 +21,16 @@ export class CentralLink extends BaseAutoExecComponent {
 		( new AjaxService() )
 		.send( this._base_data.ajax.shield_central_create_pairing_token, false, true )
 		.then( ( resp ) => {
-			const code = resp?.data?.pairing_token;
-			if ( resp?.success && typeof code === 'string' && code.length > 0 ) {
-				this.showCode( page, button, code, resp.data.expires_at );
+			button.disabled = false;
+			if ( resp?.success ) {
+				this.showCode( page, button, resp.data.pairing_token, resp.data.expires_at );
 			}
 			else {
 				message.textContent = message.dataset.failed;
+				// Disabling the button dropped the keyboard's place on the page.
+				button.focus();
 			}
-		} )
-		.finally( () => button.disabled = false );
+		} );
 	}
 
 	showCode( page, button, code, expiresAt ) {

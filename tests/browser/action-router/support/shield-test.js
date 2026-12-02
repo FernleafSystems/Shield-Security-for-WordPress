@@ -264,9 +264,6 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 			async prepareDashboardMaintenanceWarningFixture() {
 				return runFixture( 'dashboard-defaults', 'prepare-maintenance-warning' );
 			},
-			/**
-			 * One offence recorded just now, so the dashboard has an activity stat to show.
-			 */
 			// Switches Central linking on for the site, with no connection or codes left over.
 			async withCentralFixture( runScenario ) {
 				try {
@@ -276,6 +273,9 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					await runFixture( 'central', 'cleanup' );
 				}
 			},
+			/**
+			 * One offence recorded just now, so the dashboard has an activity stat to show.
+			 */
 			async withDashboardActivityFixture( runScenario ) {
 				let seeded = false;
 				try {
