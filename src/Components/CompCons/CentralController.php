@@ -33,6 +33,13 @@ class CentralController {
 	}
 
 	/**
+	 * When the site was linked to Central, or 0 if it isn't.
+	 */
+	public function linkedAt() :int {
+		return (int)( ( new ConnectionStore() )->read()[ 'paired_at' ] ?? 0 );
+	}
+
+	/**
 	 * @return array{pairing_token:string, ttl_seconds:int, expires_at:string}
 	 */
 	public function issuePairingToken( int $ttlSeconds = self::PAIRING_TOKEN_TTL ) :array {

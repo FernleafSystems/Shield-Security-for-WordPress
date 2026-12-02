@@ -100,6 +100,18 @@ class CentralControllerTest extends BaseUnitTest {
 		$this->assertTrue( $central->pairBootstrap( $valid[ 'pairing_token' ], '' )[ 'success' ] );
 	}
 
+	public function test_linked_at_follows_the_stored_connection() :void {
+		\Brain\Monkey\Functions\when( 'rest_url' )->justReturn( 'https://shield.test/wp-json/' );
+		$central = new CentralController();
+		$this->assertSame( 0, $central->linkedAt() );
+
+		$connection = ( new ConnectionStore() )->create( 'site-uuid' );
+		$this->assertEqualsWithDelta( \time(), $central->linkedAt(), 5 );
+
+		( new ConnectionStore() )->delete( 'site-uuid', $connection[ 'connection_material' ] );
+		$this->assertSame( 0, $central->linkedAt() );
+	}
+
 	public function test_plugin_disabled_and_force_off_cannot_be_overridden_by_opt_in() :void {
 		$state = (object)[ 'enabled' => false ];
 		$request = (object)[ 'is_force_off' => false ];

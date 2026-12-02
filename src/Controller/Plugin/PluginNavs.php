@@ -64,6 +64,7 @@ class PluginNavs {
 	public const SUBNAV_TOOLS_WHITELABEL = 'whitelabel';
 	public const SUBNAV_TOOLS_LOGINHIDE = 'loginhide';
 	public const SUBNAV_TOOLS_SESSIONS = 'sessions';
+	public const SUBNAV_TOOLS_CENTRAL = 'central';
 	public const NAV_ZONES = 'zones';
 	public const SUBNAV_ZONES_OVERVIEW = 'overview';
 	public const NAV_ZONE_COMPONENTS = 'zone_components';
@@ -817,6 +818,7 @@ class PluginNavs {
 				self::SUBNAV_TOOLS_LOGINHIDE  => self::routeDefinition( PluginAdminPages\PageToolLoginHide::class ),
 				self::SUBNAV_TOOLS_DEBUG     => self::routeDefinition( PluginAdminPages\PageDebug::class, __( 'Debug Info', 'wp-simple-firewall' ) ),
 				self::SUBNAV_TOOLS_IMPORT    => self::routeDefinition( PluginAdminPages\PageImportExport::class ),
+				self::SUBNAV_TOOLS_CENTRAL   => self::routeDefinition( PluginAdminPages\PageToolCentral::class ),
 			],
 		];
 	}
