@@ -217,6 +217,71 @@
             ]
           }
         ]
+      },
+      {
+        "version":     "6",
+        "released_at": 1796215000,
+        "items":       [
+          {
+            "type":        "improved",
+            "title":       "Bot Signals on the Free Version",
+            "description": [
+              "Choose how Shield responds to every bot signal, including Invalid Usernames, Fake Web Crawler, 404 Detect, Link Cheese and Invalid Script Load: switch it off, log it, count it as an offense, or block the IP address straight away.",
+              "The Empty User Agents setting is removed, as it no longer had any effect."
+            ]
+          },
+          {
+            "type":        "improved",
+            "title":       "A Fuller Setup Guide",
+            "description": [
+              "The setup guide now has steps for two-factor login and refusing leaked passwords, and ends with a summary of what each step means for your site."
+            ]
+          },
+          {
+            "type":        "improved",
+            "title":       "Dashboard and Actions Queue",
+            "description": [
+              "The dashboard and the WordPress dashboard widget now show the same status, and ignored items no longer count as passing.",
+              "Every to-do opens a panel that explains what it checks and how to put it right.",
+              "Configure's warnings now appear as a to-do, and a to-do tells you when scans have stopped because your site can't connect to itself."
+            ]
+          },
+          {
+            "type":        "improved",
+            "title":       "Configure",
+            "description": [
+              "A new Protection level tab, and warnings rated Critical or Important.",
+              "On the free version, Pro-only settings are faded rather than flagged as problems.",
+              "Saving keeps your place on the page, and search finds the right setting first."
+            ]
+          },
+          {
+            "type":        "improved",
+            "title":       "IP Lookup and Two-Factor Login",
+            "description": [
+              "Search and IP lookup tell you plainly whether an IP address is blocked, with an Unblock button beside it.",
+              "The two-factor section of the profile page walks through setup step by step, and a mistyped authenticator code can be retried."
+            ]
+          },
+          {
+            "type":        "improved",
+            "title":       "Site-to-Site Sync",
+            "description": [
+              "Filter client sites by sync state, see why a sync ping failed, and settings fetches blocked by a firewall are retried."
+            ]
+          },
+          {
+            "type":        "fixed",
+            "title":       "Fewer Errors and General Improvements",
+            "description": [
+              "New installs are scanned within minutes.",
+              "SSL certificate warnings appear only in a certificate's last 3 days.",
+              "First-time default settings are no longer recorded as setting changes in the Activity Log.",
+              "Deleting Shield's data on deactivation now removes everything it stored.",
+              "Plus other smaller fixes and quality-of-life improvements."
+            ]
+          }
+        ]
       }
     ]
   },

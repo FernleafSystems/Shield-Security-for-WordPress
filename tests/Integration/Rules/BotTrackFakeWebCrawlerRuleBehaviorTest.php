@@ -52,7 +52,7 @@ class BotTrackFakeWebCrawlerRuleBehaviorTest extends ShieldIntegrationTestCase {
 		int $expectedOffenseCount,
 		bool $expectedBlock
 	) :void {
-		$this->enablePremiumCapabilities();
+		$this->disablePremiumCapabilities();
 		$this->prepareAnonymousRequest( 'facebookexternalhit/1.1', $mode );
 		$this->assertTrue( $this->evaluateFullRule() );
 
@@ -74,7 +74,7 @@ class BotTrackFakeWebCrawlerRuleBehaviorTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_fake_web_crawler_rule_does_not_match_disabled_or_bypassed_or_logged_in_requests() :void {
-		$this->enablePremiumCapabilities();
+		$this->disablePremiumCapabilities();
 
 		$this->prepareAnonymousRequest( 'facebookexternalhit/1.1', 'disabled' );
 		$this->assertFalse( $this->evaluateFullRule() );

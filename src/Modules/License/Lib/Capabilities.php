@@ -28,6 +28,10 @@ class Capabilities {
 		return $this->hasCap( 'custom_security_rules' );
 	}
 
+	/**
+	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Access to the bot
+	 * signal options is decided by their capability in the option spec.
+	 */
 	public function canBotsAdvancedBlocking() :bool {
 		return $this->hasCap( 'bots_advanced_blocking' );
 	}
@@ -193,7 +197,6 @@ class Capabilities {
 			'activity_logs_integrations',
 			'logs_retention_31',
 			'logs_retention_unlimited',
-			'bots_advanced_blocking',
 			'crowdsec_level_1',
 			'crowdsec_level_2',
 			'crowdsec_level_3',
