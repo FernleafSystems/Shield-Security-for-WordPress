@@ -18,6 +18,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Pro
 	Yubikey
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\TwoFactorMethodFacts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\PasskeyCompatibilityCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerInstaller;
 
@@ -89,9 +90,8 @@ class TwoFactorMethodFactsTest extends BaseUnitTest {
 	 * Nothing in Configure makes passkeys work on a server that can't use them, so they aren't a method there.
 	 */
 	public function test_passkeys_on_a_server_that_cannot_use_them_are_no_method() :void {
-		\Patchwork\redefine( 'function_exists', function ( $function ) {
-			return \ltrim( (string)$function, '\\' ) === 'extension_loaded' ? false : \Patchwork\relay();
-		} );
+		// The check itself differs by PHP version, so the server's answer is faked at the check rather than below it.
+		\Patchwork\redefine( PasskeyCompatibilityCheck::class.'::run', fn() => false );
 		$this->installController( [ 'enable_passkeys' => 'Y' ] );
 		$facts = new TwoFactorMethodFacts();
 
