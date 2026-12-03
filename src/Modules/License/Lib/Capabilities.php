@@ -29,7 +29,7 @@ class Capabilities {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Access to the bot
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Access to the bot
 	 * signal options is decided by their capability in the option spec.
 	 */
 	public function canBotsAdvancedBlocking() :bool {
@@ -57,7 +57,7 @@ class Capabilities {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Scan access is
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Scan access is
 	 * decided by ScansEnable::isInPlan() and the scan controllers.
 	 */
 	public function canScanMalwareLocal() :bool {
@@ -77,7 +77,7 @@ class Capabilities {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Scan access is
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Scan access is
 	 * decided by ScansEnable::isInPlan() and the scan controllers.
 	 */
 	public function canScanVulnerabilities() :bool {

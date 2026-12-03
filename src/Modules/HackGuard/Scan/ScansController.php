@@ -152,6 +152,14 @@ class ScansController {
 		return $this->scanResultsStatus ??= new Results\Counts();
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade: its admin bar asks
+	 * for this, and gets the empty cache that keeps nothing.
+	 */
+	public function getAdminBarScanSummaryCache() :Results\AdminBarScanSummaryCache {
+		return new Results\AdminBarScanSummaryCache();
+	}
+
 	public function resetScanResultsCountMemoization() :void {
 		$this->scanResultsStatus = null;
 		foreach ( $this->scanCons as $scanCon ) {
