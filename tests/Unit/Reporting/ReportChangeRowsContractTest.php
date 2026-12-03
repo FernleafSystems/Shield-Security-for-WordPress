@@ -11,6 +11,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Report\Change
 	BaseZoneReportPosts,
 	BaseZoneReportUsers,
 	ZoneReportComments,
+	ZoneReportPlugins,
+	ZoneReportThemes,
+	ZoneReportUsers,
 	ZoneReportWordpress
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
@@ -148,6 +151,34 @@ class ReportChangeRowsContractTest extends BaseUnitTest {
 		$this->assertSame( [], $item[ 'link' ] );
 	}
 
+	public function test_logs_without_their_item_meta_are_left_out_of_the_report() :void {
+		$cases = [
+			[ ReportChangeRowsQueriedUsersTestDouble::class, 'user_registered' ],
+			[ ReportChangeRowsQueriedCommentsTestDouble::class, 'comment_deleted' ],
+			[ ReportChangeRowsQueriedPluginsTestDouble::class, 'plugin_activated' ],
+			[ ReportChangeRowsQueriedThemesTestDouble::class, 'theme_activated' ],
+		];
+		foreach ( $cases as [ $reporterClass, $event ] ) {
+			$reporter = new $reporterClass( [ $this->logWithoutMeta( $event ), $this->log( $event, [] ) ] );
+
+			$this->assertSame( [], $reporter->buildChangeReportData( false ), $reporterClass );
+			$this->assertSame( 0, $reporter->countChanges(), $reporterClass );
+		}
+	}
+
+	public function test_users_report_keeps_logs_that_have_a_user_login() :void {
+		Functions\when( 'get_user_by' )->justReturn( false );
+		Functions\when( 'user_can' )->justReturn( false );
+
+		$reporter = new ReportChangeRowsQueriedUsersTestDouble( [
+			$this->logWithoutMeta( 'user_registered' ),
+			$this->log( 'user_registered', [ 'user_login' => 'editor' ] ),
+		] );
+
+		$this->assertSame( [ 'editor' ], \array_keys( $reporter->buildChangeReportData( false ) ) );
+		$this->assertSame( 1, $reporter->countChanges() );
+	}
+
 	private function assertRowsUsePlainDataContract( array $rows ) :void {
 		foreach ( $rows as $row ) {
 			$this->assertIsArray( $row );
@@ -175,6 +206,16 @@ class ReportChangeRowsContractTest extends BaseUnitTest {
 			'uid' => 1,
 		], $metaData );
 		$log->ip = '203.0.113.44';
+		$log->created_at = 1713278000;
+		return $log;
+	}
+
+	/**
+	 * A log whose metadata rows were never saved, as LoadLogs returns it.
+	 */
+	private function logWithoutMeta( string $event ) :LogRecord {
+		$log = new LogRecord();
+		$log->event_slug = $event;
 		$log->created_at = 1713278000;
 		return $log;
 	}
@@ -215,7 +256,7 @@ trait ReportChangeRowsLogsTestTrait {
 		$this->testLogs = $logs;
 	}
 
-	protected function loadLogs() :array {
+	protected function queryLogs() :array {
 		return $this->testLogs;
 	}
 
@@ -307,4 +348,41 @@ class ReportChangeRowsUsersReporterTestDouble extends BaseZoneReportUsers {
 	protected function getNameForLog( LogRecord $log ) :string {
 		return (string)$log->meta_data[ 'user_login' ];
 	}
+}
+
+/**
+ * Replaces only the database query, so the zone's own filtering, naming and grouping run unchanged.
+ */
+trait ReportChangeRowsQueriedLogsTestTrait {
+
+	private array $testLogs;
+
+	public function __construct( array $logs ) {
+		parent::__construct();
+		$this->testLogs = $logs;
+	}
+
+	protected function queryLogs() :array {
+		return $this->testLogs;
+	}
+}
+
+class ReportChangeRowsQueriedUsersTestDouble extends ZoneReportUsers {
+
+	use ReportChangeRowsQueriedLogsTestTrait;
+}
+
+class ReportChangeRowsQueriedCommentsTestDouble extends ZoneReportComments {
+
+	use ReportChangeRowsQueriedLogsTestTrait;
+}
+
+class ReportChangeRowsQueriedPluginsTestDouble extends ZoneReportPlugins {
+
+	use ReportChangeRowsQueriedLogsTestTrait;
+}
+
+class ReportChangeRowsQueriedThemesTestDouble extends ZoneReportThemes {
+
+	use ReportChangeRowsQueriedLogsTestTrait;
 }
