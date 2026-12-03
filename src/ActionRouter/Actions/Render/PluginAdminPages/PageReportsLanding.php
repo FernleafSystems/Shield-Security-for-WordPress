@@ -122,7 +122,7 @@ class PageReportsLanding extends PageModeLandingBase {
 	}
 
 	protected function getLandingIcon() :string {
-		return 'clipboard-data-fill';
+		return PluginNavs::modeIcon( PluginNavs::MODE_REPORTS );
 	}
 
 	protected function getLandingMode() :string {

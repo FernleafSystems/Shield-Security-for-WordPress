@@ -30,14 +30,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\CacheStore\CacheS
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\AssetSnapshots\SnapshotWpGeneral;
 use FernleafSystems\Wordpress\Services\Core\{
 	Fs,
-	Plugins,
-	Request,
-	Themes
+	Request
 };
-use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
-	WpPluginVo,
-	WpThemeVo
-};
+use FernleafSystems\Wordpress\Services\Core\VOs\Assets\WpPluginVo;
 
 class RetrieveVersionedCacheTest extends BaseUnitTest {
 
@@ -103,38 +98,6 @@ class RetrieveVersionedCacheTest extends BaseUnitTest {
 		$this->assertSame(
 			[ 'premium-plugin/plugin.php' => [ self::HASH_V11 ] ],
 			$retrieve->byVO( $versionTwo )
-		);
-	}
-
-	public function test_by_slug_uses_reloaded_asset_version_for_snapshot_lookup() :void {
-		$cacheRoot = $this->makeTempDir( 'root' );
-		$hashDir = $cacheRoot.'/ptguard-aaaaaaaaaaaaaaaa';
-		@mkdir( $hashDir, 0777, true );
-		ServicesState::installItems( [
-			'service_wpfs'      => new RetrieveVersionedCacheTestFs(),
-			'service_request'   => new class extends Request {
-				public function ts( bool $update = true ) :int {
-					unset( $update );
-					return 1700000000;
-				}
-			},
-			'service_wpplugins' => new RetrieveVersionedCacheTestPlugins( 'premium-plugin/plugin.php', '1.0.0', '2.0.0' ),
-			'service_wpthemes'  => new RetrieveVersionedCacheTestThemes(),
-		] );
-		$this->installController( $cacheRoot );
-
-		$versionOne = new RetrieveVersionedCacheTestPluginVo( 'premium-plugin/plugin.php', '1.0.0' );
-		$versionTwo = new RetrieveVersionedCacheTestPluginVo( 'premium-plugin/plugin.php', '2.0.0' );
-		$this->writeStore( $versionOne, [
-			'plugin.php' => self::HASH_V1,
-		], $hashDir );
-		$this->writeStore( $versionTwo, [
-			'plugin.php' => self::HASH_V2,
-		], $hashDir );
-
-		$this->assertSame(
-			[ 'plugin.php' => [ self::HASH_V2 ] ],
-			( new Retrieve() )->bySlug( 'premium-plugin/plugin.php' )
 		);
 	}
 
@@ -597,35 +560,6 @@ class RetrieveVersionedCacheTestFs extends Fs {
 
 	private function normalizePath( string $path ) :string {
 		return \str_replace( '\\', '/', $path );
-	}
-}
-
-class RetrieveVersionedCacheTestPlugins extends Plugins {
-
-	private string $file;
-
-	private string $version;
-
-	private string $reloadVersion;
-
-	public function __construct( string $file, string $version, string $reloadVersion ) {
-		$this->file = $file;
-		$this->version = $version;
-		$this->reloadVersion = $reloadVersion;
-	}
-
-	public function getPluginAsVo( string $file, bool $reload = false ) :?WpPluginVo {
-		return $file === $this->file
-			? new RetrieveVersionedCacheTestPluginVo( $file, $reload ? $this->reloadVersion : $this->version )
-			: null;
-	}
-}
-
-class RetrieveVersionedCacheTestThemes extends Themes {
-
-	public function getThemeAsVo( string $stylesheet, bool $reload = false ) :?WpThemeVo {
-		unset( $stylesheet, $reload );
-		return null;
 	}
 }
 

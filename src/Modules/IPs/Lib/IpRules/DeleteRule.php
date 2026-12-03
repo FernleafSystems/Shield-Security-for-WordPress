@@ -11,10 +11,32 @@ class DeleteRule {
 	use IpAddressConsumer;
 	use PluginControllerConsumer;
 
-	public function byRecords( array $records ) {
+	/**
+	 * Unblocks the address: deletes every rule that blocks it, including a range it sits in, which unblocks the whole
+	 * range. UnblockConfirmation asks about exactly this before it goes ahead.
+	 * @return bool whether the address had a rule blocking it and every such rule was deleted
+	 */
+	public function unblock( IpRuleStatus $status ) :bool {
+		return $this->deleteAll( $status->getRulesForBlock() );
+	}
+
+	/**
+	 * Takes the address off the bypass list: deletes every bypass rule that covers it.
+	 * @return bool whether the address had a bypass rule and every such rule was deleted
+	 */
+	public function removeBypass( IpRuleStatus $status ) :bool {
+		return $this->deleteAll( $status->getRulesForBypass() );
+	}
+
+	/**
+	 * @param IpRuleRecord[] $records
+	 */
+	private function deleteAll( array $records ) :bool {
+		$deletedAll = !empty( $records );
 		foreach ( $records as $record ) {
-			$this->byRecord( $record );
+			$deletedAll = $this->byRecord( $record ) && $deletedAll;
 		}
+		return $deletedAll;
 	}
 
 	public function byRecord( IpRuleRecord $record ) :bool {

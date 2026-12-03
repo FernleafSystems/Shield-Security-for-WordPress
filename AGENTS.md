@@ -32,7 +32,7 @@ Core architectural anchors:
 - `npm run dev` - watch-mode compilation for UI work.
 - `composer install` - resolve dependencies.
 - `TESTING.md` - single source of truth for current testing commands, CI-equivalent validation paths, and workflow roles.
-- Manual WordPress test bootstrap scripts exist in `bin/install-wp-tests.ps1` and `bin/install-wp-tests.sh` for exceptional local setup outside the documented `TESTING.md` flows.
+- `bin/install-wp-tests.ps1` and `bin/install-wp-tests.sh` install the WordPress test library. The local integration lane and `bin/run-tests-docker.sh` run them; use the `TESTING.md` commands rather than calling them directly.
 - PHPCS is not part of the active repository tooling or verification surface.
 
 ## Coding Standards & Naming

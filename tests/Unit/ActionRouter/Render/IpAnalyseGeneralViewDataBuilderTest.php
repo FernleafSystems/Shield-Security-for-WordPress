@@ -95,6 +95,7 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 					'ip_rules'             => [
 						'offenses'   => 0,
 						'is_blocked' => false,
+						'is_exempt'  => false,
 						'is_bypass'  => false,
 						'block_type' => '',
 						'unblock_confirm' => '',

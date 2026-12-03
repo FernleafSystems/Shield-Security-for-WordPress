@@ -12,10 +12,6 @@ class LeakedPasswords extends Base {
 
 	public const SLUG = 'leaked_passwords';
 
-	public function getName() :string {
-		return __( 'Leaked Passwords', 'wp-simple-firewall' );
-	}
-
 	public function skipStep() :bool {
 		return self::con()->comps->opts_lookup->isPassPreventPwned();
 	}

@@ -48,7 +48,7 @@ async function expectReportEmailStepCannotBeSkipped( page ) {
 	await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview', setup_guide: 'open' } );
 	await expect( reportEmailPane( page ) ).toBeVisible();
 	await expect( reportEmailPane( page ).locator( '[type="submit"]' ) ).toHaveCount( 2 );
-	await expect( reportEmailPane( page ).locator( '[data-setup-guide-skip], .skip-step' ) ).toHaveCount( 0 );
+	await expect( reportEmailPane( page ).locator( '[data-setup-guide-skip]' ) ).toHaveCount( 0 );
 }
 
 async function expectReportEmail( fixtureApi, expected ) {
@@ -164,7 +164,7 @@ test( 'a finished setup guide step can be gone over again from its own link', as
 
 test( 'the licence step has one way to skip it, beside its button', async ( { page, fixtureApi } ) => {
 	// The guide has a licence step only on a site without a licence.
-	await fixtureApi.withMerlinWelcomeFixture( () => fixtureApi.withReportEmailHoldFixture( async () => {
+	await fixtureApi.withUnlicensedFixture( () => fixtureApi.withReportEmailHoldFixture( async () => {
 		await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview' } );
 		const guide = page.locator( '#ShieldSetupGuide' );
 		const licenceStep = guide.locator( '[data-setup-guide-step="license"]' );
@@ -172,9 +172,7 @@ test( 'the licence step has one way to skip it, beside its button', async ( { pa
 
 		await guide.locator( '[data-setup-guide-toggle="1"]' ).click();
 		await licenceStep.click();
-		// The wizard's own "skip to the next step" wording isn't shown in the guide.
 		const pane = guide.locator( '[data-setup-guide-pane="license"]' );
-		await expect( pane.locator( '.skip-step' ) ).toBeHidden();
 		await pane.locator( '.shield-setup-guide__actions [data-setup-guide-skip]' ).click();
 		await expect( licenceStep ).toHaveClass( /is-skipped/ );
 		await expect( licenceStep ).not.toHaveClass( /is-done/ );

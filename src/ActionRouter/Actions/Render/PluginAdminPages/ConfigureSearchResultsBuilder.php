@@ -94,8 +94,6 @@ class ConfigureSearchResultsBuilder {
 				$summary,
 				'',
 				[
-					'type'               => 'zone',
-					'label'              => $diagnosis[ 'zone_label' ],
 					'summary'            => $summary,
 					'path'               => '',
 					'value'              => '',
@@ -158,8 +156,6 @@ class ConfigureSearchResultsBuilder {
 					$row[ 'summary' ],
 					'',
 					[
-						'type'               => 'topic',
-						'label'              => $row[ 'title' ],
 						'summary'            => $row[ 'summary' ],
 						'path'               => $diagnosis[ 'zone_label' ],
 						'value'              => '',
@@ -229,8 +225,6 @@ class ConfigureSearchResultsBuilder {
 					$sectionStrings[ 'summary' ]
 				) ),
 				[
-					'type'               => 'option',
-					'label'              => $optionStrings[ 'name' ],
 					'summary'            => $this->buildOptionSummary( $focusTarget[ 'row_title' ], $optionStrings ),
 					'path'               => \implode( ' › ', \array_filter( [ $focusTarget[ 'zone_label' ], \trim( $focusTarget[ 'row_title' ] ) ] ) ),
 					'value'              => '',

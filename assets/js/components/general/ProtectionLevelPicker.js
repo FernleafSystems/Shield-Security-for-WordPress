@@ -4,11 +4,10 @@ import { ObjectOps } from "../../util/ObjectOps";
 import { Forms } from "../../util/Forms";
 
 /**
- * The protection level picker, wherever it's shown (the setup guide, the welcome wizard, Configure). Every level's
- * comparison with the site's settings is already on the page; choosing a level shows its comparison, names it on
- * the apply button and sets it as the form's choice. Only what a level would change is listed, until the count
- * of what it leaves alone is clicked. The setup guide and the wizard submit their own steps; a picker anywhere
- * else carries the action that applies its level.
+ * The protection level picker, wherever it's shown (the setup guide, Configure). Every level's comparison with the
+ * site's settings is already on the page; choosing a level shows its comparison, names it on the apply button and
+ * sets it as the form's choice. Only what a level would change is listed, until the count of what it leaves alone
+ * is clicked. The setup guide submits its own step; a picker anywhere else carries the action that applies its level.
  */
 export class ProtectionLevelPicker extends BaseAutoExecComponent {
 

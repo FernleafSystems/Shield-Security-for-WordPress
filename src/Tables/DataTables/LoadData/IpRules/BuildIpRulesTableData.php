@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\{
 	Ops as IpRulesDB
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Data\Lib\GeoIP\LookupMeta;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\ForIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\SearchTextParser;
@@ -185,7 +186,7 @@ class BuildIpRulesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 						case IpRulesDB\Handler::T_AUTO_BLOCK:
 							$highRep = ( new IsHighReputationIP() )
 								->setIP( $record->ip )
-								->query();
+								->exemptsFromBlock( new IpRuleStatus( $record->ip ) );
 							if ( $highRep ) {
 								$color = 'warning';
 								$blockedStatus = sprintf( '%s (%s: %s)',

@@ -93,17 +93,7 @@ class SiteQueryCon {
 	 * @return array{critical:int,todo:int}
 	 */
 	public function attentionCounts() :array {
-		$attention = $this->attention();
-		$critical = 0;
-		foreach ( $attention[ 'items' ] as $item ) {
-			if ( $item[ 'severity' ] === 'critical' ) {
-				$critical += (int)$item[ 'count' ];
-			}
-		}
-		return [
-			'critical' => $critical,
-			'todo'     => \max( 0, $attention[ 'summary' ][ 'total' ] - $critical ),
-		];
+		return BuildAttentionItems::countsOf( $this->attention()[ 'items' ] );
 	}
 
 	/**
@@ -239,10 +229,10 @@ class SiteQueryCon {
 
 	/**
 	 * What differs between requests, and changes the status or how it's put. Its words are in the language of
-	 * whoever reads it, its links follow how the site is reached, and some Configure ratings follow where the
-	 * request's IP address was found. Cron and command-line requests can differ from admin requests in all of these,
-	 * and in the PHP they run on, as can the servers of a site that runs on more than one: some checks read PHP's
-	 * extensions and OpenSSL version. Whether the licence is active changes the moment it runs out.
+	 * whoever reads it, and its links follow how the site is reached. Cron and command-line requests can differ
+	 * from admin requests in all of these, and in the PHP they run on, as can the servers of a site that runs on
+	 * more than one: some checks read PHP's extensions and OpenSSL version. Whether the licence is active changes the
+	 * moment it runs out.
 	 * @return list<string>
 	 */
 	protected function statusRequestContext() :array {
@@ -259,7 +249,6 @@ class SiteQueryCon {
 			\implode( ',', \get_loaded_extensions() ),
 			\function_exists( 'curl_version' ) ? (string)( \curl_version()[ 'ssl_version' ] ?? '' ) : '',
 			$con->isPremiumActive() ? 'premium' : '',
-			Services::Request()->getIpDetector()->getPublicRequestSource(),
 		];
 	}
 

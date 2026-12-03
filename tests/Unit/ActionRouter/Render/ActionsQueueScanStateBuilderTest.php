@@ -22,7 +22,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
 	ServicesState,
 	UnitTestControllerFactory,
-	UnitTestPluginUrls
+	UnitTestPluginUrls,
+	UnitTestScansAfsComponent,
+	UnitTestScansComponent
 };
 use FernleafSystems\Wordpress\Services\Core\General;
 
@@ -83,35 +85,56 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
 	}
 
-	public function test_build_ignores_fully_ignored_plugins_when_no_active_results() :void {
+	public function test_build_treats_fully_ignored_plugins_as_clean_when_no_active_results() :void {
 		$builder = new ActionsQueueScanStateBuilder();
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'plugins' ) );
 		$this->setPrivateProperty( $builder, 'scanAssetCardsBuilder', $this->newScanAssetCardsBuilderStub() );
 
-		$this->assertSame( [], $builder->build()[ 'rows' ] );
+		$this->assertCleanRows( [ 'plugin_files' ], $builder->build()[ 'rows' ] );
 	}
 
-	public function test_build_ignores_fully_ignored_themes_when_no_active_results() :void {
+	public function test_build_treats_fully_ignored_themes_as_clean_when_no_active_results() :void {
 		$builder = new ActionsQueueScanStateBuilder();
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'themes' ) );
 		$this->setPrivateProperty( $builder, 'scanAssetCardsBuilder', $this->newScanAssetCardsBuilderStub( [
 			'theme' => [],
 		] ) );
 
-		$this->assertSame( [], $builder->build()[ 'rows' ] );
+		$this->assertCleanRows( [ 'theme_files' ], $builder->build()[ 'rows' ] );
 	}
 
-	public function test_build_treats_ignored_wordpress_results_as_clear_when_no_active_results() :void {
+	public function test_build_treats_ignored_wordpress_results_as_clean_when_no_active_results() :void {
+		$this->installCoreScanned();
 		$this->installWpVersion( '6.8.1' );
 
 		$builder = new ActionsQueueScanStateBuilder();
 		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countWPFiles' => 0 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'wordpress' ) );
 
-		$this->assertSame( [], $builder->build()[ 'rows' ] );
+		$this->assertCleanRows( [ 'wp_files' ], $builder->build()[ 'rows' ] );
+	}
+
+	/**
+	 * A kind that isn't in the plan or is switched off has no row; every other kind has one.
+	 */
+	public function test_build_has_a_row_for_each_available_kind_only() :void {
+		$this->installCoreScanned();
+		$this->installWpVersion( '6.8.1' );
+
+		$builder = new ActionsQueueScanStateBuilder();
+		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [
+			'countWPFiles'                  => 0,
+			'countMalware'                  => 0,
+			'countDistinctVulnerableAssets' => 0,
+			'countDistinctAbandonedAssets'  => 0,
+		] ) );
+		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'wordpress', 'abandoned' ) );
+
+		$this->assertCleanRows( [ 'wp_files', 'abandoned' ], $builder->build()[ 'rows' ] );
 	}
 
 	public function test_build_counts_changed_wordpress_core_files_as_one() :void {
+		$this->installCoreScanned();
 		$this->installWpVersion( '6.8.1' );
 
 		$builder = new ActionsQueueScanStateBuilder();
@@ -126,12 +149,12 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		$this->assertStringContainsString( '40', $rows[ 0 ][ 'text' ] );
 	}
 
-	public function test_build_treats_ignored_malware_results_as_clear_when_no_active_results() :void {
+	public function test_build_treats_ignored_malware_results_as_clean_when_no_active_results() :void {
 		$builder = new ActionsQueueScanStateBuilder();
 		$this->setPrivateProperty( $builder, 'displayCounts', $this->newCountsStub( [ 'countMalware' => 0 ] ) );
 		$this->setPrivateProperty( $builder, 'tabAvailability', $this->newAvailabilityForTabs( 'malware' ) );
 
-		$this->assertSame( [], $builder->build()[ 'rows' ] );
+		$this->assertCleanRows( [ 'malware' ], $builder->build()[ 'rows' ] );
 	}
 
 	public function test_build_counts_each_malware_result() :void {
@@ -156,9 +179,10 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 
 		$rows = $builder->build()[ 'rows' ];
 
-		$this->assertSame( [ 'abandoned' ], \array_column( $rows, 'key' ) );
-		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
-		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
+		$this->assertSame( [ 'vulnerable_assets', 'abandoned' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( [ 0, 2 ], \array_column( $rows, 'count' ) );
+		$this->assertSame( [ 'good', 'critical' ], \array_column( $rows, 'severity' ) );
+		$this->assertSame( [ 'clean', 'needs_attention' ], \array_column( $rows, 'state' ) );
 	}
 
 	public function test_build_counts_an_asset_both_vulnerable_and_abandoned_in_each_row() :void {
@@ -179,17 +203,16 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 	public function test_build_surfaces_healthy_file_locker_row() :void {
 		$rows = $this->newFileLockerStateBuilder( 0, 0 )->build()[ 'rows' ];
 
-		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
-		$this->assertSame( 0, $rows[ 0 ][ 'count' ] );
-		$this->assertSame( 'good', $rows[ 0 ][ 'severity' ] );
+		$this->assertCleanRows( [ 'file_locker' ], $rows );
 	}
 
-	public function test_build_surfaces_pending_file_locker_row_without_counting_it() :void {
+	public function test_build_surfaces_pending_file_locker_row_as_waiting_without_counting_it() :void {
 		$rows = $this->newFileLockerStateBuilder( 0, 2 )->build()[ 'rows' ];
 
 		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
 		$this->assertSame( 0, $rows[ 0 ][ 'count' ] );
 		$this->assertSame( 'good', $rows[ 0 ][ 'severity' ] );
+		$this->assertSame( 'waiting', $rows[ 0 ][ 'state' ] );
 	}
 
 	public function test_build_counts_each_changed_locked_file() :void {
@@ -198,6 +221,27 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		$this->assertSame( [ 'file_locker' ], \array_column( $rows, 'key' ) );
 		$this->assertSame( 2, $rows[ 0 ][ 'count' ] );
 		$this->assertSame( 'critical', $rows[ 0 ][ 'severity' ] );
+		$this->assertSame( 'needs_attention', $rows[ 0 ][ 'state' ] );
+	}
+
+	private function installCoreScanned() :void {
+		UnitTestControllerFactory::install( new UnitTestPluginUrls(), null, (object)[
+			'comps' => (object)[
+				'scans' => new UnitTestScansComponent( new UnitTestScansAfsComponent( false, true ) ),
+			],
+		] );
+	}
+
+	/**
+	 * @param list<string> $keys
+	 */
+	private function assertCleanRows( array $keys, array $rows ) :void {
+		$this->assertSame( $keys, \array_column( $rows, 'key' ) );
+		foreach ( $rows as $row ) {
+			$this->assertSame( 0, $row[ 'count' ] );
+			$this->assertSame( 'good', $row[ 'severity' ] );
+			$this->assertSame( 'clean', $row[ 'state' ] );
+		}
 	}
 
 	/**
@@ -270,6 +314,7 @@ class ActionsQueueScanStateBuilderTest extends BaseUnitTest {
 		$this->assertSame( [ 'file_locker', 'file_locker_unlocked' ], \array_column( $state[ 'rows' ], 'key' ) );
 		$this->assertSame( 3, $state[ 'rows' ][ 1 ][ 'count' ] );
 		$this->assertSame( 'warning', $state[ 'rows' ][ 1 ][ 'severity' ] );
+		$this->assertSame( 'needs_attention', $state[ 'rows' ][ 1 ][ 'state' ] );
 		$this->assertSame( 'unlocked-sentinel', $state[ 'rows' ][ 1 ][ 'text' ] );
 	}
 

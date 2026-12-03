@@ -189,6 +189,12 @@
 		color: $status-color-good;
 		font-weight: 600;
 	}
+
+	// Blocked, but a high reputation lets it in.
+	.is-blocked-exempt > & {
+		color: $status-text-color-warning;
+		font-weight: 600;
+	}
 }
 
 // A result with an action of its own (Unblock, beside a blocked address): the action takes its own column after the

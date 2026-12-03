@@ -454,7 +454,7 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 						'wp_db_password',
 						'system_lib_openssl',
 					], [] ),
-				] ),
+				], UnitTestOptionsComponent::FREE_PLAN_EXCLUDES ),
 				'comps'         => (object)[
 					'scans'       => new UnitTestScansComponent(),
 					'license'     => new UnitTestLicenseComponent( false ),
@@ -473,18 +473,6 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 				],
 				'labels'        => $labels,
 				'caps'          => new class {
-					public function canScanMalwareLocal() :bool {
-						return false;
-					}
-
-					public function canScanPluginsThemesLocal() :bool {
-						return false;
-					}
-
-					public function canScanVulnerabilities() :bool {
-						return false;
-					}
-
 					public function canDetectCloakedPlugins() :bool {
 						return true;
 					}

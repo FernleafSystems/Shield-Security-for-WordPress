@@ -15,7 +15,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\StaticToolDefinitions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerInstaller;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
+	PluginControllerInstaller,
+	UnitTestPluginUrls
+};
 
 class StaticToolDefinitionsTest extends BaseUnitTest {
 
@@ -69,8 +72,10 @@ class StaticToolDefinitionsTest extends BaseUnitTest {
 		$this->assertSame( $searchableIds, \array_keys( $definitionsById ) );
 		$this->assertSame( PluginNavs::NAV_REPORTS, $definitionsById[ 'tool_reports' ][ 'nav' ] ?? '' );
 		$this->assertSame( PluginNavs::SUBNAV_REPORTS_OVERVIEW, $definitionsById[ 'tool_reports' ][ 'subnav' ] ?? '' );
-		$this->assertSame( PluginNavs::NAV_WIZARD, $definitionsById[ 'tool_guidedsetup' ][ 'nav' ] ?? '' );
-		$this->assertSame( PluginNavs::SUBNAV_WIZARD_WELCOME, $definitionsById[ 'tool_guidedsetup' ][ 'subnav' ] ?? '' );
+		// The setup guide opens over Configure, by its own link.
+		$this->assertSame( PluginNavs::NAV_ZONES, $definitionsById[ 'tool_guidedsetup' ][ 'nav' ] ?? '' );
+		$this->assertSame( PluginNavs::SUBNAV_ZONES_OVERVIEW, $definitionsById[ 'tool_guidedsetup' ][ 'subnav' ] ?? '' );
+		$this->assertSame( ( new UnitTestPluginUrls() )->setupGuide(), $definitionsById[ 'tool_guidedsetup' ][ 'href' ] ?? '' );
 
 		foreach ( $definitionsById as $definition ) {
 			$this->assertNotSame( '', \trim( (string)( $definition[ 'search_tokens' ] ?? '' ) ) );
@@ -103,12 +108,9 @@ class StaticToolDefinitionsTest extends BaseUnitTest {
 	private function installControllerStubs() :void {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
+		$controller->plugin_urls = new UnitTestPluginUrls();
 		$controller->comps = (object)[
 			'zones' => new class {
-				public function enumZones() :array {
-					return [];
-				}
-
 				public function enumZoneComponents() :array {
 					return [];
 				}

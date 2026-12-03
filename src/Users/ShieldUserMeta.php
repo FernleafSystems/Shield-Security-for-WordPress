@@ -18,9 +18,6 @@ use FernleafSystems\Wordpress\Services\Utilities\Uuid;
  * @property string   $ga_secret
  * @property bool     $ga_validated
  * @property string   $ga_temp_secret
- * @property string   $u2f_secret
- * @property bool     $u2f_validated
- * @property string[] $u2f_regrequests
  * @property string   $yubi_secret
  * @property bool     $yubi_validated
  * @property array    $hash_loginmfa
@@ -29,9 +26,7 @@ use FernleafSystems\Wordpress\Services\Utilities\Uuid;
  * @property int      $pass_check_failed_at
  * @property int      $php_future_minimum_snoozed_at
  * @property int      $self_ip_not_public_dismissed_at
- * @property bool     $wc_social_login_valid
  * @property array    $passkeys
- * @property array    $tours
  * @property array    $ui_prefs
  * @property array    $flags
  * /*** VIRTUAL ***
@@ -61,7 +56,6 @@ class ShieldUserMeta extends UserMeta {
 				break;
 			case 'flags':
 			case 'login_intents':
-			case 'tours':
 			case 'ui_prefs':
 			case 'passkeys':
 				if ( !\is_array( $value ) ) {

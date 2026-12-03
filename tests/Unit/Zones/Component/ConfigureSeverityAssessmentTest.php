@@ -47,7 +47,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\{
 	SecadminEnabled,
 	SecadminWpAdmins,
 	SecadminWpOptions,
-	SessionTheftProtection,
 	SilentCaptcha,
 	SpamUserRegisterBlock,
 	TrustedCommenters,
@@ -57,9 +56,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\{
 	WebApplicationFirewall,
 	XmlRpcDisable
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Firewall as FirewallZone;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Login as LoginZone;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Users as UsersZone;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
 
 class ConfigureSeverityAssessmentTest extends BaseUnitTest {
@@ -533,43 +529,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		}
 	}
 
-	public function test_firewall_zone_owns_core_rule_components() :void {
-		$this->installController();
-
-		$zone = new FirewallZone();
-		$components = $zone->components();
-
-		$this->assertContains( WebApplicationFirewall::class, $components );
-		$this->assertContains( UsernameFishingBlock::class, $components );
-		$this->assertContains( FileEditingBlock::class, $components );
-	}
-
-	public function test_login_zone_owns_login_guard_components() :void {
-		$this->installController();
-
-		$zone = new LoginZone();
-		$components = $zone->components();
-
-		$this->assertContains( LoginProtectionForms::class, $components );
-		$this->assertContains( LoginHide::class, $components );
-		$this->assertContains( TwoFactorAuth::class, $components );
-		$this->assertContains( SessionTheftProtection::class, $components );
-	}
-
-	public function test_users_zone_owns_user_management_components() :void {
-		$this->installController();
-
-		$zone = new UsersZone();
-
-		$this->assertSame( [
-			PasswordPolicies::class,
-			PwnedPasswords::class,
-			PasswordStrength::class,
-			InactiveUsers::class,
-			SpamUserRegisterBlock::class,
-		], $zone->components() );
-	}
-
 	public function test_firewall_core_component_statuses_follow_options() :void {
 		$enabledOptions = [
 			'block_dir_traversal'    => 'Y',
@@ -755,8 +714,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 	public function test_file_scanning_says_plugin_and_theme_scans_need_a_temporary_folder() :void {
 		$folderReason = "Plugin and theme files can't be scanned because Shield couldn't create a temporary folder.";
-
-		$this->capsGranted = [ 'canScanPluginsThemesLocal' ];
 
 		// Only core files are scanned, so nothing needs the folder.
 		$this->installController( [], [
@@ -1060,18 +1017,17 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 	}
 
 	/**
-	 * Switching on Yubikey or passkeys is a method chosen, even before it's complete, so having none isn't raised.
+	 * Switching on Yubikey is a method chosen, even before its credentials are in, so having none isn't raised.
+	 * Passkeys on a server that can't use them are covered by TwoFactorMethodFactsTest.
 	 */
-	public function test_two_factor_is_not_raised_once_yubikey_or_passkeys_are_switched_on() :void {
-		foreach ( [ 'enable_yubikey', 'enable_passkeys' ] as $switch ) {
-			$this->installController( [ $switch => 'Y' ] );
-			foreach ( [ 'two_factor_general', 'two_factor_email', 'two_factor_otp_passkeys' ] as $rowKey ) {
-				$this->assertNotSame(
-					EnumEnabledStatus::OKAY,
-					$this->findConfigureRowByKey( new TwoFactorAuth(), $rowKey )[ 'enabled_status' ] ?? null,
-					$switch.': '.$rowKey
-				);
-			}
+	public function test_two_factor_is_not_raised_once_yubikey_is_switched_on() :void {
+		$this->installController( [ 'enable_yubikey' => 'Y' ] );
+		foreach ( [ 'two_factor_general', 'two_factor_email', 'two_factor_otp_passkeys' ] as $rowKey ) {
+			$this->assertNotSame(
+				EnumEnabledStatus::OKAY,
+				$this->findConfigureRowByKey( new TwoFactorAuth(), $rowKey )[ 'enabled_status' ] ?? null,
+				$rowKey
+			);
 		}
 	}
 

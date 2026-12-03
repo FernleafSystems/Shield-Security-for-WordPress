@@ -30,9 +30,10 @@ class AdminTwoFactorCoverage {
 	 * @return list<\WP_User> those with no two-factor method active on their account
 	 */
 	public function unprotectedAmong( array $users ) :array {
-		// Email required of a person's role covers them whatever else is true of them, while login offers it.
-		if ( !empty( $users ) && Provider\Email::ProviderEnabled()
-			 && self::con()->comps->mfa->isProviderOffered( Provider\Email::class ) ) {
+		$methods = new TwoFactorMethodFacts();
+
+		// Email required of a person's role covers them whatever else is true of them, while email works.
+		if ( !empty( $users ) && $methods->works( Provider\Email::class ) ) {
 			$users = \array_values( \array_filter(
 				$users,
 				static fn( \WP_User $user ) :bool => !( new Provider\Email( $user ) )->isEnforced()
@@ -40,7 +41,7 @@ class AdminTwoFactorCoverage {
 		}
 
 		// With no method that a person sets up for themselves, there's nothing more to find.
-		if ( empty( $users ) || !$this->canAnyMethodBeSetUp() ) {
+		if ( empty( $users ) || !$this->canAnyMethodBeSetUp( $methods ) ) {
 			return $users;
 		}
 
@@ -54,21 +55,20 @@ class AdminTwoFactorCoverage {
 	}
 
 	/**
-	 * Whether this site has any method enabled that a person sets up on their own account. Backup codes don't
+	 * Whether this site has any method working that a person sets up on their own account. Backup codes don't
 	 * count: they only work beside another method. A method from another plugin always counts, as only it knows
 	 * who can use it.
 	 */
-	private function canAnyMethodBeSetUp() :bool {
+	private function canAnyMethodBeSetUp( TwoFactorMethodFacts $methods ) :bool {
 		$can = false;
 		foreach ( self::con()->comps->mfa->collateMfaProviderClasses() as $provider ) {
-			if ( !\is_subclass_of( $provider, Provider\AbstractShieldProvider::class ) ) {
-				$can = true;
-			}
-			elseif ( $provider === Provider\Email::class ) {
-				$can = Provider\Email::ProviderEnabled() && Provider\Email::AnyUserCanTurnOn();
+			if ( isset( TwoFactorMethodFacts::SWITCHES[ $provider ] ) ) {
+				// Those whose role must use email are left out above, so email counts here only if anyone may turn it on.
+				$can = $methods->works( $provider )
+					   && ( $provider !== Provider\Email::class || Provider\Email::AnyUserCanTurnOn() );
 			}
 			elseif ( $provider !== Provider\BackupCodes::class ) {
-				$can = $provider::ProviderEnabled();
+				$can = true;
 			}
 			if ( $can ) {
 				break;

@@ -203,21 +203,18 @@ class PageOperatorModeLanding extends BaseRender {
 		return [
 			$this->buildDestinationCard(
 				PluginNavs::MODE_INVESTIGATE,
-				'search',
 				__( 'Investigate Site', 'wp-simple-firewall' ),
 				__( 'Users, activity, assets and IPs.', 'wp-simple-firewall' ),
 				__( 'Open Investigation', 'wp-simple-firewall' )
 			),
 			$this->buildDestinationCard(
 				PluginNavs::MODE_CONFIGURE,
-				'sliders',
 				__( 'Configure', 'wp-simple-firewall' ),
 				__( 'Set coverage and protection.', 'wp-simple-firewall' ),
 				__( 'Open Configure', 'wp-simple-firewall' )
 			),
 			$this->buildDestinationCard(
 				PluginNavs::MODE_REPORTS,
-				'bar-chart-line',
 				__( 'Reports', 'wp-simple-firewall' ),
 				__( 'Review security reports and trends.', 'wp-simple-firewall' ),
 				__( 'Open Reports', 'wp-simple-firewall' )
@@ -230,7 +227,6 @@ class PageOperatorModeLanding extends BaseRender {
 	 */
 	private function buildDestinationCard(
 		string $mode,
-		string $icon,
 		string $title,
 		string $description,
 		string $cta
@@ -239,7 +235,7 @@ class PageOperatorModeLanding extends BaseRender {
 			'mode'             => $mode,
 			'sidebar_label'    => PluginNavs::modeLabel( $mode ),
 			'href'             => $this->modeHref( $mode ),
-			'icon_class'       => self::con()->svgs->iconClass( $icon ),
+			'icon_class'       => self::con()->svgs->iconClass( PluginNavs::modeIcon( $mode ) ),
 			'accent'           => $mode,
 			'title'            => $title,
 			'description'      => $description,

@@ -44,12 +44,7 @@ class SiteHealthController {
 	}
 
 	private function isSiteHealthAdminOrAjaxContext() :bool {
-		$WP = Services::WpGeneral();
-		return $this->isSiteHealthAdminPageContext() || $WP->isAjax();
-	}
-
-	private function isSiteHealthAdminPageContext() :bool {
-		return !Services::WpGeneral()->isAjax() && ( is_admin() || is_network_admin() );
+		return Services::WpGeneral()->isAjax() || is_admin() || is_network_admin();
 	}
 
 	private function isSiteHealthRestRequest() :bool {

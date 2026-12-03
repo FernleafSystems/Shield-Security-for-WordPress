@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRender;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansEnable;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetFileLockCandidateDisplays;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
@@ -113,7 +114,7 @@ class ScansResultsRailTabAvailability {
 		switch ( $tabKey ) {
 			case 'wordpress':
 				$state[ 'show_in_fix_now' ] = true;
-				$state[ 'is_available' ] = $afs->isScanEnabledWpCore();
+				$state[ 'is_available' ] = $afs->isScanEnabledWpFiles();
 				$state[ 'show_in_actions_queue' ] = $state[ 'is_available' ];
 				if ( !$state[ 'is_available' ] ) {
 					$state = \array_replace( $state, $this->buildDisabledState(
@@ -131,7 +132,7 @@ class ScansResultsRailTabAvailability {
 				$state[ 'is_available' ] = $afs->isScanEnabledPlugins();
 				$state[ 'show_in_actions_queue' ] = true;
 				if ( !$state[ 'is_available' ] ) {
-					$state = \array_replace( $state, $this->isPluginThemeScanRestricted()
+					$state = \array_replace( $state, !ScansEnable::isInPlan( 'plugins' )
 						? $this->buildDisabledState(
 							'upgrade_required',
 							$this->buildPluginThemeRestrictedMessage(),
@@ -154,7 +155,7 @@ class ScansResultsRailTabAvailability {
 				$state[ 'is_available' ] = $afs->isScanEnabledThemes();
 				$state[ 'show_in_actions_queue' ] = true;
 				if ( !$state[ 'is_available' ] ) {
-					$state = \array_replace( $state, $this->isPluginThemeScanRestricted()
+					$state = \array_replace( $state, !ScansEnable::isInPlan( 'themes' )
 						? $this->buildDisabledState(
 							'upgrade_required',
 							$this->buildPluginThemeRestrictedMessage(),
@@ -177,7 +178,7 @@ class ScansResultsRailTabAvailability {
 				$state[ 'is_available' ] = $scansCon->WPV()->isEnabled();
 				$state[ 'show_in_actions_queue' ] = true;
 				if ( !$state[ 'is_available' ] ) {
-					$state = \array_replace( $state, !self::con()->caps->canScanVulnerabilities()
+					$state = \array_replace( $state, !ScansEnable::isInPlan( 'vulnerabilities' )
 						? $this->buildDisabledState(
 							'upgrade_required',
 							$this->buildRestrictedMessage( __( 'Vulnerability Scanning', 'wp-simple-firewall' ) ),
@@ -215,7 +216,7 @@ class ScansResultsRailTabAvailability {
 				$state[ 'is_available' ] = $afs->isEnabledMalwareScanPHP();
 				$state[ 'show_in_actions_queue' ] = true;
 				if ( !$state[ 'is_available' ] ) {
-					$state = \array_replace( $state, !self::con()->caps->canScanMalwareLocal()
+					$state = \array_replace( $state, !ScansEnable::isInPlan( 'malware' )
 						? $this->buildDisabledState(
 							'upgrade_required',
 							$this->buildRestrictedMessage( __( 'Malware Scanning', 'wp-simple-firewall' ) ),
@@ -300,10 +301,6 @@ class ScansResultsRailTabAvailability {
 			__( 'Scanning Plugin & Theme Files is available only with the Pro version of %s.', 'wp-simple-firewall' ),
 			self::con()->labels->Name
 		);
-	}
-
-	private function isPluginThemeScanRestricted() :bool {
-		return !self::con()->caps->canScanPluginsThemesLocal();
 	}
 
 	/**

@@ -51,6 +51,13 @@ class UnitTestScansAfsComponent {
 		return $this->wpCoreEnabled;
 	}
 
+	/**
+	 * The real one is also on for the WP root and wp-content areas; this double has only the core area.
+	 */
+	public function isScanEnabledWpFiles() :bool {
+		return $this->wpCoreEnabled;
+	}
+
 	public function isScanEnabledPlugins() :bool {
 		return $this->pluginsEnabled;
 	}

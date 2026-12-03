@@ -94,7 +94,7 @@ class PageInvestigateLanding extends PageDrillDownLandingBase {
 	}
 
 	protected function getLandingIcon() :string {
-		return 'search';
+		return PluginNavs::modeIcon( PluginNavs::MODE_INVESTIGATE );
 	}
 
 	protected function getLandingMode() :string {

@@ -11,10 +11,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
 /**
- * A wizard form is text fields only. It's request input, so a form that holds anything else is refused where it
- * enters the wizard, before any step sees it: no step has to check its own fields.
+ * A step form is text fields only. It's request input, so a form that holds anything else is refused where it
+ * comes in, before any step sees it: no step has to check its own fields.
  */
-class WizardFormSubmitIntegrationTest extends ShieldIntegrationTestCase {
+class StepFormSubmitIntegrationTest extends ShieldIntegrationTestCase {
 
 	private array $optionSnapshot = [];
 

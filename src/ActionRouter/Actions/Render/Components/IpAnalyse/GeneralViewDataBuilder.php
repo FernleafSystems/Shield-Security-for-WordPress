@@ -40,7 +40,7 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  * }
  * @phpstan-type GeneralViewVars array{
  *   ip:string,
- *   status:array{offenses:int,is_blocked:bool,is_bypass:bool,unblock_confirm:string,snapi_reputation_score:string},
+ *   status:array{offenses:int,is_blocked:bool,is_exempt:bool,is_bypass:bool,unblock_confirm:string,snapi_reputation_score:string},
  *   overview:array{
  *     verdict_label:string,
  *     never_seen_note:string,
@@ -101,6 +101,7 @@ class GeneralViewDataBuilder {
 				'status'   => [
 					'offenses'               => $rules[ 'offenses' ],
 					'is_blocked'             => $rules[ 'is_blocked' ],
+					'is_exempt'              => $rules[ 'is_exempt' ],
 					'is_bypass'              => $rules[ 'is_bypass' ],
 					'unblock_confirm'        => $rules[ 'unblock_confirm' ],
 					'snapi_reputation_score' => $shieldNet[ 'is_available' ] ? (string)$shieldNet[ 'score' ] : $dataUnavailable,
@@ -158,7 +159,7 @@ class GeneralViewDataBuilder {
 	}
 
 	/**
-	 * @param array{offenses:int,is_blocked:bool,is_bypass:bool,block_type:string} $rules
+	 * @param array{offenses:int,is_blocked:bool,is_exempt:bool,is_bypass:bool,block_type:string} $rules
 	 * @return array
 	 * @phpstan-return GeneralViewStrings
 	 */
@@ -192,7 +193,7 @@ class GeneralViewDataBuilder {
 				'ip_reputation'       => __( 'Local Reputation', 'wp-simple-firewall' ),
 				/* translators: %s: name of the ShieldNET reputation service */
 				'snapi_ip_reputation' => \sprintf( __( '%s Score', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'shieldnet' ) ),
-				'block_type'          => $rules[ 'is_blocked' ] ? Handler::GetTypeName( $rules[ 'block_type' ] ) : '',
+				'block_type'          => $this->blockTypeLabel( $rules ),
 			],
 
 			'yes' => CommonDisplayStrings::get( 'yes_label' ),
@@ -209,6 +210,18 @@ class GeneralViewDataBuilder {
 				'query_ip_whois' => __( 'Query IP Whois', 'wp-simple-firewall' ),
 			],
 		];
+	}
+
+	/**
+	 * What blocks the address. A high reputation lets an auto-blocked address in, so it's said, as the IP Rules table
+	 * says it.
+	 * @param array{is_blocked:bool,is_exempt:bool,block_type:string} $rules
+	 */
+	private function blockTypeLabel( array $rules ) :string {
+		if ( $rules[ 'is_exempt' ] ) {
+			return __( 'Blocked/High Reputation', 'wp-simple-firewall' );
+		}
+		return $rules[ 'is_blocked' ] ? Handler::GetTypeName( $rules[ 'block_type' ] ) : '';
 	}
 
 	/**

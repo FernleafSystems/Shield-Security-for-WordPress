@@ -435,7 +435,7 @@ class ConfigureZoneTilesBuilder {
 			return 'neutral';
 		}
 
-		return EnumEnabledStatus::toSeverity( $componentStatus, 'good' );
+		return EnumEnabledStatus::toSeverity( $componentStatus );
 	}
 
 	/**

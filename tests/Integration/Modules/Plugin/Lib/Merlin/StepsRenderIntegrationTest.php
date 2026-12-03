@@ -3,16 +3,16 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Merlin;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin\Steps\Integrations;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin\Wizards;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\ProviderPluginFixture;
 
 /**
- * Each wizard step supplies everything its own template shows. Templates are rendered here with Twig refusing
+ * Each setup step supplies everything its own template shows. Templates are rendered here with Twig refusing
  * anything that hasn't been supplied, so a step that loses a piece of its text fails to render instead of
  * quietly showing a gap.
  */
-class WizardStepsRenderIntegrationTest extends ShieldIntegrationTestCase {
+class StepsRenderIntegrationTest extends ShieldIntegrationTestCase {
 
 	use ProviderPluginFixture;
 
@@ -59,7 +59,7 @@ class WizardStepsRenderIntegrationTest extends ShieldIntegrationTestCase {
 		parent::tear_down();
 	}
 
-	#[\PHPUnit\Framework\Attributes\DataProvider( 'providerWizardSteps' )]
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'providerSteps' )]
 	public function test_step_supplies_everything_its_template_shows( string $stepClass ) :void {
 		$html = ( new $stepClass() )->render();
 
@@ -67,9 +67,9 @@ class WizardStepsRenderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertStringContainsString( '<h4', $html, $html );
 	}
 
-	public static function providerWizardSteps() :array {
+	public static function providerSteps() :array {
 		$steps = [];
-		foreach ( Wizards::WIZARD_STEPS_WELCOME as $stepClass ) {
+		foreach ( SetupGuideDataBuilder::StepHandlers() as $stepClass ) {
 			$steps[ $stepClass::SLUG ] = [ $stepClass ];
 		}
 		return $steps;

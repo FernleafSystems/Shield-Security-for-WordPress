@@ -441,16 +441,16 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					}
 				}
 			},
-			async withMerlinWelcomeFixture( runScenario ) {
+			async withUnlicensedFixture( runScenario ) {
 				let seeded = false;
 				try {
-					const contract = await runFixture( 'merlin-welcome', 'seed' );
+					const contract = await runFixture( 'unlicensed', 'seed' );
 					seeded = true;
 					return await runScenario( contract );
 				}
 				finally {
 					if ( seeded ) {
-						await runFixture( 'merlin-welcome', 'cleanup' );
+						await runFixture( 'unlicensed', 'cleanup' );
 					}
 				}
 			},

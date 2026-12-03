@@ -125,7 +125,6 @@ class NavMenuBuilder {
 			];
 			if ( $mode === PluginNavs::MODE_ACTIONS ) {
 				$queue = $this->buildActionsQueueState( $actionsSummary );
-				$item[ 'img' ] = $queue[ 'icon_class' ];
 				$item[ 'data' ] = [
 					'queue-status' => $queue[ 'status' ],
 				];
@@ -134,6 +133,16 @@ class NavMenuBuilder {
 			$items[] = $item;
 		}
 		return $items;
+	}
+
+	/**
+	 * A mode's icon as its sidebar item shows it, for anywhere else that names the mode alongside the sidebar: the
+	 * Actions Queue's follows the queue's state.
+	 */
+	public function modeIconClass( string $mode ) :string {
+		return $mode === PluginNavs::MODE_ACTIONS
+			? $this->buildActionsQueueNavState()[ 'icon_class' ]
+			: self::con()->svgs->iconClass( PluginNavs::modeIcon( $mode ) );
 	}
 
 	/**
@@ -188,25 +197,6 @@ class NavMenuBuilder {
 		];
 	}
 
-	private function modeIconClass( string $mode ) :string {
-		switch ( $mode ) {
-			case PluginNavs::MODE_ACTIONS:
-				$icon = 'exclamation-triangle-fill';
-				break;
-			case PluginNavs::MODE_INVESTIGATE:
-				$icon = 'search';
-				break;
-			case PluginNavs::MODE_REPORTS:
-				$icon = 'bar-chart-line';
-				break;
-			case PluginNavs::MODE_CONFIGURE:
-			default:
-				$icon = 'sliders';
-				break;
-		}
-		return self::con()->svgs->iconClass( $icon );
-	}
-
 	/**
 	 * @return list<array<string,mixed>>
 	 */
@@ -255,9 +245,7 @@ class NavMenuBuilder {
 			'is_action' => true,
 		];
 
-		// Guided Setup opens the setup guide: in place when it's on the page, or by its link.
-		$toolItemsById[ 'tool_guidedsetup' ][ 'href' ] = self::con()->plugin_urls->setupGuide();
-		$toolItemsById[ 'tool_guidedsetup' ][ 'active' ] = false;
+		// The setup guide opens in place when it's on the page, or by its link.
 		$toolItemsById[ 'tool_guidedsetup' ][ 'data' ] = [ 'setup-guide-open' => '1' ];
 
 		// Configure sidebar mixes route links and zone offcanvas actions, so final UI order lives here.
@@ -305,16 +293,19 @@ class NavMenuBuilder {
 	 *   title:string,
 	 *   icon:string,
 	 *   nav:string,
-	 *   subnav:string
+	 *   subnav:string,
+	 *   href?:string
 	 * } $definition
 	 */
 	private function buildToolItemFromDefinition( array $definition ) :array {
+		// A tool with a link of its own isn't a page, so it's never the page being shown.
+		$hasOwnLink = isset( $definition[ 'href' ] );
 		return $this->buildToolItem(
 			$definition[ 'nav' ].'-'.$definition[ 'subnav' ],
 			$definition[ 'title' ],
 			$definition[ 'icon' ],
-			self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
-			$this->isCurrentRoute( $definition[ 'nav' ], $definition[ 'subnav' ] )
+			$definition[ 'href' ] ?? self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
+			!$hasOwnLink && $this->isCurrentRoute( $definition[ 'nav' ], $definition[ 'subnav' ] )
 		);
 	}
 

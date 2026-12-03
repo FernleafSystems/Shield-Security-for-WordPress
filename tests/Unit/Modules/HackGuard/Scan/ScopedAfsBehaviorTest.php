@@ -125,56 +125,74 @@ class ScopedAfsBehaviorTest extends BaseUnitTest {
 	}
 
 	public function test_core_scope_builds_wp_roots_only_when_wproot_area_is_disabled() :void {
-		$rootDirs = $this->buildCoreScopedRootDirs( [ 'wp' ], true );
+		$rootDirs = $this->buildCoreScopedRootDirs( [ 'wp' ] );
 
 		$this->assertArrayNotHasKey( ABSPATH, $rootDirs );
 		$this->assertRootDirDepth( 0, path_join( ABSPATH, WPINC ), $rootDirs );
 		$this->assertRootDirDepth( 0, path_join( ABSPATH, 'wp-admin' ), $rootDirs );
 	}
 
-	public function test_core_scope_builds_wproot_only_when_wp_area_is_disabled_and_cap_allows() :void {
-		$rootDirs = $this->buildCoreScopedRootDirs( [ 'wproot' ], true );
+	public function test_core_scope_builds_wproot_only_when_wp_area_is_disabled() :void {
+		$rootDirs = $this->buildCoreScopedRootDirs( [ 'wproot' ] );
 
 		$this->assertSame( [ ABSPATH => 1 ], $rootDirs );
 	}
 
-	public function test_core_scope_omits_wproot_when_cap_denied() :void {
-		$rootDirs = $this->buildCoreScopedRootDirs( [ 'wp', 'wproot' ], false );
+	/**
+	 * The plan's gate is getFileScanAreas(), through the option's per-choice access: an area outside the plan
+	 * isn't scanned however it was chosen.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'providerAreaEntitlement' )]
+	public function test_areas_are_scanned_only_when_the_plan_allows_them( array $allowedAreas, array $expected ) :void {
+		$this->installController( [ 'opts' => new class( $allowedAreas ) {
+			private array $allowedAreas;
 
-		$this->assertArrayNotHasKey( ABSPATH, $rootDirs );
-		$this->assertRootDirDepth( 0, path_join( ABSPATH, WPINC ), $rootDirs );
-		$this->assertRootDirDepth( 0, path_join( ABSPATH, 'wp-admin' ), $rootDirs );
-	}
-
-	#[\PHPUnit\Framework\Attributes\DataProvider( 'providerMalwareScanEntitlement' )]
-	public function test_malware_scan_entitlement_uses_local_capability(
-		bool $canScanMalwareLocal,
-		bool $expected
-	) :void {
-		$this->installController( [], [ 'malware_php' ], true, $canScanMalwareLocal );
-		$afs = new class extends Afs {
-
-			public function isEnabled() :bool {
-				return true;
+			public function __construct( array $allowedAreas ) {
+				$this->allowedAreas = $allowedAreas;
 			}
 
-			public function getFileScanAreas() :array {
-				return [ 'malware_php' ];
+			public function optGet( string $key ) :array {
+				unset( $key );
+				return [ 'wp', 'malware_php', 'wpcontent', 'wproot' ];
 			}
-		};
 
-		$this->assertSame( $expected, $afs->isEnabledMalwareScanPHP() );
+			public function optIs( string $key, $value ) :bool {
+				return $key === 'enable_core_file_integrity_scan' && $value === 'Y';
+			}
+
+			public function optValueHasAccess( string $key, string $valueKey ) :bool {
+				return $key === 'file_scan_areas' && \in_array( $valueKey, $this->allowedAreas, true );
+			}
+		} ] );
+		$afs = new Afs();
+
+		$this->assertSame( $expected, [
+			'wp'          => $afs->isScanEnabledWpCore(),
+			'malware_php' => $afs->isEnabledMalwareScanPHP(),
+			'wpcontent'   => $afs->isScanEnabledWpContent(),
+			'wproot'      => $afs->isScanEnabledWpRoot(),
+		] );
 	}
 
-	public static function providerMalwareScanEntitlement() :array {
+	public static function providerAreaEntitlement() :array {
 		return [
-			'unlicensed' => [ false, false ],
-			'licensed'   => [ true, true ],
+			'core only'  => [
+				[ 'wp' ],
+				[ 'wp' => true, 'malware_php' => false, 'wpcontent' => false, 'wproot' => false ],
+			],
+			'all areas'  => [
+				[ 'wp', 'malware_php', 'wpcontent', 'wproot' ],
+				[ 'wp' => true, 'malware_php' => true, 'wpcontent' => true, 'wproot' => true ],
+			],
+			'no malware' => [
+				[ 'wp', 'wpcontent', 'wproot' ],
+				[ 'wp' => true, 'malware_php' => false, 'wpcontent' => true, 'wproot' => true ],
+			],
 		];
 	}
 
-	private function buildCoreScopedRootDirs( array $scanAreas, bool $canScanAllFiles ) :array {
-		$this->installController( [], $scanAreas, $canScanAllFiles );
+	private function buildCoreScopedRootDirs( array $scanAreas ) :array {
+		$this->installController( [], $scanAreas );
 
 		$action = new ScanActionVO();
 		$action->scan = 'afs';
@@ -193,9 +211,7 @@ class ScopedAfsBehaviorTest extends BaseUnitTest {
 
 	private function installController(
 		array $overrides = [],
-		array $fileScanAreas = [ 'plugins', 'themes', 'wp', 'wpcontent', 'wproot', 'malware_php' ],
-		bool $canScanAllFiles = true,
-		bool $canScanMalwareLocal = true
+		array $fileScanAreas = [ 'plugins', 'themes', 'wp', 'wpcontent', 'wproot', 'malware_php' ]
 	) :void {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
@@ -212,23 +228,6 @@ class ScopedAfsBehaviorTest extends BaseUnitTest {
 			public function optGet( string $key ) :array {
 				unset( $key );
 				return [];
-			}
-		};
-		$controller->caps = new class( $canScanAllFiles, $canScanMalwareLocal ) {
-			private bool $canScanAllFiles;
-			private bool $canScanMalwareLocal;
-
-			public function __construct( bool $canScanAllFiles, bool $canScanMalwareLocal ) {
-				$this->canScanAllFiles = $canScanAllFiles;
-				$this->canScanMalwareLocal = $canScanMalwareLocal;
-			}
-
-			public function canScanAllFiles() :bool {
-				return $this->canScanAllFiles;
-			}
-
-			public function canScanMalwareLocal() :bool {
-				return $this->canScanMalwareLocal;
 			}
 		};
 		$controller->comps = (object)[
@@ -259,6 +258,14 @@ class ScopedAfsBehaviorTest extends BaseUnitTest {
 
 						public function getFileScanAreas() :array {
 							return $this->fileScanAreas;
+						}
+
+						public function isScanEnabledWpCore() :bool {
+							return \in_array( 'wp', $this->fileScanAreas, true );
+						}
+
+						public function isScanEnabledWpRoot() :bool {
+							return \in_array( 'wproot', $this->fileScanAreas, true );
 						}
 					};
 				}

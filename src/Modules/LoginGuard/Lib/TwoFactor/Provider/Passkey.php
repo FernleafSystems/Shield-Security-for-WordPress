@@ -195,10 +195,6 @@ class Passkey extends AbstractShieldProviderMfaDB {
 		return \is_string( $decoded ) && $this->verifyAuthResponse( $decoded )->success;
 	}
 
-	public function isProviderEnabled() :bool {
-		return static::ProviderEnabled();
-	}
-
 	public static function ProviderName() :string {
 		return __( 'Passkeys', 'wp-simple-firewall' );
 	}

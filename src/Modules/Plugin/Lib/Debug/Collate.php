@@ -11,6 +11,8 @@ use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Decorate\FormatBytes;
 use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\ApiPing;
 use FernleafSystems\Wordpress\Services\Utilities\Licenses;
+use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
+use FernleafSystems\Wordpress\Services\Utilities\ServiceProviders;
 
 class Collate {
 
@@ -83,9 +85,9 @@ class Collate {
 			__( 'Server Hostname', 'wp-simple-firewall' )        => \gethostname(),
 			__( 'Server Time Difference', 'wp-simple-firewall' ) => $diff,
 			__( 'Server IPs', 'wp-simple-firewall' )             => \implode( ', ', $IPs ),
-			__( 'CloudFlare', 'wp-simple-firewall' )             => !empty( $req->server( 'HTTP_CF_REQUEST_ID' ) )
-				? __( 'No', 'wp-simple-firewall' )
-				: __( 'Yes', 'wp-simple-firewall' ),
+			__( 'CloudFlare', 'wp-simple-firewall' )             => $this->isRequestViaCloudflare()
+				? __( 'Yes', 'wp-simple-firewall' )
+				: __( 'No', 'wp-simple-firewall' ),
 			// A reverse-DNS answer is outside data, and this page prints its values as HTML.
 			__( 'rDNS', 'wp-simple-firewall' )                   => empty( $rDNS ) ? '-' : esc_html( $rDNS ),
 			__( 'Server Name', 'wp-simple-firewall' )            => $req->server( 'SERVER_NAME' ),
@@ -284,6 +286,22 @@ class Collate {
 			$source.': '.( empty( $ip ) ? __( 'n/a', 'wp-simple-firewall' ) : esc_html( $ip ) );
 
 		return $data;
+	}
+
+	/**
+	 * Whether the address this request came from is one of Cloudflare's. A header can be sent by anyone, so it isn't
+	 * evidence of Cloudflare on its own.
+	 */
+	private function isRequestViaCloudflare() :bool {
+		try {
+			return IpID::IsIpInServiceCollection(
+				\trim( (string)Services::Request()->server( 'REMOTE_ADDR', '' ) ),
+				ServiceProviders::PROVIDER_CLOUDFLARE
+			);
+		}
+		catch ( \Exception $e ) {
+			return false;
+		}
 	}
 
 	private function getServiceIPs() :array {

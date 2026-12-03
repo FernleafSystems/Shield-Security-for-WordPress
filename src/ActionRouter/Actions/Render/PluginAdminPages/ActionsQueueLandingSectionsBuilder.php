@@ -474,7 +474,7 @@ class ActionsQueueLandingSectionsBuilder {
 	 */
 	private function kindHeadings() :array {
 		return [
-			'wordpress'   => __( 'WordPress core files', 'wp-simple-firewall' ),
+			'wordpress'   => __( 'WordPress files', 'wp-simple-firewall' ),
 			'malware'     => __( 'PHP malware', 'wp-simple-firewall' ),
 			'file_locker' => __( 'Critical File Locker', 'wp-simple-firewall' ),
 			'plugins'     => __( 'Plugins with scan results', 'wp-simple-firewall' ),

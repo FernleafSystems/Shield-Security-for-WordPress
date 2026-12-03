@@ -192,16 +192,23 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertFalse( $attention[ 'summary' ][ 'is_all_clear' ] );
 		$this->assertSame( 'critical', $attention[ 'summary' ][ 'severity' ] );
 		$this->assertSame( 'critical', $attention[ 'groups' ][ 'scans' ][ 'severity' ] );
-		$this->assertSame( 3, $attention[ 'groups' ][ 'scans' ][ 'total' ] );
+		$this->assertSame( 2, $attention[ 'groups' ][ 'scans' ][ 'total' ], 'WordPress files count once, the plugin once.' );
 	}
 
+	/**
+	 * Malware is counted per file, so a second result raises the count once the memo is reset.
+	 */
 	public function test_scan_result_counts_refresh_after_memoization_reset() :void {
+		$this->enablePremiumCapabilities( [ 'scan_malware_local' ] );
+		self::con()->opts
+			->optSet( 'file_scan_areas', [ 'malware_php' ] )
+			->store();
 		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
-		TestDataFactory::insertScanResultMeta( $scanId, 'is_in_core' );
+		TestDataFactory::insertScanResultMeta( $scanId, 'is_mal' );
 
 		$this->assertSame( 1, $this->attention()[ 'groups' ][ 'scans' ][ 'total' ] );
 
-		TestDataFactory::insertScanResultMeta( $scanId, 'is_in_core' );
+		TestDataFactory::insertScanResultMeta( $scanId, 'is_mal' );
 
 		$this->assertSame( 1, $this->attention()[ 'groups' ][ 'scans' ][ 'total' ] );
 

@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupAnswer;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\UserManagement\Lib\InvestigateUserLookupBuilder;
 use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
 	WpPluginVo,
@@ -94,7 +93,8 @@ class InvestigateLookup extends BaseAction {
 	 * @return list<LookupRow>
 	 */
 	private function searchIps( string $search, int $limit ) :array {
-		$answer = ( new IpLookupAnswer() )->forSearch( $search );
+		$lookup = ( new IpLookupAnswer() )->lookup( $search, $limit );
+		$answer = $lookup[ 'answer' ];
 		if ( $answer !== null ) {
 			return [
 				[
@@ -112,7 +112,7 @@ class InvestigateLookup extends BaseAction {
 				'meta'   => __( 'IP address', 'wp-simple-firewall' ),
 				'action' => null,
 			],
-			\array_values( ( new IpLookupSearch() )->findMatchingIps( $search, $limit ) )
+			$lookup[ 'matches' ]
 		);
 	}
 

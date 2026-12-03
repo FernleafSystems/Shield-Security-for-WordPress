@@ -1,7 +1,7 @@
 import { BaseAutoExecComponent } from "../BaseAutoExecComponent";
 
 /**
- * The "Where should reports go?" step, wherever it's shown (the setup guide, the welcome wizard). Its save
+ * The setup guide's "Where should reports go?" step. Its save
  * button is only there to press once the box holds an address that can be saved, and an address that can't
  * be is pointed out when the box is left, not while it's being typed.
  */

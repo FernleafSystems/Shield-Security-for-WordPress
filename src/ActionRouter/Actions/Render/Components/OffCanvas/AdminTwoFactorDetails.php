@@ -5,7 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\SecurityAdminRequired;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\{
 	AdminTwoFactorCoverage,
-	EmailDeliveryVerification
+	TwoFactorMethodFacts
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\{
 	AbstractShieldProvider,
@@ -14,7 +14,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Pro
 	Passkey,
 	Yubikey
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\PasskeyCompatibilityCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\AdminTwoFactor;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
@@ -38,13 +37,13 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 	public const SLUG = 'offcanvas_admin_two_factor';
 
 	/**
-	 * Each method with the setting that enables it and its icon, in the order they're listed.
+	 * Each method with its icon, in the order they're listed.
 	 */
 	private const METHODS = [
-		GoogleAuth::class => [ 'enable_google_authenticator', 'bi bi-phone' ],
-		Email::class      => [ 'enable_email_authentication', 'bi bi-envelope' ],
-		Yubikey::class    => [ 'enable_yubikey', 'bi bi-key' ],
-		Passkey::class    => [ 'enable_passkeys', 'bi bi-fingerprint' ],
+		GoogleAuth::class => 'bi bi-phone',
+		Email::class      => 'bi bi-envelope',
+		Yubikey::class    => 'bi bi-key',
+		Passkey::class    => 'bi bi-fingerprint',
 	];
 
 	protected function buildCanvasTitle() :string {
@@ -176,29 +175,16 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 	 */
 	private function methods() :array {
 		$con = self::con();
+		$facts = new TwoFactorMethodFacts();
 		$methods = [];
-		/** @var class-string<AbstractShieldProvider> $provider */
-		foreach ( self::METHODS as $provider => [ $optKey, $iconClass ] ) {
-			$isSwitchedOn = $con->opts->optIs( $optKey, 'Y' );
-			// Switched on here, but another plugin or custom code has left it out of the methods login offers.
-			$isTakenOut = $isSwitchedOn && !$con->comps->mfa->isProviderOffered( $provider );
+		foreach ( self::METHODS as $provider => $iconClass ) {
+			$optKey = TwoFactorMethodFacts::SWITCHES[ $provider ];
+			$state = $facts->state( $provider );
+			$isSwitchedOn = $state !== TwoFactorMethodFacts::SWITCHED_OFF;
+			$isTakenOut = $state === TwoFactorMethodFacts::TAKEN_OUT;
 			// Email that nobody is required or allowed to use is enabled in name only.
-			$isEmailForNobody = $provider === Email::class && $provider::ProviderEnabled()
-								&& empty( $this->rolesRequiredToUseEmail() ) && !Email::AnyUserCanTurnOn();
-			$isEnabled = !$isTakenOut && $provider::ProviderEnabled() && !$isEmailForNobody;
-
-			if ( $isEnabled ) {
-				$status = $this->enabledStatus( $provider );
-			}
-			elseif ( $isTakenOut ) {
-				$status = __( 'Turned on, but another plugin or custom code has removed it from the methods offered at login.', 'wp-simple-firewall' );
-			}
-			elseif ( $isEmailForNobody ) {
-				$status = __( 'Enabled, but no role is required to use it.', 'wp-simple-firewall' );
-			}
-			else {
-				$status = $isSwitchedOn ? $this->notWorkingStatus( $provider ) : '';
-			}
+			$isEmailForNobody = $state === TwoFactorMethodFacts::EMAIL_FOR_NOBODY;
+			$isEnabled = $state === TwoFactorMethodFacts::WORKS;
 
 			$methods[] = [
 				'name'            => $provider::ProviderName(),
@@ -207,7 +193,7 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 				'is_enabled'      => $isEnabled,
 				'is_taken_out'    => $isTakenOut,
 				'is_recommended'  => $provider === GoogleAuth::class,
-				'status'          => $status,
+				'status'          => $isEnabled ? $this->enabledStatus( $provider ) : $this->notWorkingStatus( $state ),
 				'is_pro_only'     => !$con->opts->optHasAccess( $optKey ),
 				// Configure can't put back a method that something else has taken out.
 				'configure_href'  => ( $isEnabled || $isTakenOut ) ? ''
@@ -225,7 +211,7 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 	 */
 	private function enabledStatus( string $provider ) :string {
 		$forAll = __( 'Enabled for all users.', 'wp-simple-firewall' );
-		$required = $provider === Email::class ? $this->rolesRequiredToUseEmail() : [];
+		$required = $provider === Email::class ? ( new TwoFactorMethodFacts() )->emailRequiredRoleNames() : [];
 		if ( empty( $required ) ) {
 			return $forAll;
 		}
@@ -241,41 +227,28 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 	}
 
 	/**
-	 * @return list<string> the names of the roles that must use email two-factor authentication
+	 * Why a method that's switched on in the settings isn't in use. One that's switched off says nothing.
+	 * @param string $state a TwoFactorMethodFacts state
 	 */
-	private function rolesRequiredToUseEmail() :array {
-		$roleNames = wp_roles()->get_names();
-		$required = [];
-		foreach ( self::con()->comps->opts_lookup->getLoginGuardEmailAuth2FaRoles() as $role ) {
-			$required[] = isset( $roleNames[ $role ] ) ? translate_user_role( $roleNames[ $role ] ) : $role;
-		}
-		return $required;
-	}
-
-	/**
-	 * Why a method that's switched on in the settings isn't in use.
-	 * @param class-string<AbstractShieldProvider> $provider
-	 */
-	private function notWorkingStatus( string $provider ) :string {
-		$opts = self::con()->opts;
-		$status = '';
-		switch ( $provider ) {
-			case Email::class:
-				if ( ( new EmailDeliveryVerification() )->status() !== EmailDeliveryVerification::STATUS_VERIFIED ) {
-					$status = __( 'Waiting for email delivery to be verified.', 'wp-simple-firewall' );
-				}
+	private function notWorkingStatus( string $state ) :string {
+		switch ( $state ) {
+			case TwoFactorMethodFacts::TAKEN_OUT:
+				$status = __( 'Turned on, but another plugin or custom code has removed it from the methods offered at login.', 'wp-simple-firewall' );
 				break;
-			case Yubikey::class:
-				if ( empty( $opts->optGet( 'yubikey_app_id' ) ) || empty( $opts->optGet( 'yubikey_api_key' ) ) ) {
-					$status = __( 'The Yubico application credentials are incomplete.', 'wp-simple-firewall' );
-				}
+			case TwoFactorMethodFacts::EMAIL_FOR_NOBODY:
+				$status = __( 'Enabled, but no role is required to use it.', 'wp-simple-firewall' );
 				break;
-			case Passkey::class:
-				if ( !( new PasskeyCompatibilityCheck() )->run() ) {
-					$status = __( "This server doesn't support passkeys.", 'wp-simple-firewall' );
-				}
+			case TwoFactorMethodFacts::EMAIL_UNVERIFIED:
+				$status = __( 'Waiting for email delivery to be verified.', 'wp-simple-firewall' );
+				break;
+			case TwoFactorMethodFacts::YUBIKEY_CREDENTIALS_INCOMPLETE:
+				$status = __( 'The Yubico application credentials are incomplete.', 'wp-simple-firewall' );
+				break;
+			case TwoFactorMethodFacts::SERVER_UNSUPPORTED:
+				$status = __( "This server doesn't support passkeys.", 'wp-simple-firewall' );
 				break;
 			default:
+				$status = '';
 				break;
 		}
 		return $status;

@@ -27,7 +27,7 @@ class PageConfigureLanding extends PageDrillDownLandingBase {
 	}
 
 	protected function getLandingIcon() :string {
-		return 'gear';
+		return PluginNavs::modeIcon( PluginNavs::MODE_CONFIGURE );
 	}
 
 	protected function getLandingMode() :string {

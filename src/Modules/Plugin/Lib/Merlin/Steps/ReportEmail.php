@@ -27,10 +27,6 @@ class ReportEmail extends Base {
 		return $resp;
 	}
 
-	public function getName() :string {
-		return __( 'Report Email', 'wp-simple-firewall' );
-	}
-
 	protected function getStepRenderData() :array {
 		$adminEmail = Services::WpGeneral()->getSiteAdminEmail();
 		$hold = new ReportEmailHold();

@@ -131,8 +131,8 @@ const SCREENS = [
 	{
 		name: 'setup-guide',
 		capture: async ( ui ) => {
-			await ui.open( DASHBOARD );
-			await ui.click( ui.page.locator( '[data-setup-guide-toggle="1"]' ).first() );
+			// Opened by its link: a lane past its first week isn't a new install, so has no guide of its own.
+			await ui.open( { ...DASHBOARD, setup_guide: 'open' } );
 			await ui.shot( 'open', { viewport: true } );
 			const steps = ui.page.locator( '[data-setup-guide-step]' );
 			const slugs = await steps.evaluateAll( ( items ) => items.map( ( item ) => item.dataset.setupGuideStep ) );

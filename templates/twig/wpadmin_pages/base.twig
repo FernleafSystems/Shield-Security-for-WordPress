@@ -15,20 +15,18 @@
 			</div>
 
 			<div class="d-flex flex-row justify-content-start" id="PageMain-Shield">
-				{% if flags.show_sidebar_nav|default(true) %}
-					<div id="PageMainSide-Apto" class="d-flex flex-column"
-						 role="group"
-						 aria-label="{{ strings.admin_shell_sidebar_label|e('html_attr') }}">
-						<div class="sidebar-inner d-flex flex-column flex-fill">
-							{% include '/wpadmin/components/page/logo_sidebar.twig' %}
-							{% include '/wpadmin/components/search/super_search.twig' %}
+				<div id="PageMainSide-Apto" class="d-flex flex-column"
+					 role="group"
+					 aria-label="{{ strings.admin_shell_sidebar_label|e('html_attr') }}">
+					<div class="sidebar-inner d-flex flex-column flex-fill">
+						{% include '/wpadmin/components/page/logo_sidebar.twig' %}
+						{% include '/wpadmin/components/search/super_search.twig' %}
 
-							{% block page_main_side %}
-								{% include '/wpadmin/components/page/nav_sidebar.twig' %}
-							{% endblock %}
-						</div>
+						{% block page_main_side %}
+							{% include '/wpadmin/components/page/nav_sidebar.twig' %}
+						{% endblock %}
 					</div>
-				{% endif %}
+				</div>
 
 				<div id="PageMainBody_Inner-Apto" class="mt-2 flex-fill"
 					 role="group"

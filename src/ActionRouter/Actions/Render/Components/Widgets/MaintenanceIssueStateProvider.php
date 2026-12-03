@@ -226,9 +226,7 @@ class MaintenanceIssueStateProvider {
 	/**
 	 * @param array{
 	 *   key:string,
-	 *   zone:string,
 	 *   component_class:class-string<MeterComponentBase>,
-	 *   availability_strategy:string,
 	 *   drill_bucket:'critical'|'review'
 	 * } $definition
 	 * @return array{
@@ -341,17 +339,12 @@ class MaintenanceIssueStateProvider {
 	/**
 	 * @return list<array{
 	 *   key:string,
-	 *   zone:string,
 	 *   component_class:class-string<MeterComponentBase>,
-	 *   availability_strategy:string,
 	 *   drill_bucket:'critical'|'review'
 	 * }>
 	 */
 	protected function getDefinitions() :array {
-		return \array_values( \array_filter(
-			PluginNavs::actionsLandingAssessmentDefinitions(),
-			static fn( array $definition ) :bool => $definition[ 'zone' ] === 'maintenance'
-		) );
+		return PluginNavs::actionsLandingAssessmentDefinitions();
 	}
 
 	/**

@@ -27,7 +27,7 @@ class MerlinAction extends BaseAction {
 			$msg = $e->getMessage();
 		}
 
-		// The setup guide and the wizard share these steps, so a completed step counts in both. A form that was
+		// A completed step counts as done in the setup guide, wherever its form was sent from. A form that was
 		// processed named its step. A step left waiting, such as for an emailed link, isn't complete yet.
 		$isWaiting = $response->data[ 'step_waiting' ] ?? false;
 		if ( $success && !$isWaiting ) {

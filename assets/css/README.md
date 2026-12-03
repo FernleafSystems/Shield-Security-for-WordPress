@@ -13,7 +13,7 @@ assets/css/
   shield/
     _status-colors.scss       Shared status, neutral surface, and accent color tokens
     progress.scss             Progress bars
-    merlin.scss               Merlin setup wizard
+    merlin.scss               Setup step forms and the protection level picker
     meters.scss               Meter gauge styling
     security-admin.scss       Security admin restricted page: places the PIN dialog over the page
     security-admin-unlock.scss  Security Admin PIN dialog and form (WP admin unlock dialog and restricted page)
@@ -223,7 +223,7 @@ Each SCSS file owns specific components. Do not style another file's components:
 | `options.scss` | `.options_form_for--modern`, `.shield-options-layout`, `.shield-options-rail`, `.shield-options-panel`, `.shield-option-item` |
 | `ip_analyse.scss` | `#AptoOffcanvas.offcanvas_ipanalysis .shield-ipanalyse*` and IP-analysis-specific content styling inside the shared options-style rail/panel layout |
 | `reports.scss` (ref) | `.report-section`, `.scan-card`, `.stat-card`, `.change-card`, `.status-pill`, `.category-header`, `.repair-item`, `.scan-item` |
-| `merlin.scss` | `#MerlinOverlay`, `.merlin-modal-dialog`, `.stepper*`, `.wizard-card*`, `.wizard-step-pane`, `.merlin-report-email-actions`, `.protection-levels*`, `.merlin-form-footer` |
+| `merlin.scss` | `.merlin-form-footer`, `.merlin-report-email-actions`, `.merlin-waiting*`, `.protection-levels*` |
 | `security-admin.scss` | `.security-admin-overlay` (restricted-page placement of the PIN dialog) |
 | `security-admin-unlock.scss` | `.shield-secadmin-unlock*` (Security Admin PIN form) |
 | `email-delivery-verify.scss` | `.shield-email-verify*` (email 2FA verification dialog content) |
@@ -237,55 +237,21 @@ file that documents the design token usage — it is NOT compiled by webpack. Wh
 updating report styles, edit the `<style>` block in
 `templates/twig/pages/report/security.twig` and keep `reports.scss` in sync.
 
-## Wizard (Merlin) — Card Stepper Design
+## Setup Steps (Merlin)
 
-The setup wizard (`merlin.scss`) uses a custom **Card Stepper** pattern with vanilla JS step navigation (no third-party wizard library). It renders as a static Bootstrap modal (`modal show d-block`) with a `$surface-color-neutral-base` background, giving the white wizard card visible breathing room.
-
-### Layout Structure
-
-```
-#MerlinOverlay (modal root with the dimmed background, z-index: 100000)
-  .merlin-modal-dialog (max-width: 1400px)
-    .modal-content (height: 85vh, background: $surface-color-neutral-base)
-      .merlin-close (close link, top right)
-      .modal-body
-        #merlin (flex column, padding: 2.5rem 10rem 1.5rem)
-          .stepper (horizontal step indicators)
-          .wizard-card (white card with accent bar, flex: 1)
-            .wizard-card-accent (salt-green bar)
-            .wizard-card-body (scrollable content, padding: 2.5rem 3.5rem)
-          .wizard-card-footer (prev/next buttons, centred below the card)
-```
+`merlin.scss` styles the setup steps' forms, which the setup guide shows (`setup-guide.scss` lays them out inside the guide), and the protection level picker, which the setup guide and Configure's Protection level tab show.
 
 ### Infrastructure
 
 **Bootstrap Icons font** is imported via `~bootstrap-icons/font/bootstrap-icons.css` in entry bundles that render `<i class="bi bi-*">` icons, including `plugin-main.scss` for Shield admin UI and `plugin-login2fa.scss` for login/MFA UI. The WordPress dashboard widget deliberately avoids Bootstrap framework and Bootstrap Icons imports; its status marks are scoped CSS-only shapes in `shield/dashboard-widget.scss`. Webpack's `asset/resource` rule emits Bootstrap Icons font files to `assets/dist/img/`.
 
-### Custom Stepper
-
-The stepper is built with real HTML elements (not pseudo-elements), making states easy to manage via CSS class toggles in JS:
-
-- `.stepper` — flex row of `.stepper-step` elements, centered, max-width 120px per step
-- `.stepper-circle` — 32px circle containing `.step-number` (text) and `.step-check` (checkmark icon)
-- Connecting lines between steps via `::after` pseudo-element on `.stepper-step:not(:last-child)`
-
-**Step states** (toggled by `Merlin.js` via `goToStep()`):
-
-- `.completed` — Solid `$status-color-good` circle, white checkmark, green connecting line
-- `.current` — White circle with `$status-color-good` border ring, green number and label
-- `.future` — White circle with grey border, muted number
-
-### Wizard Card
-
-`.wizard-card` follows the standard card component pattern with `$card-border-radius`, `$card-box-shadow`, and a `.wizard-card-accent` salt-green bar. The card body scrolls when content overflows. The prev/next navigation buttons sit in `.wizard-card-footer` below the card and are there on every step, so they stay in fixed positions; `Merlin.js` disables Previous on the first step and Next on the last.
-
 ### Step Content
 
-Step templates extend `templates/twig/components/merlin/steps/base.twig` which provides block structure (`slide_body_title`, `slide_body_video_section_blurb`, `slide_body_video_section`, `slide_body_action_area`). The base template adds no Bootstrap grid wrapper of its own — the card body padding controls spacing — and a step lays out its form with rows and columns where it needs them.
+Step templates extend `templates/twig/components/merlin/steps/base.twig` which provides block structure (`slide_body_title`, `slide_body_video_section_blurb`, `slide_body_video_section`, `slide_body_action_area`). The base template adds no Bootstrap grid wrapper of its own, and a step lays out its form with rows and columns where it needs them.
 
 ### Protection Levels
 
-The protection level step (in the wizard and the setup guide) is three choices and one list of what the chosen level would change:
+The protection level step (in the setup guide, and on Configure's Protection level tab) is three choices and one list of what the chosen level would change:
 
 - `.protection-levels__choices` — 3-column grid of `.protection-levels__choice` buttons; the chosen one (`aria-pressed="true"`) has a green border and `#edf7ed` tint
 - `.protection-levels__comparison` — one per level, only the chosen level's shown; a `.protection-levels__summary` line of `.protection-levels__chip` counts over a `.protection-levels__list`
@@ -296,11 +262,6 @@ The protection level step (in the wizard and the setup guide) is three choices a
 ### Responsive
 
 - `max-width: 782px` — Protection level choices stack in 1 column; each comparison row's change chip drops to a line of its own
-- `max-width: 768px` — Stepper wraps with connecting lines hidden
-
-### JS Component
-
-`Merlin.js` extends `BaseComponent` and manages step navigation with `goToStep()`, `next()`, `prev()` methods. No jQuery or third-party wizard dependency — step changes are plain DOM manipulation (class toggles, `querySelectorAll`), and each change registers the Bootstrap tooltips in the wizard. Form submissions use `AjaxService` and advance to the next step on success.
 
 ## Related Documentation
 

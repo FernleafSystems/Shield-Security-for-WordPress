@@ -9,7 +9,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\OffCanvas\MaintenanceItemDetails;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
 	WpPluginVo,
@@ -64,7 +63,6 @@ use FernleafSystems\Wordpress\Services\Services;
  *   icon_class?:string,
  *   count:int,
  *   severity:string,
- *   drill_bucket?:'critical'|'review',
  *   description:string,
  *   href:string,
  *   action:string,
@@ -655,7 +653,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 			'description'         => $item[ 'description' ],
 			'count'               => $item[ 'count' ],
 			'ignored_count'       => 0,
-			'drill_bucket'        => $this->deriveBucketFromItem( $item ),
+			'drill_bucket'        => 'review',
 			'severity'            => $item[ 'severity' ],
 			'href'                => $item[ 'href' ],
 			'action'              => $item[ 'action' ],
@@ -690,24 +688,5 @@ class MaintenanceQueueItemDisplayNormalizer {
 		}
 
 		return $state[ 'drill_bucket' ] === $healthyBucketKey;
-	}
-
-	/**
-	 * @param QueueItem $item
-	 * @return 'critical'|'review'
-	 */
-	private function deriveBucketFromItem( array $item ) :string {
-		$drillBucket = \trim( (string)( $item[ 'drill_bucket' ] ?? '' ) );
-		if ( \in_array( $drillBucket, [ 'critical', 'review' ], true ) ) {
-			return $drillBucket;
-		}
-
-		foreach ( PluginNavs::actionsLandingAssessmentDefinitions() as $definition ) {
-			if ( $definition[ 'zone' ] === 'maintenance' && $definition[ 'key' ] === $item[ 'key' ] ) {
-				return $definition[ 'drill_bucket' ];
-			}
-		}
-
-		return 'review';
 	}
 }

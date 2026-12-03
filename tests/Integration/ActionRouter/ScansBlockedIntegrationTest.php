@@ -164,7 +164,7 @@ class ScansBlockedIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	private function forgetConnectionTest() :void {
-		\delete_transient( $this->requireController()->prefix( 'site_loopback', '_' ) );
+		\delete_transient( $this->requireController()->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ) );
 	}
 
 	/**

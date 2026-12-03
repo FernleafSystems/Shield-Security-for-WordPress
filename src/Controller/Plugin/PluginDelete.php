@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 use FernleafSystems\Wordpress\Services\Services;
@@ -28,6 +29,8 @@ class PluginDelete {
 		( new ObservationStore() )->deleteAll();
 		// Each person's settings and two-factor details kept in WordPress's own user meta, for every user.
 		\delete_metadata( 'user', 0, self::con()->prefix( 'meta' ), '', true );
+		// The legacy version marker that older releases kept beside it.
+		\delete_metadata( 'user', 0, self::con()->prefix( 'meta-version' ), '', true );
 
 		foreach (
 			[
@@ -40,6 +43,7 @@ class PluginDelete {
 		}
 		\delete_option( self::con()->prefix( ConsolidateAllEvents::CURSOR_OPTION ) );
 		\delete_transient( self::con()->prefix( ConsolidateAllEvents::GUARD_TRANSIENT ) );
+		\delete_transient( self::con()->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ) );
 
 		foreach ( [
 			self::con()->prefix( 'ip_rules_cache_'.\FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRulesCache::GROUP_NO_RULES, '_' ),

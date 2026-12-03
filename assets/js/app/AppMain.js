@@ -18,7 +18,6 @@ import { IpSourceAutoDetect } from "../components/ips/IpSourceAutoDetect";
 import { IpRules } from "../components/ips/IpRules";
 import { IpAnalyse } from "../components/ips/IpAnalyse";
 import { LicenseHandler } from "../components/general/LicenseHandler";
-import { Merlin } from "../components/general/Merlin";
 import { SetupGuideBar } from "../components/general/SetupGuideBar";
 import { ProtectionLevelPicker } from "../components/general/ProtectionLevelPicker";
 import { ReportEmailStep } from "../components/general/ReportEmailStep";
@@ -100,7 +99,6 @@ export class AppMain extends AppBase {
 		this.components.ip_detect = ( 'ip_detect' in comps ) ? new IpSourceAutoDetect( comps.ip_detect ) : null;
 		this.components.ip_rules = ( 'ip_rules' in comps ) ? new IpRules( comps.ip_rules ) : null;
 		this.components.license = ( 'license' in comps ) ? new LicenseHandler( comps.license ) : null;
-		this.components.merlin = ( 'merlin' in comps ) ? new Merlin( comps.merlin ) : null;
 		this.components.setup_guide_bar = new SetupGuideBar();
 		this.components.protection_level_picker = new ProtectionLevelPicker();
 		this.components.report_email_step = new ReportEmailStep();

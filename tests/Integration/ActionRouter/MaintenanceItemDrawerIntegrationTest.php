@@ -31,8 +31,7 @@ class MaintenanceItemDrawerIntegrationTest extends ShieldIntegrationTestCase {
 		$provider = new MaintenanceIssueStateProvider();
 		foreach ( PluginNavs::actionsLandingAssessmentDefinitions() as $definition ) {
 			// A to-do with a drawer of its own explains itself there.
-			if ( $definition[ 'zone' ] === 'maintenance'
-				 && MaintenanceItemDetails::drawerFor( $definition[ 'key' ] ) === MaintenanceItemDetails::class ) {
+			if ( MaintenanceItemDetails::drawerFor( $definition[ 'key' ] ) === MaintenanceItemDetails::class ) {
 				$guidance = $provider->guidanceFor( $definition[ 'key' ] );
 				$this->assertNotSame( '', $guidance[ 'checks' ] ?? '', $definition[ 'key' ] );
 				$this->assertNotEmpty( $guidance[ 'why' ] ?? [], $definition[ 'key' ] );

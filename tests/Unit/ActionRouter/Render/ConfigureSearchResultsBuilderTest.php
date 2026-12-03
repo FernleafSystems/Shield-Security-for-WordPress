@@ -35,8 +35,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		$this->registerWordPressWrapperFunctions();
+		$this->registerWordPressEscapingAndTranslationFunctions();
 
-		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
 		Functions\when( 'sanitize_key' )->alias(
 			static fn( $text ) :string => \is_string( $text )
 				? ( \preg_replace( '/[^a-z0-9_-]/', '', \strtolower( \trim( $text ) ) ) ?? '' )
@@ -225,17 +225,17 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_settings_topics_and_goals_each_open_where_they_live() :void {
-		$byType = [];
+		$byKind = [];
 		foreach ( $this->search( 'silentcaptcha spam' ) as $result ) {
-			$byType[ $result[ 'type' ] ] ??= $result;
+			$byKind[ $result[ 'kind' ] ] ??= $result;
 		}
 
 		// A setting opens its row with the setting picked out.
 		$this->assertSame( [
 			'row_key'     => 'silentcaptcha_component',
 			'config_item' => 'custom_silentcaptcha_toggle',
-		], \json_decode( $byType[ 'option' ][ 'focus_request_json' ], true ) );
-		$this->assertResultHrefQueryMatches( $byType[ 'option' ], [
+		], \json_decode( $byKind[ 'setting' ][ 'focus_request_json' ], true ) );
+		$this->assertResultHrefQueryMatches( $byKind[ 'setting' ], [
 			'zone'        => 'spam',
 			'row_key'     => 'silentcaptcha_component',
 			'config_item' => 'custom_silentcaptcha_toggle',
@@ -245,14 +245,14 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$this->assertSame( [
 			'row_key'     => 'silentcaptcha_component',
 			'config_item' => '',
-		], \json_decode( $byType[ 'topic' ][ 'focus_request_json' ], true ) );
-		$this->assertResultHrefQueryMatches( $byType[ 'topic' ], [
+		], \json_decode( $byKind[ 'topic' ][ 'focus_request_json' ], true ) );
+		$this->assertResultHrefQueryMatches( $byKind[ 'topic' ], [
 			'zone'    => 'spam',
 			'row_key' => 'silentcaptcha_component',
 		] );
 
 		// A goal opens the goal.
-		$this->assertSame( $this->landingViewData[ 'tile_lookup' ][ 'spam' ][ 'summary' ], $byType[ 'zone' ][ 'summary' ] );
+		$this->assertSame( $this->landingViewData[ 'tile_lookup' ][ 'spam' ][ 'summary' ], $byKind[ 'goal' ][ 'summary' ] );
 		$this->assertSame( [
 			'key'        => 'spam',
 			'label'      => 'Spam',
@@ -261,8 +261,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			'header'     => [
 				'title' => 'Spam',
 			],
-		], \json_decode( $byType[ 'zone' ][ 'selection_json' ], true ) );
-		$this->assertSame( '', $byType[ 'zone' ][ 'focus_request_json' ] );
+		], \json_decode( $byKind[ 'goal' ][ 'selection_json' ], true ) );
+		$this->assertSame( '', $byKind[ 'goal' ][ 'focus_request_json' ] );
 	}
 
 	public function test_a_sensitive_setting_shows_no_value() :void {
@@ -312,7 +312,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	public function test_option_name_matches_rank_above_summary_only_matches() :void {
 		$labels = \array_values( \array_column( \array_filter(
 			$this->search( 'login' ),
-			static fn( array $result ) :bool => $result[ 'type' ] === 'option'
+			static fn( array $result ) :bool => $result[ 'kind' ] === 'setting'
 		), 'label' ) );
 
 		$nameMatch = \array_search( 'User Login Notification Email', $labels, true );
@@ -326,12 +326,12 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$results = $this->search( 'comments cooldown orphan shadow' );
 		$optionResults = \array_values( \array_filter(
 			$results,
-			static fn( array $result ) :bool => ( $result[ 'type' ] ?? '' ) === 'option'
+			static fn( array $result ) :bool => $result[ 'kind' ] === 'setting'
 		) );
 
 		$this->assertSame(
 			[],
-			\array_diff( \array_column( $results, 'type' ), [ 'option', 'topic', 'zone' ] )
+			\array_diff( \array_column( $results, 'kind' ), [ 'setting', 'topic', 'goal' ] )
 		);
 		$configItems = \array_map(
 			static fn( array $result ) :string => (string)( \json_decode(
@@ -357,8 +357,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$results = $this->search( 'aggressive firewall blocks' );
 		$optionResults = [];
 		foreach ( $results as $result ) {
-			if ( ( $result[ 'type' ] ?? '' ) === 'option' ) {
-				$optionResults[ $result[ 'label' ] ?? '' ] = $result;
+			if ( $result[ 'kind' ] === 'setting' ) {
+				$optionResults[ $result[ 'label' ] ] = $result;
 			}
 		}
 
@@ -390,7 +390,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$results = $this->search( 'stable firewall' );
 
 		$this->assertNotSame( [], $results );
-		$this->assertSame( 'zone', $results[ 0 ][ 'type' ] ?? '' );
+		$this->assertSame( 'goal', $results[ 0 ][ 'kind' ] );
 		$this->assertSame(
 			$this->landingViewData[ 'tile_lookup' ][ 'firewall' ][ 'summary' ],
 			$results[ 0 ][ 'summary' ] ?? ''
@@ -405,7 +405,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		$xmlRpcCompactResult = $this->findOptionResultByConfigItem( $xmlRpcCompactResults, 'disable_xmlrpc' );
 
 		$this->assertNotNull( $xmlRpcResult );
-		$this->assertSame( 'option', $xmlRpcResult[ 'type' ] ?? '' );
+		$this->assertSame( 'setting', $xmlRpcResult[ 'kind' ] );
 		$this->assertSame(
 			[
 				'row_key'     => 'xml_rpc_component',
@@ -689,12 +689,21 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	/**
-	 * What Configure's search finds for a query, ranked, as the Configure results it opens. The Protection level tab is
-	 * a link, with no Configure result, so it's left out.
-	 * @return list<array<string,string>>
+	 * What Configure's search finds for a query, ranked, as the Configure results it opens, each with its
+	 * destination's kind and label. The Protection level tab is a link, with no Configure result, so it's left out.
+	 * @return list<array<string,mixed>>
 	 */
 	private function search( string $query ) :array {
-		return \array_values( \array_filter( \array_column( ( new SearchRanker() )->rank( $query, $this->newBuilder()->destinations(), 50 ), 'configure' ) ) );
+		$results = [];
+		foreach ( ( new SearchRanker() )->rank( $query, $this->newBuilder()->destinations(), 50 ) as $destination ) {
+			if ( $destination[ 'configure' ] !== null ) {
+				$results[] = $destination[ 'configure' ] + [
+					'kind'  => $destination[ 'kind' ],
+					'label' => $destination[ 'label' ],
+				];
+			}
+		}
+		return $results;
 	}
 
 	private function newBuilder() :ConfigureSearchResultsBuilder {
@@ -1221,7 +1230,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	private function findOptionResultByConfigItem( array $results, string $configItem ) :?array {
 		foreach ( $results as $result ) {
-			if ( !\is_array( $result ) || ( $result[ 'type' ] ?? '' ) !== 'option' ) {
+			if ( $result[ 'kind' ] !== 'setting' ) {
 				continue;
 			}
 

@@ -336,7 +336,7 @@ class ActionsQueueBucketsBuilder {
 
 			case 'wordpress':
 				// Counted once, however many files changed: the box itself says how many.
-				return __( 'WordPress core files changed', 'wp-simple-firewall' );
+				return __( 'WordPress files changed', 'wp-simple-firewall' );
 
 			case 'plugins':
 				return \sprintf(

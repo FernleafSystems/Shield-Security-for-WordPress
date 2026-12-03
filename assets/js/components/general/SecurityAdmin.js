@@ -112,6 +112,18 @@ export class SecurityAdmin extends BaseComponent {
 
 		handle?.closed.then( clearShake );
 
+		// Caps Lock's state comes with each key pressed anywhere in the form, including Caps Lock itself, so the
+		// notice stays true as focus moves to the buttons. Autofill can send key events that aren't keyboard events,
+		// which carry no state.
+		const capsLock = form.querySelector( '.shield-secadmin-unlock__caps-lock' );
+		const showCapsLock = ( evt ) => {
+			if ( evt instanceof KeyboardEvent ) {
+				capsLock.hidden = !evt.getModifierState( 'CapsLock' );
+			}
+		};
+		form.addEventListener( 'keydown', showCapsLock );
+		form.addEventListener( 'keyup', showCapsLock );
+
 		form.addEventListener( 'submit', async ( evt ) => {
 			evt.preventDefault();
 			if ( pinInput.value.length < 1 ) {
