@@ -23,10 +23,6 @@ class Integrations extends Base {
 		);
 	}
 
-	public function getName() :string {
-		return __( 'Integrations', 'wp-simple-firewall' );
-	}
-
 	/**
 	 * Each integration ticked on the form arrives as its slug set to 'Y'. One left unticked isn't sent, so it
 	 * stays off; submitting with none ticked is a way of saying no to all of them, and still completes the step.

@@ -76,12 +76,19 @@ class ScansController {
 		}
 	}
 
+	/**
+	 * Seconds between scheduled scans, as the scan cron's schedule sets them.
+	 */
+	public function getScheduledScanInterval() :int {
+		return \intdiv( \DAY_IN_SECONDS, \max( 1, (int)$this->getCronFrequency() ) );
+	}
+
 	protected function setCustomCronSchedules() {
-		$freq = (int)self::con()->opts->optGet( 'scan_frequency' );
+		$freq = (int)$this->getCronFrequency();
 		Services::WpCron()->addNewSchedule(
 			self::con()->prefix( sprintf( 'per-day-%s', $freq ) ),
 			[
-				'interval' => \DAY_IN_SECONDS/$freq,
+				'interval' => $this->getScheduledScanInterval(),
 				/* translators: %s: number of scans per day */
 				'display'  => sprintf( __( '%s per day', 'wp-simple-firewall' ), $freq )
 			]
@@ -143,13 +150,6 @@ class ScansController {
 
 	public function getScanResultsCount() :Results\Counts {
 		return $this->scanResultsStatus ??= new Results\Counts();
-	}
-
-	/**
-	 * @deprecated 22.4.4 For code from an earlier version still running during an in-place upgrade.
-	 */
-	public function getAdminBarScanSummaryCache() :Results\AdminBarScanSummaryCache {
-		return new Results\AdminBarScanSummaryCache();
 	}
 
 	public function resetScanResultsCountMemoization() :void {

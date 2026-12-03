@@ -358,18 +358,13 @@ class OptsHandler extends DynPropertiesClass {
 	 * Determine whether current installation has access to a given option, based on capabilities and/or premium status.
 	 */
 	public function optHasAccess( string $key ) :bool {
-		$access = $this->optExists( $key );
-		if ( $access ) {
-			$def = $this->optDef( $key );
-			$access = ( empty( $def[ 'cap' ] ) || self::con()->caps->hasCap( $def[ 'cap' ] ) )
-					  && ( empty( $def[ 'premium' ] ) || self::con()->isPremiumActive() );
-		}
-		return $access;
+		return $this->optExists( $key ) && $this->defHasAccess( $this->optDef( $key ) );
 	}
 
 	/**
-	 * Whether one choice of a select option can be used on this plan: a choice marked premium needs Pro, even
-	 * when the option itself is available to everyone.
+	 * Whether one choice of a select option can be used on this plan, by the same rule as the option itself: a
+	 * choice with a capability needs it, and a choice marked premium needs Pro, even when the option itself is
+	 * available to everyone.
 	 */
 	public function optValueHasAccess( string $key, string $valueKey ) :bool {
 		if ( !$this->optHasAccess( $key ) ) {
@@ -377,10 +372,18 @@ class OptsHandler extends DynPropertiesClass {
 		}
 		foreach ( $this->optDef( $key )[ 'value_options' ] ?? [] as $valueOption ) {
 			if ( ( $valueOption[ 'value_key' ] ?? null ) === $valueKey ) {
-				return empty( $valueOption[ 'premium' ] ) || self::con()->isPremiumActive();
+				return $this->defHasAccess( $valueOption );
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * An option's or a choice's definition: one with a capability needs it, and one marked premium needs Pro.
+	 */
+	private function defHasAccess( array $def ) :bool {
+		return ( empty( $def[ 'cap' ] ) || self::con()->caps->hasCap( $def[ 'cap' ] ) )
+			   && ( empty( $def[ 'premium' ] ) || self::con()->isPremiumActive() );
 	}
 
 	public function optReset( string $key ) :void {

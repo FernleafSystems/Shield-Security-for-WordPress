@@ -15,6 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginDelete;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TempDirLifecycleTrait;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
@@ -161,7 +162,11 @@ class PluginDeleteTest extends BaseUnitTest {
 		foreach ( [ 'importexport_client_observation', 'importexport_unassociated_rejection' ] as $observation ) {
 			$this->assertContains( $controller->prefix( $observation, '_' ), $this->deletedOptions );
 		}
-		$this->assertSame( [ $controller->prefix( 'meta' ) ], $this->deletedUserMetaForAll );
+		$this->assertSame(
+			[ $controller->prefix( 'meta' ), $controller->prefix( 'meta-version' ) ],
+			$this->deletedUserMetaForAll
+		);
+		$this->assertContains( $controller->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ), $this->deletedTransients );
 	}
 
 	private function installController(

@@ -9,9 +9,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
- * How much the Actions Queue holds that someone has ignored. Ignored items count for nothing, so wherever Shield
- * says there's nothing to do, it says how many it's leaving out. These are the items the queue itself lists as
- * ignored, each with its way back.
+ * How many items someone has ignored, for the Actions Queue card to say what it leaves out when a group has nothing
+ * waiting. To-dos are the ignored counts of the kept maintenance states; security issues are the ignored abandoned
+ * plugins and themes, and the cloaked plugins ignored by a user. It reads those sources itself: the queue page counts
+ * the ignored rows of each lane separately (ActionsQueueLandingSectionsBuilder::countIgnored()).
  */
 class ActionsQueueIgnoredCounter {
 

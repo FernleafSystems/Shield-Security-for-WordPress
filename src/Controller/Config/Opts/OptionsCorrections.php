@@ -31,7 +31,11 @@ class OptionsCorrections {
 		$this->user();
 	}
 
-	public function runUpgradeMigrations( string $previousVersion ) :void {
+	/**
+	 * @param string $previousVersion the version upgraded from. An earlier version's HandleUpgrade, still running
+	 *                                during an in-place upgrade, gives none, and then only version-gated steps are left out.
+	 */
+	public function runUpgradeMigrations( string $previousVersion = '' ) :void {
 		$this->backupCodesFreeOption();
 		$this->requestLogging();
 		$this->alerts();

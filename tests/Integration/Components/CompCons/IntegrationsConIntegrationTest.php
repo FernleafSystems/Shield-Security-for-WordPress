@@ -187,7 +187,7 @@ class IntegrationsConIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'wordpress' ], $con->opts->optGet( 'user_form_providers' ) );
 	}
 
-	public function test_wizard_step_switches_on_only_the_integrations_ticked() :void {
+	public function test_integrations_step_switches_on_only_the_integrations_ticked() :void {
 		$this->enablePremiumCapabilities( [ 'thirdparty_scan_spam', 'thirdparty_scan_users' ] );
 		$con = $this->installBothProvidersWithNoneSwitchedOn();
 
@@ -207,7 +207,7 @@ class IntegrationsConIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'wordpress' ], $con->opts->optGet( 'user_form_providers' ) );
 	}
 
-	public function test_wizard_step_switches_on_every_integration_ticked_across_both_kinds_of_form() :void {
+	public function test_integrations_step_switches_on_every_integration_ticked_across_both_kinds_of_form() :void {
 		$this->enablePremiumCapabilities( [ 'thirdparty_scan_spam', 'thirdparty_scan_users' ] );
 		$con = $this->installBothProvidersWithNoneSwitchedOn();
 
@@ -225,7 +225,7 @@ class IntegrationsConIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'wordpress', 'easydigitaldownloads' ], $con->opts->optGet( 'user_form_providers' ) );
 	}
 
-	public function test_wizard_step_leaves_alone_what_the_plan_does_not_cover_and_what_is_not_an_integration() :void {
+	public function test_integrations_step_leaves_alone_what_the_plan_does_not_cover_and_what_is_not_an_integration() :void {
 		$this->enablePremiumCapabilities( [ 'thirdparty_scan_spam' ] );
 		$con = $this->installBothProvidersWithNoneSwitchedOn();
 
@@ -242,7 +242,7 @@ class IntegrationsConIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'wordpress' ], $con->opts->optGet( 'user_form_providers' ) );
 	}
 
-	public function test_wizard_step_with_nothing_ticked_completes_and_switches_nothing_on() :void {
+	public function test_integrations_step_with_nothing_ticked_completes_and_switches_nothing_on() :void {
 		$this->enablePremiumCapabilities( [ 'thirdparty_scan_spam', 'thirdparty_scan_users' ] );
 		$con = $this->installBothProvidersWithNoneSwitchedOn();
 
@@ -281,7 +281,8 @@ class IntegrationsConIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_setup_guide_offers_to_go_over_integrations_only_while_something_is_waiting() :void {
 		$this->enablePremiumCapabilities( [ 'thirdparty_scan_spam', 'thirdparty_scan_users' ] );
 		$con = $this->installBothProvidersWithNoneSwitchedOn();
-		$guideSnapshot = $this->snapshotSelectedOptions( [ SetupGuideState::OPT_KEY ] );
+		$guideSnapshot = $this->snapshotSelectedOptions( [ SetupGuideState::OPT_KEY, 'installation_time' ] );
+		$con->opts->optSet( 'installation_time', \time() - 60 );
 		$this->loginAsAdministrator();
 		\add_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
 

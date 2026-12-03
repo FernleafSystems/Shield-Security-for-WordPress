@@ -125,12 +125,16 @@ export class StepTabsController extends BaseAutoExecComponent {
 		const steps = [ this.buildHomeStep( rootStep, homeLabel, homeHref, false ) ];
 		const parentHref = this.readText( shell.dataset.operatorParentHref );
 		if ( parentHref.length > 0 ) {
-			steps.push( this.buildVisualStep( {
+			steps.push( this.withModeIcon( this.buildVisualStep( {
 				breadcrumb_label: shell.dataset.operatorParentLabel,
+				icon_class: shell.dataset.operatorParentIconClass,
 				color_key: rootStep.color_key,
-			}, { kind: 'href', value: parentHref }, false ) );
+			}, { kind: 'href', value: parentHref }, false ) ) );
+			steps.push( rootVisual );
 		}
-		steps.push( rootVisual );
+		else {
+			steps.push( this.withModeIcon( rootVisual ) );
+		}
 		return {
 			steps,
 			currentStep: rootVisual,
@@ -140,11 +144,11 @@ export class StepTabsController extends BaseAutoExecComponent {
 	buildDrillPath( shell, rootStep, drillShell, homeHref, homeLabel ) {
 		const layers = getLayersForShell( drillShell );
 		const activeIndex = getActiveLayerIndex( layers );
-		const rootVisual = this.buildVisualStep(
+		const rootVisual = this.withModeIcon( this.buildVisualStep(
 			rootStep,
 			activeIndex > 0 ? { kind: 'drill', value: 0 } : null,
 			activeIndex <= 0
-		);
+		) );
 		const steps = [
 			this.buildHomeStep( rootStep, homeLabel, homeHref, false ),
 			rootVisual,
@@ -177,7 +181,9 @@ export class StepTabsController extends BaseAutoExecComponent {
 
 	buildModePanelPath( rootStep, shell, homeHref, homeLabel ) {
 		const activeTile = this.getActiveTopLevelTile( shell );
-		const rootVisual = this.buildVisualStep( rootStep, activeTile === null ? null : { kind: 'panel-close', value: '' }, activeTile === null );
+		const rootVisual = this.withModeIcon(
+			this.buildVisualStep( rootStep, activeTile === null ? null : { kind: 'panel-close', value: '' }, activeTile === null )
+		);
 		if ( activeTile === null ) {
 			return {
 				steps: [ this.buildHomeStep( rootStep, homeLabel, homeHref, false ), rootVisual ],
@@ -445,6 +451,14 @@ export class StepTabsController extends BaseAutoExecComponent {
 
 		step.tabIconClass = 'bi bi-house-fill';
 		step.showLabel = showLabel;
+		return step;
+	}
+
+	/**
+	 * A mode's own crumb leads with the mode's icon, as the home crumb leads with its house.
+	 */
+	withModeIcon( step ) {
+		step.tabIconClass = step.iconClass;
 		return step;
 	}
 

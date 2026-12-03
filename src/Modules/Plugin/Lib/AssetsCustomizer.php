@@ -308,20 +308,6 @@ class AssetsCustomizer {
 					],
 				],
 			],
-			'merlin'           => [
-				'key'      => 'merlin',
-				'required' => PluginNavs::IsNavs( PluginNavs::NAV_WIZARD, PluginNavs::SUBNAV_WIZARD_WELCOME ),
-				'handles'  => [
-					'main',
-				],
-				'data'     => fn() => [
-					'ajax' => [
-						'action' => ActionData::Build( Actions\MerlinAction::class )
-					],
-					'vars' => [
-					]
-				],
-			],
 			'misc_hooks'       => [
 				'key'      => 'misc_hooks',
 				'required' => true,

@@ -989,24 +989,19 @@ class StringsOptions {
 				$name = __( 'IP Source', 'wp-simple-firewall' );
 				$summary = __( 'Which IP Address Is Yours', 'wp-simple-firewall' );
 				$desc = [
-					\implode( ' ', [
-						__( "It's crucial that we can detect the correct IP address for each visitor to the site.", 'wp-simple-firewall' ),
-						__( "We rely on the PHP server configuration, but some hosts aren't correctly setup to let us find it easily.", 'wp-simple-firewall' ),
+					sprintf(
 						/* translators: %s: server variable name, wrapped in HTML markup */
-						sprintf( __( "The preferred source is %s since this can't be spoofed.", 'wp-simple-firewall' ),
-							sprintf( '<code>%s</code>', 'REMOTE_ADDR' ) )
-					] ),
+						__( "Where Shield finds each visitor's IP address. Behind a proxy or a service such as Cloudflare, %s holds the proxy's address and the visitor's is in a header the proxy adds.", 'wp-simple-firewall' ),
+						sprintf( '<code>%s</code>', 'REMOTE_ADDR' )
+					),
 					\implode( ' ', [
-						__( "You can help us detect the best IP address for your server by using the link below to tell you your current IP address and then select the option from the list that contains it.", 'wp-simple-firewall' ),
+						__( 'Automatic detection picks the source that holds your own IP address, and checks again each month.', 'wp-simple-firewall' ),
+						__( 'To choose one yourself, find your IP address with the link below and pick the source that shows it.', 'wp-simple-firewall' ),
 						sprintf(
 							'<p class="mt-2 text-center"><a href="%s" class="btn btn-secondary btn-sm" target="_blank">%s</a></p>',
 							'https://clk.shldscrty.com/shieldwhatismyip',
 							__( 'What Is My IP Address?', 'wp-simple-firewall' )
 						),
-						sprintf(
-						/* translators: %1$s: server variable name, %2$s: server variable name */
-							__( 'If the correct setting is not %1$s, we recommend contacting your hosting provider to request that they configure your hosting so that %2$s provides the actual visitor IP address.', 'wp-simple-firewall' ),
-							sprintf( '<code>%s</code>', 'REMOTE_ADDR' ), sprintf( '<code>%s</code>', 'REMOTE_ADDR' ) )
 					] ),
 				];
 				break;

@@ -236,6 +236,7 @@ class ActionsQueueGroupDefinitions {
 		}
 
 		$definitions = [];
+		$itemIcons = new ActionsQueueItemIcons();
 
 		foreach ( PluginNavs::actionsQueueScanDefinitions() as $key => $scanDefinition ) {
 			$metadata = self::GROUP_METADATA[ $key ];
@@ -247,7 +248,7 @@ class ActionsQueueGroupDefinitions {
 				'section_key'              => $metadata[ 'section_key' ],
 				'section_order'            => $metadata[ 'section_order' ],
 				'section_label'            => $this->sectionLabelOverrideForGroupKey( $key ),
-				'icon_class'               => $metadata[ 'icon_class' ] ?? PluginNavs::actionsLandingScanRailIconClass( $key ),
+				'icon_class'               => $metadata[ 'icon_class' ] ?? $itemIcons->iconClassForScanKey( $key ),
 				'detail_shell'             => $metadata[ 'detail_shell' ],
 				'card_type'                => $metadata[ 'card_type' ],
 				'summary_keys'             => $scanDefinition[ 'summary_keys' ],
@@ -287,7 +288,6 @@ class ActionsQueueGroupDefinitions {
 			'render_action_data'       => [],
 		];
 
-		$itemIcons = new ActionsQueueItemIcons();
 		foreach ( self::REVIEW_MAINTENANCE_GROUPS as $groupKey => $group ) {
 			$definitions[ $groupKey ] = [
 				'key'                      => $groupKey,

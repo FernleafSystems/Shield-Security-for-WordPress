@@ -120,14 +120,14 @@
 						{% set body_id = 'AqBoxBody-' ~ random() %}
 						<div class="actions-queue-box"{% if box.kind is not empty %} data-actions-queue-kind="{{ box.kind }}"{% endif %}>
 							{% if box.collapsible %}
-								<div class="actions-queue-box__head">
-									<button type="button" class="actions-queue-box-toggle"
+								<div class="actions-queue-box__head position-relative">
+									<button type="button" class="actions-queue-box-toggle stretched-link"
 											data-actions-queue-box-toggle="kind:{{ box.kind }}"
 											aria-expanded="false" aria-controls="{{ body_id }}">
 										<i class="{{ box.icon_class }}" aria-hidden="true"></i>{{ box.heading }}
 										<span class="actions-queue-box-toggle__count">{{ box.count }}</span>
-										<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
 									</button>
+									<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
 								</div>
 							{% elseif box.heading is not empty %}
 								<div class="actions-queue-box__head">

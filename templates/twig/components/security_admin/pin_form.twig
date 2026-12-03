@@ -22,6 +22,13 @@
 				<button type="button" class="button" data-shield-secadmin-unlock-cancel>{{ strings.cancel }}</button>
 			{% endif %}
 		</div>
+		{# A PIN can't be read back as it's typed, so this shows while Caps Lock is on. The status stays in place and
+		   only what's inside it shows and hides, so screen readers announce the change. #}
+		<div role="status">
+			<p class="shield-secadmin-unlock__caps-lock" hidden>
+				<span class="dashicons dashicons-warning" aria-hidden="true"></span>{{ strings.aar_caps_lock }}
+			</p>
+		</div>
 		<p id="ShieldSecAdminUnlockMessage" class="shield-accessible-dialog__validation shield-secadmin-unlock__message"
 		   role="alert"></p>
 		<a class="shield-secadmin-unlock__forgot" href="{{ hrefs.aar_forget_key }}" target="_blank"

@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -116,7 +117,7 @@ class ConfigureLandingViewBuilder {
 			'summary'          => $this->buildPostureSummaryText( $posture ),
 			'focus'            => $this->standardStatusLabel( $posture[ 'severity' ] ),
 			'next_step'        => __( 'Open a zone to review findings and move into focused settings changes.', 'wp-simple-firewall' ),
-			'icon_class'       => self::con()->svgs->iconClass( 'gear' ),
+			'icon_class'       => self::con()->svgs->iconClass( PluginNavs::modeIcon( PluginNavs::MODE_CONFIGURE ) ),
 			'badge'            => \sprintf( '%s%%', $posture[ 'percentage' ] ),
 			'badge_status'     => $posture[ 'severity' ],
 			'color_key'        => 'configure',

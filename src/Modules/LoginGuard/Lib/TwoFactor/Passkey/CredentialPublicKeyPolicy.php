@@ -21,8 +21,9 @@ use Webauthn\{
 /**
  * TEMPORARY HARDENING for web-auth/cose-lib 3.x. Shield stays on that line (through web-auth/webauthn-lib 3.3)
  * while it supports PHP 7.4, and the fixed releases need PHP 8.1+ (cose-lib 4.7.2) and PHP 8.2+ (webauthn-lib
- * 5.3.13). Remove this class, WebauthnLibAdapter::assertKeyAccepted() and its two call sites once Shield is on
- * those releases, and remove the matching audit exceptions from composer.json at the same time.
+ * 5.3.13). Remove this class, WebauthnLibAdapter::assertKeyAccepted() and assertStoredKeyAccepted(), and their
+ * calls in registration and login, once Shield is on those releases, and remove the matching audit exceptions from
+ * composer.json at the same time.
  *
  * It refuses passkey RSA keys that the library verifies signatures with but shouldn't:
  * - GHSA-rh56-4rc8-hj58: RSA signature verification accepts forged signatures under a public exponent of 1.

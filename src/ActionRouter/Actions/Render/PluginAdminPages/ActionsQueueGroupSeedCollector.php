@@ -127,7 +127,7 @@ class ActionsQueueGroupSeedCollector {
 			$this->mergeAttentionSeed( $seeds, $definitionKey, $item );
 		}
 
-		// WordPress's core files count once, however many have changed; the group says how many and opens them.
+		// WordPress's files count once, however many have changed; the group says how many and opens them.
 		if ( isset( $seeds[ 'wordpress' ] ) ) {
 			$seeds[ 'wordpress' ][ 'queue_count' ] = $seeds[ 'wordpress' ][ 'item_count' ];
 			$seeds[ 'wordpress' ][ 'item_count' ] = $this->scanSource->wordpressFileCount();

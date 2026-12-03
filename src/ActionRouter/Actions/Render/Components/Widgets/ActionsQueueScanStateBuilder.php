@@ -21,6 +21,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\WordpressReleaseChann
  *   disabled_message:string,
  *   disabled_status:string
  * }
+ * @phpstan-type ActionsQueueScanRowState 'clean'|'waiting'|'needs_attention'
  * @phpstan-type ActionsQueueScanRow array{
  *   key:string,
  *   zone:'scans',
@@ -28,6 +29,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\WordpressReleaseChann
  *   text:string,
  *   count:int,
  *   severity:string,
+ *   state:ActionsQueueScanRowState,
  *   href:string,
  *   action:string,
  *   target:string
@@ -46,9 +48,15 @@ class ActionsQueueScanStateBuilder {
 	private ?ScanResultsDisplayOptions $queueScanResultsOptions = null;
 
 	/**
+	 * Where each kind of scan stands, for every place that shows it: the attention list and its counts, and the
+	 * Actions Queue's rows, failing or passing. A kind this site can scan has a row in one of three states: clean,
+	 * waiting (File Locker before its first locks are made) or needs attention. A kind that isn't in the plan or is
+	 * switched off, by ScansResultsRailTabAvailability, has no row. Critical files left unlocked have a row of their
+	 * own, which needs attention, while no locked file has changed.
+	 *
 	 * Each row's count is how many things there are to put right, which every count of scan findings adds up:
 	 * one for each malware result and each changed locked file, one for each plugin or theme with changed
-	 * files, vulnerable or abandoned, and one for WordPress's core files however many have changed. How many
+	 * files, vulnerable or abandoned, and one for WordPress's files however many have changed. How many
 	 * files lie behind a row is for its text and what it opens to say.
 	 * @return ActionsQueueScanState
 	 */
@@ -69,121 +77,116 @@ class ActionsQueueScanStateBuilder {
 	}
 
 	/**
+	 * The WP root and wp-content areas file their findings here too, so this kind is scanned when any of them is,
+	 * its findings aren't called core files, and a clean row claims core files were checked only when they were.
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendWordpressState( array &$rows ) :void {
-		$availability = $this->getTabAvailability( 'wordpress' );
-		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
+		if ( !$this->isKindAvailable( 'wordpress' ) ) {
 			return;
 		}
 
 		$fileCount = $this->getDisplayCounts()->countWPFiles();
-		$row = $this->buildScanRow(
-			'wp_files',
-			$this->scanSectionLabel( 'wp_files', __( 'WordPress Files', 'wp-simple-firewall' ) ),
-			\min( 1, $fileCount ),
-			$this->statusForProblemCount( $fileCount ),
-			\sprintf(
-				/* translators: %s: number of WordPress core files */
-				_n( '%s WordPress core file needs review.', '%s WordPress core files need review.', $fileCount, 'wp-simple-firewall' ),
+		if ( $fileCount > 0 ) {
+			$text = \sprintf(
+				/* translators: %s: number of files */
+				_n( '%s file needs review.', '%s files need review.', $fileCount, 'wp-simple-firewall' ),
 				$fileCount
-			),
+			);
+		}
+		elseif ( self::con()->comps->scans->AFS()->isScanEnabledWpCore() ) {
+			$text = __( 'All WordPress Core files appear to be clean and unmodified.', 'wp-simple-firewall' );
+		}
+		else {
+			$text = __( 'Nothing found that needs review.', 'wp-simple-firewall' );
+		}
+
+		$rows[] = $this->buildScanRow(
+			'wp_files',
+			$this->scanSectionLabel( 'wordpress' ),
+			\min( 1, $fileCount ),
+			$text,
 			( new WordpressReleaseChannel() )->isDevelopmentBuild()
 				? __( 'Review', 'wp-simple-firewall' )
 				: __( 'Repair', 'wp-simple-firewall' )
 		);
-		if ( $row !== null ) {
-			$rows[] = $row;
-		}
 	}
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendAssetState( array &$rows, string $tabKey ) :void {
-		$availability = $this->getTabAvailability( $tabKey );
-		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
+		if ( !$this->isKindAvailable( $tabKey ) ) {
 			return;
 		}
 
-		$assetType = $tabKey === 'plugins' ? 'plugin' : 'theme';
+		$isPlugins = $tabKey === 'plugins';
 		$count = \count( $this->getScanAssetCardsBuilder()->buildSummaryRecords(
-			$assetType,
+			$isPlugins ? 'plugin' : 'theme',
 			$this->getQueueScanResultsOptions()->activeOnly()
 		) );
 
-		$row = $this->buildScanRow(
-			$tabKey === 'plugins' ? 'plugin_files' : 'theme_files',
-			$this->scanSectionLabel(
-				$tabKey === 'plugins' ? 'plugin_files' : 'theme_files',
-				$tabKey === 'plugins'
-					? __( 'Plugin Files', 'wp-simple-firewall' )
-					: __( 'Theme Files', 'wp-simple-firewall' )
-			),
-			$count,
-			$this->statusForProblemCount( $count ),
-			\sprintf(
-				$tabKey === 'plugins' ?
+		if ( $count > 0 ) {
+			$text = \sprintf(
+				$isPlugins ?
 					/* translators: %s: number of plugins */
 					_n( '%s plugin needs review.', '%s plugins need review.', $count, 'wp-simple-firewall' ) :
 					/* translators: %s: number of themes */
 					_n( '%s theme needs review.', '%s themes need review.', $count, 'wp-simple-firewall' ),
 				$count
-			),
+			);
+		}
+		else {
+			$text = $isPlugins
+				? __( 'All plugin files appear to be valid.', 'wp-simple-firewall' )
+				: __( 'All theme files appear to be valid.', 'wp-simple-firewall' );
+		}
+
+		$rows[] = $this->buildScanRow(
+			$isPlugins ? 'plugin_files' : 'theme_files',
+			$this->scanSectionLabel( $tabKey ),
+			$count,
+			$text,
 			__( 'Repair', 'wp-simple-firewall' )
 		);
-		if ( $row !== null ) {
-			$rows[] = $row;
-		}
 	}
 
 	/**
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendVulnerabilityStates( array &$rows ) :void {
-		if ( !$this->getTabAvailability( 'vulnerabilities' )[ 'show_in_actions_queue' ]
-			 && !$this->getTabAvailability( 'abandoned' )[ 'show_in_actions_queue' ] ) {
-			return;
-		}
-
-		$displayCounts = $this->getDisplayCounts();
-
-		if ( $this->getTabAvailability( 'vulnerabilities' )[ 'is_available' ] ) {
-			$vulnerableAssetsCount = $displayCounts->countDistinctVulnerableAssets();
-			$vulnerableRow = $this->buildScanRow(
+		if ( $this->isKindAvailable( 'vulnerabilities' ) ) {
+			$vulnerableAssetsCount = $this->getDisplayCounts()->countDistinctVulnerableAssets();
+			$rows[] = $this->buildScanRow(
 				'vulnerable_assets',
-				__( 'Vulnerable Assets', 'wp-simple-firewall' ),
+				$this->scanSectionLabel( 'vulnerabilities' ),
 				$vulnerableAssetsCount,
-				$this->statusForProblemCount( $vulnerableAssetsCount ),
-				\sprintf(
-					/* translators: %s: number of vulnerable assets */
-					_n( '%s vulnerable asset detected.', '%s vulnerable assets detected.', $vulnerableAssetsCount, 'wp-simple-firewall' ),
-					$vulnerableAssetsCount
-				),
+				$vulnerableAssetsCount > 0
+					? \sprintf(
+						/* translators: %s: number of vulnerable assets */
+						_n( '%s vulnerable asset detected.', '%s vulnerable assets detected.', $vulnerableAssetsCount, 'wp-simple-firewall' ),
+						$vulnerableAssetsCount
+					)
+					: __( "There doesn't appear to be any plugins or themes with known vulnerabilities.", 'wp-simple-firewall' ),
 				__( 'Update', 'wp-simple-firewall' )
 			);
-			if ( $vulnerableRow !== null ) {
-				$rows[] = $vulnerableRow;
-			}
 		}
 
-		if ( $this->getTabAvailability( 'abandoned' )[ 'is_available' ] ) {
-			$abandonedAssetsCount = $displayCounts->countDistinctAbandonedAssets();
-			$abandonedRow = $this->buildScanRow(
+		if ( $this->isKindAvailable( 'abandoned' ) ) {
+			$abandonedAssetsCount = $this->getDisplayCounts()->countDistinctAbandonedAssets();
+			$rows[] = $this->buildScanRow(
 				'abandoned',
-				__( 'Abandoned Assets', 'wp-simple-firewall' ),
+				$this->scanSectionLabel( 'abandoned' ),
 				$abandonedAssetsCount,
-				$this->statusForProblemCount( $abandonedAssetsCount ),
-				\sprintf(
-					/* translators: %s: number of abandoned assets */
-					_n( '%s abandoned asset detected.', '%s abandoned assets detected.', $abandonedAssetsCount, 'wp-simple-firewall' ),
-					$abandonedAssetsCount
-				),
+				$abandonedAssetsCount > 0
+					? \sprintf(
+						/* translators: %s: number of abandoned assets */
+						_n( '%s abandoned asset detected.', '%s abandoned assets detected.', $abandonedAssetsCount, 'wp-simple-firewall' ),
+						$abandonedAssetsCount
+					)
+					: __( "There doesn't appear to be any abandoned assets on your site.", 'wp-simple-firewall' ),
 				__( 'Update', 'wp-simple-firewall' )
 			);
-			if ( $abandonedRow !== null ) {
-				$rows[] = $abandonedRow;
-			}
 		}
 	}
 
@@ -191,118 +194,116 @@ class ActionsQueueScanStateBuilder {
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendMalwareState( array &$rows ) :void {
-		$availability = $this->getTabAvailability( 'malware' );
-		if ( !$availability[ 'show_in_actions_queue' ] || !$availability[ 'is_available' ] ) {
+		if ( !$this->isKindAvailable( 'malware' ) ) {
 			return;
 		}
 
 		$count = $this->getDisplayCounts()->countMalware();
-		$row = $this->buildScanRow(
+		$rows[] = $this->buildScanRow(
 			'malware',
-			$this->scanSectionLabel( 'malware', __( 'Malware', 'wp-simple-firewall' ) ),
+			$this->scanSectionLabel( 'malware' ),
 			$count,
-			$this->statusForProblemCount( $count ),
-			\sprintf(
-				/* translators: %s: number of malware issues */
-				_n( '%s potential malware issue detected.', '%s potential malware issues detected.', $count, 'wp-simple-firewall' ),
-				$count
-			),
+			$count > 0
+				? \sprintf(
+					/* translators: %s: number of malware issues */
+					_n( '%s potential malware issue detected.', '%s potential malware issues detected.', $count, 'wp-simple-firewall' ),
+					$count
+				)
+				: __( "There doesn't appear to be any PHP malware files on your site.", 'wp-simple-firewall' ),
 			__( 'Review', 'wp-simple-firewall' )
 		);
-		if ( $row !== null ) {
-			$rows[] = $row;
-		}
 	}
 
 	/**
+	 * Changed locked files need attention. Without any, File Locker is waiting while its first locks are still being
+	 * made, and clean once they are. Critical files left unlocked are for review, but changes to locked files come
+	 * first.
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendFileLockerState( array &$rows ) :void {
 		$changedCount = 0;
-		if ( $this->getTabAvailability( 'file_locker' )[ 'show_in_actions_queue' ] ) {
-			$changedCount = $this->appendLockedFilesState( $rows );
-		}
-
-		// Critical files left unlocked are for review, but changes to locked files come first.
-		$unlocked = $changedCount === 0 ? $this->getTabAvailabilityBuilder()->fileLockerReviewState() : null;
-		$row = $unlocked === null ? null : $this->buildScanRow(
-			'file_locker_unlocked',
-			$this->scanSectionLabel( 'file_locker_unlocked', __( 'File Locker', 'wp-simple-firewall' ) ),
-			$unlocked[ 'not_locked_count' ],
-			'warning',
-			$unlocked[ 'message' ],
-			__( 'Review', 'wp-simple-firewall' )
-		);
-		if ( $row !== null ) {
-			$rows[] = $row;
-		}
-	}
-
-	/**
-	 * @param list<ActionsQueueScanRow> $rows
-	 * @return int how many locked files have changed
-	 */
-	private function appendLockedFilesState( array &$rows ) :int {
-		$count = $this->getProblemFileLockerCount();
-		$pendingCount = $this->getPendingFileLockerCount();
-
-		$row = $this->buildScanRow(
-			'file_locker',
-			$this->scanSectionLabel( 'file_locker', __( 'File Locker', 'wp-simple-firewall' ) ),
-			$count,
-			$this->statusForProblemCount( $count ),
-			$count > 0
-				? \sprintf(
+		if ( $this->isKindAvailable( 'file_locker' ) ) {
+			$changedCount = $this->getProblemFileLockerCount();
+			$pendingCount = $changedCount === 0 ? $this->getPendingFileLockerCount() : 0;
+			if ( $changedCount > 0 ) {
+				$text = \sprintf(
 					/* translators: %s: number of locked files */
-					_n( '%s locked file needs review.', '%s locked files need review.', $count, 'wp-simple-firewall' ),
-					$count
-				)
-				: ( $pendingCount > 0
-					? $this->describePendingFileLockerCount( $pendingCount )
-					: __( "Locked files don't appear to have any changes that need review.", 'wp-simple-firewall' ) ),
-			__( 'Review', 'wp-simple-firewall' ),
-			true
-		);
-		if ( $row !== null ) {
-			$rows[] = $row;
+					_n( '%s locked file needs review.', '%s locked files need review.', $changedCount, 'wp-simple-firewall' ),
+					$changedCount
+				);
+			}
+			elseif ( $pendingCount > 0 ) {
+				$text = $this->describePendingFileLockerCount( $pendingCount );
+			}
+			else {
+				$text = __( "Locked files don't appear to have any changes that need review.", 'wp-simple-firewall' );
+			}
+			$rows[] = $this->buildScanRow(
+				'file_locker',
+				$this->scanSectionLabel( 'file_locker' ),
+				$changedCount,
+				$text,
+				__( 'Review', 'wp-simple-firewall' ),
+				$pendingCount > 0
+			);
 		}
-		return $count;
+
+		$unlocked = $changedCount === 0 ? $this->getTabAvailabilityBuilder()->fileLockerReviewState() : null;
+		if ( $unlocked !== null ) {
+			$rows[] = [
+				'key'      => 'file_locker_unlocked',
+				'zone'     => 'scans',
+				'label'    => $this->scanSectionLabel( 'file_locker' ),
+				'text'     => $unlocked[ 'message' ],
+				'count'    => $unlocked[ 'not_locked_count' ],
+				'severity' => 'warning',
+				'state'    => 'needs_attention',
+				'href'     => self::con()->plugin_urls->actionsQueueScans(),
+				'action'   => __( 'Review', 'wp-simple-firewall' ),
+				'target'   => '',
+			];
+		}
 	}
 
 	/**
-	 * Every scan finding belongs in the Actions Queue critical bucket.
-	 */
-	private function statusForProblemCount( int $count ) :string {
-		return $count > 0 ? 'critical' : 'good';
-	}
-
-	/**
-	 * @return ActionsQueueScanRow|null
+	 * A kind with anything to put right is critical: every scan finding belongs in the Actions Queue's critical
+	 * bucket. Otherwise it's clean, or waiting.
+	 * @return ActionsQueueScanRow
 	 */
 	private function buildScanRow(
 		string $key,
 		string $label,
 		int $count,
-		string $severity,
 		string $text,
 		string $action,
-		bool $includeWhenZero = false
-	) :?array {
-		if ( $count < 0 || ( $count === 0 && !$includeWhenZero ) ) {
-			return null;
+		bool $isWaiting = false
+	) :array {
+		if ( $count > 0 ) {
+			$state = 'needs_attention';
 		}
-
+		else {
+			$state = $isWaiting ? 'waiting' : 'clean';
+		}
 		return [
 			'key'      => $key,
 			'zone'     => 'scans',
 			'label'    => $label,
 			'text'     => $text,
 			'count'    => $count,
-			'severity' => $severity,
+			'severity' => $count > 0 ? 'critical' : 'good',
+			'state'    => $state,
 			'href'     => self::con()->plugin_urls->actionsQueueScans(),
 			'action'   => $action,
 			'target'   => '',
 		];
+	}
+
+	/**
+	 * Whether this site scans for a kind and lists it in the Actions Queue: in the plan, and switched on.
+	 */
+	private function isKindAvailable( string $tabKey ) :bool {
+		$availability = $this->getTabAvailability( $tabKey );
+		return $availability[ 'is_available' ] && $availability[ 'show_in_actions_queue' ];
 	}
 
 	protected function getProblemFileLockerCount() :int {
@@ -356,9 +357,8 @@ class ActionsQueueScanStateBuilder {
 		return $this->queueScanResultsOptions;
 	}
 
-	private function scanSectionLabel( string $summaryKey, string $fallback ) :string {
-		$definition = PluginNavs::actionsQueueScanDefinitionForSummaryKey( $summaryKey );
-		return $definition[ 'label' ] ?? $fallback;
+	private function scanSectionLabel( string $tabKey ) :string {
+		return PluginNavs::actionsQueueScanDefinitions()[ $tabKey ][ 'label' ];
 	}
 
 	private function pendingFileLockDisplays() :GetPendingFileLockDisplays {

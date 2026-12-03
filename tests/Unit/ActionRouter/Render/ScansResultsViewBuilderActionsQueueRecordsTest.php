@@ -224,6 +224,8 @@ class ScansResultsViewBuilderActionsQueueRecordsTest extends ScansResultsViewBui
 		);
 		// Why a file is worth locking isn't repeated once it's locked or being locked.
 		$this->assertSame( [ '', '', '' ], \array_column( $pane[ 'cards' ], 'explanation' ) );
+		// A changed file is still locked; one whose first lock is still being created isn't yet.
+		$this->assertSame( [ true, false, true ], \array_column( \array_column( $pane[ 'cards' ], 'lock' ), 'is_locked' ) );
 	}
 
 	public function test_file_locker_not_enabled_premium_state_renders_inactive_cards_without_configuration_action() :void {
@@ -270,9 +272,10 @@ class ScansResultsViewBuilderActionsQueueRecordsTest extends ScansResultsViewBui
 		);
 		$this->assertSame( [], $pane[ 'cards' ][ 0 ][ 'actions' ] );
 		$this->assertSame( [], $pane[ 'cards' ][ 0 ][ 'panel_data' ] );
-		// A file not yet locked says why it's worth locking.
+		// A file not yet locked says why it's worth locking, and its tab shows it isn't locked.
 		foreach ( $pane[ 'cards' ] as $card ) {
 			$this->assertNotSame( '', $card[ 'explanation' ] );
+			$this->assertFalse( $card[ 'lock' ][ 'is_locked' ] );
 		}
 
 		$dialog = \json_decode( $pane[ 'cards' ][ 0 ][ 'enable_dialog_json' ], true, 512, \JSON_THROW_ON_ERROR );

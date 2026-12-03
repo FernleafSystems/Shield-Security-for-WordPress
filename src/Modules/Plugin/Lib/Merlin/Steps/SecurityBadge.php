@@ -9,10 +9,6 @@ class SecurityBadge extends Base {
 
 	public const SLUG = 'security_badge';
 
-	public function getName() :string {
-		return __( 'Badge', 'wp-simple-firewall' );
-	}
-
 	protected function getStepRenderData() :array {
 		$mode = self::con()->comps->opts_lookup->getPluginBadgeMode();
 

@@ -23,10 +23,6 @@ class License extends Base {
 		return $resp;
 	}
 
-	public function getName() :string {
-		return __( 'Activate Pro License', 'wp-simple-firewall' );
-	}
-
 	protected function getStepRenderData() :array {
 		$pluginName = self::con()->labels->Name;
 		return [
@@ -35,9 +31,6 @@ class License extends Base {
 				'step_title'           => sprintf( __( "Activate Your %s License", 'wp-simple-firewall' ), $pluginName ),
 				/* translators: %s: plugin name */
 				'license_check_text'   => sprintf( __( "This step is only for sites with a paid %s plan. If you've bought one for this site, check for your licence below and it's activated straight away.", 'wp-simple-firewall' ), $pluginName ),
-				/* translators: %s: a "skip to the next step" button */
-				'license_skip_text'    => __( "If this doesn't apply to you, %s.", 'wp-simple-firewall' ),
-				'license_skip_button'  => __( 'skip to the next step', 'wp-simple-firewall' ),
 				'check_license_button' => __( 'Check for my licence', 'wp-simple-firewall' ),
 			],
 		];

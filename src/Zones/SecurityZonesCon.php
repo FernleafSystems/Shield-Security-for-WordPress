@@ -29,30 +29,6 @@ class SecurityZonesCon {
 		return $indexed;
 	}
 
-	public function enumZones() :array {
-		$indexed = [];
-		foreach ( $this->rawEnumZones() as $class ) {
-			$indexed[ $class::Slug() ] = $class;
-		}
-		return $indexed;
-	}
-
-	/**
-	 * @return string[]|Zone\Base[]
-	 */
-	private function rawEnumZones() :array {
-		return [
-			Zone\Secadmin::class,
-			Zone\Firewall::class,
-			Zone\Ips::class,
-			Zone\Scans::class,
-			Zone\Login::class,
-			Zone\Users::class,
-			Zone\Spam::class,
-			Zone\Headers::class,
-		];
-	}
-
 	/**
 	 * @return string[]|Component\Base[]
 	 */

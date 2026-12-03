@@ -188,7 +188,7 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 	gap: 0.45rem;
 	justify-content: center;
 	line-height: 1.3;
-	padding: 0.55rem 1.1rem !important; // over the padding some of the wizard's own buttons carry
+	padding: 0.55rem 1.1rem !important; // over the padding some of the step forms' own buttons carry
 	white-space: nowrap;
 
 	&:hover,
@@ -647,23 +647,18 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 	}
 }
 
-// The wizard's step forms are laid out for a full-width wizard page. Inside the guide, stack
+// The step forms are laid out with Bootstrap rows and columns. Inside the guide, stack
 // labels over controls, keep inputs a sensible width, and line actions up on the left.
 .shield-setup-guide__step-body {
 	display: grid;
 	gap: 0.75rem;
 
-	// The pane already has the step's title, so the wizard's own headings inside a step would only repeat it.
+	// The pane already has the step's title, so a step's own headings would only repeat it.
 	// They go with the row that holds them, so no gap is left where they were.
 	h4,
 	h6,
 	.row:has(> .col > h4, > .col > h6) {
 		display: none !important;
-	}
-
-	// The wizard's wording offers its own way to skip a step; the guide has one, beside the step's button.
-	p:has(> .skip-step) {
-		display: none;
 	}
 
 	// The badge step is one drop-down under a title that already names it, so its label is for screen readers only.
@@ -687,7 +682,7 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 		display: none;
 	}
 
-	// Rows keep no spacing of the wizard's own, so every step's fields and buttons are spaced alike.
+	// Rows keep no spacing of their own, so every step's fields and buttons are spaced alike.
 	.row {
 		display: block;
 		margin: 0 !important;

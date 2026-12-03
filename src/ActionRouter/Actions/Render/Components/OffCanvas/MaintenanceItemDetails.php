@@ -54,11 +54,10 @@ class MaintenanceItemDetails extends OffCanvasBase {
 	}
 
 	protected function buildCanvasBody() :string {
-		// The to-do as the queue has it now, which may be not at all.
+		// The to-do as the queue keeps it, which is what the row it was opened from shows, and may be not at all.
 		$key = $this->fields()->string( 'maintenance_key', '' );
-		$provider = new MaintenanceIssueStateProvider();
-		$state = $provider->buildStates()[ $key ] ?? null;
-		$guidance = $state === null ? null : $provider->guidanceFor( $key );
+		$state = self::con()->comps->site_query->maintenanceStates()[ $key ] ?? null;
+		$guidance = $state === null ? null : ( new MaintenanceIssueStateProvider() )->guidanceFor( $key );
 		// Where it's put right, as the queue would link it: from here, not from its row.
 		$cta = $state === null ? [] : ( new MaintenanceQueueItemDisplayNormalizer() )->ctaFor( $state );
 

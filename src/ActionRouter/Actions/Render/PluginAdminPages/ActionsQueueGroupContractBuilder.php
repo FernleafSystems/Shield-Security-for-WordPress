@@ -322,7 +322,7 @@ class ActionsQueueGroupContractBuilder {
 			'label'               => $seed[ 'label' ],
 			// What's inside it, such as files to look at, for its own text and link.
 			'item_count'          => $seed[ 'item_count' ],
-			// What it adds to the queue's counts: one for a plugin or theme, or for WordPress's core files.
+			// What it adds to the queue's counts: one for a plugin or theme, or for WordPress's files.
 			'queue_count'         => $seed[ 'queue_count' ] ?? $seed[ 'item_count' ],
 			'status'              => $seed[ 'status' ],
 			'status_label'        => $seed[ 'status_label_override' ] ?? $this->standardStatusLabel( $seed[ 'status' ] ),
@@ -376,12 +376,6 @@ class ActionsQueueGroupContractBuilder {
 				);
 
 			case 'wordpress':
-				return \sprintf(
-					/* translators: %s: number of WordPress core files */
-					_n( '%s WordPress core file needs review.', '%s WordPress core files need review.', $itemCount, 'wp-simple-firewall' ),
-					$itemCount
-				);
-
 			case 'plugins':
 			case 'themes':
 				return \sprintf(

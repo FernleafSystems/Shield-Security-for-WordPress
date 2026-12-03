@@ -112,6 +112,7 @@ class CloakedPluginsQueueIssueProvider implements ActionsQueueSecurityCheckProvi
 				'status_label'      => $this->standardStatusLabel( $status ),
 				'status_icon_class' => $this->standardStatusIconClass( $status ),
 				'is_ignored'        => false,
+				'is_waiting'        => false,
 			],
 		];
 	}

@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionProcessor;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\InvestigateLookup;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\IpLookupSearch;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
@@ -50,6 +52,22 @@ class IpLookupSearchIntegrationTest extends ShieldIntegrationTestCase {
 			TestDataFactory::createIpRecord( '198.51.100.'.$i );
 		}
 		$this->assertCount( SelectSearchData::IP_LIMIT, $search->ipResults( '198.51.100' ) );
+	}
+
+	/**
+	 * The site search and Investigate look up the same way: part of an address typed in capitals finds the address.
+	 */
+	public function test_both_searches_find_part_of_an_ipv6_address_typed_in_capitals() :void {
+		$this->loginAsSecurityAdmin();
+		$this->requireController()->this_req->wp_is_ajax = false;
+
+		$this->assertContains( '2001:db8::1', \array_column( ( new SelectSearchData() )->ipResults( '2001:DB8' ), 'label' ) );
+
+		$groups = ( new ActionProcessor() )->processAction( InvestigateLookup::SLUG, [
+			'kind'   => 'ip',
+			'search' => '2001:DB8',
+		] )->payload()[ 'groups' ];
+		$this->assertContains( '2001:db8::1', \array_column( $groups[ 0 ][ 'results' ] ?? [], 'value' ) );
 	}
 
 	public function test_addresses_are_found_whole_partial_or_in_hex() :void {

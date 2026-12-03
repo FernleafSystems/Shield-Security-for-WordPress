@@ -15,7 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\LicenseCl
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\LiveTrafficToggleFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\LoginGuardCoreFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\MainwpSitesFixtureBuilder;
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\MerlinWelcomeFixtureBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\UnlicensedFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\MfaProfileFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\NotBotAltchaFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\PluginDisabledFixtureBuilder;
@@ -65,8 +65,6 @@ class BrowserFixtureRegistry {
 				return self::runLoginGuardCoreFixture( $action, $args );
 			case 'mainwp-sites':
 				return self::runMainwpSitesFixture( $action );
-			case 'merlin-welcome':
-				return self::runMerlinWelcomeFixture( $action );
 			case 'mfa-profile':
 				return self::runMfaProfileFixture( $action );
 			case 'notbot-altcha':
@@ -85,6 +83,8 @@ class BrowserFixtureRegistry {
 				return self::runSetupGuideStateFixture( $action, $args );
 			case 'custom-rules-terminal-finalization':
 				return self::runCustomRulesTerminalFinalizationFixture( $action, $args );
+			case 'unlicensed':
+				return self::runUnlicensedFixture( $action );
 			case 'user-ui-state':
 				return self::runUserUiStateFixture( $action );
 			default:
@@ -112,7 +112,6 @@ class BrowserFixtureRegistry {
 		self::runLiveTrafficToggleFixture( 'cleanup' );
 		self::runLoginGuardCoreFixture( 'cleanup', [] );
 		self::runMainwpSitesFixture( 'cleanup' );
-		self::runMerlinWelcomeFixture( 'cleanup' );
 		self::runMfaProfileFixture( 'cleanup' );
 		self::runNotBotAltchaFixture( 'cleanup', [] );
 		self::runPluginDisabledFixture( 'cleanup' );
@@ -122,6 +121,7 @@ class BrowserFixtureRegistry {
 		self::runSecurityHeadersFixture( 'cleanup' );
 		self::runSetupGuideStateFixture( 'cleanup', [] );
 		self::runCustomRulesTerminalFinalizationFixture( 'cleanup', [] );
+		self::runUnlicensedFixture( 'cleanup' );
 		return [ 'cleaned' => true ];
 	}
 
@@ -645,9 +645,9 @@ class BrowserFixtureRegistry {
 	/**
 	 * @return array<string,mixed>
 	 */
-	private static function runMerlinWelcomeFixture( string $action ) :array {
-		$builder = new MerlinWelcomeFixtureBuilder();
-		$optionKey = self::fixtureOptionKey( 'merlin-welcome' );
+	private static function runUnlicensedFixture( string $action ) :array {
+		$builder = new UnlicensedFixtureBuilder();
+		$optionKey = self::fixtureOptionKey( 'unlicensed' );
 		$state = \get_option( $optionKey, [] );
 		$state = \is_array( $state ) ? $state : [];
 

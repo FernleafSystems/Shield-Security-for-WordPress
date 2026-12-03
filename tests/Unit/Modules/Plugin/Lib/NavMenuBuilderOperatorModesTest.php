@@ -205,7 +205,7 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 				PluginNavs::NAV_TOOLS.'-whitelabel',
 				PluginNavs::NAV_TOOLS.'-loginhide',
 				PluginNavs::NAV_TOOLS.'-integrations',
-				PluginNavs::NAV_WIZARD.'-'.PluginNavs::SUBNAV_WIZARD_WELCOME,
+				PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW,
 				PluginNavs::NAV_TOOLS.'-'.PluginNavs::SUBNAV_TOOLS_DEBUG,
 			],
 			\array_column( $toolItems, 'slug' )
@@ -217,13 +217,12 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertFalse( $debugTool[ 'is_action' ] );
 		$this->assertNotSame( '', $debugTool[ 'href' ] );
 
-		$wizardTool = $this->findItemBySlug( $toolItems, PluginNavs::NAV_WIZARD.'-'.PluginNavs::SUBNAV_WIZARD_WELCOME );
-		$this->assertIsArray( $wizardTool );
-		$this->assertFalse( $wizardTool[ 'active' ] );
-		$this->assertFalse( $wizardTool[ 'is_action' ] );
-		// Guided Setup opens the setup guide, not the old wizard.
-		$this->assertSame( '/admin/zones/overview?setup_guide=open', $wizardTool[ 'href' ] );
-		$this->assertSame( [ 'setup-guide-open' => '1' ], $wizardTool[ 'data' ] ?? [] );
+		$guideTool = $this->findItemBySlug( $toolItems, PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW );
+		$this->assertIsArray( $guideTool );
+		$this->assertFalse( $guideTool[ 'active' ] );
+		$this->assertFalse( $guideTool[ 'is_action' ] );
+		$this->assertSame( '/admin/zones/overview?setup_guide=open', $guideTool[ 'href' ] );
+		$this->assertSame( [ 'setup-guide-open' => '1' ], $guideTool[ 'data' ] ?? [] );
 
 		// White Label and Hide Login are pages of their own; Integrations still opens its side panel.
 		foreach ( [ 'whitelabel', 'loginhide' ] as $page ) {
@@ -236,6 +235,21 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertIsArray( $integrationsTool );
 		$this->assertTrue( $integrationsTool[ 'is_action' ] );
 		$this->assertSame( 'integrations:integrations', $integrationsTool[ 'data' ][ 'configure_panel' ] ?? '' );
+	}
+
+	public function test_the_setup_guide_tool_is_not_the_current_page_on_configure_where_it_opens() :void {
+		$this->installController();
+		$this->installRequest( [
+			PluginNavs::FIELD_NAV    => PluginNavs::NAV_ZONES,
+			PluginNavs::FIELD_SUBNAV => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+		] );
+
+		$guideTool = $this->findItemBySlug(
+			$this->createBuilder()->build()[ 'tool_items' ],
+			PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW
+		);
+		$this->assertIsArray( $guideTool );
+		$this->assertFalse( $guideTool[ 'active' ] );
 	}
 
 	public function test_whitelabel_hides_home_connect_items() :void {

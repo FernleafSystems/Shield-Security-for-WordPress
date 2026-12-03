@@ -50,7 +50,7 @@ class SelectSearchDataToolsTest extends BaseUnitTest {
 			$destination = $destinations[ 'page:'.$definition[ 'id' ] ];
 			$this->assertSame( 'page', $destination[ 'kind' ] );
 			$this->assertNull( $destination[ 'configure' ] );
-			// The setup guide opens over the dashboard; every other page is its own.
+			// The setup guide opens over Configure; every other page is its own.
 			$this->assertSame(
 				$definition[ 'id' ] === 'tool_guidedsetup'
 					? $this->pluginUrls->setupGuide()

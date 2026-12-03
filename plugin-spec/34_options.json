@@ -746,7 +746,6 @@
         "link_info": "https://clk.shldscrty.com/h7",
         "link_blog": "https://clk.shldscrty.com/h8",
         "beacon_id": 226,
-        "vimeo_id": "815602380",
         "name": "File Locker",
         "summary": "Lock Files Against Tampering and Changes",
         "description": "As soon as changes are detected to any selected files, the contents may be examined and reverted."
@@ -2510,7 +2509,6 @@
         "link_info": "https://clk.shldscrty.com/5v",
         "link_blog": "https://clk.shldscrty.com/wpsf20",
         "beacon_id": 130,
-        "vimeo_id": "",
         "name": "Plugin Badge",
         "summary": "Choose Whether To Display The Plugin Security Badge",
         "description": "Choose whether to display the plugin badge on your site, and select the light or dark badge style. The plugin badge helps support the plugin by spreading the word about it and shows visitors that you take website security seriously."
@@ -2733,17 +2731,6 @@
         "name": "Export Whitelist",
         "summary": "Whitelisted Sites Which Do Not Need The Secret Key To Export Options",
         "description": "Each site on this list will be able to export options from this site without providing the secret key. Take a new line for each URL."
-    },
-    {
-        "key": "importexport_whitelist_notify",
-        "section": "section_hidden",
-        "default": "N",
-        "type": "checkbox",
-        "link_info": "",
-        "link_blog": "",
-        "name": "Notify Whitelist",
-        "summary": "Notify Sites On The Whitelist To Update Options From Master",
-        "description": "When enabled, manual options saving will notify sites on the whitelist to export options from the Master site."
     },
     {
         "key": "importexport_secretkey",

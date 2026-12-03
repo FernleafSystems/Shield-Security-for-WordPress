@@ -2,22 +2,28 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib;
 
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\IPs\IPRecords;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Signals\BotSignalsRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\IpRuleRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler as IpRulesHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
 	IpRuleStatus,
 	UnblockConfirmation
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
 
 /**
- * The answer to "is this IP address blocked?" for a whole address typed into a search: blocked or not, from the same
- * check that blocks requests, so an address inside a blocked range is blocked even with no record of its own. With
- * it, what decides that (the rule, and the range it covers), the address's offences, and when Shield has no record
- * of the address at all, that it has none. A blocked address also carries the action that unblocks it.
+ * What an IP address search finds, for the site search and Investigate alike. A whole address gets an answer to "is
+ * this IP address blocked?": whether its IP rules block it, so an address inside a blocked range is blocked even with
+ * no record of its own, and, as request handling decides it, whether a high reputation lets it in all the same. With
+ * it, what decides that (the rule, and the range it covers), the address's offences, and when it has never been seen
+ * on the site, that it hasn't. A blocked address also carries the action that unblocks it. Part of an address finds
+ * the recorded addresses that contain it.
+ *
+ * Searching adds no record of the address: its bot signals are loaded, not retrieved, which would store them.
  *
  * @phpstan-type IpAction array{label:string,classes:list<string>,attributes:array<string,string>}
- * @phpstan-type IpAnswer array{ip:string,is_blocked:bool,status:string,detail:string,unblock:?IpAction}
+ * @phpstan-type IpAnswer array{ip:string,is_blocked:bool,is_exempt:bool,status:string,detail:string,unblock:?IpAction}
+ * @phpstan-type IpLookup array{answer:?IpAnswer,matches:list<string>}
  */
 class IpLookupAnswer {
 
@@ -29,10 +35,14 @@ class IpLookupAnswer {
 	}
 
 	/**
-	 * @return IpAnswer|null for a whole address, the address as Shield writes it and its answer; otherwise nothing
+	 * @return IpLookup for a whole address, the address as Shield writes it and its answer; otherwise at most $limit
+	 *                  recorded addresses that contain what's typed
 	 */
-	public function forSearch( string $search ) :?array {
-		return self::IsWholeAddress( $search ) ? $this->answer( (string)\inet_ntop( (string)\inet_pton( \trim( $search ) ) ) ) : null;
+	public function lookup( string $search, int $limit ) :array {
+		$search = \strtolower( \trim( $search ) );
+		return self::IsWholeAddress( $search )
+			? [ 'answer' => $this->answer( (string)\inet_ntop( (string)\inet_pton( $search ) ) ), 'matches' => [] ]
+			: [ 'answer' => null, 'matches' => \array_values( ( new IpLookupSearch() )->findMatchingIps( $search, $limit ) ) ];
 	}
 
 	/**
@@ -40,7 +50,9 @@ class IpLookupAnswer {
 	 */
 	private function answer( string $ip ) :array {
 		$status = new IpRuleStatus( $ip );
+		$signals = ( new BotSignalsRecord() )->setIP( $ip )->load();
 		$isBlocked = $status->isBlocked();
+		$isExempt = ( new IsHighReputationIP() )->setIP( $ip )->setSignals( $signals )->exemptsFromBlock( $status );
 
 		$details = [];
 		$rule = $isBlocked ? $status->getRuleForBlock() : \current( $status->getRulesForBypass() );
@@ -56,14 +68,22 @@ class IpLookupAnswer {
 			/* translators: %s: number of offences */
 			$details[] = \sprintf( _n( '%s offence', '%s offences', $offences, 'wp-simple-firewall' ), $offences );
 		}
-		if ( empty( $details ) && !$this->hasRecord( $ip ) ) {
-			$details[] = __( 'Shield has no record of this address.', 'wp-simple-firewall' );
+		if ( !$signals->hasActivity() ) {
+			$details[] = __( 'Never seen on your site', 'wp-simple-firewall' );
+		}
+
+		if ( $isExempt ) {
+			$statusLabel = __( 'Blocked/High Reputation', 'wp-simple-firewall' );
+		}
+		else {
+			$statusLabel = $isBlocked ? __( 'Blocked', 'wp-simple-firewall' ) : __( 'Not blocked', 'wp-simple-firewall' );
 		}
 
 		return [
 			'ip'         => $ip,
 			'is_blocked' => $isBlocked,
-			'status'     => $isBlocked ? __( 'Blocked', 'wp-simple-firewall' ) : __( 'Not blocked', 'wp-simple-firewall' ),
+			'is_exempt'  => $isExempt,
+			'status'     => $statusLabel,
 			'detail'     => \implode( ' · ', $details ),
 			'unblock'    => $isBlocked ? $this->unblockAction( $ip, $status ) : null,
 		];
@@ -84,15 +104,5 @@ class IpLookupAnswer {
 				'data-confirm-message' => ( new UnblockConfirmation() )->forStatus( $status ),
 			],
 		];
-	}
-
-	private function hasRecord( string $ip ) :bool {
-		try {
-			( new IPRecords() )->loadIP( $ip, false, false );
-			return true;
-		}
-		catch ( \Exception $e ) {
-			return false;
-		}
 	}
 }

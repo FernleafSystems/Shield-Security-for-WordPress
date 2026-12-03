@@ -39,10 +39,6 @@ class SecurityAdmin extends Base {
 		return $resp;
 	}
 
-	public function getName() :string {
-		return __( 'Security Admin', 'wp-simple-firewall' );
-	}
-
 	protected function getStepRenderData() :array {
 		$pluginName = self::con()->labels->Name;
 		return [

@@ -2,8 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
-
 /**
  * @phpstan-import-type BucketSource from ActionsQueueBucketsBuilder
  * @phpstan-import-type GroupSeed from ActionsQueueGroupContractBuilder
@@ -25,7 +23,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 	private ActionsQueueMaintenanceGroupSeedBuilder $maintenanceSeedBuilder;
 	private ActionsQueueGroupMaintenanceSource $maintenanceSource;
 	private ActionsQueueGroupScanSource $scanSource;
-	private ?GetPendingFileLockDisplays $pendingFileLockDisplays;
 	private ActionsQueueScanResultScopeStateBuilder $scanResultScopeStateBuilder;
 	private ActionsQueueScanResultScopeResolver $scanResultScopeResolver;
 	private ScansResultsRailTabAvailability $scanAvailability;
@@ -35,7 +32,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		ActionsQueueMaintenanceGroupSeedBuilder $maintenanceSeedBuilder,
 		ActionsQueueGroupMaintenanceSource $maintenanceSource,
 		ActionsQueueGroupScanSource $scanSource,
-		?GetPendingFileLockDisplays $pendingFileLockDisplays = null,
 		?ActionsQueueScanResultScopeStateBuilder $scanResultScopeStateBuilder = null,
 		?ActionsQueueScanResultScopeResolver $scanResultScopeResolver = null,
 		?ScansResultsRailTabAvailability $scanAvailability = null
@@ -44,7 +40,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		$this->maintenanceSeedBuilder = $maintenanceSeedBuilder;
 		$this->maintenanceSource = $maintenanceSource;
 		$this->scanSource = $scanSource;
-		$this->pendingFileLockDisplays = $pendingFileLockDisplays;
 		$this->scanResultScopeStateBuilder = $scanResultScopeStateBuilder ?? new ActionsQueueScanResultScopeStateBuilder();
 		$this->scanResultScopeResolver = $scanResultScopeResolver ?? new ActionsQueueScanResultScopeResolver();
 		$this->scanAvailability = $scanAvailability ?? new ScansResultsRailTabAvailability();
@@ -267,48 +262,28 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 			if ( $definitionKey === 'hidden_plugins' ) {
 				$seed[ 'ignored_rows' ] = $this->scanSource->cloakedPluginRows()[ 'ignored' ];
 			}
-			if ( $definitionKey === 'file_locker' ) {
-				$pendingFileLockerCount = $this->getPendingFileLockerCount();
-				if ( $pendingFileLockerCount > 0 ) {
-					$pendingFileLockerState = $this->describePendingFileLockerState( $pendingFileLockerCount );
-					$pendingStatusLabel = __( 'Pending', 'wp-simple-firewall' );
-					$seed = \array_merge(
-						$seed,
-						[
-							'status'                        => 'neutral',
-							'narrative'                     => $pendingFileLockerState,
-							'status_label_override'         => $pendingStatusLabel,
-							'header_summary_override'       => $pendingFileLockerState,
-							'header_focus_override'         => \sprintf(
-								/* translators: %s: number of protected files */
-								_n(
-									'%s protected file is still waiting for its first lock.',
-									'%s protected files are still waiting for their first lock.',
-									$pendingFileLockerCount,
-									'wp-simple-firewall'
-								),
-								$pendingFileLockerCount
-							),
-							'header_next_step_override'     => __( 'Open this view to monitor the files still waiting for their first lock.', 'wp-simple-firewall' ),
-							'header_badge_override'         => $pendingStatusLabel,
-							'header_badge_status_override'  => 'neutral',
-							'header_color_key_override'     => 'neutral',
-						]
-					);
-				}
+			// File Locker waiting for its first locks passes, but says it's still to finish. Its row says how many.
+			$isWaiting = !empty( \array_filter( $rows, static fn( array $row ) :bool => $row[ 'is_waiting' ] ) );
+			if ( $isWaiting ) {
+				$pendingStatusLabel = __( 'Pending', 'wp-simple-firewall' );
+				$seed = \array_merge(
+					$seed,
+					[
+						'status'                        => 'neutral',
+						'status_label_override'         => $pendingStatusLabel,
+						'header_summary_override'       => $seed[ 'narrative' ],
+						'header_focus_override'         => __( 'Protected files are still waiting for their first lock.', 'wp-simple-firewall' ),
+						'header_next_step_override'     => __( 'Open this view to monitor the files still waiting for their first lock.', 'wp-simple-firewall' ),
+						'header_badge_override'         => $pendingStatusLabel,
+						'header_badge_status_override'  => 'neutral',
+						'header_color_key_override'     => 'neutral',
+					]
+				);
 			}
 			$seeds[] = $seed;
 		}
 
 		return $seeds;
-	}
-
-	private function getPendingFileLockerCount() :int {
-		return $this->pendingFileLockDisplays()->count();
-	}
-
-	private function describePendingFileLockerState( int $pendingFileLockerCount ) :string {
-		return $this->pendingFileLockDisplays()->describeCount( $pendingFileLockerCount );
 	}
 
 	/**
@@ -363,13 +338,5 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		}
 
 		return $grouped;
-	}
-
-	private function pendingFileLockDisplays() :GetPendingFileLockDisplays {
-		if ( $this->pendingFileLockDisplays === null ) {
-			$this->pendingFileLockDisplays = new GetPendingFileLockDisplays();
-		}
-
-		return $this->pendingFileLockDisplays;
 	}
 }

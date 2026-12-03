@@ -33,9 +33,7 @@ class SelectSearchData {
 					'page',
 					$this->toolSearchText( $definition ),
 					(string)( $definition[ 'search_tokens' ] ?? '' ),
-					$definition[ 'id' ] === 'tool_guidedsetup'
-						? self::con()->plugin_urls->setupGuide()
-						: self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] )
+					$definition[ 'href' ] ?? self::con()->plugin_urls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] )
 				);
 			}
 		}
@@ -51,7 +49,7 @@ class SelectSearchData {
 		$destinations = [];
 		foreach ( [
 			'user_form_providers' => 'integration login form bots',
-			'form_spam_providers' => 'contact integration form forms spam',
+			'form_spam_providers' => 'contact integration form spam',
 		] as $optionKey => $words ) {
 			foreach ( $con->opts->optDef( $optionKey )[ 'value_options' ] as $item ) {
 				$destinations[] = $this->destination(
@@ -75,15 +73,15 @@ class SelectSearchData {
 		$name = self::con()->labels->Name;
 		$destinations = [];
 		foreach ( [
-			[ 'external_helpdesk', __( 'Helpdesk and Knowledge Base', 'wp-simple-firewall' ), ExternalLinks::HELPDESK, 'help docs helpdesk support knowledge base doc' ],
+			[ 'external_helpdesk', __( 'Helpdesk and Knowledge Base', 'wp-simple-firewall' ), ExternalLinks::HELPDESK, 'help docs helpdesk support knowledge base' ],
 			/* translators: %s: plugin name */
 			[ 'external_getshieldhome', sprintf( __( '%s Home Page', 'wp-simple-firewall' ), $name ), ExternalLinks::HOME, 'homepage home website site' ],
 			/* translators: %s: plugin name */
 			[ 'external_gopro', sprintf( __( 'Get %s!', 'wp-simple-firewall' ), $name ), ExternalLinks::GOPRO, 'pro premium upgrade' ],
 			/* translators: %s: plugin name */
 			[ 'external_trial', sprintf( __( '%s Free Trial', 'wp-simple-firewall' ), $name ), ExternalLinks::FREE_TRIAL, 'pro premium free trial' ],
-			[ 'external_review', __( 'Leave A Review', 'wp-simple-firewall' ), ExternalLinks::REVIEW, 'review reviews stars' ],
-			[ 'external_testimonials', __( 'Read Customer Testimonials', 'wp-simple-firewall' ), ExternalLinks::TESTIMONIALS, 'review reviews testimonial testimonials' ],
+			[ 'external_review', __( 'Leave A Review', 'wp-simple-firewall' ), ExternalLinks::REVIEW, 'review stars' ],
+			[ 'external_testimonials', __( 'Read Customer Testimonials', 'wp-simple-firewall' ), ExternalLinks::TESTIMONIALS, 'review testimonial' ],
 			[ 'external_crowdsec', __( 'CrowdSec Home', 'wp-simple-firewall' ), ExternalLinks::CROWDSEC, 'crowdsec' ],
 		] as [ $id, $label, $link, $words ] ) {
 			$destinations[] = $this->destination( 'link:'.$id, 'link', $label, $words, $links->url( $link ), true );
@@ -98,23 +96,20 @@ class SelectSearchData {
 	 * @return list<SearchListResult>
 	 */
 	public function ipResults( string $search ) :array {
-		$search = \strtolower( \trim( sanitize_text_field( $search ) ) );
-		$answer = ( new IpLookupAnswer() )->forSearch( $search );
+		$lookup = ( new IpLookupAnswer() )->lookup( sanitize_text_field( $search ), self::IP_LIMIT );
+		$answer = $lookup[ 'answer' ];
 		if ( $answer !== null ) {
+			if ( $answer[ 'is_exempt' ] ) {
+				$class = 'is-blocked-exempt';
+			}
+			else {
+				$class = $answer[ 'is_blocked' ] ? 'is-blocked' : 'is-not-blocked';
+			}
 			return [
-				$this->ipResult(
-					$answer[ 'ip' ],
-					$answer[ 'detail' ],
-					$answer[ 'status' ],
-					[ $answer[ 'is_blocked' ] ? 'is-blocked' : 'is-not-blocked' ],
-					$answer[ 'unblock' ]
-				),
+				$this->ipResult( $answer[ 'ip' ], $answer[ 'detail' ], $answer[ 'status' ], [ $class ], $answer[ 'unblock' ] ),
 			];
 		}
-		return \array_map(
-			fn( string $ip ) :array => $this->ipResult( $ip ),
-			( new IpLookupSearch() )->findMatchingIps( $search, self::IP_LIMIT )
-		);
+		return \array_map( fn( string $ip ) :array => $this->ipResult( $ip ), $lookup[ 'matches' ] );
 	}
 
 	/**

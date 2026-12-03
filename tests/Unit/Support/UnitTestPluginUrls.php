@@ -57,10 +57,6 @@ class UnitTestPluginUrls {
 		return '/admin/ips/rules';
 	}
 
-	public function wizard( string $step ) :string {
-		return '/admin/wizard/'.$step;
-	}
-
 	public function investigateUserSessions() :string {
 		return '/admin/activity/sessions';
 	}

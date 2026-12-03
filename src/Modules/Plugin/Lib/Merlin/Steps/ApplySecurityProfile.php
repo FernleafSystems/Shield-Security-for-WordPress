@@ -41,10 +41,6 @@ class ApplySecurityProfile extends Base {
 		return $resp;
 	}
 
-	public function getName() :string {
-		return __( 'Security Profile', 'wp-simple-firewall' );
-	}
-
 	/**
 	 * The recommended level starts chosen, as long as it would make nothing on this site less strict.
 	 */

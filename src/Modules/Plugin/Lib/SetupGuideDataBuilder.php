@@ -16,19 +16,19 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
- * The setup guide shown on Shield admin pages until every step has been decided or the guide is closed
- * for good. Minimised it is a bar along the bottom; opened it is a panel over the page. On a new install
- * it opens by itself on the dashboard until it's first minimised. It reuses the welcome wizard's steps,
- * so each step saves exactly as the wizard does. Asked for by link (Configure's "Setup guide"), it opens
- * straight away, even when finished or closed, with every step's form so any of them can be changed.
+ * The setup guide shown on Shield admin pages of a new install, until every step has been decided or the guide is
+ * closed for good. Minimised it is a bar along the bottom; opened it is a panel over the page. It opens by itself on
+ * the dashboard until it's first minimised. Each step is a Merlin step, whose form saves through MerlinAction.
+ * Asked for by link (Configure's "Setup guide"), it opens straight away, even when finished or closed, with every
+ * step's form so any of them can be changed.
  */
 class SetupGuideDataBuilder {
 
 	use PluginControllerConsumer;
 
 	/**
-	 * How long after install the guide still opens by itself. An install older than this, such as a site
-	 * updating to a version with the guide, keeps the minimised bar and is never interrupted.
+	 * How long after install the guide is shown by itself. An install older than this, such as a site updating to
+	 * a version with the guide, is already set up its own way: it sees the guide only when it asks for it by link.
 	 */
 	private const FIRST_RUN_WINDOW = \WEEK_IN_SECONDS;
 
@@ -54,8 +54,7 @@ class SetupGuideDataBuilder {
 	];
 
 	/**
-	 * Wizard steps that make sense inline. The wizard's welcome video, newsletter and thank-you
-	 * slides are left to the wizard itself.
+	 * The guide's steps, in order. They are every step a form can be sent from (see MerlinController).
 	 */
 	private const STEP_HANDLERS = [
 		Steps\ReportEmail::class,
@@ -69,7 +68,6 @@ class SetupGuideDataBuilder {
 	];
 
 	/**
-	 * Two-factor login and leaked passwords are the guide's own: the wizard has no steps for them.
 	 * @return list<class-string<Steps\Base>>
 	 */
 	public static function StepHandlers() :array {
@@ -84,20 +82,20 @@ class SetupGuideDataBuilder {
 	}
 
 	/**
-	 * The guide for a page as it loads: nothing when every step has been decided or the guide was closed for
-	 * good, unless the page's link asked for it. Asking for a closed guide shows it on that page only: the
-	 * site's choice stands, as loading a page changes nothing. An emailed link that finished a step started in the
+	 * The guide for a page as it loads: nothing on an install past its first run, when every step has been decided
+	 * or when the guide was closed for good, unless the page's link asked for it. Asking for a closed guide shows it
+	 * on that page only: the site's choice stands, as loading a page changes nothing. An emailed link that finished a step started in the
 	 * guide, such as two-factor login, opens the guide on that step too, as it stands: the step is done.
 	 */
 	public function build() :array {
 		$returnStep = self::con()->this_req->setup_guide_return_step;
 		$isAskedFor = Services::Request()->query( 'setup_guide' ) === 'open';
 		$opensNow = $isAskedFor || \is_string( $returnStep );
-		if ( !self::con()->isPluginAdmin() || PluginNavs::GetNav() === PluginNavs::NAV_WIZARD ) {
+		if ( !self::con()->isPluginAdmin() ) {
 			return [ 'show' => false ];
 		}
 		$state = new SetupGuideState();
-		if ( !$opensNow && $state->isDismissed() ) {
+		if ( !$opensNow && ( $state->isDismissed() || !$this->isNewInstall() ) ) {
 			return [ 'show' => false ];
 		}
 
@@ -112,7 +110,7 @@ class SetupGuideDataBuilder {
 		$isOnDashboard = PluginNavs::GetNav() === PluginNavs::NAV_DASHBOARD;
 		$guide[ 'open_now' ] = $opensNow;
 		$guide[ 'is_minimised' ] = $state->isMinimised();
-		$guide[ 'auto_open' ] = !$opensNow && $isOnDashboard && !$guide[ 'is_minimised' ] && $this->isNewInstall();
+		$guide[ 'auto_open' ] = !$opensNow && $isOnDashboard && !$guide[ 'is_minimised' ];
 		// The dashboard is drawn from the settings the guide's steps save, so it's loaded again once they have.
 		$guide[ 'reload_on_close' ] = $isOnDashboard;
 		return $guide;
@@ -246,8 +244,7 @@ class SetupGuideDataBuilder {
 	}
 
 	/**
-	 * Plain-language step names, each with a short hint, written for the guide rather than the
-	 * wizard's slide titles. A step may also name what skipping it means.
+	 * Plain-language step names, each with a short hint. A step may also name what skipping it means.
 	 * @return array<string, array{0:string, 1:string, 2?:string}>
 	 */
 	private function stepCopy() :array {

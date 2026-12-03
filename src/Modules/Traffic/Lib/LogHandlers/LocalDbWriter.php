@@ -157,7 +157,10 @@ class LocalDbWriter extends AbstractProcessingHandler {
 
 	private function logRequestFailure( array $context ) :void {
 		$this->failureLogged = true;
-		ErrorLog::write( 'Shield request log write failed: '.$this->formatLogContext( $context ) );
+		ErrorLog::write( 'Shield request log write failed: '.ErrorLog::context(
+			$context,
+			[ 'stage', 'message', 'db_error', 'req_id', 'type', 'path', 'ip' ]
+		) );
 	}
 
 	private function hasLoggedFailure() :bool {
@@ -204,26 +207,6 @@ class LocalDbWriter extends AbstractProcessingHandler {
 			'req_id' => $requestMeta[ 'rid' ] ?? '',
 			'ip'     => $requestMeta[ 'ip' ] ?? '',
 		];
-	}
-
-	private function formatLogContext( array $context ) :string {
-		$parts = [];
-		foreach ( [ 'stage', 'message', 'db_error', 'req_id', 'type', 'path', 'ip' ] as $key ) {
-			$parts[] = \sprintf( '%s=%s', $key, $this->normaliseLogValue( $context[ $key ] ?? '' ) );
-		}
-		return \implode( '; ', $parts );
-	}
-
-	private function normaliseLogValue( $value ) :string {
-		$value = \is_scalar( $value ) ? (string)$value : '';
-		$value = \preg_replace( '/[\r\n\t;]+/', ' ', \trim( $value ) );
-		if ( \is_string( $value ) ) {
-			$queryPos = \strpos( $value, '?' );
-			if ( $queryPos !== false && \str_starts_with( $value, '/' ) ) {
-				$value = \substr( $value, 0, $queryPos );
-			}
-		}
-		return \is_string( $value ) ? \substr( $value, 0, 300 ) : '';
 	}
 
 	private function currentDbError() :string {

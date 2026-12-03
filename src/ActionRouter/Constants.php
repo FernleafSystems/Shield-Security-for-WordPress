@@ -244,7 +244,6 @@ class Constants {
 		Actions\Render\MainWP\ExtPage\TabSitesListing::class,
 		Actions\Render\PageAdminPlugin::class,
 		Actions\Render\PluginAdminPages\PageDebug::class,
-		Actions\Render\PluginAdminPages\PageMerlin::class,
 		Actions\Render\PluginAdminPages\PageDashboardOverview::class,
 		Actions\Render\PluginAdminPages\PageOperatorModeLanding::class,
 		Actions\Render\PluginAdminPages\PageActionsQueueLanding::class,

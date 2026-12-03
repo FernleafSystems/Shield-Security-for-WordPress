@@ -32,6 +32,11 @@ class ScansBlockedCheck {
 	 */
 	private const CONNECTION_TEST_TTL = \HOUR_IN_SECONDS;
 
+	/**
+	 * The transient (prefixed with '_') that keeps the connection test's result.
+	 */
+	public const LOOPBACK_TRANSIENT = 'site_loopback';
+
 	public function isBlocked() :bool {
 		return $this->isOverdue() && !$this->canSiteConnectToItself();
 	}
@@ -40,9 +45,7 @@ class ScansBlockedCheck {
 		$lastFinishedAt = $this->lastFinishedAt();
 		if ( $lastFinishedAt > 0 ) {
 			$since = $lastFinishedAt;
-			// The interval between scheduled scans, as the scan cron's schedule sets it.
-			$allowance = \intdiv( \DAY_IN_SECONDS, (int)self::con()->opts->optGet( 'scan_frequency' ) )
-						 + self::LATE_SCAN_ALLOWANCE;
+			$allowance = self::con()->comps->scans->getScheduledScanInterval() + self::LATE_SCAN_ALLOWANCE;
 		}
 		else {
 			$since = self::con()->comps->opts_lookup->getInstalledAt();
@@ -56,7 +59,7 @@ class ScansBlockedCheck {
 	 * asked (Run Scans does) doesn't test it again.
 	 */
 	private function canSiteConnectToItself() :bool {
-		$key = self::con()->prefix( 'site_loopback', '_' );
+		$key = self::con()->prefix( self::LOOPBACK_TRANSIENT, '_' );
 		$cached = \get_transient( $key );
 		if ( !\in_array( $cached, [ 'Y', 'N' ], true ) ) {
 			$reasons = self::con()->comps->scans->getReasonsScansCantExecute();

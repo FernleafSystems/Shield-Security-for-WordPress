@@ -110,10 +110,6 @@ class BackupCodes extends AbstractShieldProviderMfaDB {
 		return wp_generate_password( 25, false );
 	}
 
-	public function isProviderEnabled() :bool {
-		return static::ProviderEnabled();
-	}
-
 	public function resetSecret() :string {
 		$this->removeFromProfile();
 		$temp = $this->genNewSecret();

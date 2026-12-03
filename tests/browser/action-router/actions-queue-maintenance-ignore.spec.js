@@ -108,6 +108,31 @@ test( 'a group of plugins or themes opens its drawer from its heading, and none 
 	} );
 } );
 
+test( 'a group folds and opens from anywhere on its heading except its own buttons', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withActionsQueueFixture( 'inactive_plugins', async () => {
+		await openReviewSection( page );
+		const group = section( page, 'review' ).locator( '[data-actions-queue-group-key="wp_plugins_inactive"]' );
+		const head = group.locator( '.actions-queue-row-group__head' );
+		const toggle = head.locator( '[data-actions-queue-box-toggle]' );
+		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+
+		// Well away from the name: in the space past the chevron, which follows the heading's icons.
+		const headBox = await head.boundingBox();
+		const chevronBox = await head.locator( '.actions-queue-box-toggle__chevron' ).boundingBox();
+		const clear = { x: chevronBox.x + chevronBox.width + 16 - headBox.x, y: headBox.height / 2 };
+		await head.click( { position: clear } );
+		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
+		await expect( group.locator( '.actions-queue-row--item' ).first() ).toBeHidden();
+		await head.click( { position: clear } );
+		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+
+		// The heading's own buttons only do what they do.
+		await head.locator( '.actions-queue-row-group__info' ).click();
+		await expect( page.locator( '#AptoOffcanvas .actions-queue-drawer' ) ).toBeVisible();
+		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+	} );
+} );
+
 test( 'a group of like items can be ignored all at once', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withActionsQueueFixture( 'direct_table', async () => {
 		await openReviewSection( page );

@@ -115,7 +115,9 @@ class BuildForScans extends BuildBase {
 			),
 			Afs::SCAN_SLUG.'_wp'      => $this->buildAfsGroupedEntry(
 				$afsAssetItems, 'is_in_core', __( 'WordPress Files', 'wp-simple-firewall' ),
-				$scansCon->AFS()->isScanEnabledWpCore()
+				// An earlier version's Afs can still be loaded when a report builds during an in-place upgrade.
+				\method_exists( $scansCon->AFS(), 'isScanEnabledWpFiles' )
+					? $scansCon->AFS()->isScanEnabledWpFiles() : $scansCon->AFS()->isScanEnabledWpCore()
 			),
 			Afs::SCAN_SLUG.'_plugin'  => $this->buildAfsGroupedEntry(
 				$afsAssetItems, 'is_in_plugin', __( 'Plugins With Changed Files', 'wp-simple-firewall' ),

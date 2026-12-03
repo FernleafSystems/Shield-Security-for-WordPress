@@ -16,12 +16,12 @@ require_once '/app/tests/Helpers/ActionRouter/IpDetectBackgroundFixtureBuilder.p
 require_once '/app/tests/Helpers/ActionRouter/IpRulesTableFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/LoginGuardCoreFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/MainwpSitesFixtureBuilder.php';
-require_once '/app/tests/Helpers/ActionRouter/MerlinWelcomeFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/MfaProfileFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/NotBotAltchaFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/PublicBlockRecoveryFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/SecurityAdminFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/SecurityHeadersFixtureBuilder.php';
+require_once '/app/tests/Helpers/ActionRouter/UnlicensedFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/CustomRulesTerminalFinalizationRuntime.php';
 require_once '/app/tests/Helpers/ActionRouter/CustomRulesTerminalFinalizationFixtureBuilder.php';
 

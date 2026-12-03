@@ -28,7 +28,10 @@ class Wordpress extends Base {
 
 		return Services::DataManipulation()->mergeArraysRecursive( parent::getRenderData(), [
 			'strings' => [
-				'no_issues' => __( "Previous scans didn't detect any modified or missing WordPress core files.", 'wp-simple-firewall' ),
+				// The WP root and wp-content areas file their findings here too, so core files are named only when scanned.
+				'no_issues' => self::con()->comps->scans->AFS()->isScanEnabledWpCore()
+					? __( "Previous scans didn't detect any modified or missing WordPress core files.", 'wp-simple-firewall' )
+					: __( "Previous scans didn't find anything that needs review.", 'wp-simple-firewall' ),
 			],
 			'vars'    => [
 				'count_items' => $pane[ 'count_items' ],
