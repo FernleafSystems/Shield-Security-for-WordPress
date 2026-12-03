@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCapt
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\Calculator;
 use FernleafSystems\Wordpress\Plugin\Shield\Crons\PluginCronsConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\BotSignal\BotSignalRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\BotTrack;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\Calculator\ScoreLogic;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
@@ -38,7 +39,11 @@ class BotSignalsController {
 		( new ScoreLogic() )->getScoringLogic( true );
 	}
 
-	public function isBot( string $IP = '', bool $allowEventFire = true, bool $forceCheck = false ) :bool {
+	/**
+	 * @param ?BotSignalRecord $signals judged instead of retrieving the address's own, which stores them: for a screen
+	 *                                  that only looks
+	 */
+	public function isBot( string $IP = '', bool $allowEventFire = true, bool $forceCheck = false, ?BotSignalRecord $signals = null ) :bool {
 
 		if ( !isset( $this->isBots[ $IP ] ) || $forceCheck ) {
 			$con = self::con();
@@ -52,9 +57,12 @@ class BotSignalsController {
 				$botScoreMinimum = $con->comps->opts_lookup->getAntiBotMinScore();
 				if ( $botScoreMinimum > 0 ) {
 
-					$score = ( new Calculator\CalculateVisitorBotScores() )
-						->setIP( empty( $IP ) ? self::con()->this_req->ip : $IP )
-						->probability();
+					$calculator = ( new Calculator\CalculateVisitorBotScores() )
+						->setIP( empty( $IP ) ? self::con()->this_req->ip : $IP );
+					if ( $signals !== null ) {
+						$calculator->setRecord( $signals );
+					}
+					$score = $calculator->probability();
 
 					$this->isBots[ $IP ] = $score < $botScoreMinimum;
 

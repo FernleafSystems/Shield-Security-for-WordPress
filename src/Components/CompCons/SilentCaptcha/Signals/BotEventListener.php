@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCapt
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
+use IPLib\Factory;
 
 class BotEventListener {
 
@@ -21,9 +22,25 @@ class BotEventListener {
 				$this->fireEventsForIP( self::con()->this_req->ip, $meta[ 'data' ][ 'events' ] );
 			}
 			else {
-				$this->fireEventForIP( self::con()->this_req->ip, $event );
+				$ip = $this->ipForEvent( $event, $meta );
+				if ( $ip !== null ) {
+					$this->fireEventForIP( $ip, $event );
+				}
 			}
 		}, 10, 2 );
+	}
+
+	/**
+	 * Unblocking and whitelisting are signals of the address the event names, usually not the one making the request
+	 * (an admin, or a site sending its whitelist). A range of more than one address names no one address, so it's a
+	 * signal of none.
+	 */
+	private function ipForEvent( string $event, array $meta ) :?string {
+		if ( \in_array( $event, [ 'ip_unblock', 'ip_bypass_add' ], true ) ) {
+			$range = Factory::parseRangeString( (string)( $meta[ 'audit_params' ][ 'ip' ] ?? '' ) );
+			return empty( $range ) || $range->getSize() > 1 ? null : $range->getStartAddress()->toString();
+		}
+		return self::con()->this_req->ip;
 	}
 
 	public function fireEventForIP( $ip, $event ) {

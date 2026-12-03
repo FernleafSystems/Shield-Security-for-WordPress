@@ -47,7 +47,7 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_build_owns_unavailable_display_values() :void {
-		$data = $this->builder( false )->build( '198.51.100.20' );
+		$data = $this->builder( false, false )->build( '198.51.100.20' );
 
 		$this->assertSame( 'Data not available', $data[ 'vars' ][ 'status' ][ 'snapi_reputation_score' ] );
 		$this->assertSame( 'Data not available', $data[ 'vars' ][ 'identity' ][ 'rdns' ] );
@@ -66,10 +66,11 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'bi-question-circle', $overview[ 'verdict_icon_class' ] );
 		$this->assertSame( 'secondary', $overview[ 'verdict_text_class' ] );
 		$this->assertSame( 'secondary', $overview[ 'local_reputation_badge_class' ] );
-		$this->assertSame( 'success', $overview[ 'shieldnet_reputation_badge_class' ] );
+		// The ShieldNET badge takes its colour from the local verdict, and there's none: it's called neither good nor bad.
+		$this->assertSame( 'secondary', $overview[ 'shieldnet_reputation_badge_class' ] );
 	}
 
-	public function test_an_address_with_history_is_rated() :void {
+	public function test_an_address_seen_on_the_site_is_rated() :void {
 		$overview = $this->builder( true, true, true )->build( '203.0.113.51' )[ 'vars' ][ 'overview' ];
 
 		$this->assertSame( '', $overview[ 'never_seen_note' ] );
@@ -77,15 +78,15 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'danger', $overview[ 'verdict_text_class' ] );
 	}
 
-	private function builder( bool $available, bool $hasHistory = true, bool $isBot = false ) :GeneralViewDataBuilder {
-		return new class( $available, $hasHistory, $isBot ) extends GeneralViewDataBuilder {
+	private function builder( bool $available, bool $isRated = true, bool $isBot = false ) :GeneralViewDataBuilder {
+		return new class( $available, $isRated, $isBot ) extends GeneralViewDataBuilder {
 			private bool $available;
-			private bool $hasHistory;
+			private bool $isRated;
 			private bool $isBot;
 
-			public function __construct( bool $available, bool $hasHistory, bool $isBot ) {
+			public function __construct( bool $available, bool $isRated, bool $isBot ) {
 				$this->available = $available;
-				$this->hasHistory = $hasHistory;
+				$this->isRated = $isRated;
 				$this->isBot = $isBot;
 			}
 
@@ -117,7 +118,7 @@ class IpAnalyseGeneralViewDataBuilderTest extends BaseUnitTest {
 					],
 					'bot'                  => [
 						'is_available'       => true,
-						'has_history'        => $this->hasHistory,
+						'is_rated'           => $this->isRated,
 						'is_bot'             => $this->isBot,
 						'human_probability'  => 82,
 						'local_score'        => 100,

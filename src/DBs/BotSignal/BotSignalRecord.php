@@ -9,9 +9,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\DBs\BotSignal;
 class BotSignalRecord extends Ops\Record {
 
 	/**
-	 * Whether the address has been active on the site: a signal of something it did, with a time recorded. Being
-	 * blocked, unblocked or whitelisted isn't something the address did: those times come from IP rules, such as a
-	 * blocked range the address sits in, so they don't count. Nor do the record's own times.
+	 * Whether the signals record the address doing something on the site, with a time recorded: one of the records
+	 * IsIpSeenOnSite reads to answer whether the address has been seen. Being blocked, unblocked or whitelisted isn't
+	 * something the address did: those times come from IP rules, such as a blocked range the address sits in, so they
+	 * don't count. Nor do the record's own times.
 	 */
 	public function hasActivity() :bool {
 		foreach ( $this->getRawData() as $column => $value ) {
