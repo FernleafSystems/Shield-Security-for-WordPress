@@ -8,6 +8,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\RecordingProcessR
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Filesystem\Path;
@@ -386,16 +388,25 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		$this->assertSame( [], $runner->calls );
 	}
 
-	public function testEndOfInputAtConfirmationDeclinesWithoutRunningProcess() :void {
-		$root = $this->projectRoot();
-		$runner = RecordingProcessRunner::strict( [] );
+	public function testPipedAnswersThatEndBeforeConfirmationDeclineWithoutRunningProcess() :void {
 		$target = $this->createTrackedTempDir( 'shield-svn-target-' );
+		// The last answer with and without its newline: without one, the stream has already ended at the confirmation.
+		foreach ( [ $target."\n", $target ] as $piped ) {
+			$root = $this->projectRoot();
+			$runner = RecordingProcessRunner::strict( [] );
+			$stream = \fopen( 'php://memory', 'r+' );
+			\fwrite( $stream, $piped );
+			\rewind( $stream );
+			$input = new ArrayInput( [] );
+			$input->setStream( $stream );
 
-		$this->assertSame( Command::SUCCESS, $this->execute(
-			new ReleaseOperatorCommand( 'operator:package-svn', 'package-svn', $root, $runner ), [ $target ]
-		) );
-		$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
-		$this->assertSame( [], $runner->calls );
+			$command = new ReleaseOperatorCommand( 'operator:package-svn', 'package-svn', $root, $runner );
+			$command->setHelperSet( new HelperSet( [ new QuestionHelper() ] ) );
+
+			$this->assertSame( Command::SUCCESS, $command->run( $input, new BufferedOutput() ) );
+			$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
+			$this->assertSame( [], $runner->calls );
+		}
 	}
 
 	public function testInteractiveCancelDoesNotWriteStateOrRunProcess() :void {
