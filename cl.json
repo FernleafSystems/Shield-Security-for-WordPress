@@ -72,7 +72,21 @@
         ]
       }
     ],
-    "patches":     []
+    "patches":     [
+      {
+        "version":     "2",
+        "released_at": 1796400000,
+        "items":       [
+          {
+            "type":        "fixed",
+            "title":       "Errors When Updating Through iControlWP",
+            "description": [
+              "Fixed PHP errors that could appear when Shield is updated and reactivated through the iControlWP dashboard."
+            ]
+          }
+        ]
+      }
+    ]
   },
   "22.4": {
     "version":     "22.4",

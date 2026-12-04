@@ -207,6 +207,40 @@ class PostStraussCleanup {
 		}
 	}
 
+	/**
+	 * Composer's autoload.php loads composer/autoload_real.php with require_once, then calls the loader class that
+	 * file declares, whose name carries a per-build hash. A site manager such as iControlWP updates Shield and
+	 * reactivates it in the same request: the previous version's autoload_real.php is already included from the same
+	 * path, so require_once skips the new file and the new class is never declared. Activation then fatals, and
+	 * WordPress leaves Shield deactivated. Including the file whenever its class is missing avoids that.
+	 * @throws \RuntimeException when autoload.php is missing, not in the shape Composer generates, or can't be written
+	 */
+	public function makePrefixedAutoloadSafeForInPlaceUpgrade( string $targetDir ) :void {
+		$this->log( 'Making prefixed autoload safe for in-place upgrades...' );
+
+		$path = Path::join( $targetDir, 'vendor_prefixed', 'autoload.php' );
+		$content = \is_file( $path ) ? \file_get_contents( $path ) : false;
+		if ( !\is_string( $content ) ) {
+			throw new \RuntimeException( sprintf( 'Prefixed autoload file is missing or unreadable: %s', $path ) );
+		}
+
+		$lineEnding = \strpos( $content, "\r\n" ) !== false ? "\r\n" : "\n";
+		$pattern = "#require_once __DIR__ \\. '/composer/autoload_real\\.php';(\\s+return (ComposerAutoloaderInit\\w+)::getLoader\\(\\);)#";
+		if ( \preg_match_all( $pattern, $content, $matches, \PREG_SET_ORDER ) !== 1 ) {
+			throw new \RuntimeException( sprintf( 'Prefixed autoload file is not in the expected Composer shape: %s', $path ) );
+		}
+
+		[ $generatedLoad, $returnStatement, $loaderClass ] = $matches[ 0 ];
+		$guardedLoad = \implode( $lineEnding, [
+			sprintf( "if (!class_exists('%s', false)) {", $loaderClass ),
+			"    require __DIR__ . '/composer/autoload_real.php';",
+			'}',
+		] );
+		if ( \file_put_contents( $path, \str_replace( $generatedLoad, $guardedLoad.$returnStatement, $content ) ) === false ) {
+			throw new \RuntimeException( sprintf( 'Could not write prefixed autoload file: %s', $path ) );
+		}
+	}
+
 	private function log( string $message ) :void {
 		( $this->logger )( $message );
 	}
