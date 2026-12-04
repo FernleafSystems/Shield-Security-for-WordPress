@@ -71,7 +71,9 @@ class ReleaseOperatorCommand extends Command {
 			$command = $this->buildCommand( $action, $inputs );
 			$output->writeln( 'Command preview: '.\json_encode( $command, \JSON_UNESCAPED_SLASHES ) );
 
-			if ( !$questionHelper->ask( $input, $output, new ConfirmationQuestion( 'Run this command? [y/N] ', false ) ) ) {
+			// Enter confirms at the prompt; a run with no prompt (--no-interaction) still declines.
+			$confirm = new ConfirmationQuestion( 'Run this command? [Y/n] ', $input->isInteractive() );
+			if ( !$questionHelper->ask( $input, $output, $confirm ) ) {
 				$output->writeln( 'Release operation declined. State was not written: '.$statePath );
 				return Command::SUCCESS;
 			}

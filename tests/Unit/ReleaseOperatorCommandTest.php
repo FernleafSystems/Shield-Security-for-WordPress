@@ -366,6 +366,26 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		$this->assertSame( [], $runner->calls );
 	}
 
+	public function testEnterAtConfirmationRunsTheCommand() :void {
+		$root = $this->projectRoot();
+		$runner = new RecordingProcessRunner();
+
+		$this->assertSame( Command::SUCCESS, $this->execute( new ReleaseOperatorCommand( 'operator:build-zip', 'build-zip', $root, $runner ), [ '' ] ) );
+		$this->assertCount( 1, $runner->calls );
+		$this->assertSame( [ 'composer', 'build-zip' ], $runner->calls[ 0 ][ 'command' ] );
+	}
+
+	public function testNonInteractiveRunDeclinesWithoutRunningProcess() :void {
+		$root = $this->projectRoot();
+		$runner = RecordingProcessRunner::strict( [] );
+
+		$this->assertSame( Command::SUCCESS, $this->execute(
+			new ReleaseOperatorCommand( 'operator:build-zip', 'build-zip', $root, $runner ), [], [ 'interactive' => false ]
+		) );
+		$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
+		$this->assertSame( [], $runner->calls );
+	}
+
 	public function testInteractiveCancelDoesNotWriteStateOrRunProcess() :void {
 		$root = $this->projectRoot();
 		$runner = RecordingProcessRunner::strict( [] );
@@ -395,11 +415,11 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		];
 	}
 
-	private function execute( ReleaseOperatorCommand $command, array $answers ) :int {
+	private function execute( ReleaseOperatorCommand $command, array $answers, array $options = [] ) :int {
 		$command->setHelperSet( new HelperSet( [ new QuestionHelper() ] ) );
 		$tester = new CommandTester( $command );
 		$tester->setInputs( $answers );
-		$exitCode = $tester->execute( [] );
+		$exitCode = $tester->execute( [], $options );
 		return $exitCode;
 	}
 
