@@ -203,4 +203,15 @@ PHP;
 			$this->assertStringNotContainsString( '/twig/twig/', $content );
 		}
 	}
+
+	// =========================================================================
+	// makePrefixedAutoloadSafeForInPlaceUpgrade() tests
+	// =========================================================================
+
+	public function testPrefixedAutoloadRewriteFailsWhenComposerShapeIsUnexpected() :void {
+		$this->fs->dumpFile( $this->tempPath( 'vendor_prefixed/autoload.php' ), "<?php\nreturn null;\n" );
+
+		$this->expectException( \RuntimeException::class );
+		$this->createCleanup()->makePrefixedAutoloadSafeForInPlaceUpgrade( $this->tempDir );
+	}
 }
