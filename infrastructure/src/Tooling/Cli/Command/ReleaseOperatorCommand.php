@@ -71,9 +71,11 @@ class ReleaseOperatorCommand extends Command {
 			$command = $this->buildCommand( $action, $inputs );
 			$output->writeln( 'Command preview: '.\json_encode( $command, \JSON_UNESCAPED_SLASHES ) );
 
-			// Enter confirms at the prompt; a run with no prompt (--no-interaction) still declines.
+			// Enter confirms at the prompt; a run with no prompt (--no-interaction) still declines. Symfony
+			// answers end of input with the default and marks the input non-interactive, so piped answers
+			// that run out here decline too.
 			$confirm = new ConfirmationQuestion( 'Run this command? [Y/n] ', $input->isInteractive() );
-			if ( !$questionHelper->ask( $input, $output, $confirm ) ) {
+			if ( !$questionHelper->ask( $input, $output, $confirm ) || !$input->isInteractive() ) {
 				$output->writeln( 'Release operation declined. State was not written: '.$statePath );
 				return Command::SUCCESS;
 			}
