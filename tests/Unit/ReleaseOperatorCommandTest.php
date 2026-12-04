@@ -386,6 +386,18 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		$this->assertSame( [], $runner->calls );
 	}
 
+	public function testEndOfInputAtConfirmationDeclinesWithoutRunningProcess() :void {
+		$root = $this->projectRoot();
+		$runner = RecordingProcessRunner::strict( [] );
+		$target = $this->createTrackedTempDir( 'shield-svn-target-' );
+
+		$this->assertSame( Command::SUCCESS, $this->execute(
+			new ReleaseOperatorCommand( 'operator:package-svn', 'package-svn', $root, $runner ), [ $target ]
+		) );
+		$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
+		$this->assertSame( [], $runner->calls );
+	}
+
 	public function testInteractiveCancelDoesNotWriteStateOrRunProcess() :void {
 		$root = $this->projectRoot();
 		$runner = RecordingProcessRunner::strict( [] );
