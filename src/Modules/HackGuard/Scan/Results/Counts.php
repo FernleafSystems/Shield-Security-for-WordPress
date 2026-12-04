@@ -27,7 +27,7 @@ class Counts {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Abandoned
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Abandoned
 	 * results are counted per asset, with countDistinctAbandonedAssets().
 	 */
 	public function countAbandoned() :int {
@@ -65,7 +65,7 @@ class Counts {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade. Its admin bar
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Its admin bar
 	 * shows no scan count until the next page load, which uses the Actions Queue's scan findings.
 	 * @return array{counts:array{},total:int,is_capped:bool}
 	 */
@@ -78,7 +78,7 @@ class Counts {
 	}
 
 	/**
-	 * @deprecated 22.4.6 For code from an earlier version still running during an in-place upgrade.
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade.
 	 */
 	public function countDistinctVulnerabilityReviewAssets() :int {
 		$cacheKey = 'count_distinct_vulnerability_review_assets';

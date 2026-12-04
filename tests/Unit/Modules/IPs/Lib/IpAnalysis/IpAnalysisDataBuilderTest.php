@@ -89,45 +89,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( 3, $data[ 'signals' ][ 'total' ] );
 	}
 
-	/**
-	 * Only a signal with a time recorded is something Shield has seen of the address. With none, it has no history,
-	 * whatever its score.
-	 */
-	public function test_an_address_has_history_only_once_a_signal_is_recorded() :void {
-		$contract = [
-			'country' => '',
-			'rdns'    => [ 'is_available' => false, 'hostname' => '' ],
-			'snapi'   => [ 'is_available' => false, 'score' => null ],
-			'scores'  => [ 'known' => 0, 'frontpage' => 0, 'notbot' => -25 ],
-		];
-		$this->assertFalse( $this->builder( $contract )->build( '203.0.113.50' )[ 'bot' ][ 'has_history' ] );
-
-		$neverRecorded = new BotSignalRecord();
-		$this->assertFalse( $this->builder( \array_merge( $contract, [ 'record' => $neverRecorded ] ) )->build( '203.0.113.50' )[ 'bot' ][ 'has_history' ] );
-
-		$seen = new BotSignalRecord();
-		$seen->frontpage_at = 1700000000;
-		$this->assertTrue( $this->builder( \array_merge( $contract, [ 'record' => $seen ] ) )->build( '203.0.113.50' )[ 'bot' ][ 'has_history' ] );
-	}
-
-	/**
-	 * Blocked, unblocked and whitelisted times come from IP rules, such as a blocked range the address sits in, not
-	 * from anything the address did: on their own they're no history.
-	 */
-	public function test_times_from_ip_rules_alone_are_no_history() :void {
-		$contract = [
-			'country' => '',
-			'rdns'    => [ 'is_available' => false, 'hostname' => '' ],
-			'snapi'   => [ 'is_available' => false, 'score' => null ],
-			'scores'  => [ 'blocked' => 0, 'unblocked' => 0, 'bypass' => 0, 'frontpage' => 0 ],
-		];
-		$ruled = new BotSignalRecord();
-		$ruled->blocked_at = 1700000000;
-		$ruled->unblocked_at = 1700000100;
-		$ruled->bypass_at = 1700000200;
-		$this->assertFalse( $this->builder( \array_merge( $contract, [ 'record' => $ruled ] ) )->build( '10.0.7.44' )[ 'bot' ][ 'has_history' ] );
-	}
-
 	private function builder( array $contract ) :IpAnalysisDataBuilder {
 		return new class( $contract ) extends IpAnalysisDataBuilder {
 			private array $contract;
@@ -197,7 +158,12 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 
 			protected function loadSignalRecord( string $ip ) :?BotSignalRecord {
 				unset( $ip );
-				return $this->contract[ 'record' ] ?? null;
+				return null;
+			}
+
+			protected function hasBeenSeen( string $ip, IpRuleStatus $rules, ?BotSignalRecord $record ) :bool {
+				unset( $ip, $rules, $record );
+				return true;
 			}
 		};
 	}

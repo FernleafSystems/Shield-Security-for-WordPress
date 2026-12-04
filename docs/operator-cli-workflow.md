@@ -41,7 +41,7 @@ Each action:
 
 1. Prompts only for its required values and presents remembered values as defaults.
 2. Prints the exact underlying Composer or PHP command.
-3. Requires explicit confirmation.
+3. Asks for confirmation: press Enter to run the command, or type `n` to decline. Run with `--no-interaction`, or with piped answers that end before this prompt, the command declines.
 4. Writes the selected values to the local state file immediately after confirmation and before starting the underlying process.
 5. Prints clear progress, the resulting exit status, and the state-file path.
 

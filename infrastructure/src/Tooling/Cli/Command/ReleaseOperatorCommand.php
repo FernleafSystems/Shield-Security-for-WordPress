@@ -7,6 +7,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
@@ -71,7 +72,10 @@ class ReleaseOperatorCommand extends Command {
 			$command = $this->buildCommand( $action, $inputs );
 			$output->writeln( 'Command preview: '.\json_encode( $command, \JSON_UNESCAPED_SLASHES ) );
 
-			if ( !$questionHelper->ask( $input, $output, new ConfirmationQuestion( 'Run this command? [y/N] ', false ) ) ) {
+			// Enter confirms at the prompt; a run with no prompt (--no-interaction) still declines. Symfony
+			// answers end of input with the default too, so piped answers that run out decline.
+			$confirm = new ConfirmationQuestion( 'Run this command? [Y/n] ', $input->isInteractive() );
+			if ( !$questionHelper->ask( $input, $output, $confirm ) || $this->inputEnded( $input ) ) {
 				$output->writeln( 'Release operation declined. State was not written: '.$statePath );
 				return Command::SUCCESS;
 			}
@@ -103,6 +107,14 @@ class ReleaseOperatorCommand extends Command {
 			$output->writeln( 'Release operator state: '.$statePath );
 			return Command::FAILURE;
 		}
+	}
+
+	/**
+	 * The stream QuestionHelper reads answers from has ended, so the last answer may be a default nobody typed.
+	 */
+	private function inputEnded( InputInterface $input ) :bool {
+		$stream = ( $input instanceof StreamableInputInterface ? $input->getStream() : null ) ?? \STDIN;
+		return \feof( $stream );
 	}
 
 	private function askForAction( InputInterface $input, OutputInterface $output, QuestionHelper $questionHelper ) :?string {

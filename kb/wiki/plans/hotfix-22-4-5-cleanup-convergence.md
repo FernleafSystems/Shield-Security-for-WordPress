@@ -123,8 +123,10 @@ The in-place upgrade rule: a class or public method that the previous release's 
 ### U3. Deprecation labels read 22.4.6 [hotfix] — S
 
 - The next release is 22.4.6 (owner, 2026-12-02). `@deprecated 22.4.4` appears at `src/Modules/HackGuard/Scan/Results/AdminBarScanSummaryCache.php:6`, `Results/Counts.php:76,89` and `Scan/ScansController.php:149`. Relabel all four `22.4.6`, and use `22.4.6` for every deprecation in this plan.
+  - Superseded 2026-12-03: the release is 22.5.0, so every deprecation from this hotfix reads `@deprecated 22.5.0`.
 - `Counts::countAbandoned()` (`Counts.php:41`) lost its last src caller this hotfix. 22.4.3's `ScansProgress`, `ScanResultsApc` and `BuildForScans` called it, so mark it `@deprecated 22.4.6` rather than delete it. Its only remaining reference is `tests/Integration/Scans/AbandonedPluginIgnoreIntegrationTest.php:123`; move that test onto the counter that replaced it.
 - `ScansController::getAdminBarScanSummaryCache()` can't be reached even during an upgrade. `ScansController` is loaded at boot on every request, so the old class's own method is the one that runs. Delete it. Keep the `AdminBarScanSummaryCache` class shell for one release.
+  - Superseded 2026-12-03: this only holds for the request doing the upgrade. A request that starts while the folder is being replaced can get the old `AdminBarMenu` from opcache and the new `ScansController` from disk. The method is kept as a `@deprecated 22.5.0` shell.
 
 ### Deleted classes and methods that need no shell
 
@@ -137,6 +139,8 @@ These were deleted this hotfix. Their 22.4.3 callers run only in page renders be
 - The `SiteSyncStatusBuilder` SQL and search-pane helpers removed in `cf10be290`
 
 The same test applies to everything this plan removes.
+
+Superseded 2026-12-03: this test misses requests that start while the plugin folder is being replaced. They mix opcache-cached old files with new files, and "Replace current with uploaded" turns on no maintenance mode. 22.4.3's `AssetsCustomizer` creates a `TourManager` on every page load. An upload upgrade to 22.5.0 under load gave 110 `TourManager not found` fatals, against 1 for 22.4.2 → 22.4.3. `TourManager` and the `HighReputation` notice (22.4.3's notices handler creates every notice on admin pages) are kept as `@deprecated 22.5.0` shells. So are `PluginNavs::NAV_WIZARD` and `SUBNAV_WIZARD_WELCOME`, which 22.4.3's `AssetsCustomizer` also reads on every page load. The others above are reached only from admin screens, search or table requests, or behind the Site Health filter, so they stay deleted.
 
 ## 2. Removals
 

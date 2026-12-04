@@ -106,6 +106,10 @@ module.exports = {
 			new CssMinimizerPlugin(), '...'
 		],
 	},
+	// Size hints target public pages; these bundles are for WordPress admin screens.
+	performance: {
+		hints: false
+	},
 	externals: {
 		"jquery": "jQuery",
 	}

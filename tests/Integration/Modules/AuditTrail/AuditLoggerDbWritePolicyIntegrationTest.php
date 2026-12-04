@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\AuditTrail;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\{
+	ActivityLogsMeta\Ops as ActivityLogsMetaDB,
 	IPs\IPRecords,
 	ReqLogs\Ops as ReqLogsDB,
 	ReqLogs\RequestRecords
@@ -197,6 +198,43 @@ class AuditLoggerDbWritePolicyIntegrationTest extends ShieldIntegrationTestCase 
 			'first_key'  => 'first-value',
 			'second_key' => 'second-value',
 		], $this->latestActivityMeta() );
+	}
+
+	public function test_audit_metadata_keeps_storable_keys_when_one_value_cannot_be_stored() :void {
+		$this->setWpDebug( false );
+
+		$this->writeAuditEvents( [
+			$this->eventSpec( 'user_registered', 'notice', [
+				'user_login'  => 'new-user',
+				'invalid_utf' => "bad \xC3\x28 bytes",
+			] ),
+		] );
+
+		$meta = $this->latestActivityMeta();
+
+		$this->assertSame( 'new-user', $meta[ 'user_login' ] ?? null );
+		$this->assertArrayNotHasKey( 'invalid_utf', $meta );
+	}
+
+	public function test_metadata_insert_keeps_the_database_error_when_a_later_key_saves() :void {
+		global $wpdb;
+		$this->setWpDebug( false );
+		$this->writeAuditEvents( [ $this->eventSpec( 'user_registered', 'notice', [ 'user_login' => 'new-user' ] ) ] );
+		$logID = (int)$wpdb->get_var( \sprintf(
+			'SELECT `id` FROM `%s` ORDER BY `id` DESC LIMIT 1',
+			$this->requireController()->db_con->activity_logs->getTable()
+		) );
+
+		/** @var ActivityLogsMetaDB\Insert $inserter */
+		$inserter = $this->requireController()->db_con->activity_logs_meta->getQueryInserter();
+		$inserted = $inserter->insertManyForLog( $logID, [
+			'invalid_utf' => "bad \xC3\x28 bytes",
+			'later_key'   => 'saved',
+		] );
+
+		$this->assertFalse( $inserted );
+		$this->assertNotSame( '', (string)$wpdb->last_error );
+		$this->assertSame( 'saved', $this->latestActivityMeta()[ 'later_key' ] ?? null );
 	}
 
 	public function test_plugin_option_changed_redacted_value_is_persisted_as_structured_meta() :void {

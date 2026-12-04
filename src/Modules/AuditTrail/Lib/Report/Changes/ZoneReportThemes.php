@@ -11,6 +11,10 @@ class ZoneReportThemes extends BaseZoneReportPluginsThemes {
 		return __( 'Themes', 'wp-simple-firewall' );
 	}
 
+	protected function getItemMetaKey() :string {
+		return 'theme';
+	}
+
 	protected function getLinkForLog( LogRecord $log ) :array {
 		return [
 			'href' => Services::WpGeneral()->getAdminUrl_Themes(),

@@ -37,17 +37,38 @@ abstract class BaseZoneReport {
 	 */
 	protected function loadLogs() :array {
 		if ( !\is_array( $this->logs ) ) {
-			$loader = new LoadLogs();
-			$loader->wheres = \array_merge( $this->getLoadLogsWheres(), [
-				sprintf( "`log`.`created_at`>%s", $this->from ),
-				sprintf( "`log`.`created_at`<%s", $this->until ),
-			] );
-			$this->logs = $loader->run();
+			$this->logs = \array_filter( $this->queryLogs(), fn( LogRecord $log ) :bool => $this->hasItemMeta( $log ) );
 		}
 		return $this->logs;
 	}
 
+	/**
+	 * @return LogRecord[]
+	 */
+	protected function queryLogs() :array {
+		$loader = new LoadLogs();
+		$loader->wheres = \array_merge( $this->getLoadLogsWheres(), [
+			sprintf( "`log`.`created_at`>%s", $this->from ),
+			sprintf( "`log`.`created_at`<%s", $this->until ),
+		] );
+		return $loader->run();
+	}
+
 	abstract protected function getLoadLogsWheres() :array;
+
+	/**
+	 * The meta key naming the item a log is about, for zones that group and name their logs by it.
+	 * A log's metadata is stored separately from the log itself, so it can be missing. Without this key
+	 * the log can't be named or grouped, so it's left out of the report.
+	 */
+	protected function getItemMetaKey() :string {
+		return '';
+	}
+
+	private function hasItemMeta( LogRecord $log ) :bool {
+		$key = $this->getItemMetaKey();
+		return $key === '' || (string)( $log->meta_data[ $key ] ?? '' ) !== '';
+	}
 
 	/**
 	 * @return array<string,array{

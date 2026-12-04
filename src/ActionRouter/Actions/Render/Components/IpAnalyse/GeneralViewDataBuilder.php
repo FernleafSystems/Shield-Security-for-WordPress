@@ -85,8 +85,8 @@ class GeneralViewDataBuilder {
 		$shieldNet = $analysis[ 'shieldnet_reputation' ];
 		// An address Shield has never seen has a score made only of what hasn't happened, so it isn't rated at all:
 		// it's said to have no rating, never to be a bot.
-		$isNeverSeen = $bot[ 'is_available' ] && !$bot[ 'has_history' ];
-		$scoreAvailable = $bot[ 'is_available' ] && $bot[ 'has_history' ];
+		$isNeverSeen = $bot[ 'is_available' ] && !$bot[ 'is_rated' ];
+		$scoreAvailable = $bot[ 'is_rated' ];
 		$notRated = $isNeverSeen ? __( 'No rating', 'wp-simple-firewall' ) : $dataUnavailable;
 		$isBot = $scoreAvailable && $bot[ 'is_bot' ];
 		$riskClass = $scoreAvailable ? ( $bot[ 'is_high_bot_risk' ] ? 'danger' : 'success' ) : 'secondary';
@@ -111,7 +111,7 @@ class GeneralViewDataBuilder {
 						? ( $isBot ? __( 'Likely Bot', 'wp-simple-firewall' ) : __( 'Likely Human', 'wp-simple-firewall' ) )
 						: $notRated,
 					'never_seen_note'                  => $isNeverSeen
-						? __( 'This IP address has never been seen on your site.', 'wp-simple-firewall' )
+						? __( "There's no record of this IP address on your site.", 'wp-simple-firewall' )
 						: '',
 					'verdict_icon_class'               => $scoreAvailable ? ( $isBot ? 'bi-robot' : 'bi-person-fill' ) : 'bi-question-circle',
 					'verdict_text_class'               => $scoreAvailable ? ( $isBot ? 'danger' : 'success' ) : 'secondary',
@@ -125,7 +125,8 @@ class GeneralViewDataBuilder {
 					'bot_risk_label'                   => $scoreAvailable ? \sprintf( '%s%%', $bot[ 'bot_risk_score' ] ) : $notRated,
 					'bot_risk_text_class'              => $riskClass,
 					'local_reputation_badge_class'     => $riskClass,
-					'shieldnet_reputation_badge_class' => $shieldNet[ 'is_available' ] ? ( $isBot ? 'warning text-dark' : 'success' ) : 'secondary',
+					// Coloured by the local verdict, so an address with no rating has a neutral badge.
+					'shieldnet_reputation_badge_class' => $shieldNet[ 'is_available' ] && $scoreAvailable ? ( $isBot ? 'warning text-dark' : 'success' ) : 'secondary',
 					'verdict_bar'                      => $this->buildVerdictBar(
 						$bot[ 'human_probability' ],
 						$bot[ 'human_threshold' ],
