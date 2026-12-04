@@ -151,6 +151,8 @@
 	color: #1d2327;
 	font-size: 13.5px;
 	font-weight: 600;
+	// A full IPv6 address has no spaces to break at.
+	overflow-wrap: anywhere;
 }
 
 .shield-search-results__summary,
@@ -176,6 +178,45 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+
+	// A whole IP address typed is answered: blocked or not.
+	.is-blocked > & {
+		color: $status-color-critical;
+		font-weight: 600;
+	}
+
+	.is-not-blocked > & {
+		color: $status-color-good;
+		font-weight: 600;
+	}
+
+	// Blocked, but a high reputation lets it in.
+	.is-blocked-exempt > & {
+		color: $status-text-color-warning;
+		font-weight: 600;
+	}
+}
+
+// A result with an action of its own (Unblock, beside a blocked address): the action takes its own column after the
+// result, since a button can't sit inside the result's link. The row carries the best match's background, so it
+// runs behind the action too.
+.shield-search-results__row {
+	align-items: center;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+
+	&.is-best {
+		background: #f6f2fd;
+		border-bottom: 1px solid $border-color-neutral-subtle;
+
+		> .shield-search-results__item {
+			border-bottom: 0;
+		}
+	}
+}
+
+.shield-search-results__action {
+	margin-right: 14px;
 }
 
 .shield-search-results mark {

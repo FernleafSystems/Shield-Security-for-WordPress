@@ -9,7 +9,8 @@ class IsIpWhitelisted extends Base {
 	public const SLUG = 'is_ip_whitelisted';
 
 	public function getDescription() :string {
-		return sprintf( __( "Is the request IP on %s's manual bypass-list/whitelist.", 'wp-simple-firewall' ), self::con()->labels->Name );
+		/* translators: %s: plugin name */
+		return sprintf( __( "Is the request IP on %s's manual whitelist.", 'wp-simple-firewall' ), self::con()->labels->Name );
 	}
 
 	protected function execConditionCheck() :bool {

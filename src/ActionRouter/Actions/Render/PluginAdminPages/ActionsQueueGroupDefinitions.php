@@ -177,7 +177,26 @@ class ActionsQueueGroupDefinitions {
 		],
 	];
 
+	/**
+	 * Shield's own to-dos and its configuration come first and start open; the other groups start folded to their
+	 * heading.
+	 */
 	private const REVIEW_MAINTENANCE_GROUPS = [
+		'maintenance_shield' => [
+			'icon_key'    => 'maintenance_shield',
+			'starts_open' => true,
+			'item_keys'   => [
+				'scans_blocked',
+				'report_email',
+			],
+		],
+		'maintenance_configuration' => [
+			'icon_key'    => 'configuration',
+			'starts_open' => true,
+			'item_keys'   => [
+				'configuration',
+			],
+		],
 		'maintenance_system' => [
 			'icon_key'  => 'system_ssl_certificate',
 			'item_keys' => [
@@ -192,6 +211,7 @@ class ActionsQueueGroupDefinitions {
 				'wp_updates',
 				'wp_db_password',
 				'default_admin_user',
+				'admin_two_factor',
 			],
 		],
 	];
@@ -216,6 +236,7 @@ class ActionsQueueGroupDefinitions {
 		}
 
 		$definitions = [];
+		$itemIcons = new ActionsQueueItemIcons();
 
 		foreach ( PluginNavs::actionsQueueScanDefinitions() as $key => $scanDefinition ) {
 			$metadata = self::GROUP_METADATA[ $key ];
@@ -227,7 +248,7 @@ class ActionsQueueGroupDefinitions {
 				'section_key'              => $metadata[ 'section_key' ],
 				'section_order'            => $metadata[ 'section_order' ],
 				'section_label'            => $this->sectionLabelOverrideForGroupKey( $key ),
-				'icon_class'               => $metadata[ 'icon_class' ] ?? PluginNavs::actionsLandingScanRailIconClass( $key ),
+				'icon_class'               => $metadata[ 'icon_class' ] ?? $itemIcons->iconClassForScanKey( $key ),
 				'detail_shell'             => $metadata[ 'detail_shell' ],
 				'card_type'                => $metadata[ 'card_type' ],
 				'summary_keys'             => $scanDefinition[ 'summary_keys' ],
@@ -267,7 +288,6 @@ class ActionsQueueGroupDefinitions {
 			'render_action_data'       => [],
 		];
 
-		$itemIcons = new ActionsQueueItemIcons();
 		foreach ( self::REVIEW_MAINTENANCE_GROUPS as $groupKey => $group ) {
 			$definitions[ $groupKey ] = [
 				'key'                      => $groupKey,
@@ -409,6 +429,13 @@ class ActionsQueueGroupDefinitions {
 	}
 
 	/**
+	 * Whether a group that folds to its heading starts open.
+	 */
+	public static function startsOpen( string $groupKey ) :bool {
+		return self::REVIEW_MAINTENANCE_GROUPS[ $groupKey ][ 'starts_open' ] ?? false;
+	}
+
+	/**
 	 * @param array<string,mixed>|string $mode
 	 * @return array<string,mixed>
 	 */
@@ -431,7 +458,7 @@ class ActionsQueueGroupDefinitions {
 				return __( 'Critical File Locker', 'wp-simple-firewall' );
 
 			case 'maintenance':
-				return __( 'Maintenance Items', 'wp-simple-firewall' );
+				return __( 'To-dos', 'wp-simple-firewall' );
 
 			default:
 				return '';
@@ -453,6 +480,12 @@ class ActionsQueueGroupDefinitions {
 
 	private function reviewMaintenanceLabelForGroupKey( string $groupKey ) :string {
 		switch ( $groupKey ) {
+			case 'maintenance_shield':
+				return __( 'Shield', 'wp-simple-firewall' );
+
+			case 'maintenance_configuration':
+				return __( 'Configuration', 'wp-simple-firewall' );
+
 			case 'maintenance_system':
 				return __( 'System', 'wp-simple-firewall' );
 

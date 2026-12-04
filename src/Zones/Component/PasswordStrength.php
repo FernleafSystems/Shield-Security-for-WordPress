@@ -14,6 +14,13 @@ class PasswordStrength extends Base {
 		return __( 'Enforce strong passwords for all users.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Require strong passwords', 'wp-simple-firewall' ),
+			'why'    => __( 'Short and simple passwords can be guessed quickly. With a minimum strength set, people can\'t choose a password weaker than it.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function configItem() :string {
 		return 'pass_min_strength';
 	}
@@ -33,9 +40,9 @@ class PasswordStrength extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			// Names policies being off as the cause, but stays on this setting: the warning on the
-			// policies switch itself is said once, by the Password Policies component.
+			// Only said, never raised. With policies off, raising it is said once, by the Password Policies component.
+			// With them on, having no minimum is how they start: they're turned on to block leaked passwords.
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			if ( $policiesOn ) {
 				$exp = __( 'It is recommended to set the minimum password strength to Strong.', 'wp-simple-firewall' );
 			}

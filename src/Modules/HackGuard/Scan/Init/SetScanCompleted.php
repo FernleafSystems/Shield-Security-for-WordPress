@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScanStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ScanActionVO;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 class SetScanCompleted {
 	use PluginControllerConsumer;
@@ -79,6 +80,9 @@ class SetScanCompleted {
 			return true;
 		}
 
+		// A finished scan can end the to-do that says scans are overdue, before the rest of the queue finishes.
+		$con->comps->site_query->statusChanged();
+
 		try {
 			$this->resolveStaleItemsForRun( $scanID, $scanRecord, $now );
 
@@ -92,7 +96,7 @@ class SetScanCompleted {
 			$this->auditLatestScanItems( $scanCon, $scanID );
 		}
 		catch ( \Throwable $e ) {
-			error_log( \sprintf(
+			ErrorLog::write( \sprintf(
 				'Shield scan completion side effect failed: scan_id=%d message=%s',
 				$scanID,
 				$e->getMessage()

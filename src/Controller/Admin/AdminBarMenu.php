@@ -4,15 +4,12 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Admin;
 
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Enum\EnumDashboardDisplay;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Counts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\UserManagement\Lib\Session\FindSessions;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
- * @phpstan-import-type AdminBarExactScanCounts from Counts
- * @phpstan-import-type AdminBarScanSummaryShape from Counts
  * @phpstan-type AdminBarItem array{
  *   id:string,
  *   title:string,
@@ -26,15 +23,16 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *   id?:string,
  *   parent?:string
  * }
- * @phpstan-type AdminBarScanStatus array{
- *   summary:AdminBarScanSummaryShape,
- *   is_exact:bool
- * }
  */
 class AdminBarMenu {
 
 	use PluginControllerConsumer;
 	use ExecOnce;
+
+	/**
+	 * Above this a counter shows "99+", so the bar never carries a large number.
+	 */
+	private const COUNTER_MAX = 99;
 
 	protected function canRun() :bool {
 		$con = self::con();
@@ -56,9 +54,8 @@ class AdminBarMenu {
 		$con = self::con();
 		$canSeeDetails = $con->isPluginAdmin();
 		$isPluginAdminPageRequest = $con->isPluginAdminPageRequest();
-		$scanStatus = $this->scanStatus( $canSeeDetails && $isPluginAdminPageRequest );
-		$scanSummary = $scanStatus[ 'summary' ];
-		$groups = $canSeeDetails ? $this->buildDetailGroups( $scanStatus, $isPluginAdminPageRequest ) : [];
+		$scanCounts = $this->scanCounts();
+		$groups = $canSeeDetails ? $this->buildDetailGroups( $scanCounts, $isPluginAdminPageRequest ) : [];
 
 		$subNodeGroupsToAdd = [];
 		$topNodeID = $con->prefix( 'adminbarmenu' );
@@ -81,10 +78,7 @@ class AdminBarMenu {
 			'title' => sprintf(
 				'%s %s',
 				$con->labels->Name,
-				$this->counterMarkup(
-					$this->formatCounterLabel( $scanSummary[ 'total' ], $scanSummary[ 'is_capped' ] ),
-					$scanSummary[ 'total' ] === 0
-				)
+				$this->topCounterMarkup( $scanCounts, $canSeeDetails && $isPluginAdminPageRequest )
 			),
 			'href'  => $con->plugin_urls->actionsQueueScans()
 		] );
@@ -95,95 +89,67 @@ class AdminBarMenu {
 	}
 
 	/**
-	 * @param AdminBarScanStatus $scanStatus
+	 * @param array<string,int> $scanCounts
 	 * @return list<AdminBarGroup>
 	 */
-	private function buildDetailGroups( array $scanStatus, bool $isPluginAdminPageRequest ) :array {
+	private function buildDetailGroups( array $scanCounts, bool $isPluginAdminPageRequest ) :array {
 		return \array_values( \array_filter( [
-			$this->hackGuard( $scanStatus ),
+			$this->hackGuard( $scanCounts ),
 			$isPluginAdminPageRequest ? $this->users() : null,
 		] ) );
 	}
 
 	/**
-	 * @return AdminBarScanStatus
+	 * The Actions Queue's scan findings, each as the queue counts it, and kept with the site's status, so the bar
+	 * works nothing out on most admin pages.
+	 * @return array<string,int> count for each kind of finding the bar lists, in the order it lists them
 	 */
-	private function scanStatus( bool $canRefreshExact ) :array {
-		$con = self::con();
-		$cache = $con->comps->scans->getAdminBarScanSummaryCache();
-		$summary = $cache->read();
-		$counts = null;
-
-		if ( $summary === null && $canRefreshExact ) {
-			$counts = $con->comps->scans->getScanResultsCount();
-			$summary = $cache->refresh( $counts );
+	private function scanCounts() :array {
+		$rowCounts = \array_column( self::con()->comps->site_query->scanState()[ 'rows' ], 'count', 'key' );
+		$counts = [];
+		foreach ( \array_keys( $this->hackGuardItemDefinitions() ) as $key ) {
+			$counts[ $key ] = (int)( $rowCounts[ $key ] ?? 0 );
 		}
-
-		if ( $summary !== null ) {
-			return [
-				'summary'  => $summary,
-				'is_exact' => true,
-			];
-		}
-
-		$summary = $cache->readBounded();
-		if ( $summary === null ) {
-			$counts ??= $con->comps->scans->getScanResultsCount();
-			$computed = $counts->adminBarScanSummary( false );
-			$summary = $cache->storeBounded( $computed ) ?? $computed;
-		}
-
-		return [
-			'summary'  => $summary,
-			'is_exact' => false,
-		];
+		return $counts;
 	}
 
 	/**
-	 * @param AdminBarScanStatus $scanStatus
+	 * @param array<string,int> $scanCounts
 	 * @return AdminBarGroup|null
 	 */
-	private function hackGuard( array $scanStatus ) :?array {
-		$summary = $scanStatus[ 'summary' ];
-		if ( !$scanStatus[ 'is_exact' ] ) {
+	private function hackGuard( array $scanCounts ) :?array {
+		$total = (int)\array_sum( $scanCounts );
+		if ( $total < 1 ) {
 			return null;
 		}
-
-		if ( $summary[ 'total' ] < 1 ) {
-			return null;
-		}
-
-		$counterLabel = $this->formatCounterLabel( $summary[ 'total' ], $summary[ 'is_capped' ] );
-		/** @var AdminBarExactScanCounts $counts */
-		$counts = $summary[ 'counts' ];
 
 		return [
 			'title' => sprintf(
-				'%s %s', __( 'Scan Results', 'wp-simple-firewall' ),
-				$this->counterMarkup( $counterLabel )
+				'%s %s', esc_html__( 'Scan Results', 'wp-simple-firewall' ),
+				$this->counterMarkup( $this->formatCounterLabel( $total ), 'shield-counter--issue', 'total' )
 			),
 			'href'  => self::con()->plugin_urls->actionsQueueScans(),
-			'items' => $this->buildHackGuardItems( $counts ),
+			'items' => $this->buildHackGuardItems( $scanCounts ),
 		];
 	}
 
 	/**
-	 * @param AdminBarExactScanCounts $counts
+	 * @param array<string,int> $scanCounts
 	 * @return list<AdminBarItem>
 	 */
-	private function buildHackGuardItems( array $counts ) :array {
+	private function buildHackGuardItems( array $scanCounts ) :array {
 		$items = [];
 		$con = self::con();
 
 		foreach ( $this->hackGuardItemDefinitions() as $key => $definition ) {
-			$count = $counts[ $key ];
+			$count = $scanCounts[ $key ];
 			if ( $count < 1 ) {
 				continue;
 			}
 
 			$items[] = [
 				'id'    => $con->prefix( 'problems-scan-'.$definition[ 'suffix' ] ),
-				'title' => $definition[ 'label' ].$this->counterMarkup( (string)$count ),
+				'title' => $definition[ 'label' ].$this->counterMarkup( $this->formatCounterLabel( $count ), 'shield-counter--issue', $key ),
 				// Straight to that problem in the Actions Queue, which opens and highlights it.
 				'href'  => URL::Build( $con->plugin_urls->actionsQueueScans(), [ 'aq_focus' => $definition[ 'queue_kind' ] ] ),
 			];
@@ -193,53 +159,110 @@ class AdminBarMenu {
 	}
 
 	/**
+	 * Keyed by the Actions Queue's scan row for each.
 	 * @return array<string,array{suffix:string,label:string,queue_kind:string}>
 	 */
 	private function hackGuardItemDefinitions() :array {
 		return [
 			'malware'           => [
 				'suffix'     => 'malware',
-				'label'      => __( 'Potential Malware', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'Potential Malware', 'wp-simple-firewall' ),
 				'queue_kind' => 'malware',
 			],
 			'wp_files'          => [
 				'suffix'     => 'wp',
-				'label'      => __( 'WordPress Core Files', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'WordPress Files', 'wp-simple-firewall' ),
 				'queue_kind' => 'wordpress',
 			],
 			'plugin_files'      => [
 				'suffix'     => 'plugin',
-				'label'      => __( 'Plugin Files', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'Plugins With Changed Files', 'wp-simple-firewall' ),
 				'queue_kind' => 'plugins',
 			],
 			'theme_files'       => [
 				'suffix'     => 'theme',
-				'label'      => __( 'Theme Files', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'Themes With Changed Files', 'wp-simple-firewall' ),
 				'queue_kind' => 'themes',
+			],
+			'file_locker'       => [
+				'suffix'     => 'file-locker',
+				'label'      => esc_html__( 'Locked Files', 'wp-simple-firewall' ),
+				'queue_kind' => 'file_locker',
 			],
 			'abandoned'         => [
 				'suffix'     => 'apc',
-				'label'      => __( 'Abandoned Plugins', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'Abandoned Plugins', 'wp-simple-firewall' ),
 				'queue_kind' => 'abandoned',
 			],
 			'vulnerable_assets' => [
 				'suffix'     => 'wpv',
-				'label'      => __( 'Vulnerable Plugins', 'wp-simple-firewall' ),
+				'label'      => esc_html__( 'Vulnerable Plugins & Themes', 'wp-simple-firewall' ),
 				'queue_kind' => 'vulnerabilities',
 			],
 		];
 	}
 
-	private function counterMarkup( string $countLabel, bool $isOk = false ) :string {
+	/**
+	 * The counts beside the plugin's name. On the plugin's own pages they're the sidebar's: critical issues and
+	 * to-dos side by side, each only when there are any, so putting one right takes its count away rather than
+	 * swapping it for the other. Elsewhere in the admin it's the count of scan findings, kept with the site's status
+	 * so that it's ready without working out the rest on every page.
+	 * @param array<string,int> $scanCounts
+	 */
+	private function topCounterMarkup( array $scanCounts, bool $isOnPluginPage ) :string {
+		if ( $isOnPluginPage ) {
+			return $this->attentionCounterMarkup();
+		}
+		$total = (int)\array_sum( $scanCounts );
+		return $this->counterMarkup(
+			$this->formatCounterLabel( $total ),
+			$total === 0 ? 'shield-counter--ok' : 'shield-counter--issue'
+		);
+	}
+
+	/**
+	 * The sidebar's counts, for the bar on the plugin's own pages. The Actions Queue sends them again whenever it
+	 * redraws, and they're held together in one element so its script can swap them in place.
+	 */
+	public function attentionCounterMarkup() :string {
+		$counts = self::con()->comps->site_query->attentionCounts();
+		$counters = \array_filter( [
+			$counts[ 'critical' ] > 0 ? $this->counterMarkup( $this->formatCounterLabel( $counts[ 'critical' ] ) ) : '',
+			$counts[ 'todo' ] > 0 ? $this->counterMarkup( $this->formatCounterLabel( $counts[ 'todo' ] ), 'shield-counter--todo' ) : '',
+		] );
 		return sprintf(
-			'<div class="wp-core-ui wp-ui-notification shield-counter %s"><span aria-hidden="true">%s</span></div>',
-			$isOk ? 'shield-counter--ok' : 'shield-counter--issue',
+			'<span data-shield-attention-counters="1">%s</span>',
+			empty( $counters ) ? $this->counterMarkup( '0', 'shield-counter--ok' ) : \implode( '', $counters )
+		);
+	}
+
+	/**
+	 * The menu's scan counts, as its counters show them, for the Actions Queue to swap in place whenever it redraws:
+	 * the menu's total, and one for each kind of finding, "0" where there's none.
+	 * @return array<string,string>
+	 */
+	public function scanCounterLabels() :array {
+		$scanCounts = $this->scanCounts();
+		return \array_merge(
+			[ 'total' => $this->formatCounterLabel( (int)\array_sum( $scanCounts ) ) ],
+			\array_map( fn( int $count ) :string => $this->formatCounterLabel( $count ), $scanCounts )
+		);
+	}
+
+	/**
+	 * @param string $scanKey for a counter in the menu of scan results, which kind of finding it counts
+	 */
+	private function counterMarkup( string $countLabel, string $class = 'shield-counter--issue', string $scanKey = '' ) :string {
+		return sprintf(
+			'<div class="wp-core-ui wp-ui-notification shield-counter %s"%s><span aria-hidden="true">%s</span></div>',
+			$class,
+			$scanKey === '' ? '' : sprintf( ' data-shield-scan-count="%s"', $scanKey ),
 			$countLabel
 		);
 	}
 
-	private function formatCounterLabel( int $count, bool $isCapped = false ) :string {
-		return $isCapped ? '99+' : (string)$count;
+	private function formatCounterLabel( int $count ) :string {
+		return $count > self::COUNTER_MAX ? self::COUNTER_MAX.'+' : (string)$count;
 	}
 
 	/**
@@ -263,16 +286,17 @@ class AdminBarMenu {
 			foreach ( $recent as $userID => $user ) {
 				$items[] = [
 					'id'    => $con->prefix( 'meta-'.$userID ),
+					// The admin bar prints titles as HTML. The IP is from INET6_NTOA(), so it can only be an address.
 					'title' => sprintf( '<a href="%s">%s (%s)</a>',
 						Services::WpUsers()->getAdminUrl_ProfileEdit( $userID ),
-						$user[ 'user_login' ],
+						esc_html( $user[ 'user_login' ] ),
 						$user[ 'ip' ]
 					),
 				];
 			}
 
 			$thisGroup = [
-				'title' => __( 'Recent Users', 'wp-simple-firewall' ),
+				'title' => esc_html__( 'Recent Users', 'wp-simple-firewall' ),
 				'href'  => $con->plugin_urls->investigateUserSessions(),
 				'items' => $items,
 			];

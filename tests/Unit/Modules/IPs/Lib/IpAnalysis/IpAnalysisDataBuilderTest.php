@@ -140,8 +140,8 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 				return $this->contract[ 'snapi' ];
 			}
 
-			protected function buildBotAnalysis( string $ip ) :array {
-				unset( $ip );
+			protected function buildBotAnalysis( string $ip, ?BotSignalRecord $record ) :array {
+				unset( $ip, $record );
 				$scores = $this->contract[ 'scores' ];
 				return [
 					'is_available'       => true,
@@ -159,6 +159,11 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 			protected function loadSignalRecord( string $ip ) :?BotSignalRecord {
 				unset( $ip );
 				return null;
+			}
+
+			protected function hasBeenSeen( string $ip, IpRuleStatus $rules, ?BotSignalRecord $record ) :bool {
+				unset( $ip, $rules, $record );
+				return true;
 			}
 		};
 	}

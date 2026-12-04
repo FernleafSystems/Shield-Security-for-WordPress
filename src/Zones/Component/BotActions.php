@@ -11,13 +11,30 @@ class BotActions extends Base {
 	}
 
 	public function subtitle() :string {
+		/* translators: %s: plugin name */
 		return sprintf( __( "Decide how %s should respond when a bot performs certain actions.", 'wp-simple-firewall' ),
 			self::con()->labels->Name );
 	}
 
-	protected function configureStatus() :array {
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Penalise bots that attack your login', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'Failed logins, invalid usernames and XML-RPC access are the clearest signs of a password-guessing bot. When they count as offenses, %s blocks the IP address of a bot that keeps trying.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
+	/**
+	 * Only the main penalties being off is Important. Which others are on is tuning, and the offense limit being 0
+	 * is raised by automatic IP blocking itself, so both are only said.
+	 */
+	protected function status() :array {
 		$signalStates = $this->botSignalStates();
 		$status = parent::status();
+		$status[ 'level' ] = EnumEnabledStatus::GOOD;
 
 		if ( \count( \array_filter( \array_intersect_key(
 			$signalStates,
@@ -26,47 +43,21 @@ class BotActions extends Base {
 				static fn( array $definition ) :bool => !empty( $definition[ 'primary' ] )
 			)
 		) ) ) === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = __( 'No primary bot penalties are enabled for login abuse or XML-RPC attacks.', 'wp-simple-firewall' );
 		}
 
+		$definitions = $this->botSignalDefinitions();
 		foreach ( \array_keys( \array_filter( $signalStates, static fn( bool $enabled ) :bool => !$enabled ) ) as $signalKey ) {
-			$status[ 'exp' ][] = $this->signalNotPenalisedExplanation( $signalKey );
+			$exp = $this->signalNotPenalisedExplanation( $signalKey );
+			// A main penalty is how to fix having none on; the others are only said.
+			$status[ 'exp' ][] = empty( $definitions[ $signalKey ][ 'primary' ] ) ? $this->saidOnly( $exp ) : $exp;
 		}
 
 		// Offenses only lead to a block once they reach the limit, so a limit of 0 leaves them doing nothing. The
 		// limit is set in another topic, so this is said about these settings as a whole.
 		if ( !self::con()->comps->opts_lookup->enabledIpAutoBlock() ) {
-			$status[ 'exp' ][] = __( "Responses that record an offense have no effect while the offense limit is 0.", 'wp-simple-firewall' );
-		}
-
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	protected function status() :array {
-		$status = parent::status();
-		$signals = $this->botSignalStates();
-		$enabledSignals = \array_keys( \array_filter( $signals ) );
-
-		if ( \count( $enabledSignals ) > 4 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		elseif ( \count( $enabledSignals ) > 2 ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-
-		foreach ( \array_diff( \array_keys( $signals ), $enabledSignals ) as $key ) {
-			$status[ 'exp' ][] = $this->signalNotPenalisedExplanation( $key );
+			$status[ 'exp' ][] = $this->saidOnly( __( "Responses that record an offense have no effect while the offense limit is 0.", 'wp-simple-firewall' ) );
 		}
 
 		return $status;
@@ -77,6 +68,7 @@ class BotActions extends Base {
 	 */
 	private function signalNotPenalisedExplanation( string $signalKey ) :string {
 		return $this->explanationFixedBy( sprintf(
+			/* translators: %s: name of the bot signal */
 			__( "Visitors that repeatedly trigger the signal '%s' aren't penalised.", 'wp-simple-firewall' ),
 			$this->botSignalDefinitions()[ $signalKey ][ 'name' ]
 		), $signalKey );
@@ -105,7 +97,6 @@ class BotActions extends Base {
 			'track_404'            => [ 'name' => __( '404 Detect', 'wp-simple-firewall' ), 'primary' => false ],
 			'track_linkcheese'     => [ 'name' => __( 'Link Cheese', 'wp-simple-firewall' ), 'primary' => false ],
 			'track_invalidscript'  => [ 'name' => __( 'Invalid Script Load', 'wp-simple-firewall' ), 'primary' => false ],
-			'track_useragent'      => [ 'name' => __( 'Empty User Agents', 'wp-simple-firewall' ), 'primary' => false ],
 		];
 	}
 }

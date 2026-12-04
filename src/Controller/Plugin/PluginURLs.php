@@ -39,13 +39,29 @@ class PluginURLs {
 	}
 
 	/**
+	 * Configure, on its Protection level tab.
+	 */
+	public function protectionLevel() :string {
+		return URL::Build( $this->configureHome(), [ 'tab' => 'protection_level' ] );
+	}
+
+	/**
 	 * Configure, with the setup guide opened, even when it was finished or dismissed, optionally on one step.
 	 */
 	public function setupGuide( string $stepSlug = '' ) :string {
-		return URL::Build( $this->configureHome(), \array_filter( [
+		return URL::Build( $this->rootAdminPage(), self::setupGuideRouteParams( $stepSlug ) );
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function setupGuideRouteParams( string $stepSlug = '' ) :array {
+		return \array_filter( [
+			'nav'         => PluginNavs::NAV_ZONES,
+			'nav_sub'     => PluginNavs::SUBNAV_ZONES_OVERVIEW,
 			'setup_guide' => 'open',
 			'setup_step'  => $stepSlug,
-		] ) );
+		] );
 	}
 
 	public function investigateHome() :string {
@@ -214,14 +230,6 @@ class PluginURLs {
 		return $url;
 	}
 
-	public function investigatePluginVulnerabilities( string $pluginFile = '' ) :string {
-		return $this->investigateByPlugin( $pluginFile ).'#tab-navlink-plugin-vulnerabilities';
-	}
-
-	public function investigateThemeVulnerabilities( string $stylesheet = '' ) :string {
-		return $this->investigateByTheme( $stylesheet ).'#tab-navlink-theme-vulnerabilities';
-	}
-
 	public function vulnerabilityLookupByPlugin( string $pluginSlug, string $version = '' ) :string {
 		return URL::Build( 'https://clk.shldscrty.com/shieldvulnerabilitylookup', [
 			'type'    => 'plugin',
@@ -238,14 +246,6 @@ class PluginURLs {
 		] );
 	}
 
-	public function trafficLog() :string {
-		return $this->adminTopNav( PluginNavs::NAV_TRAFFIC, PluginNavs::SUBNAV_LOGS );
-	}
-
-	public function trafficLive() :string {
-		return $this->adminTopNav( PluginNavs::NAV_TRAFFIC, PluginNavs::SUBNAV_LIVE );
-	}
-
 	public function cfgForZoneComponent( string $componentSlug ) :string {
 		return $this->legacyAdminRouteRedirect( PluginNavs::NAV_ZONE_COMPONENTS, $componentSlug ) ?? $this->configureHome();
 	}
@@ -256,6 +256,25 @@ class PluginURLs {
 	public function cfgForOpt( string $optKey ) :string {
 		$route = self::optionRouteParams( $optKey, true );
 		return $route === null ? $this->configureHome() : URL::Build( $this->rootAdminPage(), $route );
+	}
+
+	/**
+	 * A topic's panel in Configure, open.
+	 */
+	public function cfgForTopic( string $goalKey, string $topicKey ) :string {
+		return URL::Build( $this->rootAdminPage(), self::topicRouteParams( $goalKey, $topicKey ) );
+	}
+
+	/**
+	 * @return array<string,string>
+	 */
+	private static function topicRouteParams( string $goalKey, string $topicKey ) :array {
+		return [
+			'nav'     => PluginNavs::NAV_ZONES,
+			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+			'zone'    => $goalKey,
+			'row_key' => $topicKey,
+		];
 	}
 
 	/**
@@ -277,12 +296,7 @@ class PluginURLs {
 		if ( $topic === null ) {
 			return null;
 		}
-		$route = [
-			'nav'     => PluginNavs::NAV_ZONES,
-			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
-			'zone'    => $topic[ 'goal' ],
-			'row_key' => $topic[ 'topic' ],
-		];
+		$route = self::topicRouteParams( $topic[ 'goal' ], $topic[ 'topic' ] );
 		if ( $focusOption ) {
 			$route[ 'config_item' ] = $optKey;
 		}
@@ -403,6 +417,10 @@ class PluginURLs {
 		}
 		elseif ( $nav === PluginNavs::NAV_TOOLS && $subNav === PluginNavs::SUBNAV_TOOLS_SESSIONS ) {
 			return [ 'nav' => 'activity', 'nav_sub' => 'sessions' ];
+		}
+		elseif ( $nav === 'merlin' ) {
+			// The welcome wizard's page: the setup guide took its place.
+			return self::setupGuideRouteParams();
 		}
 		elseif ( $nav === PluginNavs::NAV_ZONE_COMPONENTS
 				 && isset( self::con()->comps->zones->enumZoneComponents()[ $subNav ] ) ) {

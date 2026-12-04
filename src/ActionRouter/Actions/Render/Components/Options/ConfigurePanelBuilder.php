@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureGoalPanels;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
 /**
@@ -38,7 +37,10 @@ class ConfigurePanelBuilder {
 	public function build( string $goalKey, string $topicKey, array $displayOptions ) :array {
 		$topic = ConfigureGoalPanels::panel( $goalKey, $topicKey ) ?? [ 'blocks' => [] ];
 		$labels = ConfigureGoalPanels::labels();
-		$issues = $this->topicIssues( \array_keys( $displayOptions ) );
+		$issues = $this->topicIssues(
+			\array_keys( $displayOptions ),
+			\array_values( \array_unique( \array_merge( ConfigureGoalPanels::topicOptionKeys( $goalKey, $topicKey ), \array_keys( $displayOptions ) ) ) )
+		);
 		// Advanced options gathers odd settings from across the goal; problems none of them fix belong
 		// with the topics they came from.
 		if ( $topicKey === 'advanced' ) {
@@ -68,16 +70,40 @@ class ConfigurePanelBuilder {
 	}
 
 	/**
+	 * Which setting each Critical or Important reason in a topic is shown on, as the topic's panel shows it.
+	 * @return array<string,list<string>> option key, in panel order => the raised reasons shown on it
+	 */
+	public function raisedReasonsByOption( string $goalKey, string $topicKey ) :array {
+		$optionKeys = ConfigureGoalPanels::topicOptionKeys( $goalKey, $topicKey );
+		$byOption = $this->topicIssues( $optionKeys, $optionKeys )[ 'by_option' ];
+		$raised = [];
+		foreach ( $optionKeys as $key ) {
+			$texts = \array_column( \array_filter(
+				$byOption[ $key ] ?? [],
+				static fn( array $issue ) :bool => $issue[ 'severity' ] !== 'info'
+			), 'text' );
+			if ( !empty( $texts ) ) {
+				$raised[ $key ] = \array_values( $texts );
+			}
+		}
+		return $raised;
+	}
+
+	/**
 	 * Why each setting needs attention, from the statuses of the components behind the topic. An explanation
 	 * that names the setting which fixes it is shown on that setting; any others are shown at the top of
-	 * the panel. Explanations fixed by a setting in another topic are left to that topic.
-	 * @param list<string> $optionKeys
+	 * the panel. Explanations fixed by a setting in another topic are left to that topic. Each reason is shown at
+	 * its own level: its component's, Critical or Important, unless the reason is raised no higher; and plainly,
+	 * as info, when it's only said. A form showing some of a topic's settings places each reason where the whole topic
+	 * does, so a reason isn't moved onto a setting just because the form leaves out the component's others.
+	 * @param list<string> $optionKeys the settings shown
+	 * @param list<string> $topicKeys  every setting in the topic, those shown included
 	 * @return array{
-	 *   by_option:array<string,list<array{text:string,severity:string}>>,
-	 *   notices:list<array{text:string,severity:string}>
+	 *   by_option:array<string,list<array{text:string,severity:'critical'|'warning'|'info'}>>,
+	 *   notices:list<array{text:string,severity:'critical'|'warning'|'info'}>
 	 * }
 	 */
-	private function topicIssues( array $optionKeys ) :array {
+	private function topicIssues( array $optionKeys, array $topicKeys ) :array {
 		$options = self::con()->cfg->configuration->options;
 		$slugs = [];
 		foreach ( $optionKeys as $optionKey ) {
@@ -102,10 +128,6 @@ class ConfigurePanelBuilder {
 				if ( empty( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $optionKeys ) ) ) {
 					continue;
 				}
-				$severity = EnumEnabledStatus::toSeverity( $row[ 'enabled_status' ], 'good' );
-				if ( !\in_array( $severity, [ 'warning', 'critical' ], true ) ) {
-					continue;
-				}
 				// Explanations record the setting that fixes them as they're built, so read the lookup afterwards.
 				$fixLookup = Component\Base::explanationFixLookup();
 				foreach ( $row[ 'explanations' ] as $explanation ) {
@@ -114,8 +136,11 @@ class ConfigurePanelBuilder {
 						continue;
 					}
 					$seen[ $text ] = true;
-					$fixedBy = $fixLookup[ $text ] ?? $this->soleSettingFor( $row, $optionKeys );
-					$issue = [ 'text' => $text, 'severity' => $severity ];
+					$fixedBy = $fixLookup[ $text ] ?? $this->soleSettingFor( $row, $topicKeys );
+					$issue = [
+						'text'     => $text,
+						'severity' => Component\Base::explanationSeverity( $text, $row[ 'enabled_status' ] ),
+					];
 					if ( $fixedBy === '' ) {
 						$notices[] = $issue;
 					}
@@ -131,12 +156,12 @@ class ConfigurePanelBuilder {
 
 	/**
 	 * A reason that doesn't name the setting that fixes it still belongs with its component's setting, when that
-	 * component has just the one setting here.
+	 * component has just the one setting in the topic.
 	 * @param array{config_scope:array{option_keys:list<string>}} $row
-	 * @param list<string> $optionKeys
+	 * @param list<string> $topicKeys
 	 */
-	private function soleSettingFor( array $row, array $optionKeys ) :string {
-		$here = \array_values( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $optionKeys ) );
+	private function soleSettingFor( array $row, array $topicKeys ) :string {
+		$here = \array_values( \array_intersect( $row[ 'config_scope' ][ 'option_keys' ], $topicKeys ) );
 		return \count( $here ) === 1 ? $here[ 0 ] : '';
 	}
 
@@ -146,6 +171,10 @@ class ConfigurePanelBuilder {
 			$option = $displayOptions[ $layoutItem[ 'key' ] ] ?? null;
 			if ( !\is_array( $option ) ) {
 				continue;
+			}
+			// A switch outside the site's plan isn't running anything, whatever its default, so it's drawn off.
+			if ( $option[ 'unavailable' ] && $option[ 'type' ] === 'checkbox' ) {
+				$option[ 'value' ] = 'N';
 			}
 			$control = $layoutItem[ 'control' ];
 			if ( $control === 'segmented' && !$this->segmentsFitOneLine( $option ) ) {
@@ -188,12 +217,24 @@ class ConfigurePanelBuilder {
 
 	/**
 	 * More about a setting, shown when asked for: its description, unless that only repeats the summary beside
-	 * it. The lines are the plugin's own strings and may hold links or code.
+	 * it. The lines are printed as HTML and keep only the markup they use, so their translations, and values such as
+	 * paths and role names, can't add anything else. No id or data attributes: Shield's scripts act on those.
 	 * @return list<string>
 	 */
 	private function details( array $option ) :array {
+		$allowed = [
+			'a'      => [ 'href' => true, 'target' => true, 'title' => true, 'class' => true ],
+			'br'     => [],
+			'code'   => [],
+			'em'     => [],
+			'li'     => [],
+			'p'      => [ 'class' => true ],
+			'span'   => [ 'class' => true, 'style' => true ],
+			'strong' => [],
+			'ul'     => [ 'style' => true ],
+		];
 		$lines = \array_values( \array_filter(
-			\array_map( static fn( $line ) :string => \trim( (string)$line ), $option[ 'description' ] ),
+			\array_map( static fn( $line ) :string => \trim( wp_kses( (string)$line, $allowed ) ), $option[ 'description' ] ),
 			static fn( string $line ) :bool => $line !== ''
 		) );
 		$plain = static fn( string $text ) :string => \strtolower( \trim( \wp_strip_all_tags( $text ), " .\t\n\r" ) );
@@ -208,7 +249,7 @@ class ConfigurePanelBuilder {
 		$width = 0;
 		foreach ( $option[ 'value_options' ] as $choice ) {
 			// Roughly 7px a character at the control's size, plus each segment's padding and border.
-			$width += \strlen( \strip_tags( \html_entity_decode( (string)$choice[ 'name' ] ) ) ) * 7 + 26;
+			$width += \strlen( wp_strip_all_tags( \html_entity_decode( (string)$choice[ 'name' ] ) ) ) * 7 + 26;
 		}
 		return $width <= 330;
 	}
@@ -241,7 +282,7 @@ class ConfigurePanelBuilder {
 			foreach ( $option[ 'value_options' ] as $value => $choice ) {
 				$stops[] = [
 					'value'        => (string)$value,
-					'label'        => \strip_tags( \html_entity_decode( (string)$choice[ 'name' ] ) ),
+					'label'        => wp_strip_all_tags( \html_entity_decode( (string)$choice[ 'name' ] ) ),
 					'is_available' => (bool)$choice[ 'is_available' ],
 				];
 			}
@@ -284,12 +325,19 @@ class ConfigurePanelBuilder {
 			return __( 'Off', 'wp-simple-firewall' );
 		}
 		$units = [
+			/* translators: %s: number of seconds */
 			'seconds'  => _n( '%s second', '%s seconds', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of minutes */
 			'minutes'  => _n( '%s minute', '%s minutes', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of hours */
 			'hours'    => _n( '%s hour', '%s hours', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of days */
 			'days'     => _n( '%s day', '%s days', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of comments */
 			'comments' => _n( '%s comment', '%s comments', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of offenses */
 			'offenses' => _n( '%s offense', '%s offenses', $value, 'wp-simple-firewall' ),
+			/* translators: %s: number of requests */
 			'requests' => _n( '%s request', '%s requests', $value, 'wp-simple-firewall' ),
 		];
 		return sprintf( $units[ $unit ] ?? '%s', number_format_i18n( $value ) );
@@ -298,7 +346,8 @@ class ConfigurePanelBuilder {
 	/**
 	 * Editable WordPress roles, plus any saved role no longer registered so saving keeps it.
 	 * Labels are escaped here: the chips template prints a label as HTML, as it does for choices from the spec.
-	 * @return list<array{value:string,label:string,is_on:bool}>
+	 * Every role can be chosen, so each carries the same availability a choice from the spec does.
+	 * @return list<array{value:string,label:string,is_on:bool,is_available:true,unavailable_title:''}>
 	 */
 	private function roleChoices( string $optionKey ) :array {
 		$selected = \array_map( 'strval', (array)self::con()->opts->optGet( $optionKey ) );
@@ -306,16 +355,20 @@ class ConfigurePanelBuilder {
 		$choices = [];
 		foreach ( $names as $role => $name ) {
 			$choices[] = [
-				'value' => (string)$role,
-				'label' => esc_html( translate_user_role( $name ) ),
-				'is_on' => \in_array( (string)$role, $selected, true ),
+				'value'             => (string)$role,
+				'label'             => esc_html( translate_user_role( $name ) ),
+				'is_on'             => \in_array( (string)$role, $selected, true ),
+				'is_available'      => true,
+				'unavailable_title' => '',
 			];
 		}
 		foreach ( \array_diff( $selected, \array_keys( $names ) ) as $role ) {
 			$choices[] = [
-				'value' => $role,
-				'label' => esc_html( $role ),
-				'is_on' => true,
+				'value'             => $role,
+				'label'             => esc_html( $role ),
+				'is_on'             => true,
+				'is_available'      => true,
+				'unavailable_title' => '',
 			];
 		}
 		return $choices;

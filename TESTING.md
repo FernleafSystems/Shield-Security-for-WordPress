@@ -207,7 +207,7 @@ php bin/shield test:popular-plugins --package-zip=tmp/wp-simple-firewall-current
 
 What it proves:
 
-1. Starts a clean Docker WordPress site dedicated to this lane.
+1. Starts a clean Docker WordPress site dedicated to this lane, on PHP 8.3, which the newest releases of some pinned plugins need.
 2. Installs test-only MU fixtures to collect PHP/log errors using the same collector and scanner as the public upgrade lane.
 3. Reads the pinned 20-plugin known-good manifest from `tests/fixtures/popular-plugin-compat/plugin-slugs.json`; the original captured 100-plugin list is archived at `tests/fixtures/popular-plugin-compat/plugin-slugs-popular-100.json`.
 4. Installs and activates each companion plugin one at a time from WordPress.org.
@@ -433,12 +433,13 @@ After installing the selected Playwright engine with the pinned Node runtime, ru
 ```bash
 composer test:browser -- --warm --lanes=1 -- tests/browser/action-router/silentcaptcha-altcha-v2.spec.js tests/browser/action-router/silentcaptcha-cookie-free.spec.js --workers=1 --browser=chromium
 composer test:browser -- --warm --lanes=1 -- tests/browser/action-router/silentcaptcha-altcha-v2.spec.js tests/browser/action-router/silentcaptcha-cookie-free.spec.js --workers=1 --browser=firefox
-composer test:browser -- --warm --lanes=1 -- tests/browser/action-router/silentcaptcha-altcha-v2.spec.js tests/browser/action-router/silentcaptcha-cookie-free.spec.js --workers=1 --browser=webkit
 ```
+
+WebKit runs in CI only. Don't run it on Windows. Playwright's Windows WebKit computes PBKDF2 about 65 times slower than Chromium: one medium ALTCHA solve takes about 16 seconds instead of 0.25. The slice then takes over 18 minutes, and high-cost solves can time out. The Linux CI job takes about 6 minutes, the same as Firefox.
 
 These specs use causal exchange/completion/timer evidence, with 30-second ordinary-cycle, 90-second four-exchange or adaptive-medium-challenge, and 120-second whole-test allowances. An IP receiving only cached HTML has no server page-load signal and keeps the existing stronger adaptive challenge; tests allow its genuine crypto work rather than reducing proof cost. Coverage includes cookie/storage failures, IP switches during and after verification, cooldown/recovery, and forged browser freshness against protected native login. Engine results do not certify actual Safari/iOS, every private/privacy browser, or true BFCache restoration. Hosted CI success must be distinguished from local execution and workflow source review.
 
-The focused engine CI jobs have a 40-minute ceiling for dependency installation, runtime setup and the complete slice. This accommodates observed local WebKit execution above 20 minutes; it does not change individual test or production timing budgets.
+The focused engine CI jobs have a 40-minute ceiling for dependency installation, runtime setup and the complete slice. It does not change individual test or production timing budgets.
 
 ### Browser lane parallelism
 

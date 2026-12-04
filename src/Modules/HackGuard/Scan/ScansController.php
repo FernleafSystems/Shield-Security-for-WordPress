@@ -24,10 +24,12 @@ use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\{
 	RetrieveMalwareMalaiStatus
 };
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 class ScansController {
 	public const HOOK_POST_SCAN = 'post_scan';
 	public const HOOK_POST_SCAN_MALAI = 'post_scan_malai';
+	public const HOOK_FIRST_SCAN = 'first_scan';
 	public const HOOK_SCAN_RESULT_NOTIFICATION_READINESS_OPENED = 'shield/scan_result_notification_readiness_opened';
 
 	use ExecOnce;
@@ -39,7 +41,12 @@ class ScansController {
 
 	private ?Results\Counts $scanResultsStatus = null;
 
-	private ?Results\AdminBarScanSummaryCache $adminBarScanSummaryCache = null;
+	/**
+	 * Testing whether the site can connect to itself is an HTTP request that can wait out a timeout, so it's made
+	 * at most once a request.
+	 * @var string[]|null
+	 */
+	private ?array $reasonsScansCantExecute = null;
 
 	protected function canRun() :bool {
 		return self::con()->db_con->scan_results->isReady() && self::con()->db_con->scan_items->isReady();
@@ -52,16 +59,37 @@ class ScansController {
 		$this->setCustomCronSchedules();
 		$this->setupCron();
 		$this->setupCronHooks();
-		$this->setupAdminBarScanSummaryCacheHooks();
+		// A new install's first scan is the scheduled scan, brought forward, so it holds off for the same reasons.
+		add_action( self::con()->prefix( self::HOOK_FIRST_SCAN ), [ $this, 'runCron' ] );
+		$this->setupScanQueueCompletedHooks();
 		$this->handlePostScanCron();
 	}
 
+	/**
+	 * The scheduled scan first runs overnight, which on a new install can be most of a day away. Until then nothing
+	 * has been scanned, whatever the site is shown as. So a new install is scanned within a few minutes instead.
+	 */
+	public function scheduleFirstScan() :void {
+		$hook = self::con()->prefix( self::HOOK_FIRST_SCAN );
+		if ( !wp_next_scheduled( $hook ) ) {
+			wp_schedule_single_event( Services::Request()->ts() + 2*\MINUTE_IN_SECONDS, $hook );
+		}
+	}
+
+	/**
+	 * Seconds between scheduled scans, as the scan cron's schedule sets them.
+	 */
+	public function getScheduledScanInterval() :int {
+		return \intdiv( \DAY_IN_SECONDS, \max( 1, (int)$this->getCronFrequency() ) );
+	}
+
 	protected function setCustomCronSchedules() {
-		$freq = (int)self::con()->opts->optGet( 'scan_frequency' );
+		$freq = (int)$this->getCronFrequency();
 		Services::WpCron()->addNewSchedule(
 			self::con()->prefix( sprintf( 'per-day-%s', $freq ) ),
 			[
-				'interval' => \DAY_IN_SECONDS/$freq,
+				'interval' => $this->getScheduledScanInterval(),
+				/* translators: %s: number of scans per day */
 				'display'  => sprintf( __( '%s per day', 'wp-simple-firewall' ), $freq )
 			]
 		);
@@ -124,8 +152,12 @@ class ScansController {
 		return $this->scanResultsStatus ??= new Results\Counts();
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade: its admin bar asks
+	 * for this, and gets the empty cache that keeps nothing.
+	 */
 	public function getAdminBarScanSummaryCache() :Results\AdminBarScanSummaryCache {
-		return $this->adminBarScanSummaryCache ??= new Results\AdminBarScanSummaryCache();
+		return new Results\AdminBarScanSummaryCache();
 	}
 
 	public function resetScanResultsCountMemoization() :void {
@@ -133,8 +165,7 @@ class ScansController {
 		foreach ( $this->scanCons as $scanCon ) {
 			$scanCon->resetResultsMemoization();
 		}
-		$this->getAdminBarScanSummaryCache()->invalidate();
-		self::con()->comps->site_query->clearMemoized();
+		self::con()->comps->site_query->statusChanged();
 	}
 
 	public function isReadyForScanResultNotifications() :bool {
@@ -145,7 +176,7 @@ class ScansController {
 			return !self::con()->comps->asset_coordinator->hasRetryableAssetWork();
 		}
 		catch ( \Throwable $e ) {
-			error_log( 'Shield scan-result notification readiness check failed: '.\substr(
+			ErrorLog::write( 'Shield scan-result notification readiness check failed: '.\substr(
 				(string)\preg_replace( '#\s+#', ' ', $e->getMessage() ),
 				0,
 				300
@@ -154,11 +185,8 @@ class ScansController {
 		}
 	}
 
-	private function setupAdminBarScanSummaryCacheHooks() :void {
-		add_action( 'shield/scan_queue_completed', function () {
-			$this->resetScanResultsCountMemoization();
-			$this->getAdminBarScanSummaryCache()->refresh( $this->getScanResultsCount() );
-		} );
+	private function setupScanQueueCompletedHooks() :void {
+		add_action( 'shield/scan_queue_completed', fn() => $this->resetScanResultsCountMemoization() );
 	}
 
 	private function handlePostScanCron() {
@@ -193,15 +221,17 @@ class ScansController {
 	}
 
 	private function cronScan() {
-		if ( $this->getCanScansExecute() ) {
+		// A cron run from WP-CLI processes the scans itself, so it doesn't need the site to connect to itself.
+		if ( $this->canStartScans( Services::WpGeneral()->isWpCli() ) ) {
 			self::con()->opts->optSet( 'is_scan_cron', true )->store();
 			$result = $this->startNewScans( $this->getAllScanCons() );
 			if ( $result->hasFailures() ) {
-				error_log( $result->getFailureLogMessage() );
+				ErrorLog::write( $result->getFailureLogMessage() );
 			}
 		}
 		else {
-			error_log( sprintf( __( '%s scans cannot execute.', 'wp-simple-firewall' ), self::con()->labels->Name ) );
+			/* translators: %s: plugin name */
+			ErrorLog::write( sprintf( __( '%s scans cannot execute.', 'wp-simple-firewall' ), self::con()->labels->Name ) );
 		}
 	}
 
@@ -209,15 +239,17 @@ class ScansController {
 	 * @return string[]
 	 */
 	public function getReasonsScansCantExecute() :array {
-		try {
-			$reasons = \array_keys( \array_filter( [
-				'reason_not_call_self' => !self::con()->plugin->canSiteLoopback()
-			] ) );
+		if ( $this->reasonsScansCantExecute === null ) {
+			try {
+				$this->reasonsScansCantExecute = \array_keys( \array_filter( [
+					'reason_not_call_self' => !self::con()->plugin->canSiteLoopback()
+				] ) );
+			}
+			catch ( \Exception $e ) {
+				$this->reasonsScansCantExecute = [];
+			}
 		}
-		catch ( \Exception $e ) {
-			$reasons = [];
-		}
-		return $reasons;
+		return $this->reasonsScansCantExecute;
 	}
 
 	public function startNewScans( array $scans, bool $resetIgnored = false ) :StartScansResult {
@@ -451,7 +483,7 @@ class ScansController {
 		if ( !$isCli && !$this->getCanScansExecute() ) {
 			$reasons = $this->getReasonsScansCantExecute();
 			if ( \in_array( 'reason_not_call_self', $reasons, true ) ) {
-				return __( "Scans can't start because this site currently can't make HTTP requests to itself.", 'wp-simple-firewall' );
+				return __( "Scans can't start, because this site can't connect to itself.", 'wp-simple-firewall' );
 			}
 			return __( 'Scans cannot execute right now.', 'wp-simple-firewall' );
 		}

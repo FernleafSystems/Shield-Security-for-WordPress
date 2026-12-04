@@ -5,7 +5,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\BaseAction;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\PasswordGenerator;
 
@@ -71,7 +70,7 @@ abstract class BaseRender extends BaseAction {
 		}
 		catch ( \Exception $e ) {
 			$this->renderErrorCode = self::RENDER_ERROR_EXCEPTION;
-			$output = sprintf( 'Exception during render for %s: "%s"', static::SLUG, $e->getMessage() );
+			$output = sprintf( 'Exception during render for %s: "%s"', static::SLUG, esc_html( $e->getMessage() ) );
 		}
 		return $output;
 	}
@@ -143,10 +142,7 @@ abstract class BaseRender extends BaseAction {
 	public function getCommonDisplayData() :array {
 		$WP = Services::WpGeneral();
 		$con = self::con();
-		$thisReq = $con->this_req;
 		$urlBuilder = $con->urls;
-
-		$ipStatus = new IpRuleStatus( $thisReq->ip );
 
 		$isWhitelabelled = $con->comps->whitelabel->isEnabled();
 		return [
@@ -160,8 +156,6 @@ abstract class BaseRender extends BaseAction {
 			],
 			'flags'            => [
 				'is_whitelabelled'  => $isWhitelabelled,
-				'is_ip_whitelisted' => $ipStatus->isBypass(),
-				'is_ip_blocked'     => $ipStatus->isBlocked(),
 				'is_mode_live'      => $con->is_mode_live,
 				'is_security_admin' => $con->isPluginAdmin(),
 			],
@@ -202,7 +196,6 @@ abstract class BaseRender extends BaseAction {
 				'go_pro'           => self::GO_PRO_URL,
 				'compare_features' => self::COMPARE_FEATURES_URL,
 
-				'dashboard_home' => $con->plugin_urls->adminHome(),
 				'form_action'    => Services::Request()->getUri(),
 			],
 			'imgs'             => [
@@ -254,9 +247,13 @@ abstract class BaseRender extends BaseAction {
 				'blog'                         => __( 'Blog', 'wp-simple-firewall' ),
 				'save_all_settings'            => __( 'Save Settings', 'wp-simple-firewall' ),
 				'plugin_name'                  => $con->labels->Name,
+				/* translators: %s: plugin name */
 				'admin_shell_title'            => sprintf( __( '%s admin page', 'wp-simple-firewall' ), $con->labels->Name ),
+				/* translators: %s: plugin name */
 				'admin_shell_main_label'       => sprintf( __( '%s admin content', 'wp-simple-firewall' ), $con->labels->Name ),
+				/* translators: %s: plugin name */
 				'admin_shell_sidebar_label'    => sprintf( __( '%s admin sidebar', 'wp-simple-firewall' ), $con->labels->Name ),
+				/* translators: %s: plugin name */
 				'admin_shell_navigation_label' => sprintf( __( '%s admin navigation', 'wp-simple-firewall' ), $con->labels->Name ),
 				'actions_title'                => __( 'Actions and Info', 'wp-simple-firewall' ),
 				'installation_id'              => __( 'Installation ID', 'wp-simple-firewall' ),
@@ -283,12 +280,11 @@ abstract class BaseRender extends BaseAction {
 				'aar_login_message'            => __( 'Enter your Security Admin PIN', 'wp-simple-firewall' ),
 				'aar_enter_access_key'         => __( 'Security Admin PIN', 'wp-simple-firewall' ),
 				'aar_unlock'                   => __( 'Unlock', 'wp-simple-firewall' ),
+				'aar_caps_lock'                => __( 'Caps Lock is currently switched on.', 'wp-simple-firewall' ),
 				'aar_forget_key'               => __( 'Forgotten PIN', 'wp-simple-firewall' ),
 
 				'offense' => __( 'offense', 'wp-simple-firewall' ),
 				'debug'   => CommonDisplayStrings::get( 'debug_label' ),
-
-				'privacy_policy'         => __( 'Privacy Policy', 'wp-simple-firewall' ),
 
 				'options'        => CommonDisplayStrings::get( 'options_label' ),
 				'not_enabled'    => __( "This feature isn't currently enabled.", 'wp-simple-firewall' ),
@@ -305,18 +301,22 @@ abstract class BaseRender extends BaseAction {
 				'license_email'   => __( 'Owner', 'wp-simple-firewall' ),
 				'last_checked'    => __( 'Checked', 'wp-simple-firewall' ),
 
+				/* translators: %s: plugin name */
 				'page_title'          => sprintf( __( '%s Security Insights', 'wp-simple-firewall' ), $con->labels->Name ),
 				'recommendation'      => \ucfirst( __( 'recommendation', 'wp-simple-firewall' ) ),
 				'suggestion'          => \ucfirst( __( 'suggestion', 'wp-simple-firewall' ) ),
 
 
+				/* translators: %s: plugin name */
 				'search_shield'            => sprintf( __( 'Search %s', 'wp-simple-firewall' ), $con->labels->Name ),
 				'search_shield_label'      => __( 'Click to launch plugin search modal', 'wp-simple-firewall' ),
 				'search_modal_placeholder' => __( 'Search settings, tools, IP addresses and help', 'wp-simple-firewall' ),
-				'search_modal_min_chars'   => __( 'Search using whole words of at least 3 characters.', 'wp-simple-firewall' ),
+				'search_modal_min_chars'   => __( 'Type at least 2 characters.', 'wp-simple-firewall' ),
 				'search_modal_you_could'   => __( 'You could search for', 'wp-simple-firewall' ),
 				'search_suggestions'       => [
+					/* translators: %s: plugin name */
 					sprintf( __( '%s options and modules', 'wp-simple-firewall' ), $con->labels->Name ),
+					/* translators: %s: plugin name */
 					sprintf( __( '%s tools and features', 'wp-simple-firewall' ), $con->labels->Name ),
 					__( 'IP addresses', 'wp-simple-firewall' ),
 					__( 'Help docs & resources', 'wp-simple-firewall' ),

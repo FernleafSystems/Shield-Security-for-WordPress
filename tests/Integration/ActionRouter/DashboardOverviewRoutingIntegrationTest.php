@@ -31,6 +31,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 	private int $adminUserId;
 
+	private array $reportedKindsSnapshot = [];
+
 	public function set_up() {
 		parent::set_up();
 
@@ -42,10 +44,19 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->requireDb( 'events' );
 
 		$this->adminUserId = $this->loginAsSecurityAdmin();
+		// Configuration is left out: whether it is raised depends on the test site's settings.
+		$this->reportedKindsSnapshot = $this->snapshotSelectedOptions( [ MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS ] );
+		self::con()->opts
+			->optSet( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS, \array_values( \array_diff(
+				self::con()->opts->optDefault( MaintenanceIssueStateProvider::OPT_KEY_REPORTED_KINDS ),
+				[ 'configuration' ]
+			) ) )
+			->store();
 		\delete_site_transient( 'update_plugins' );
 	}
 
 	public function tear_down() {
+		$this->restoreSelectedOptions( $this->reportedKindsSnapshot );
 		$this->removeCloakedPluginFixtureFilters();
 		$this->cleanupCloakedPluginFixtures();
 		$this->resetCloakedPluginFindingsCache();
@@ -181,16 +192,23 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertFalse( $attention[ 'summary' ][ 'is_all_clear' ] );
 		$this->assertSame( 'critical', $attention[ 'summary' ][ 'severity' ] );
 		$this->assertSame( 'critical', $attention[ 'groups' ][ 'scans' ][ 'severity' ] );
-		$this->assertSame( 3, $attention[ 'groups' ][ 'scans' ][ 'total' ] );
+		$this->assertSame( 2, $attention[ 'groups' ][ 'scans' ][ 'total' ], 'WordPress files count once, the plugin once.' );
 	}
 
+	/**
+	 * Malware is counted per file, so a second result raises the count once the memo is reset.
+	 */
 	public function test_scan_result_counts_refresh_after_memoization_reset() :void {
+		$this->enablePremiumCapabilities( [ 'scan_malware_local' ] );
+		self::con()->opts
+			->optSet( 'file_scan_areas', [ 'malware_php' ] )
+			->store();
 		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
-		TestDataFactory::insertScanResultMeta( $scanId, 'is_in_core' );
+		TestDataFactory::insertScanResultMeta( $scanId, 'is_mal' );
 
 		$this->assertSame( 1, $this->attention()[ 'groups' ][ 'scans' ][ 'total' ] );
 
-		TestDataFactory::insertScanResultMeta( $scanId, 'is_in_core' );
+		TestDataFactory::insertScanResultMeta( $scanId, 'is_mal' );
 
 		$this->assertSame( 1, $this->attention()[ 'groups' ][ 'scans' ][ 'total' ] );
 
@@ -294,7 +312,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertNotSame( '', $warning );
 		$this->assertSame( 'warning', (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'status' ] ?? '' ) );
-		$this->assertSame( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
+		// The counts stay, and the warning that results may lag follows them.
+		$this->assertStringEndsWith( $warning, (string)( $dashboardData[ 'vars' ][ 'dashboard_strip' ][ 'overall' ][ 'summary' ] ?? '' ) );
 	}
 
 	public function test_operator_mode_landing_exposes_strict_strip_and_destination_contracts() :void {
@@ -305,7 +324,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$this->assertSame( [ 'overall', 'summaries' ], \array_keys( $strip ) );
 		$this->assertSame(
-			[ 'status', 'icon_class', 'title', 'summary', 'accessible_label' ],
+			[ 'status', 'icon', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text', 'ignored_href' ],
 			\array_keys( $strip[ 'overall' ] )
 		);
 		$this->assertSame( [ 'scans', 'maintenance' ], \array_column( $strip[ 'summaries' ], 'id' ) );
@@ -373,7 +392,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertArrayNotHasKey( 'minimize', $liveMonitor );
 		$this->assertArrayNotHasKey( 'expand', $liveMonitor );
 		$this->assertSame(
-			[ 'dashboard_activity_chart_data_json', 'dashboard_activity_charts', 'dashboard_activity_charts_heading', 'dashboard_activity_charts_link', 'dashboard_activity_charts_href', 'dashboard_recent_events', 'dashboard_recent_events_heading', 'dashboard_recent_events_week_label', 'dashboard_recent_events_link', 'dashboard_recent_events_href', 'dashboard_recent_events_unrecorded_label', 'dashboard_launchpad_heading', 'dashboard_strip', 'launchpad', 'destination_cards', 'dashboard_task_guide', 'live_monitor' ],
+			[ 'dashboard_activity_chart_data_json', 'dashboard_activity_charts', 'dashboard_activity_charts_heading', 'dashboard_activity_charts_link', 'dashboard_activity_charts_href', 'dashboard_activity_charts_empty', 'dashboard_recent_events', 'dashboard_recent_events_heading', 'dashboard_recent_events_week_label', 'dashboard_recent_events_link', 'dashboard_recent_events_href', 'dashboard_recent_events_empty', 'dashboard_launchpad_heading', 'dashboard_strip', 'launchpad', 'destination_cards', 'dashboard_task_guide', 'live_monitor' ],
 			\array_keys( $renderData[ 'vars' ] ?? [] )
 		);
 		$chartData = \json_decode(

@@ -11,11 +11,13 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\ActionsQueueCardDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\WpDashboardSummary;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	InvokesNonPublicMethods,
 	PluginControllerInstaller,
+	UnitTestActionsQueueIgnoredCounter,
 	UnitTestControllerFactory,
 	UnitTestPluginUrls
 };
@@ -29,6 +31,10 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'rawurlencode_deep' )->returnArg();
+		Functions\when( 'add_query_arg' )->alias(
+			static fn( array $args, string $url ) :string => $url.'&'.\http_build_query( $args )
+		);
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
@@ -69,50 +75,61 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_security_admin_disabled_renders_full_detail_for_wp_admin_request() :void {
+	/**
+	 * With no Security Admin PIN set, the widget is Shield's dashboard's own Launchpad card, from the same data.
+	 */
+	public function test_without_a_pin_the_widget_is_the_dashboards_card() :void {
 		$this->setSecurityAdminState( false, false );
+		$query = $this->criticalQuery();
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
+		$vars = $this->renderVars( new WpDashboardSummaryAttentionQueryTestDouble( $query ) );
 
-		$this->assertFullDetailContract( $renderData, [ 'malware' ] );
+		$this->assertSame( $this->expectedCard( $query ), $vars[ 'card' ] );
+		$this->assertNull( $vars[ 'pointer' ] );
 	}
 
-	public function test_security_admin_request_renders_full_detail_when_security_admin_enabled() :void {
+	public function test_a_security_admin_sees_the_dashboards_card() :void {
 		$this->setSecurityAdminState( true, true );
+		$query = $this->criticalQuery();
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryAttentionQueryTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
+		$vars = $this->renderVars( new WpDashboardSummaryAttentionQueryTestDouble( $query ) );
 
-		$this->assertFullDetailContract( $renderData, [ 'malware' ] );
+		$this->assertSame( $this->expectedCard( $query ), $vars[ 'card' ] );
+		$this->assertNull( $vars[ 'pointer' ] );
 	}
 
-	public function test_security_admin_enabled_without_security_admin_request_renders_restricted_contract() :void {
+	/**
+	 * Without Security Admin access it only points to Shield: whether anything is waiting, with nothing of what it
+	 * is, and without building the card at all.
+	 */
+	public function test_without_security_admin_access_the_widget_only_points_to_shield() :void {
 		$this->setSecurityAdminState( true, false );
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [
-				$this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ),
-			] ) ),
-			'getRenderData'
-		);
+		$waiting = $this->renderVars( new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->criticalQuery() ) );
+		$clear = $this->renderVars( new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [] ) ) );
 
-		$this->assertRestrictedContract( $renderData, true, 'warning' );
+		foreach ( [ $waiting, $clear ] as $vars ) {
+			$this->assertNull( $vars[ 'card' ] );
+			$this->assertSame( [ 'title', 'summary', 'href', 'link_label' ], \array_keys( $vars[ 'pointer' ] ) );
+			$this->assertSame( '/admin/home', $vars[ 'pointer' ][ 'href' ] );
+		}
+		$this->assertNotSame( $waiting[ 'pointer' ][ 'title' ], $clear[ 'pointer' ][ 'title' ] );
+		// Nothing of what's waiting: not its name, nor how many.
+		$pointerText = \implode( ' ', $waiting[ 'pointer' ] );
+		$this->assertStringNotContainsString( 'Malware', $pointerText );
+		$this->assertDoesNotMatchRegularExpression( '/\d/', $pointerText );
+	}
 
-		$renderData = $this->invokeNonPublicMethod(
-			new WpDashboardSummaryRestrictedNoCardBuilderTestDouble( $this->attentionQuery( [] ) ),
-			'getRenderData'
-		);
+	private function criticalQuery() :array {
+		return $this->attentionQuery( [ $this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ) ] );
+	}
 
-		$this->assertRestrictedContract( $renderData, false, 'good' );
+	private function expectedCard( array $query ) :array {
+		return ( new ActionsQueueCardDataBuilder( new UnitTestActionsQueueIgnoredCounter( 2, 1 ) ) )->build( $query );
+	}
+
+	private function renderVars( WpDashboardSummary $widget ) :array {
+		return $this->invokeNonPublicMethod( $widget, 'getRenderData' )[ 'vars' ];
 	}
 
 	private function attentionQuery( array $scanItems, array $maintenanceItems = [] ) :array {
@@ -164,29 +181,6 @@ class WpDashboardSummaryBehaviorTest extends BaseUnitTest {
 		$this->controller->comps->sec_admin->enabled = $enabled;
 		$this->controller->this_req->is_security_admin = $isSecurityAdmin;
 	}
-
-	private function assertFullDetailContract( array $renderData, array $expectedRowKeys ) :void {
-		$this->assertTrue( $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_count' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'show_issue_details' ] );
-		$this->assertSame( 'critical', $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 2, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( $expectedRowKeys, \array_column( $renderData[ 'vars' ][ 'rows' ], 'key' ) );
-		$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
-	}
-
-	private function assertRestrictedContract( array $renderData, bool $hasItems, string $expectedStatus ) :void {
-		$this->assertSame( $hasItems, $renderData[ 'flags' ][ 'has_items' ] );
-		$this->assertTrue( $renderData[ 'flags' ][ 'is_security_admin_restricted' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_count' ] );
-		$this->assertFalse( $renderData[ 'flags' ][ 'show_issue_details' ] );
-		$this->assertSame( '/admin/home', $renderData[ 'hrefs' ][ 'cta' ] );
-		$this->assertSame( $expectedStatus, $renderData[ 'vars' ][ 'shield_status' ] );
-		$this->assertSame( 0, $renderData[ 'vars' ][ 'issue_count' ] );
-		$this->assertSame( [], $renderData[ 'vars' ][ 'rows' ] );
-		$this->assertArrayNotHasKey( 'summary', $renderData[ 'vars' ] );
-	}
 }
 
 class WpDashboardSummaryAttentionQueryTestDouble extends WpDashboardSummary {
@@ -199,6 +193,10 @@ class WpDashboardSummaryAttentionQueryTestDouble extends WpDashboardSummary {
 
 	protected function buildAttentionQuery() :array {
 		return $this->attentionQuery;
+	}
+
+	protected function buildActionsQueueCardData( array $attentionQuery ) :array {
+		return ( new ActionsQueueCardDataBuilder( new UnitTestActionsQueueIgnoredCounter( 2, 1 ) ) )->build( $attentionQuery );
 	}
 }
 

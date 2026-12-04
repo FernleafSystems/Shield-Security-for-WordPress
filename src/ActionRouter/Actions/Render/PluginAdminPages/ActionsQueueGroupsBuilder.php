@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
 
 /**
  * @phpstan-import-type AttentionItem from BuildAttentionItems
@@ -28,6 +27,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops
  *   key:string,
  *   label:string,
  *   item_count:int,
+ *   queue_count:int,
  *   status:string,
  *   status_label:string,
  *   icon_class:string,
@@ -36,7 +36,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops
  *   narrative:string,
  *   drill_hint:string,
  *   drill_icon:string,
- *   management_link:array{}|GroupManagementLink,
+ *   management_links:list<GroupManagementLink>,
+ *   heading_drawer_json:string,
  *   is_interactive:bool,
  *   is_pro_upsell:bool,
  *   enable_dialog_json:string,
@@ -251,10 +252,6 @@ class ActionsQueueGroupsBuilder {
 		);
 	}
 
-	protected function buildPendingFileLockDisplays() :GetPendingFileLockDisplays {
-		return new GetPendingFileLockDisplays();
-	}
-
 	private function groupDefinitions() :ActionsQueueGroupDefinitions {
 		if ( $this->groupDefinitions === null ) {
 			$this->groupDefinitions = new ActionsQueueGroupDefinitions( $this->queueScanResultsOptions() );
@@ -319,7 +316,6 @@ class ActionsQueueGroupsBuilder {
 				$this->maintenanceSeedBuilder(),
 				$this->groupMaintenanceSource(),
 				$this->groupScanSource(),
-				$this->buildPendingFileLockDisplays(),
 				$this->scanResultScopeStateBuilder(),
 				$this->scanResultScopeResolver(),
 				$this->buildRailTabAvailability()

@@ -40,12 +40,9 @@ class CountsQueryTest extends BaseUnitTest {
 	 *   rim_meta_keys:list<string>,
 	 *   rim_filter_meta_keys:list<string>,
 	 *   ri_item_types:list<string>,
-	 *   ri_asset_types:list<string>,
-	 *   limit:int|null,
 	 *   uses_count_distinct_item_id:bool,
 	 *   uses_count_star_subquery:bool,
 	 *   uses_result_meta_rim_join:bool,
-	 *   references_result_meta_table:bool,
 	 *   uses_select_distinct:bool,
 	 *   uses_union:bool,
 	 *   rim_truthy_filter_count:int,
@@ -59,20 +56,15 @@ class CountsQueryTest extends BaseUnitTest {
 		\preg_match_all( "/`rim`\.`meta_key`='([^']+)'/", $sql, $rimMetaMatches );
 		\preg_match_all( "/`rim_filter`\.`meta_key`='([^']+)'/", $sql, $rimFilterMetaMatches );
 		\preg_match_all( "/`ri`\.`item_type`='([^']+)'/", $sql, $itemTypeMatches );
-		\preg_match_all( "/`ri`\.`asset_type`='([^']+)'/", $sql, $assetTypeMatches );
-		\preg_match( '/\blimit\s+(\d+)/', $sql, $limitMatch );
 
 		return [
 			'scan_slugs'                   => $scanSlugMatches[ 1 ] ?? [],
 			'rim_meta_keys'                => $rimMetaMatches[ 1 ] ?? [],
 			'rim_filter_meta_keys'         => $rimFilterMetaMatches[ 1 ] ?? [],
 			'ri_item_types'                => $itemTypeMatches[ 1 ] ?? [],
-			'ri_asset_types'               => $assetTypeMatches[ 1 ] ?? [],
-			'limit'                        => isset( $limitMatch[ 1 ] ) ? (int)$limitMatch[ 1 ] : null,
 			'uses_count_distinct_item_id'   => \strpos( $sql, 'count(distinct `ri`.`item_id`)' ) !== false,
 			'uses_count_star_subquery'      => \strpos( $sql, 'select count(*) from (' ) !== false,
 			'uses_result_meta_rim_join'     => (bool)\preg_match( '/inner\s+join\s+`shield_scan_result_item_meta`\s+as\s+`rim`/', $sql ),
-			'references_result_meta_table'  => \strpos( $sql, 'shield_scan_result_item_meta' ) !== false,
 			'uses_select_distinct'          => (bool)\preg_match( '/\bselect\s+distinct\b/', $sql ),
 			'uses_union'                    => (bool)\preg_match( '/\bunion\b/', $sql ),
 			'rim_truthy_filter_count'       => \substr_count( $sql, '`rim`.`meta_value`=1' ),
@@ -96,6 +88,9 @@ class CountsQueryTest extends BaseUnitTest {
 		$this->assertFalse( $features[ 'uses_select_distinct' ] );
 	}
 
+	/**
+	 * Kept, deprecated, for code from an earlier version still running during an in-place upgrade.
+	 */
 	public function test_count_distinct_vulnerability_review_assets_uses_one_union_query() :void {
 		$queries = [];
 		$this->installControllerAndDb( $queries, 7 );
@@ -147,36 +142,6 @@ class CountsQueryTest extends BaseUnitTest {
 		$this->assertSame( 1, $features[ 'rim_truthy_filter_count' ] );
 	}
 
-	public function test_admin_bar_uses_bounded_count_without_result_meta_join_when_exact_counts_are_cold() :void {
-		$queries = [];
-		$this->installControllerAndDb( $queries, 100 );
-
-		$summary = ( new Counts() )->adminBarScanSummary();
-
-		$this->assertTrue( $summary[ 'is_capped' ] );
-		$this->assertSame( 99, $summary[ 'total' ] );
-		$this->assertSame( [], $summary[ 'counts' ] );
-		$this->assertCount( 1, $queries );
-		$features = $this->scanCountQueryFeatures( $queries[ 0 ] );
-		$this->assertSame( 100, $features[ 'limit' ] );
-		$this->assertFalse( $features[ 'references_result_meta_table' ] );
-	}
-
-	public function test_admin_bar_uses_warm_exact_counts_when_available() :void {
-		$queries = [];
-		$this->installControllerAndDb( $queries, 1 );
-
-		$counts = new Counts();
-		$counts->all();
-		$queryCountAfterPriming = \count( $queries );
-		$summary = $counts->adminBarScanSummary();
-
-		$this->assertFalse( $summary[ 'is_capped' ] );
-		$this->assertSame( 6, $summary[ 'total' ] );
-		$this->assertSame( 1, $summary[ 'counts' ][ 'malware' ] );
-		$this->assertCount( $queryCountAfterPriming, $queries );
-	}
-
 	private function installControllerAndDb( array &$queries, int $dbResult ) :void {
 		ServicesState::installItems( [
 			'service_wpdb' => new class( $queries, $dbResult ) extends Db {
@@ -216,10 +181,6 @@ class CountsQueryTest extends BaseUnitTest {
 						public function getSlug() :string {
 							return 'afs';
 						}
-
-						public function isEnabled() :bool {
-							return true;
-						}
 					};
 				}
 
@@ -227,10 +188,6 @@ class CountsQueryTest extends BaseUnitTest {
 					return new class {
 						public function getSlug() :string {
 							return 'wpv';
-						}
-
-						public function isEnabled() :bool {
-							return true;
 						}
 					};
 				}
@@ -240,19 +197,7 @@ class CountsQueryTest extends BaseUnitTest {
 						public function getSlug() :string {
 							return 'apc';
 						}
-
-						public function isEnabled() :bool {
-							return true;
-						}
 					};
-				}
-
-				public function getAllScanCons() :array {
-					return [
-						'afs' => $this->AFS(),
-						'wpv' => $this->WPV(),
-						'apc' => $this->APC(),
-					];
 				}
 			},
 		];

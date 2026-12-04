@@ -10,6 +10,7 @@ class ZoneReportComments extends BaseZoneReport {
 	protected function buildSummaryLinesForLog( LogRecord $log ) :array {
 		switch ( $log->event_slug ) {
 			case 'comment_created':
+				/* translators: %s: comment status */
 				$text = sprintf( __( 'Created with status %s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'status' ] ?? __( 'missing data', 'wp-simple-firewall' ) );
 				break;
@@ -41,6 +42,10 @@ class ZoneReportComments extends BaseZoneReport {
 				'comment_deleted',
 			] ) ),
 		];
+	}
+
+	protected function getItemMetaKey() :string {
+		return 'comment_id';
 	}
 
 	protected function getLinkForLog( LogRecord $log ) :array {

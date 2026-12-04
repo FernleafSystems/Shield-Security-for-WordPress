@@ -14,11 +14,19 @@ use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\BuildFileFromFileKey;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Utility\FileLockKeyApplicability;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\{
+	BackupCodes,
+	Email,
+	GoogleAuth,
+	Passkey,
+	Yubikey
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerInstaller;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\{
 	AnonRestApiDisable,
+	AutoIpBlocking,
 	Base as ComponentBase,
 	BotActions,
 	CommentSpamBlockBot,
@@ -39,7 +47,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\{
 	SecadminEnabled,
 	SecadminWpAdmins,
 	SecadminWpOptions,
-	SessionTheftProtection,
 	SilentCaptcha,
 	SpamUserRegisterBlock,
 	TrustedCommenters,
@@ -49,16 +56,27 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\{
 	WebApplicationFirewall,
 	XmlRpcDisable
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Firewall as FirewallZone;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Login as LoginZone;
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Users as UsersZone;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
 
 class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
+	/**
+	 * Option keys the site's plan doesn't include, and "option:choice" for single choices it doesn't.
+	 * @var list<string>
+	 */
+	private array $optionsOutsidePlan = [];
+
+	/**
+	 * Capabilities the site's licence grants, by method name: none unless a test says so.
+	 * @var list<string>
+	 */
+	private array $capsGranted = [];
+
 	protected function setUp() :void {
 		parent::setUp();
 		$_SERVER[ 'HTTP_USER_AGENT' ] = 'Unit Test Agent';
+		$this->optionsOutsidePlan = [];
+		$this->capsGranted = [];
 
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
 		Functions\when( '_n' )->alias(
@@ -77,13 +95,24 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_simple_warning_rows_are_downgraded_in_configure_only() :void {
+	/**
+	 * Off but not called out: tuning, extras, choices that can break other things, and what another topic already
+	 * says. Each is shown as off, never as a problem.
+	 */
+	public function test_protections_that_are_off_but_not_called_out() :void {
+		$noPin = [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return false; } } ];
+		$policiesOff = [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => false ] ) ];
 		$cases = [
 			'username fishing'    => [ fn() => new UsernameFishingBlock(), [ 'block_author_discovery' => 'N' ], [] ],
 			'xml-rpc'             => [ fn() => new XmlRpcDisable(), [ 'disable_xmlrpc' => 'N' ], [] ],
+			'anonymous rest api'  => [ fn() => new AnonRestApiDisable(), [ 'disable_anonymous_restapi' => 'N' ], [] ],
 			'rate limiting'       => [ fn() => new RateLimiting(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledTrafficLimiter' => false ] ) ] ],
-			'file editing'        => [ fn() => new FileEditingBlock(), [ 'disable_file_editing' => 'N' ], [] ],
-			'crowdsec'            => [ fn() => new CrowdsecBlocking(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledCrowdSecAutoBlock' => false ] ) ] ],
+			// Without a PIN there's no Security Admin to restrict them to: the PIN's topic raises that.
+			'security admin options without a pin' => [ fn() => new SecadminWpOptions(), [ 'admin_access_restrict_options' => 'N' ], $noPin ],
+			'security admin admins without a pin'  => [ fn() => new SecadminWpAdmins(), [ 'admin_access_restrict_admin_users' => 'N' ], $noPin ],
+			// Password policies being off is raised once, by their own topic.
+			'password strength without policies'   => [ fn() => new PasswordStrength(), [ 'pass_min_strength' => 2 ], $policiesOff ],
+			'pwned passwords without policies'     => [ fn() => new PwnedPasswords(), [ 'pass_prevent_pwned' => 'N' ], $policiesOff ],
 			'inactive users'      => [ fn() => new InactiveUsers(), [], [ 'user_suspend' => new class {
 				public function isSuspendManualEnabled() :bool {
 					return false;
@@ -98,42 +127,125 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 				}
 			} ] ],
 			'spam registration'   => [ fn() => new SpamUserRegisterBlock(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'getEmailValidateChecks' => [] ] ) ] ],
-			'comment spam bot'    => [ fn() => new CommentSpamBlockBot(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledSilentCaptchaCommentSpam' => false ] ) ] ],
 			'comment spam human'  => [ fn() => new CommentSpamBlockHuman(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledHumanCommentSpam' => false ] ) ] ],
 			'contact form spam'   => [ fn() => new ContactFormSpamBlockBot(), [], [ 'forms_spam' => new class { public function getInstalled() :array { return [ FakeSpamForm::class ]; } } ] ],
-			'trusted commenters'  => [ fn() => new TrustedCommenters(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'getCommenterTrustedMinimum' => 1 ] ) ] ],
 		];
 
 		foreach ( $cases as $label => [ $factory, $optValues, $componentOverrides ] ) {
 			$this->installController( $optValues, $componentOverrides );
 			$row = $this->firstConfigureRow( $factory() );
-			$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null, $label.' should downgrade to warning in Configure' );
+			$this->assertSame( EnumEnabledStatus::OFF, $row[ 'enabled_status' ] ?? null, $label );
 		}
+
+		// Trust is tuning: said, and not even off.
+		$this->installController( [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'getCommenterTrustedMinimum' => 1 ] ) ] );
+		$this->assertSame( EnumEnabledStatus::GOOD, $this->firstConfigureRow( new TrustedCommenters() )[ 'enabled_status' ] );
 	}
 
-	public function test_critical_rows_remain_critical_in_configure() :void {
+	/**
+	 * Important: a real weakness worth deciding on, a strong recommendation Shield doesn't force.
+	 */
+	public function test_important_weaknesses_are_important_not_critical() :void {
+		$pin = [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return true; } } ];
 		$cases = [
-			'security admin'         => [ fn() => new SecadminEnabled(), [], [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return false; } } ] ],
-			'security admin options' => [ fn() => new SecadminWpOptions(), [ 'admin_access_restrict_options' => 'N' ], [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return false; } } ] ],
-			'security admin admins'  => [ fn() => new SecadminWpAdmins(), [ 'admin_access_restrict_admin_users' => 'N' ], [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return false; } } ] ],
+			'file editing'           => [ fn() => new FileEditingBlock(), [ 'disable_file_editing' => 'N' ], [] ],
+			'crowdsec'               => [ fn() => new CrowdsecBlocking(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledCrowdSecAutoBlock' => false ] ) ] ],
+			'comment spam bot'       => [ fn() => new CommentSpamBlockBot(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledSilentCaptchaCommentSpam' => false ] ) ] ],
 			'password policies'      => [ fn() => new PasswordPolicies(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => false ] ) ] ],
-			'password strength'      => [ fn() => new PasswordStrength(), [ 'pass_min_strength' => 2 ], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => false ] ) ] ],
-			'pwned passwords'        => [ fn() => new PwnedPasswords(), [ 'pass_prevent_pwned' => 'N' ], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => false ] ) ] ],
+			'security admin options' => [ fn() => new SecadminWpOptions(), [ 'admin_access_restrict_options' => 'N' ], $pin ],
+			'security admin admins'  => [ fn() => new SecadminWpAdmins(), [ 'admin_access_restrict_admin_users' => 'N' ], $pin ],
 		];
 
 		foreach ( $cases as $label => [ $factory, $optValues, $componentOverrides ] ) {
 			$this->installController( $optValues, $componentOverrides );
 			$row = $this->firstConfigureRow( $factory() );
-			$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] ?? null, $label.' should remain critical in Configure' );
+			$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null, $label );
 		}
 	}
 
-	public function test_scan_scheduling_downgrades_once_daily_to_warning() :void {
+	/**
+	 * Critical is kept for Shield's core protections being off.
+	 */
+	public function test_core_protections_off_are_critical() :void {
+		$cases = [
+			'security admin'      => [ fn() => new SecadminEnabled(), [], [ 'sec_admin' => new class { public function isEnabledSecAdmin() :bool { return false; } } ] ],
+			'automatic ip blocks' => [ fn() => new AutoIpBlocking(), [], [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledIpAutoBlock' => false ] ) ] ],
+		];
+
+		foreach ( $cases as $label => [ $factory, $optValues, $componentOverrides ] ) {
+			$this->installController( $optValues, $componentOverrides );
+			$row = $this->firstConfigureRow( $factory() );
+			$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] ?? null, $label );
+		}
+	}
+
+	public function test_a_reason_only_a_setting_outside_the_plan_fixes_is_not_raised() :void {
+		$this->optionsOutsidePlan = [ 'pass_min_strength' ];
+		$this->installController(
+			[ 'pass_min_strength' => 2 ],
+			[ 'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => false ] ) ]
+		);
+
+		$row = $this->firstConfigureRow( new PasswordStrength() );
+
+		// The component still has a setting the site can change, and nothing left to say about it.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
+		$this->assertSame( [], $row[ 'explanations' ] );
+	}
+
+	public function test_a_component_wholly_outside_the_plan_says_nothing() :void {
+		$this->optionsOutsidePlan = [ 'reg_email_validate', 'email_checks' ];
+		$this->installController(
+			[],
+			[ 'opts_lookup' => $this->buildOptsLookupStub( [ 'getEmailValidateChecks' => [] ] ) ]
+		);
+
+		$row = $this->firstConfigureRow( new SpamUserRegisterBlock() );
+
+		$this->assertSame( EnumEnabledStatus::NEUTRAL, $row[ 'enabled_status' ] );
+		$this->assertSame( [], $row[ 'explanations' ] );
+	}
+
+	public function test_file_scanning_only_asks_for_the_areas_the_plan_includes() :void {
+		$scanning = [
+			'afsEnabled'    => true,
+			'fileScanAreas' => [ 'wp' ],
+			'wpCoreEnabled' => true,
+		];
+		$outsidePlan = [
+			'file_repair_areas',
+			'file_scan_areas:malware_php',
+			'file_scan_areas:plugins',
+			'file_scan_areas:themes',
+			'file_scan_areas:wpcontent',
+			'file_scan_areas:wproot',
+		];
+
+		$this->optionsOutsidePlan = $outsidePlan;
+		$this->installController( [], [ 'scans' => $this->buildScansComponent( $scanning ) ] );
+		$onlyCoreAvailable = $this->firstConfigureRow( new FileScanning() );
+
+		$this->optionsOutsidePlan = [];
+		$this->installController( [ 'file_repair_areas' => [ 'wp', 'plugin', 'theme' ] ], [
+			'scans' => $this->buildScansComponent( \array_merge( $scanning, [ 'repairWp' => true ] ) ),
+		] );
+		$everythingAvailable = $this->firstConfigureRow( new FileScanning() );
+
+		$this->assertSame( EnumEnabledStatus::GOOD, $onlyCoreAvailable[ 'enabled_status' ] );
+		$this->assertSame( [], $onlyCoreAvailable[ 'explanations' ] );
+		// One recommendation for the unscanned areas together, and one for each repair that can't run: each said,
+		// none raised.
+		$this->assertSame( EnumEnabledStatus::GOOD, $everythingAvailable[ 'enabled_status' ] );
+		$this->assertCount( 3, $everythingAvailable[ 'explanations' ] );
+		$this->assertSame( 'file_scan_areas', $this->fixedBy( $everythingAvailable[ 'explanations' ][ 0 ] ) );
+	}
+
+	public function test_scan_scheduling_only_says_once_daily() :void {
 		$this->installController( [ 'scan_frequency' => 1 ] );
 
 		$row = $this->firstConfigureRow( new ScanScheduling() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
 	}
 
@@ -163,11 +275,11 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new FileScanning() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 2, $row[ 'explanations' ] ?? [] );
 	}
 
-	public function test_vulnerability_scanning_treats_secondary_gaps_as_warning() :void {
+	public function test_vulnerability_scanning_only_says_secondary_gaps() :void {
 		$this->installController(
 			[],
 			[
@@ -181,7 +293,8 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new VulnerabilityScanning() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		// The abandoned-plugin check and automatic updates are extras: said, not raised.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 2, $row[ 'explanations' ] ?? [] );
 	}
 
@@ -203,7 +316,8 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment() );
 
-		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] );
+		// wp-config.php not being locked is said, not raised.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
 		$this->assertCount( 1, $row[ 'explanations' ] );
 
 		$this->installController(
@@ -343,26 +457,27 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			]
 		);
 
+		// Which files are locked is said, never raised: only nothing locked, or nothing it can lock, is.
 		$missingHtaccess = $this->fileLockerForEnvironment( true, [ 'root_htaccess' ] );
 		$row = $this->firstConfigureRow( $missingHtaccess );
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
 		$this->assertCount( 1, $row[ 'explanations' ] );
 		$this->assertSame( 'file_locker', $this->fixedBy( $row[ 'explanations' ][ 0 ] ) );
 		$this->assertSame( EnumEnabledStatus::GOOD, $missingHtaccess->enabledStatus() );
 
-		// Without wp-config.php, the site's most important file isn't protected, wherever it's looked at.
 		$missingWpConfig = $this->fileLockerForEnvironment( true, [ 'wpconfig' ] );
 		$row = $this->firstConfigureRow( $missingWpConfig );
-		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
 		$this->assertCount( 1, $row[ 'explanations' ] );
-		$this->assertNotSame( EnumEnabledStatus::GOOD, $missingWpConfig->enabledStatus() );
+		// One rule, wherever the level is read.
+		$this->assertSame( $row[ 'enabled_status' ], $missingWpConfig->enabledStatus() );
 
 		// A Web.config left selected on a server that doesn't use it isn't reported as missing.
 		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment( false, [ 'root_webconfig' ] ) );
 		$this->assertSame( [], $row[ 'explanations' ] );
 	}
 
-	public function test_waf_only_becomes_critical_when_primary_rules_are_absent() :void {
+	public function test_waf_is_important_not_critical_even_with_primary_rules_absent() :void {
 		$this->installController( [
 			'block_dir_traversal'    => 'N',
 			'block_sql_queries'      => 'N',
@@ -373,7 +488,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new WebApplicationFirewall() );
 
-		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 4, $row[ 'explanations' ] ?? [] );
 		// Each rule is its own setting, so its reason is shown there; only the summary is left for the panel's top.
 		$this->assertSame(
@@ -382,56 +497,36 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		);
 	}
 
-	public function test_waf_aggressive_rule_disabled_is_warning_when_primary_rules_are_enabled() :void {
-		$this->installController( [
+	/**
+	 * The recommended level leaves the rules only Strong turns on switched off, so they're said, never raised. Any
+	 * other rule switched off is Important.
+	 */
+	public function test_waf_rules_only_strong_turns_on_are_only_said_when_off() :void {
+		$allOn = [
 			'block_dir_traversal'    => 'Y',
 			'block_sql_queries'      => 'Y',
 			'block_field_truncation' => 'Y',
 			'block_php_code'         => 'Y',
-			'block_aggressive'       => 'N',
-		] );
+			'block_aggressive'       => 'Y',
+		];
+		foreach ( [
+			'block_php_code'         => EnumEnabledStatus::GOOD,
+			'block_aggressive'       => EnumEnabledStatus::GOOD,
+			'block_field_truncation' => EnumEnabledStatus::OKAY,
+		] as $ruleOff => $level ) {
+			$this->installController( \array_merge( $allOn, [ $ruleOff => 'N' ] ) );
 
-		$row = $this->firstConfigureRow( new WebApplicationFirewall() );
+			$row = $this->firstConfigureRow( new WebApplicationFirewall() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
-		$this->assertCount( 1, $row[ 'explanations' ] );
-	}
-
-	public function test_firewall_zone_owns_core_rule_components() :void {
-		$this->installController();
-
-		$zone = new FirewallZone();
-		$components = $zone->components();
-
-		$this->assertContains( WebApplicationFirewall::class, $components );
-		$this->assertContains( UsernameFishingBlock::class, $components );
-		$this->assertContains( FileEditingBlock::class, $components );
-	}
-
-	public function test_login_zone_owns_login_guard_components() :void {
-		$this->installController();
-
-		$zone = new LoginZone();
-		$components = $zone->components();
-
-		$this->assertContains( LoginProtectionForms::class, $components );
-		$this->assertContains( LoginHide::class, $components );
-		$this->assertContains( TwoFactorAuth::class, $components );
-		$this->assertContains( SessionTheftProtection::class, $components );
-	}
-
-	public function test_users_zone_owns_user_management_components() :void {
-		$this->installController();
-
-		$zone = new UsersZone();
-
-		$this->assertSame( [
-			PasswordPolicies::class,
-			PwnedPasswords::class,
-			PasswordStrength::class,
-			InactiveUsers::class,
-			SpamUserRegisterBlock::class,
-		], $zone->components() );
+			$this->assertSame( $level, $row[ 'enabled_status' ], $ruleOff );
+			$this->assertCount( 1, $row[ 'explanations' ], $ruleOff );
+			$this->assertSame( $ruleOff, $this->fixedBy( $row[ 'explanations' ][ 0 ] ), $ruleOff );
+			$this->assertSame(
+				$level === EnumEnabledStatus::GOOD ? 'info' : 'warning',
+				WebApplicationFirewall::explanationSeverity( $row[ 'explanations' ][ 0 ], $row[ 'enabled_status' ] ),
+				$ruleOff
+			);
+		}
 	}
 
 	public function test_firewall_core_component_statuses_follow_options() :void {
@@ -465,9 +560,9 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$disabledWaf = new WebApplicationFirewall();
 
-		$this->assertSame( EnumEnabledStatus::BAD, $disabledWaf->enabledStatus() );
-		$this->assertSame( EnumEnabledStatus::BAD, ( new FileEditingBlock() )->enabledStatus() );
-		$this->assertSame( EnumEnabledStatus::BAD, ( new UsernameFishingBlock() )->enabledStatus() );
+		$this->assertSame( EnumEnabledStatus::OKAY, $disabledWaf->enabledStatus() );
+		$this->assertSame( EnumEnabledStatus::OKAY, ( new FileEditingBlock() )->enabledStatus() );
+		$this->assertSame( EnumEnabledStatus::OFF, ( new UsernameFishingBlock() )->enabledStatus() );
 	}
 
 	public function test_anonymous_rest_api_reason_is_shown_on_its_switch() :void {
@@ -514,27 +609,35 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 	 * the setting itself is off, or both. The reason always sits on the component's own setting.
 	 */
 	public function test_password_settings_say_which_switch_stops_them_working() :void {
+		// With policies off a setting is only said: the Password Policies component raises them being off, once. With
+		// them on, pwned passwords allowed is Important, while no minimum strength is how policies start, so only said.
 		$cases = [
 			'pass_prevent_pwned' => [
 				fn() => new PwnedPasswords(),
 				[ 'pass_prevent_pwned' => 'N' ],
 				[ 'pass_prevent_pwned' => 'Y' ],
+				EnumEnabledStatus::OKAY,
 			],
 			'pass_min_strength'  => [
 				fn() => new PasswordStrength(),
 				[ 'pass_min_strength' => 2 ],
 				[ 'pass_min_strength' => 4 ],
+				EnumEnabledStatus::OFF,
 			],
 		];
 
-		foreach ( $cases as $optionKey => [ $build, $settingOff, $settingOn ] ) {
+		foreach ( $cases as $optionKey => [ $build, $settingOff, $settingOn, $levelWithPoliciesOn ] ) {
 			$explanations = [];
-			foreach ( [ [ $settingOff, true ], [ $settingOn, false ], [ $settingOff, false ] ] as [ $opts, $policiesOn ] ) {
+			foreach ( [
+				[ $settingOff, true, $levelWithPoliciesOn ],
+				[ $settingOn, false, EnumEnabledStatus::OFF ],
+				[ $settingOff, false, EnumEnabledStatus::OFF ],
+			] as [ $opts, $policiesOn, $level ] ) {
 				$this->installController( $opts, [
 					'opts_lookup' => $this->buildOptsLookupStub( [ 'isPassPoliciesEnabled' => $policiesOn ] ),
 				] );
 				$row = $this->firstConfigureRow( $build() );
-				$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ], $optionKey );
+				$this->assertSame( $level, $row[ 'enabled_status' ], $optionKey );
 				$this->assertCount( 1, $row[ 'explanations' ], $optionKey );
 				$this->assertSame( $optionKey, $this->fixedBy( $row[ 'explanations' ][ 0 ] ), $optionKey );
 				$explanations[] = $row[ 'explanations' ][ 0 ];
@@ -552,14 +655,25 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			'track_404'            => 'disabled',
 			'track_linkcheese'     => 'disabled',
 			'track_invalidscript'  => 'disabled',
-			'track_useragent'      => 'block',
 		] );
 
 		$component = new BotActions();
 		$row = $this->firstConfigureRow( $component );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		// With a main penalty on, which others are on is tuning: each is said, none is raised.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 6, $row[ 'explanations' ] ?? [] );
+
+		$this->installController( [
+			'track_logininvalid'   => 'disabled',
+			'track_loginfailed'    => 'disabled',
+			'track_xmlrpc'         => 'disabled',
+			'track_fakewebcrawler' => 'block',
+			'track_404'            => 'block',
+			'track_linkcheese'     => 'block',
+			'track_invalidscript'  => 'block',
+		] );
+		$this->assertSame( EnumEnabledStatus::OKAY, $this->firstConfigureRow( new BotActions() )[ 'enabled_status' ] );
 	}
 
 	public function test_bot_actions_say_offenses_do_nothing_while_the_offense_limit_is_zero() :void {
@@ -571,7 +685,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			'track_404'            => 'block',
 			'track_linkcheese'     => 'block',
 			'track_invalidscript'  => 'block',
-			'track_useragent'      => 'block',
 		];
 		$this->installController( $signals );
 		$this->assertSame( EnumEnabledStatus::GOOD, $this->firstConfigureRow( new BotActions() )[ 'enabled_status' ] );
@@ -579,7 +692,8 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$this->installController( $signals, [ 'opts_lookup' => $this->buildOptsLookupStub( [ 'enabledIpAutoBlock' => false ] ) ] );
 		$row = $this->firstConfigureRow( new BotActions() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+		// Said here, raised by automatic IP blocking being off.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
 		$this->assertSame( [ 'Responses that record an offense have no effect while the offense limit is 0.' ], $row[ 'explanations' ] );
 	}
 
@@ -591,20 +705,104 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			"Contact forms aren't protected from bots because silentCAPTCHA is off: its minimum score is 0.",
 			$row[ 'explanations' ]
 		);
-		// Configure shows a form integration that isn't working as a warning.
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+		// Not in effect, and not raised here: silentCAPTCHA being off is raised as Critical by its own topic.
+		$this->assertSame( EnumEnabledStatus::OFF, $row[ 'enabled_status' ] );
 	}
 
 	public function test_file_scanning_says_plugin_and_theme_scans_need_a_temporary_folder() :void {
+		$folderReason = "Plugin and theme files can't be scanned because Shield couldn't create a temporary folder.";
+
+		// Only core files are scanned, so nothing needs the folder.
 		$this->installController( [], [
-			'scans' => $this->buildScansComponent( [ 'afsEnabled' => true ] ),
+			'scans' => $this->buildScansComponent( [ 'afsEnabled' => true, 'fileScanAreas' => [ 'wp' ], 'wpCoreEnabled' => true ] ),
 		], null, false );
 		$row = $this->firstConfigureRow( new FileScanning() );
+		$this->assertNotContains( $folderReason, $row[ 'explanations' ] );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
 
-		$this->assertContains(
-			"Plugin and theme files can't be scanned because Shield couldn't create a temporary folder.",
-			$row[ 'explanations' ]
-		);
+		// Plugins are chosen, but without the folder Shield reads plugin scanning as off: it's the choice that counts.
+		$this->installController( [], [
+			'scans' => $this->buildScansComponent( [
+				'afsEnabled'     => true,
+				'fileScanAreas'  => [ 'wp', 'plugins' ],
+				'wpCoreEnabled'  => true,
+				'pluginsEnabled' => false,
+			] ),
+		], null, false );
+		$row = $this->firstConfigureRow( new FileScanning() );
+		$this->assertContains( $folderReason, $row[ 'explanations' ] );
+		// A failure, not a choice, so it's Important where unscanned areas otherwise aren't raised.
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+	}
+
+	/**
+	 * Scanning without any of the main areas still scans something, so it's Important; scanning nothing is Critical.
+	 */
+	public function test_file_scanning_without_the_main_areas_is_important_and_scanning_nothing_is_critical() :void {
+		$this->installController( [], [
+			'scans' => $this->buildScansComponent( [ 'afsEnabled' => true, 'fileScanAreas' => [ 'wpcontent' ], 'wpContentEnabled' => true ] ),
+		] );
+		$this->assertSame( EnumEnabledStatus::OKAY, $this->firstConfigureRow( new FileScanning() )[ 'enabled_status' ] );
+
+		$this->installController( [], [
+			'scans' => $this->buildScansComponent( [ 'afsEnabled' => true, 'fileScanAreas' => [] ] ),
+		] );
+		$this->assertSame( EnumEnabledStatus::BAD, $this->firstConfigureRow( new FileScanning() )[ 'enabled_status' ] );
+	}
+
+	/**
+	 * Files chosen to lock, but none of them can be found: as good as nothing locked. With another file lockable,
+	 * a missing one is only said.
+	 */
+	public function test_file_locker_with_no_lockable_file_chosen_is_important() :void {
+		$this->installController( [], [
+			'file_locker' => new class {
+				public function getFilesToLock() :array {
+					return [ 'root_htaccess' ];
+				}
+
+				public function lastCipherCheckFoundNone() :bool {
+					return false;
+				}
+			},
+		] );
+		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment( true, [ 'root_htaccess' ] ) );
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+		// The missing file is the reason raised; wp-config.php not being locked is only said.
+		$severities = \array_map( fn( string $text ) :string => ComponentBase::explanationSeverity( $text, $row[ 'enabled_status' ] ), $row[ 'explanations' ] );
+		$this->assertSame( [ 'info', 'warning' ], \array_values( \array_unique( $severities ) ) );
+		$missing = $row[ 'explanations' ][ \array_search( 'warning', $severities, true ) ];
+
+		$this->installController( [], [
+			'file_locker' => new class {
+				public function getFilesToLock() :array {
+					return [ 'wpconfig', 'root_htaccess' ];
+				}
+
+				public function lastCipherCheckFoundNone() :bool {
+					return false;
+				}
+			},
+		] );
+		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment( true, [ 'root_htaccess' ] ) );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
+		$this->assertContains( $missing, $row[ 'explanations' ] );
+
+		// Assessed again with nothing lockable, the same reason is raised: the latest assessment wins, though the
+		// one before marked it only said.
+		$this->installController( [], [
+			'file_locker' => new class {
+				public function getFilesToLock() :array {
+					return [ 'root_htaccess' ];
+				}
+
+				public function lastCipherCheckFoundNone() :bool {
+					return false;
+				}
+			},
+		] );
+		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment( true, [ 'root_htaccess' ] ) );
+		$this->assertSame( 'warning', ComponentBase::explanationSeverity( $missing, $row[ 'enabled_status' ] ) );
 	}
 
 	public function test_file_locker_says_why_it_cannot_work_on_this_site() :void {
@@ -631,14 +829,21 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		] );
 		$row = $this->firstConfigureRow( $this->fileLockerForEnvironment() );
 
-		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] );
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
 		$this->assertSame( [
 			"File Locker can't work because the last check found no encryption cipher it can use. It needs the PHP OpenSSL extension and a cipher it supports.",
 			"File Locker can't work because this site can't connect to shieldnet API.",
 		], $row[ 'explanations' ] );
+		// Choosing files doesn't put these right, so they're recorded as put right by no setting, not left unstated:
+		// otherwise a panel would show them beside the file choice, File Locker's only setting.
+		$fixLookup = ComponentBase::explanationFixLookup();
+		foreach ( $row[ 'explanations' ] as $explanation ) {
+			$this->assertArrayHasKey( $explanation, $fixLookup );
+			$this->assertSame( '', $fixLookup[ $explanation ] );
+		}
 	}
 
-	public function test_silentcaptcha_uses_warning_for_low_thresholds() :void {
+	public function test_silentcaptcha_only_says_low_thresholds() :void {
 		$this->installController(
 			[ 'antibot_minimum' => 20 ],
 			[
@@ -652,7 +857,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new SilentCaptcha() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 2, $row[ 'explanations' ] ?? [] );
 	}
 
@@ -709,6 +914,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 	}
 
 	public function test_login_protection_uses_secondary_gaps_as_warning_once_login_is_protected() :void {
+		$this->capsGranted = [ 'canThirdPartyScanUsers' ];
 		$this->installController(
 			[
 				'bot_protection_locations' => [ 'login' ],
@@ -724,6 +930,51 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
 		// Unprotected forms, cooldown and third-party forms: one explanation each.
 		$this->assertCount( 3, $row[ 'explanations' ] ?? [] );
+		// The cooldown is only said, even beside an Important reason.
+		$this->assertSame(
+			[ 'warning', 'info', 'warning' ],
+			\array_map( fn( string $text ) :string => ComponentBase::explanationSeverity( $text, $row[ 'enabled_status' ] ), $row[ 'explanations' ] )
+		);
+	}
+
+	/**
+	 * With the login form unprotected the topic is Critical, and that reason is too. A third-party form left
+	 * unprotected beside it stays Important.
+	 */
+	public function test_login_protection_keeps_each_reason_at_its_own_level() :void {
+		$this->capsGranted = [ 'canThirdPartyScanUsers' ];
+		$this->installController(
+			[ 'bot_protection_locations' => [ 'register' ], 'login_limit_interval' => 5 ],
+			[ 'forms_users' => $this->formsUsersStub( [ 'third_party_form' => FakeThirdPartyLoginForm::class ] ) ]
+		);
+
+		$row = $this->firstConfigureRow( new LoginProtectionForms() );
+
+		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] );
+		$this->assertSame(
+			[ 'critical', 'warning' ],
+			\array_map( fn( string $text ) :string => ComponentBase::explanationSeverity( $text, $row[ 'enabled_status' ] ), $row[ 'explanations' ] )
+		);
+	}
+
+	/**
+	 * Third-party login forms are protected only on a plan that includes them; without it they aren't raised.
+	 */
+	public function test_login_protection_says_nothing_of_third_party_forms_the_plan_cannot_protect() :void {
+		$this->installController(
+			[
+				'bot_protection_locations' => [ 'login', 'register', 'password' ],
+				'login_limit_interval'     => 5,
+			],
+			[
+				'forms_users' => $this->formsUsersStub( [ 'third_party_form' => FakeThirdPartyLoginForm::class ] ),
+			]
+		);
+
+		$row = $this->firstConfigureRow( new LoginProtectionForms() );
+
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] );
+		$this->assertSame( [], $row[ 'explanations' ] );
 	}
 
 	public function test_two_factor_general_row_uses_configure_status_path() :void {
@@ -733,8 +984,48 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_general' );
 
-		$this->assertSame( EnumEnabledStatus::BAD, $row[ 'enabled_status' ] ?? null );
+		// No method at all is Important, not Critical.
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
+	}
+
+	/**
+	 * Configure rates the two-factor topic from its method rows, not the general row, so having no method at all
+	 * is raised by the authenticator and passkey row. One working method anywhere, email included, isn't raised.
+	 */
+	public function test_two_factor_methods_row_raises_having_no_method_at_all() :void {
+		$this->installController();
+		$row = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_otp_passkeys' );
+		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] );
+		$this->assertSame(
+			$this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_general' )[ 'explanations' ][ 0 ],
+			$row[ 'explanations' ][ 0 ]
+		);
+		// With nothing working, setting up email is one way to fix it, so it's raised with the rest.
+		$this->assertSame( EnumEnabledStatus::OKAY, $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_email' )[ 'enabled_status' ] );
+		// The other way is an authenticator app. Yubikey and passkeys switched off aren't put forward.
+		$fixedBy = \array_map(
+			static fn( string $explanation ) :string => TwoFactorAuth::explanationFixLookup()[ \trim( $explanation ) ] ?? '',
+			$row[ 'explanations' ]
+		);
+		$this->assertContains( 'enable_google_authenticator', $fixedBy );
+		$this->assertNotContains( 'enable_yubikey', $fixedBy );
+		$this->assertNotContains( 'enable_passkeys', $fixedBy );
+	}
+
+	/**
+	 * Switching on Yubikey is a method chosen, even before its credentials are in, so having none isn't raised.
+	 * Passkeys on a server that can't use them are covered by TwoFactorMethodFactsTest.
+	 */
+	public function test_two_factor_is_not_raised_once_yubikey_is_switched_on() :void {
+		$this->installController( [ 'enable_yubikey' => 'Y' ] );
+		foreach ( [ 'two_factor_general', 'two_factor_email', 'two_factor_otp_passkeys' ] as $rowKey ) {
+			$this->assertNotSame(
+				EnumEnabledStatus::OKAY,
+				$this->findConfigureRowByKey( new TwoFactorAuth(), $rowKey )[ 'enabled_status' ] ?? null,
+				$rowKey
+			);
+		}
 	}
 
 	public function test_two_factor_email_row_requires_end_to_end_usability() :void {
@@ -748,21 +1039,77 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$generalRow = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_general' );
 		$otpRow = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_otp_passkeys' );
 
+		// Email works, so neither one method nor the apps and passkeys being off is raised.
 		$this->assertSame( EnumEnabledStatus::GOOD, $emailRow[ 'enabled_status' ] ?? null );
-		$this->assertSame( EnumEnabledStatus::OKAY, $generalRow[ 'enabled_status' ] ?? null );
-		$this->assertSame( EnumEnabledStatus::OKAY, $otpRow[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::GOOD, $generalRow[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::OFF, $otpRow[ 'enabled_status' ] ?? null );
 	}
 
-	public function test_two_factor_email_row_warns_when_email_delivery_is_unverified() :void {
+	public function test_two_factor_email_row_is_off_while_email_delivery_is_unverified() :void {
 		$this->installController( [
 			'enable_email_authentication' => 'Y',
 			'email_can_send_verified_at'  => 0,
 			'email_any_user_set'          => 'Y',
+			'enable_google_authenticator' => 'Y',
 		] );
 
 		$row = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_email' );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		// Another method works, so email not being in effect isn't raised.
+		$this->assertSame( EnumEnabledStatus::OFF, $row[ 'enabled_status' ] ?? null );
+		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
+	}
+
+	public function test_two_factor_rows_do_not_count_a_method_that_login_no_longer_offers() :void {
+		$this->installController( [
+			'enable_email_authentication' => 'Y',
+			'email_can_send_verified_at'  => 12345,
+			'email_any_user_set'          => 'Y',
+			'enable_google_authenticator' => 'Y',
+		], [
+			'mfa' => new class {
+				public function collateMfaProviderClasses() :array {
+					return [ GoogleAuth::class ];
+				}
+
+				public function isProviderOffered( string $provider ) :bool {
+					return $provider === GoogleAuth::class;
+				}
+			},
+		] );
+
+		$emailRow = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_email' );
+		$generalRow = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_general' );
+
+		// Email is on and delivery is verified, but login doesn't offer it, so it isn't in effect and only one
+		// method is usable. One is enough not to raise.
+		$this->assertSame( EnumEnabledStatus::OFF, $emailRow[ 'enabled_status' ] ?? null );
+		$this->assertCount( 1, $emailRow[ 'explanations' ] ?? [] );
+		$this->assertSame( EnumEnabledStatus::GOOD, $generalRow[ 'enabled_status' ] ?? null );
+	}
+
+	public function test_two_factor_otp_row_says_when_a_method_is_taken_out_even_while_another_works() :void {
+		// Yubikey is switched on but incomplete, and taken out as well: being taken out is what's said, as in the
+		// admin two-factor drawer.
+		$this->installController( [
+			'enable_google_authenticator' => 'Y',
+			'enable_yubikey'              => 'Y',
+		], [
+			'mfa' => new class {
+				public function collateMfaProviderClasses() :array {
+					return [ GoogleAuth::class ];
+				}
+
+				public function isProviderOffered( string $provider ) :bool {
+					return $provider === GoogleAuth::class;
+				}
+			},
+		] );
+
+		$row = $this->findConfigureRowByKey( new TwoFactorAuth(), 'two_factor_otp_passkeys' );
+
+		// Said, not raised: the authenticator app still works.
+		$this->assertSame( EnumEnabledStatus::GOOD, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
 	}
 
@@ -896,7 +1243,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		);
 	}
 
-	public function test_inactive_users_row_warns_when_only_manual_suspension_is_available() :void {
+	public function test_inactive_users_row_is_off_when_only_manual_suspension_is_available() :void {
 		$this->installController(
 			[],
 			[
@@ -918,7 +1265,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new InactiveUsers() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::OFF, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
 	}
 
@@ -950,7 +1297,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 		$row = $this->firstConfigureRow( new InactiveUsers() );
 
-		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
+		$this->assertSame( EnumEnabledStatus::OFF, $row[ 'enabled_status' ] ?? null );
 		$this->assertCount( 2, $row[ 'explanations' ] ?? [] );
 		$this->assertSame(
 			[ 'auto_idle_days', 'auto_password' ],
@@ -1022,9 +1369,15 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 				return 'bi bi-'.$icon;
 			}
 		};
-		$controller->caps = new class {
+		$controller->caps = new class( $this->capsGranted ) {
+			private array $granted;
+
+			public function __construct( array $granted ) {
+				$this->granted = $granted;
+			}
+
 			public function __call( string $name, array $arguments ) :bool {
-				return false;
+				return \in_array( $name, $this->granted, true );
 			}
 		};
 		$controller->cfg = (object)[
@@ -1033,11 +1386,14 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 				'sections' => [],
 			],
 		];
-		$controller->opts = new class( $optValues ) {
+		$controller->opts = new class( $optValues, $this->optionsOutsidePlan ) {
 			private array $values;
 
-			public function __construct( array $values ) {
+			private array $outsidePlan;
+
+			public function __construct( array $values, array $outsidePlan ) {
 				$this->values = $values;
+				$this->outsidePlan = $outsidePlan;
 			}
 
 			public function optGet( string $key ) {
@@ -1046,6 +1402,14 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 
 			public function optIs( string $key, $value ) :bool {
 				return $this->optGet( $key ) == $value;
+			}
+
+			public function optHasAccess( string $key ) :bool {
+				return !\in_array( $key, $this->outsidePlan, true );
+			}
+
+			public function optValueHasAccess( string $key, string $valueKey ) :bool {
+				return $this->optHasAccess( $key ) && !\in_array( $key.':'.$valueKey, $this->outsidePlan, true );
 			}
 		};
 		$controller->comps = (object)\array_merge(
@@ -1101,7 +1465,11 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 				},
 				'mfa' => new class {
 					public function collateMfaProviderClasses() :array {
-						return [ FakeEnabledMfaProvider::class, FakeEnabledMfaProvider::class ];
+						return [ Email::class, GoogleAuth::class, Yubikey::class, BackupCodes::class, Passkey::class ];
+					}
+
+					public function isProviderOffered( string $provider ) :bool {
+						return \in_array( $provider, $this->collateMfaProviderClasses(), true );
 					}
 				},
 				'zones' => new SecurityZonesCon(),
@@ -1408,12 +1776,5 @@ class FakeSpamForm {
 
 	public function getHandlerName() :string {
 		return 'Fake Spam Form';
-	}
-}
-
-class FakeEnabledMfaProvider {
-
-	public static function ProviderEnabled() :bool {
-		return true;
 	}
 }

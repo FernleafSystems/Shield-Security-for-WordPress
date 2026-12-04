@@ -82,6 +82,20 @@ class ConfigurationDeepLinkIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertArrayNotHasKey( 'configure_component_action_json', $payload[ 'render_data' ][ 'vars' ] );
 	}
 
+	/**
+	 * A link from an older version can name a row that's neither a topic nor a component any more. The goal opens as
+	 * it would with no row asked for.
+	 */
+	public function test_a_link_naming_a_row_that_no_longer_exists_opens_the_goal() :void {
+		$focus = $this->focusRequestFor( [
+			'nav'     => PluginNavs::NAV_ZONES,
+			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+			'zone'    => 'accounts',
+			'row_key' => 'two_factor_email',
+		] );
+		$this->assertSame( [], $focus );
+	}
+
 	private function queryOf( string $url ) :array {
 		\parse_str( (string)\parse_url( $url, \PHP_URL_QUERY ), $query );
 		return $query;

@@ -49,20 +49,20 @@ class PageToolLockdown extends PageModeLandingBase {
 				'activated_by_label'  => __( 'Turned on by', 'wp-simple-firewall' ),
 				'your_address_label'  => __( 'Your address', 'wp-simple-firewall' ),
 				'allowed'             => __( 'allowed', 'wp-simple-firewall' ),
-				'not_allowed'         => __( 'not on the bypass list', 'wp-simple-firewall' ),
+				'not_allowed'         => __( 'not on the whitelist', 'wp-simple-firewall' ),
 				'who_heading'         => __( 'Who still gets in', 'wp-simple-firewall' ),
 				/* translators: %s: an IP address */
 				'you_at'              => __( 'You, at %s', 'wp-simple-firewall' ),
-				'you_not_bypassed'    => __( "Not on the bypass list yet. Without it you'd be locked out too.", 'wp-simple-firewall' ),
-				'you_bypassed'        => __( "You're on the bypass list, so you keep your access.", 'wp-simple-firewall' ),
-				'you_added'           => __( 'Added for this lockdown. It comes off the bypass list again when lockdown ends.', 'wp-simple-firewall' ),
+				'you_not_bypassed'    => __( "Not on the whitelist yet. Without it you'd be locked out too.", 'wp-simple-firewall' ),
+				'you_bypassed'        => __( "You're on the whitelist, so you keep your access.", 'wp-simple-firewall' ),
+				'you_added'           => __( 'Added for this lockdown. It comes off the whitelist again when lockdown ends.', 'wp-simple-firewall' ),
 				'add_my_ip'           => __( 'Add my IP', 'wp-simple-firewall' ),
-				'add_my_ip_label'     => __( 'Add my IP address to the bypass list for this lockdown', 'wp-simple-firewall' ),
+				'add_my_ip_label'     => __( 'Add my IP address to the whitelist for this lockdown', 'wp-simple-firewall' ),
 				'host_title'          => __( 'Your hosting server', 'wp-simple-firewall' ),
 				'host_desc'           => __( 'So scheduled tasks and backups keep running.', 'wp-simple-firewall' ),
 				/* translators: %s: how many IP addresses */
-				'bypass_title'        => _n( '%s other address on the bypass list', '%s other addresses on the bypass list', $othersBypassed, 'wp-simple-firewall' ),
-				'bypass_none'         => __( 'No other addresses on the bypass list', 'wp-simple-firewall' ),
+				'bypass_title'        => _n( '%s other address on the whitelist', '%s other addresses on the whitelist', $othersBypassed, 'wp-simple-firewall' ),
+				'bypass_none'         => __( 'No other addresses on the whitelist', 'wp-simple-firewall' ),
 				'bypass_desc'         => __( "Anyone you've already added in IP Rules.", 'wp-simple-firewall' ),
 				'bypass_review'       => __( 'Review list', 'wp-simple-firewall' ),
 				'everyone_title'      => __( 'Everyone else is blocked', 'wp-simple-firewall' ),
@@ -84,8 +84,9 @@ class PageToolLockdown extends PageModeLandingBase {
 				'pro_note'            => __( 'Site Lockdown needs a Pro plan.', 'wp-simple-firewall' ),
 				'compare_plans'       => __( 'Compare plans', 'wp-simple-firewall' ),
 				'security_admin_html' => sprintf(
-					__( 'To stop other admins using this page, turn on %s.', 'wp-simple-firewall' ),
-					sprintf( '<a href="%s">%s</a>', esc_url( $con->plugin_urls->configureHome( 'control' ) ), __( 'Security Admin', 'wp-simple-firewall' ) )
+					/* translators: %s: link to the Security Admin settings */
+					esc_html__( 'To stop other admins using this page, turn on %s.', 'wp-simple-firewall' ),
+					sprintf( '<a href="%s">%s</a>', esc_url( $con->plugin_urls->configureHome( 'control' ) ), esc_html__( 'Security Admin', 'wp-simple-firewall' ) )
 				),
 			],
 			'flags'   => [
@@ -116,7 +117,7 @@ class PageToolLockdown extends PageModeLandingBase {
 	}
 
 	protected function getLandingSubtitle() :string {
-		return __( 'Block all access to the site except from IPs on the bypass/white list.', 'wp-simple-firewall' );
+		return __( 'Block all access to the site except from IPs on the whitelist.', 'wp-simple-firewall' );
 	}
 
 	protected function getLandingIcon() :string {

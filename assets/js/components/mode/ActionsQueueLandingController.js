@@ -307,6 +307,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 
 		this.updateOperatorRootStep( landingRefresh.root_step_json );
 		this.updateSidebarCounts( landingRefresh );
+		this.updateAdminBarCounts( landingRefresh.admin_bar_counters_html, landingRefresh.admin_bar_scan_counts );
 
 		if ( landingRefresh.has_drilldown_content === false ) {
 			const drilldown = this.rootEl.querySelector( '[data-actions-queue-section="drilldown"]' );
@@ -336,8 +337,8 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 	}
 
 	/**
-	 * The sidebar's Actions Queue item shows the queue's counts and colour; they follow the queue as it changes.
-	 * @param {{nav_status:string,nav_badges_html:string}} landingRefresh
+	 * The sidebar's Actions Queue item shows the queue's counts, icon and colour; they follow the queue as it changes.
+	 * @param {{nav_status:string,nav_icon_class:string,nav_badges_html:string}} landingRefresh
 	 */
 	updateSidebarCounts( landingRefresh ) {
 		const item = document.querySelector( '#NavSideBar a[data-mode="actions"]' );
@@ -345,26 +346,54 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 			return;
 		}
 		item.dataset.queueStatus = landingRefresh.nav_status;
+		const icon = item.querySelector( '.mode-icon > i' );
+		if ( icon ) {
+			icon.className = landingRefresh.nav_icon_class;
+		}
 		item.querySelector( '.mode-badges' )?.remove();
 		item.querySelector( '.mode-label' ).insertAdjacentHTML( 'afterend', landingRefresh.nav_badges_html );
 	}
 
 	/**
-	 * Which landing sections and folded boxes were open, and which tab was chosen.
+	 * The admin bar beside the plugin's name shows the sidebar's counts, so they change together. Its menu of scan
+	 * results counts each kind of finding as the queue does; a kind with nothing left goes from the menu, as it would
+	 * on the next page.
+	 * @param {string} countersHtml
+	 * @param {Object<string,string>} scanCounts
+	 */
+	updateAdminBarCounts( countersHtml, scanCounts ) {
+		const counters = document.querySelector( '#wpadminbar [data-shield-attention-counters="1"]' );
+		if ( counters !== null ) {
+			counters.insertAdjacentHTML( 'afterend', countersHtml );
+			counters.remove();
+		}
+		for ( const [ key, label ] of Object.entries( scanCounts ) ) {
+			const counter = document.querySelector( `#wpadminbar [data-shield-scan-count="${key}"]` );
+			if ( counter !== null ) {
+				counter.querySelector( 'span' ).textContent = label;
+				counter.closest( 'li' ).style.display = label === '0' ? 'none' : '';
+			}
+		}
+	}
+
+	/**
+	 * Which landing sections and folded boxes were open, which boxes were folded, and which tab was chosen.
 	 * @param {Element} container
-	 * @return {{open:string[],tab:string,boxes:string[]}}
+	 * @return {{open:string[],tab:string,boxes:string[],closedBoxes:string[]}}
 	 */
 	captureSectionsState( container ) {
 		const sectionKey = ( el ) => {
 			const section = el.closest( '[data-actions-queue-section-key]' );
 			return section instanceof HTMLElement ? section.dataset.actionsQueueSectionKey || '' : '';
 		};
+		const boxKeys = ( expanded ) => [ ...container.querySelectorAll( `[data-actions-queue-box-toggle][aria-expanded="${expanded}"]` ) ]
+		.map( ( toggle ) => toggle instanceof HTMLElement ? toggle.dataset.actionsQueueBoxToggle || '' : '' );
 		const tab = container.querySelector( '[data-actions-queue-tab][aria-selected="true"]' );
 		return {
 			open: [ ...container.querySelectorAll( '[data-actions-queue-section-toggle="1"][aria-expanded="true"]' ) ].map( sectionKey ),
 			tab: tab instanceof HTMLElement ? tab.dataset.actionsQueueTab || '' : '',
-			boxes: [ ...container.querySelectorAll( '[data-actions-queue-box-toggle][aria-expanded="true"]' ) ]
-			.map( ( toggle ) => toggle instanceof HTMLElement ? toggle.dataset.actionsQueueBoxToggle || '' : '' ),
+			boxes: boxKeys( 'true' ),
+			closedBoxes: boxKeys( 'false' ),
 		};
 	}
 
@@ -373,7 +402,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 	 * action emptied stays open, showing that nothing is left in it. If none of the open sections is left, as
 	 * Passing and Not covered can go, the landing stays as rendered.
 	 * @param {Element} container
-	 * @param {{open:string[],tab:string,boxes:string[]}} state
+	 * @param {{open:string[],tab:string,boxes:string[],closedBoxes:string[]}} state
 	 */
 	restoreSectionsState( container, state ) {
 		const root = container.querySelector( '[data-actions-queue-sections="1"]' );
@@ -399,11 +428,14 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 			} );
 		}
 
+		// A box stays as it was left: open, or folded even where it starts open.
 		root.querySelectorAll( '[data-actions-queue-box-toggle]' ).forEach( ( toggle ) => {
-			if ( toggle instanceof HTMLElement && state.boxes.includes( toggle.dataset.actionsQueueBoxToggle || '' ) ) {
-				toggle.setAttribute( 'aria-expanded', 'true' );
+			const key = toggle instanceof HTMLElement ? toggle.dataset.actionsQueueBoxToggle || '' : '';
+			const isOpen = state.boxes.includes( key ) ? true : ( state.closedBoxes.includes( key ) ? false : null );
+			if ( isOpen !== null ) {
+				toggle.setAttribute( 'aria-expanded', String( isOpen ) );
 				const body = document.getElementById( toggle.getAttribute( 'aria-controls' ) || '' );
-				body !== null && ( body.hidden = false );
+				body !== null && ( body.hidden = !isOpen );
 			}
 		} );
 

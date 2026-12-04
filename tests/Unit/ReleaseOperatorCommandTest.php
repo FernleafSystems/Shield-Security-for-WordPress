@@ -8,6 +8,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\RecordingProcessR
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\QuestionHelper;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Filesystem\Path;
@@ -366,6 +368,47 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		$this->assertSame( [], $runner->calls );
 	}
 
+	public function testEnterAtConfirmationRunsTheCommand() :void {
+		$root = $this->projectRoot();
+		$runner = new RecordingProcessRunner();
+
+		$this->assertSame( Command::SUCCESS, $this->execute( new ReleaseOperatorCommand( 'operator:build-zip', 'build-zip', $root, $runner ), [ '' ] ) );
+		$this->assertCount( 1, $runner->calls );
+		$this->assertSame( [ 'composer', 'build-zip' ], $runner->calls[ 0 ][ 'command' ] );
+	}
+
+	public function testNonInteractiveRunDeclinesWithoutRunningProcess() :void {
+		$root = $this->projectRoot();
+		$runner = RecordingProcessRunner::strict( [] );
+
+		$this->assertSame( Command::SUCCESS, $this->execute(
+			new ReleaseOperatorCommand( 'operator:build-zip', 'build-zip', $root, $runner ), [], [ 'interactive' => false ]
+		) );
+		$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
+		$this->assertSame( [], $runner->calls );
+	}
+
+	public function testPipedAnswersThatEndBeforeConfirmationDeclineWithoutRunningProcess() :void {
+		$target = $this->createTrackedTempDir( 'shield-svn-target-' );
+		// The last answer with and without its newline: without one, the stream has already ended at the confirmation.
+		foreach ( [ $target."\n", $target ] as $piped ) {
+			$root = $this->projectRoot();
+			$runner = RecordingProcessRunner::strict( [] );
+			$stream = \fopen( 'php://memory', 'r+' );
+			\fwrite( $stream, $piped );
+			\rewind( $stream );
+			$input = new ArrayInput( [] );
+			$input->setStream( $stream );
+
+			$command = new ReleaseOperatorCommand( 'operator:package-svn', 'package-svn', $root, $runner );
+			$command->setHelperSet( new HelperSet( [ new QuestionHelper() ] ) );
+
+			$this->assertSame( Command::SUCCESS, $command->run( $input, new BufferedOutput() ) );
+			$this->assertFileDoesNotExist( $root.'/tmp/operator-state.json' );
+			$this->assertSame( [], $runner->calls );
+		}
+	}
+
 	public function testInteractiveCancelDoesNotWriteStateOrRunProcess() :void {
 		$root = $this->projectRoot();
 		$runner = RecordingProcessRunner::strict( [] );
@@ -395,11 +438,11 @@ class ReleaseOperatorCommandTest extends BaseUnitTest {
 		];
 	}
 
-	private function execute( ReleaseOperatorCommand $command, array $answers ) :int {
+	private function execute( ReleaseOperatorCommand $command, array $answers, array $options = [] ) :int {
 		$command->setHelperSet( new HelperSet( [ new QuestionHelper() ] ) );
 		$tester = new CommandTester( $command );
 		$tester->setInputs( $answers );
-		$exitCode = $tester->execute( [] );
+		$exitCode = $tester->execute( [], $options );
 		return $exitCode;
 	}
 

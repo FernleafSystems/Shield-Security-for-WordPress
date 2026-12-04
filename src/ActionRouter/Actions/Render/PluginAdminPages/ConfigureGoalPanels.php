@@ -223,25 +223,22 @@ class ConfigureGoalPanels {
 						'blocks' => [
 							[
 								'items' => [
+									// Every password rule is applied only while password policies are on.
 									[
 										'key'      => 'enable_password_policies',
 										'control'  => 'toggle',
 										'children' => [
 											[ 'key' => 'pass_min_strength', 'control' => 'slider' ],
 											[ 'key' => 'pass_force_existing', 'control' => 'toggle' ],
-										],
-									],
-								],
-							],
-							[ 'items' => [ [ 'key' => 'pass_prevent_pwned', 'control' => 'toggle' ] ] ],
-							[
-								'items' => [
-									[
-										'key'      => 'pass_expire',
-										'control'  => 'slider',
-										'stops'    => [ 0, 30, 60, 90, 180, 365 ],
-										'children' => [
-											[ 'key' => 'auto_password', 'control' => 'toggle' ],
+											[ 'key' => 'pass_prevent_pwned', 'control' => 'toggle' ],
+											[
+												'key'      => 'pass_expire',
+												'control'  => 'slider',
+												'stops'    => [ 0, 30, 60, 90, 180, 365 ],
+												'children' => [
+													[ 'key' => 'auto_password', 'control' => 'toggle' ],
+												],
+											],
 										],
 									],
 								],
@@ -368,7 +365,6 @@ class ConfigureGoalPanels {
 									[ 'key' => 'track_fakewebcrawler', 'control' => 'slider' ],
 									[ 'key' => 'track_linkcheese', 'control' => 'slider' ],
 									[ 'key' => 'track_invalidscript', 'control' => 'slider' ],
-									[ 'key' => 'track_useragent', 'control' => 'slider' ],
 								],
 							],
 						],
@@ -453,20 +449,16 @@ class ConfigureGoalPanels {
 									],
 								],
 							],
+							[ 'items' => [ [ 'key' => 'scan_frequency', 'control' => 'slider' ] ] ],
 						],
 						'more'   => [
 							[ 'key' => 'scan_path_exclusions', 'control' => 'field' ],
 						],
 					],
-					'scan_schedule'   => [
-						'icon'   => 'calendar-check',
-						'blocks' => [
-							[ 'items' => [ [ 'key' => 'scan_frequency', 'control' => 'slider' ] ] ],
-						],
-					],
 					'vulnerabilities' => [
 						'icon'   => 'exclamation-triangle',
 						'blocks' => [
+							[ 'items' => [ [ 'key' => 'enabled_scan_apc', 'control' => 'toggle' ] ] ],
 							[
 								'items' => [
 									[
@@ -479,7 +471,6 @@ class ConfigureGoalPanels {
 									[ 'key' => 'update_delay', 'control' => 'slider', 'stops' => [ 0, 1, 2, 3, 5, 7 ] ],
 								],
 							],
-							[ 'items' => [ [ 'key' => 'enabled_scan_apc', 'control' => 'toggle' ] ] ],
 						],
 					],
 					'file_locker'     => [
@@ -728,7 +719,7 @@ class ConfigureGoalPanels {
 				'suspensions'     => [ 'label' => __( 'Suspended accounts', 'wp-simple-firewall' ), 'summary' => __( 'Suspend accounts that are no longer used.', 'wp-simple-firewall' ) ],
 				'login_forms'     => [ 'label' => __( 'Bot protection on forms', 'wp-simple-firewall' ), 'summary' => __( 'Which login and sign-up forms are checked for bots.', 'wp-simple-firewall' ) ],
 				'login_guards'    => [ 'label' => __( 'Password guessing', 'wp-simple-firewall' ), 'summary' => __( 'How Shield reacts to failed logins and username probing.', 'wp-simple-firewall' ) ],
-				'registration'    => [ 'label' => __( 'Fake sign-ups', 'wp-simple-firewall' ), 'summary' => __( 'Checks on the email address of new registrations.', 'wp-simple-firewall' ) ],
+				'registration'    => [ 'label' => __( 'Sign-up checks', 'wp-simple-firewall' ), 'summary' => __( 'Checks on the email address of new registrations.', 'wp-simple-firewall' ) ],
 				'firewall'        => [ 'label' => __( 'Firewall rules', 'wp-simple-firewall' ), 'summary' => __( 'Which kinds of malicious request are blocked.', 'wp-simple-firewall' ) ],
 				'ip_blocking'     => [ 'label' => __( 'Automatic IP blocking', 'wp-simple-firewall' ), 'summary' => __( 'When an IP address is blocked, and for how long.', 'wp-simple-firewall' ) ],
 				'bot_signals'     => [ 'label' => __( 'Bot signals', 'wp-simple-firewall' ), 'summary' => __( 'How hard Shield reacts to each sign of a bot.', 'wp-simple-firewall' ) ],
@@ -736,10 +727,9 @@ class ConfigureGoalPanels {
 				'crowdsec'        => [ 'label' => __( 'CrowdSec', 'wp-simple-firewall' ), 'summary' => __( 'The community blocklist of known bad IP addresses.', 'wp-simple-firewall' ) ],
 				'rate_limiting'   => [ 'label' => __( 'Rate limiting', 'wp-simple-firewall' ), 'summary' => __( 'How many requests one visitor can make.', 'wp-simple-firewall' ) ],
 				'apis'            => [ 'label' => __( 'XML-RPC and REST API', 'wp-simple-firewall' ), 'summary' => __( 'Access to the XML-RPC endpoint and the anonymous REST API.', 'wp-simple-firewall' ) ],
-				'file_scanning'   => [ 'label' => __( 'File scanning', 'wp-simple-firewall' ), 'summary' => __( 'Which files are scanned and repaired.', 'wp-simple-firewall' ) ],
-				'scan_schedule'   => [ 'label' => __( 'Scan schedule', 'wp-simple-firewall' ), 'summary' => __( 'How often scans run on their own.', 'wp-simple-firewall' ) ],
+				'file_scanning'   => [ 'label' => __( 'File scanning', 'wp-simple-firewall' ), 'summary' => __( 'Which files are scanned and repaired, and how often.', 'wp-simple-firewall' ) ],
 				'vulnerabilities' => [ 'label' => __( 'Vulnerable and abandoned plugins', 'wp-simple-firewall' ), 'summary' => __( 'Known vulnerabilities, automatic updates and abandoned plugins.', 'wp-simple-firewall' ) ],
-				'file_locker'     => [ 'label' => __( 'FileLocker', 'wp-simple-firewall' ), 'summary' => __( 'Critical files locked against changes.', 'wp-simple-firewall' ) ],
+				'file_locker'     => [ 'label' => __( 'Critical File Locker', 'wp-simple-firewall' ), 'summary' => __( 'Critical files locked against changes.', 'wp-simple-firewall' ) ],
 				'comment_spam'    => [ 'label' => __( 'Comment spam', 'wp-simple-firewall' ), 'summary' => __( 'Spam from bots and people, and who is trusted.', 'wp-simple-firewall' ) ],
 				'contact_forms'   => [ 'label' => __( 'Contact forms', 'wp-simple-firewall' ), 'summary' => __( 'Which form plugins are checked for spam.', 'wp-simple-firewall' ) ],
 				'file_editing'    => [ 'label' => __( 'Admin file editing', 'wp-simple-firewall' ), 'summary' => __( 'Editing code from the dashboard, and leftover WordPress files.', 'wp-simple-firewall' ) ],
@@ -797,6 +787,42 @@ class ConfigureGoalPanels {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The settings given, in panel order, with the switches they sit beneath and the settings beneath them. On its
+	 * own a setting would hide what it depends on, or what turning it on also applies.
+	 * @param list<string> $optionKeys
+	 * @return list<string>
+	 */
+	public static function withRelatedSettings( string $goalKey, string $topicKey, array $optionKeys ) :array {
+		$topic = self::panel( $goalKey, $topicKey );
+		if ( !\is_array( $topic ) ) {
+			return [];
+		}
+		$items = [];
+		foreach ( $topic[ 'blocks' ] as $block ) {
+			$items = \array_merge( $items, $block[ 'items' ] );
+		}
+		return self::relatedItemKeys( $items, $optionKeys, false );
+	}
+
+	/**
+	 * @param list<array<string,mixed>> $items
+	 * @param list<string>              $optionKeys
+	 * @return list<string>
+	 */
+	private static function relatedItemKeys( array $items, array $optionKeys, bool $isBeneathOne ) :array {
+		$keys = [];
+		foreach ( $items as $item ) {
+			$key = (string)$item[ 'key' ];
+			$isOne = $isBeneathOne || \in_array( $key, $optionKeys, true );
+			$beneath = self::relatedItemKeys( $item[ 'children' ] ?? [], $optionKeys, $isOne );
+			if ( $isOne || !empty( $beneath ) ) {
+				$keys = \array_merge( $keys, [ $key ], $beneath );
+			}
+		}
+		return $keys;
 	}
 
 	/**

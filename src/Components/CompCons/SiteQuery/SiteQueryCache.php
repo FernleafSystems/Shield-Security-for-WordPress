@@ -24,29 +24,49 @@ class SiteQueryCache {
 
 	/**
 	 * @template T
-	 * @param string        $key    names the entry
-	 * @param string        $source the input the value is worked out from
-	 * @param callable():T  $producer
+	 * @param string            $key    names the entry
+	 * @param callable():string $source the input the value is worked out from
+	 * @param callable():T      $producer
 	 * @return T
 	 */
-	public function remember( string $key, string $source, callable $producer ) {
-		$fingerprint = $this->fingerprint( $source );
+	public function remember( string $key, callable $source, callable $producer ) {
 		$entry = $this->entries()[ $key ] ?? null;
-		if ( $entry !== null && \hash_equals( $entry[ 'fingerprint' ], $fingerprint ) ) {
+		if ( $entry !== null && \hash_equals( $entry[ 'fingerprint' ], $this->fingerprint( $source() ) ) ) {
 			return $entry[ 'value' ];
 		}
+		return $this->refresh( $key, $source, $producer );
+	}
 
+	/**
+	 * Works the value out, whatever is kept, and keeps it, unless its input changed while it was being worked out.
+	 * Then it may be from before the change, and kept under the new input it would pass for after it, so it's only
+	 * used by this request and worked out again by the next.
+	 * @template T
+	 * @param callable():string $source
+	 * @param callable():T      $producer
+	 * @return T
+	 */
+	public function refresh( string $key, callable $source, callable $producer ) {
+		$input = $source();
 		$value = $producer();
-		$this->entries[ $key ] = [
-			'fingerprint' => $fingerprint,
-			'value'       => $value,
-		];
-		try {
-			\set_transient( $this->transientKey(), $this->entries, self::TTL );
-		}
-		catch ( \Throwable $e ) {
+		if ( $source() === $input ) {
+			$this->entries();
+			$this->entries[ $key ] = [
+				'fingerprint' => $this->fingerprint( $input ),
+				'value'       => $value,
+			];
+			try {
+				\set_transient( $this->transientKey(), $this->entries, self::TTL );
+			}
+			catch ( \Throwable $e ) {
+			}
 		}
 		return $value;
+	}
+
+	public function delete() :void {
+		$this->entries = null;
+		\delete_transient( $this->transientKey() );
 	}
 
 	/**

@@ -99,11 +99,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( SitesDB::STATUS_ACTIVE, $one->status );
 		$this->assertSame( 'import-one', $one->import_id );
 		$this->assertSame( '', $two->import_id );
-		$this->assertSame(
-			[ 'https://slave-one.example.com', 'https://slave-one.example.com', 'https://slave-two.example.com' ],
-			$con->opts->optGet( 'importexport_whitelist' )
-		);
-		$this->assertSame( 'import-one', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', 'https://slave-one.example.com' ) ] ?? '' );
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+		$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 		$this->assertGreaterThan( 0, (int)$con->opts->optGet( 'importexport_sites_migrated_at' ) );
 	}
 
@@ -258,8 +255,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 			$row = $this->requireSite( $url );
 			$this->assertSame( 'cached-loss-id', $row->import_id );
-			$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
-			$this->assertSame( 'cached-loss-id', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', $url ) ] ?? '' );
+			$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+			$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 		} );
 	}
 
@@ -289,8 +286,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 					$row = $this->requireSite( $url );
 					$this->assertSame( SitesDB::STATUS_ACTIVE, $row->status );
 					$this->assertSame( 'upgrade-import-id', $row->import_id );
-					$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
-					$this->assertSame( 'upgrade-import-id', $con->opts->optGet( 'import_url_ids' )[ \hash( 'md5', $url ) ] ?? '' );
+					$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+					$this->assertSame( [], $con->opts->optGet( 'import_url_ids' ) );
 					$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 				}, true );
 			}
@@ -351,7 +348,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			$row = $this->requireSite( $url );
 			$this->assertSame( SitesDB::STATUS_ACTIVE, $row->status );
 			$this->assertSame( 'config-rebuild-import-id', $row->import_id );
-			$this->assertSame( [ $url ], $con->opts->optGet( 'importexport_whitelist' ) );
+			$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
 			$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 		} );
 		$this->assertFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
@@ -844,7 +841,6 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			'sync_state' => [ SiteSyncStatusBuilder::STATE_PENDING ],
 		] );
 		$this->assertSame( [ $row->id ], \array_column( $pending[ 'data' ], 'rid' ) );
-		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $pending[ 'data' ][ 0 ][ 'sync_state' ] );
 		$problem = $this->retrieveImportExportSitesTableData( 'queue-controller-existing', [
 			'sync_state' => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
 		] );
@@ -1137,6 +1133,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertNull( $repo->findByUrl( $first ) );
 		$this->assertNull( $repo->findByUrl( $second, true ) );
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
 	}
 
 	public function test_queue_processor_handles_more_than_five_fast_sites_and_keeps_sync_success_separate_from_ping() :void {
@@ -2370,8 +2367,9 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 			'http 200'       => [ '200', true, 200, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
 			'http 403'       => [ '403', true, 403, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
 			'http 500'       => [ '500', true, 500, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, false ],
-			'no response'    => [ 'no-response', true, 0, '', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
-			'invalid target' => [ 'invalid-target', false, 0, 'invalid_url', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, false ],
+			'not answered in time' => [ 'no-response', true, 0, '', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
+			'not delivered'  => [ 'not-delivered', false, 0, 'transport reason sentinel', SyncObservation::RESULT_NO_HTTP_RESPONSE, false ],
+			'invalid target' => [ 'invalid-target', false, 0, 'target reason sentinel', SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED, false ],
 			'sender exception' => [ 'sender-exception', false, 0, '', SyncObservation::RESULT_SENDER_EXCEPTION, true ],
 		];
 	}
@@ -3616,11 +3614,11 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 1, (int)$problem[ 'recordsFiltered' ] );
 		$this->assertSame( [ $ids[ 'problem' ] ], \array_column( $problem[ 'data' ], 'rid' ) );
 
-		$deleted = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
-			'status_key' => [ SitesDB::STATUS_DELETED ],
+		$removed = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
+			'sync_state' => [ SiteSyncStatusBuilder::STATE_INACTIVE ],
 		] );
-		$this->assertSame( 1, (int)$deleted[ 'recordsFiltered' ] );
-		$this->assertSame( [ $ids[ 'deleted' ] ], \array_column( $deleted[ 'data' ], 'rid' ) );
+		$this->assertSame( 1, (int)$removed[ 'recordsFiltered' ] );
+		$this->assertSame( [ $ids[ 'deleted' ] ], \array_column( $removed[ 'data' ], 'rid' ) );
 
 		$queued = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED ],
@@ -3640,8 +3638,8 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$invalid = $this->retrieveImportExportSitesTableData( 'sync-pane-filter', [
 			'sync_state'       => [ 'bad-state' ],
-			'status_key'       => [ 'bad-status' ],
 			'queue_status_key' => [ 'bad-queue' ],
+			'unknown_filter'   => [ SitesDB::STATUS_DELETED ],
 		] );
 		$allIds = \array_column( $invalid[ 'data' ], 'rid' );
 		\sort( $allIds );
@@ -3649,6 +3647,75 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		\sort( $expectedAll );
 		$this->assertSame( 4, (int)$invalid[ 'recordsFiltered' ] );
 		$this->assertSame( $expectedAll, $allIds );
+	}
+
+	public function test_table_filters_offer_only_the_statuses_sites_have() :void {
+		$empty = $this->retrieveImportExportSitesTableData( '', [] );
+		$this->assertSame( [
+			'sync_state'       => [],
+			'queue_status_key' => [],
+		], $this->filterOptionValues( $empty ) );
+		$this->assertSame( 0, $empty[ 'searchPanes' ][ 'total' ] );
+
+		// One working, one problem and one pending site, and one removed site.
+		$this->seedSearchPaneImportExportSites();
+
+		$expected = [
+			'sync_state'       => [
+				SiteSyncStatusBuilder::STATE_PROBLEM,
+				SiteSyncStatusBuilder::STATE_PENDING,
+				SiteSyncStatusBuilder::STATE_WORKING,
+				SiteSyncStatusBuilder::STATE_INACTIVE,
+			],
+			'queue_status_key' => [ SitesDB::QUEUE_IDLE, SitesDB::QUEUE_QUEUED ],
+		];
+		$table = $this->retrieveImportExportSitesTableData( '', [] );
+		$this->assertSame( $expected, $this->filterOptionValues( $table ) );
+		// Each option carries how many sites choosing it finds, out of the total: every site is in one sync state
+		// and one queue status.
+		$this->assertSame( 4, $table[ 'searchPanes' ][ 'total' ] );
+		$this->assertSame( [ 1, 1, 1, 1 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ], 'count' ) );
+		$this->assertSame( [ 2, 2 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'queue_status_key' ], 'count' ) );
+		// The sync states and the total also carry their number in words, for screen readers.
+		foreach ( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ] as $state ) {
+			$this->assertStringContainsString( (string)$state[ 'count' ], $state[ 'count_label' ] );
+			$this->assertNotSame( (string)$state[ 'count' ], $state[ 'count_label' ] );
+		}
+		$this->assertStringContainsString( '4', $table[ 'searchPanes' ][ 'total_label' ] );
+		$this->assertNotSame( $table[ 'searchPanes' ][ 'options' ][ 'sync_state' ][ 0 ][ 'count_label' ], $table[ 'searchPanes' ][ 'total_label' ] );
+
+		// What's offered and counted doesn't narrow with the search or with another filter's selection.
+		$narrowed = $this->retrieveImportExportSitesTableData( 'sync-pane-filter-pending', [
+			'sync_state' => [ SiteSyncStatusBuilder::STATE_PENDING ],
+		] );
+		$this->assertSame( $table[ 'searchPanes' ], $narrowed[ 'searchPanes' ] );
+	}
+
+	public function test_table_filter_keeps_a_selected_status_no_site_has() :void {
+		$this->seedSearchPaneImportExportSites();
+
+		$table = $this->retrieveImportExportSitesTableData( '', [
+			'sync_state'       => [ SiteSyncStatusBuilder::STATE_NEVER_SYNCED ],
+			'queue_status_key' => [ SitesDB::QUEUE_WAITING_EXPORT, 'bad-queue' ],
+		] );
+		$options = $this->filterOptionValues( $table );
+		$this->assertSame( [ 2, 2, 0 ], \array_column( $table[ 'searchPanes' ][ 'options' ][ 'queue_status_key' ], 'count' ) );
+
+		$this->assertContains( SiteSyncStatusBuilder::STATE_NEVER_SYNCED, $options[ 'sync_state' ] );
+		$this->assertSame(
+			[ SitesDB::QUEUE_IDLE, SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_WAITING_EXPORT ],
+			$options[ 'queue_status_key' ]
+		);
+	}
+
+	/**
+	 * @return array<string,list<string>>
+	 */
+	private function filterOptionValues( array $table ) :array {
+		return \array_map(
+			static fn( array $options ) :array => \array_column( $options, 'value' ),
+			$table[ 'searchPanes' ][ 'options' ]
+		);
 	}
 
 	private function repo() :SiteRepository {

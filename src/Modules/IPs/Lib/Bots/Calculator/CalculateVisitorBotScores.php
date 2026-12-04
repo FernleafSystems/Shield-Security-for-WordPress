@@ -14,6 +14,16 @@ class CalculateVisitorBotScores {
 
 	private array $scores = [];
 
+	private ?BotSignalRecord $record = null;
+
+	/**
+	 * Scores these signals rather than retrieving the address's own, which stores them.
+	 */
+	public function setRecord( BotSignalRecord $record ) :self {
+		$this->record = $record;
+		return $this;
+	}
+
 	public function scores() :array {
 		$this->scores = ( new BuildScores() )
 			->setRecord( $this->loadRecord() )
@@ -34,6 +44,10 @@ class CalculateVisitorBotScores {
 	}
 
 	private function loadRecord() :BotSignalRecord {
+		if ( $this->record !== null ) {
+			return $this->record;
+		}
+
 		$ip = $this->getIP();
 		if ( empty( $ip ) ) {
 			$ip = self::con()->this_req->ip;

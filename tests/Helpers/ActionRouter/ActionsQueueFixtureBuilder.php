@@ -24,7 +24,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
  *   file_lock_ids:list<int>,
  *   malware_ids:list<int>,
  *   raw_option_stores:array<string,mixed>|null,
- *   cloaked_plugin_paths:list<string>
+ *   cloaked_plugin_paths:list<string>,
+ *   core_fixture_paths:list<string>
  * }
  * @phpstan-type ScenarioContract array{
  *   scenario:string,
@@ -67,6 +68,8 @@ class ActionsQueueFixtureBuilder {
 		'license_deactivated_at',
 		'ignored_maintenance_items',
 		'maintenance_alert_items',
+		'transgression_limit',
+		'enable_password_policies',
 	];
 
 	private const REQUIRED_DB_KEYS = [
@@ -143,9 +146,11 @@ class ActionsQueueFixtureBuilder {
 	}
 
 	/**
+	 * Undoes everything a seed did, as far as it can.
 	 * @phpstan-param FixtureState $state
+	 * @return list<string> the files and directories it created that couldn't be removed
 	 */
-	public function cleanup( array $state ) :void {
+	public function cleanup( array $state ) :array {
 		RuntimeTestState::ensureDb( self::REQUIRED_DB_KEYS );
 		$con = RuntimeTestState::controller();
 
@@ -180,7 +185,10 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::restoreOptions(
 			\is_array( $state[ 'options_snapshot' ] ?? null ) ? $state[ 'options_snapshot' ] : []
 		);
-		$this->removeCloakedPluginFixtureFiles( $state );
+		$leftoverPaths = \array_merge(
+			$this->removeCloakedPluginFixtureFiles( $state ),
+			$this->removeFixturePaths( \is_array( $state[ 'core_fixture_paths' ] ?? null ) ? $state[ 'core_fixture_paths' ] : [] )
+		);
 		if ( \is_array( $state[ 'raw_option_stores' ] ?? null ) ) {
 			( new RawOptionStoreSnapshot() )->restore( $state[ 'raw_option_stores' ], 'Actions Queue cloaked fixture' );
 		}
@@ -189,6 +197,8 @@ class ActionsQueueFixtureBuilder {
 		\delete_site_transient( 'update_plugins' );
 		\wp_set_current_user( 0 );
 		RuntimeTestState::controller()->this_req->is_security_admin = false;
+
+		return $leftoverPaths;
 	}
 
 	/**
@@ -225,6 +235,10 @@ class ActionsQueueFixtureBuilder {
 				return $this->seedAbandonedPlugins( $state );
 			case 'inactive_plugins':
 				return $this->seedInactivePlugins( $state );
+			case 'scan_counts':
+				return $this->seedScanCounts( $state );
+			case 'configuration':
+				return $this->seedConfiguration();
 			case 'scan_enablement':
 				$definition = $this->seedProUpsell( $state );
 				RuntimeTestState::applyPremiumCapabilities( [ 'scan_file_areas', 'scan_malware_local', 'scan_pluginsthemes_local', 'scan_vulnerabilities', 'scan_file_locker' ] );
@@ -397,7 +411,14 @@ class ActionsQueueFixtureBuilder {
 		);
 		$this->trackScanResult( $state, $themeTracked );
 
-		$corePathFragment = 'wp-includes/version.php';
+		// An unrecognised core finding is an extra file in a core folder. One of WordPress's own files can't stand in:
+		// loading the results settles a finding for an original core file as a clean rescan.
+		$corePathFragment = 'wp-includes/shield-browser-unrecognised-'.\wp_generate_uuid4().'.php';
+		$corePath = \path_join( ABSPATH, $corePathFragment );
+		if ( \file_put_contents( $corePath, "<?php\n" ) === false ) {
+			throw new \RuntimeException( 'Unable to create the unrecognised core file for the MAL{ai} fixture.' );
+		}
+		$state[ 'core_fixture_paths' ][] = $corePath;
 		$coreTracked = TestDataFactory::insertAfsFileScanResultTracked( $scanId, $corePathFragment, [
 			'is_in_core'      => 1,
 			'is_unrecognised' => 1,
@@ -846,14 +867,21 @@ class ActionsQueueFixtureBuilder {
 	}
 
 	/**
+	 * Configuration is left out, so whatever the test site's settings, the abandoned plugins are all that's critical.
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
 	private function seedAbandonedPlugins( array &$state ) :array {
-		RuntimeTestState::controller()->opts
-			->optSet( 'enabled_scan_apc', 'Y' )
-			->store();
-		RuntimeTestState::forcePersistOptions( [ 'enabled_scan_apc' => 'Y' ] );
+		$opts = RuntimeTestState::controller()->opts;
+		$values = [
+			'enabled_scan_apc'        => 'Y',
+			'maintenance_alert_items' => \array_values( \array_diff( $opts->optDefault( 'maintenance_alert_items' ), [ 'configuration' ] ) ),
+		];
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
 
 		$scanId = TestDataFactory::insertCompletedScan( 'apc' );
 		$this->trackId( $state, 'scan_ids', $scanId );
@@ -877,8 +905,39 @@ class ActionsQueueFixtureBuilder {
 	}
 
 	/**
+	 * Automatic IP blocking off, which Configure rates Critical, and password policies off, which it rates Important,
+	 * with every kind of to-do reported and none of it ignored.
+	 * @return ScenarioDefinition
+	 */
+	private function seedConfiguration() :array {
+		$opts = RuntimeTestState::controller()->opts;
+		$values = [
+			'transgression_limit'       => 0,
+			'enable_password_policies'  => 'N',
+			'maintenance_alert_items'   => $opts->optDefault( 'maintenance_alert_items' ),
+			'ignored_maintenance_items' => [],
+		];
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
+
+		return [
+			'scenario'                    => 'configuration',
+			'target_group_key'            => 'maintenance_configuration',
+			'expected_detail_shell'       => 'maintenance',
+			'expected_lazy_panel'         => false,
+			'expected_interactivity'      => false,
+			'require_scan_results_table'  => false,
+			'require_populated_scan_results_table' => false,
+		];
+	}
+
+	/**
 	 * A plugin that's installed and not active, so Review next always has plugin housekeeping to report, with
-	 * every kind of housekeeping reported and none of it ignored.
+	 * every kind of housekeeping reported and none of it ignored. Configuration is left out, so whatever the test
+	 * site's settings, the lanes hold only housekeeping.
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
@@ -886,7 +945,7 @@ class ActionsQueueFixtureBuilder {
 		$this->createCloakedPluginFixture( $state, 'shield-browser-inactive-fixture', 'Shield Browser Inactive Fixture' );
 
 		$opts = RuntimeTestState::controller()->opts;
-		$reported = $opts->optDefault( 'maintenance_alert_items' );
+		$reported = \array_values( \array_diff( $opts->optDefault( 'maintenance_alert_items' ), [ 'configuration' ] ) );
 		$opts->optSet( 'maintenance_alert_items', $reported )
 			 ->optSet( 'ignored_maintenance_items', [] )
 			 ->store();
@@ -901,6 +960,66 @@ class ActionsQueueFixtureBuilder {
 			'expected_detail_shell'       => 'maintenance',
 			'expected_lazy_panel'         => false,
 			'expected_interactivity'      => false,
+			'require_scan_results_table'  => false,
+			'require_populated_scan_results_table' => false,
+		];
+	}
+
+	/**
+	 * Two malware files, and three plugins with changed files: two files in one, one in each of the others. The
+	 * queue, its boxes and the admin bar should all count five: each malware file, and each plugin once.
+	 * @phpstan-param FixtureState $state
+	 * @return ScenarioDefinition
+	 */
+	private function seedScanCounts( array &$state ) :array {
+		RuntimeTestState::applyPremiumCapabilities( [
+			'scan_file_areas',
+			'scan_malware_local',
+			'scan_pluginsthemes_local',
+		] );
+		$values = [
+			'enable_core_file_integrity_scan' => 'Y',
+			'file_scan_areas'                 => [ 'wp', 'plugins', 'malware_php' ],
+		];
+		$opts = RuntimeTestState::controller()->opts;
+		foreach ( $values as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
+		$opts->store();
+		RuntimeTestState::forcePersistOptions( $values );
+		RuntimeTestState::primeCacheSubDir( 'browser-fixtures-actions-queue' );
+
+		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->trackId( $state, 'scan_ids', $scanId );
+
+		foreach ( [ 'wp-config.php', 'wp-load.php' ] as $malwarePath ) {
+			$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, $malwarePath, [
+				'is_mal' => 1,
+			] ) );
+		}
+
+		foreach ( [ 'a' => [ 'one.php', 'two.php' ], 'b' => [ 'one.php' ], 'c' => [ 'one.php' ] ] as $letter => $files ) {
+			$slug = 'shield-browser-counts-'.$letter;
+			$pluginFile = $this->createCloakedPluginFixture( $state, $slug, 'Shield Browser Counts '.\strtoupper( $letter ) );
+			foreach ( $files as $file ) {
+				$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked(
+					$scanId,
+					$this->pluginFilePathFragment( $pluginFile, $file ),
+					[
+						'is_in_plugin' => 1,
+						'is_missing'   => 1,
+						'ptg_slug'     => $pluginFile,
+					]
+				) );
+			}
+		}
+
+		return [
+			'scenario'                    => 'scan_counts',
+			'target_group_key'            => 'malware',
+			'expected_detail_shell'       => 'direct_table',
+			'expected_lazy_panel'         => false,
+			'expected_interactivity'      => true,
 			'require_scan_results_table'  => false,
 			'require_populated_scan_results_table' => false,
 		];
@@ -948,17 +1067,35 @@ class ActionsQueueFixtureBuilder {
 
 	/**
 	 * @phpstan-param FixtureState $state
+	 * @return list<string> the paths that couldn't be removed
 	 */
-	private function removeCloakedPluginFixtureFiles( array $state ) :void {
-		foreach ( \array_reverse( \is_array( $state[ 'cloaked_plugin_paths' ] ?? null ) ? $state[ 'cloaked_plugin_paths' ] : [] ) as $path ) {
+	private function removeCloakedPluginFixtureFiles( array $state ) :array {
+		$leftoverPaths = $this->removeFixturePaths(
+			\is_array( $state[ 'cloaked_plugin_paths' ] ?? null ) ? $state[ 'cloaked_plugin_paths' ] : []
+		);
+		$this->cleanPluginsCache();
+		return $leftoverPaths;
+	}
+
+	/**
+	 * Removes files and directories a fixture created, last created first, so a directory is emptied before it goes.
+	 * @param list<string> $paths
+	 * @return list<string> the paths that couldn't be removed
+	 */
+	private function removeFixturePaths( array $paths ) :array {
+		$leftoverPaths = [];
+		foreach ( \array_reverse( $paths ) as $path ) {
 			if ( \is_file( $path ) ) {
 				@\unlink( $path );
 			}
 			elseif ( \is_dir( $path ) ) {
 				@\rmdir( $path );
 			}
+			if ( \file_exists( $path ) ) {
+				$leftoverPaths[] = $path;
+			}
 		}
-		$this->cleanPluginsCache();
+		return $leftoverPaths;
 	}
 
 	private function resetCloakedPluginFindingsCache() :void {
@@ -1032,6 +1169,7 @@ class ActionsQueueFixtureBuilder {
 			'malware_ids'          => [],
 			'raw_option_stores'    => null,
 			'cloaked_plugin_paths' => [],
+			'core_fixture_paths'   => [],
 		];
 	}
 

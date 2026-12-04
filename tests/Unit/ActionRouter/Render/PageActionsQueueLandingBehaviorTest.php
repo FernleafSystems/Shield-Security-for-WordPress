@@ -15,7 +15,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ActionsQueueRef
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
 	PageActionsQueueLanding
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Assets\Urls;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Labels;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
@@ -31,6 +30,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	UnitTestPluginUrls,
 	UnitTestRequest,
 	UnitTestScansComponent,
+	UnitTestSiteQueryCon,
 	UnitTestUsers
 };
 
@@ -137,7 +137,7 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 		$this->assertArrayHasKey( 'title', $vars[ 'mode_shell' ][ 'root_step' ] ?? [] );
 		$this->assertArrayHasKey( 'badge', $vars[ 'mode_shell' ][ 'root_step' ] ?? [] );
 		$this->assertArrayHasKey( 'focus', $vars[ 'mode_shell' ][ 'root_step' ] ?? [] );
-		$this->assertSame( 'actions', $vars[ 'mode_shell' ][ 'root_step' ][ 'color_key' ] ?? '' );
+		$this->assertSame( 'critical', $vars[ 'mode_shell' ][ 'root_step' ][ 'color_key' ] ?? '' );
 		$this->assertSame( 'actions_drill_shell', $vars[ 'drill_shell' ][ 'id' ] );
 		$this->assertSame( 0, $vars[ 'drill_shell' ][ 'active_index' ] );
 		$this->assertSame( [ 'buckets', 'detail' ], \array_column( $vars[ 'drill_shell' ][ 'layers' ], 'key' ) );
@@ -207,7 +207,7 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 		$this->assertArrayHasKey( 'title', $rootStep );
 		$this->assertArrayHasKey( 'badge', $rootStep );
 		$this->assertArrayHasKey( 'focus', $rootStep );
-		$this->assertSame( 'actions', $rootStep[ 'color_key' ] ?? '' );
+		$this->assertSame( 'warning', $rootStep[ 'color_key' ] ?? '' );
 	}
 
 	public function test_landing_hrefs_reuse_existing_scan_and_wp_admin_routes() :void {
@@ -423,6 +423,13 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 				'cfg'           => new class {
 					public array $paths = [ 'assets' => 'assets' ];
 
+					// No settings, so nothing in Configure is called out and the configuration to-do has nothing to say.
+					public object $configuration;
+
+					public function __construct() {
+						$this->configuration = (object)[ 'options' => [] ];
+					}
+
 					public array $properties = [
 						'slug_parent' => 'shield',
 						'slug_plugin' => 'security',
@@ -447,11 +454,11 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 						'wp_db_password',
 						'system_lib_openssl',
 					], [] ),
-				] ),
+				], UnitTestOptionsComponent::FREE_PLAN_EXCLUDES ),
 				'comps'         => (object)[
 					'scans'       => new UnitTestScansComponent(),
 					'license'     => new UnitTestLicenseComponent( false ),
-					'site_query'  => new SiteQueryCon(),
+					'site_query'  => new UnitTestSiteQueryCon(),
 					'file_locker' => new class {
 						public function isEnabled() :bool {
 							return false;
@@ -466,18 +473,6 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 				],
 				'labels'        => $labels,
 				'caps'          => new class {
-					public function canScanMalwareLocal() :bool {
-						return false;
-					}
-
-					public function canScanPluginsThemesLocal() :bool {
-						return false;
-					}
-
-					public function canScanVulnerabilities() :bool {
-						return false;
-					}
-
 					public function canDetectCloakedPlugins() :bool {
 						return true;
 					}
@@ -501,7 +496,8 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 	 *     item_icon_class:string,
 	 *     status:string,
 	 *     status_label:string,
-	 *     status_icon_class:string
+	 *     status_icon_class:string,
+	 *     is_ignored:bool
 	 *   }>,
 	 *   maintenance:list<array{
 	 *     key:string,
@@ -511,7 +507,8 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 	 *     item_icon_class:string,
 	 *     status:string,
 	 *     status_label:string,
-	 *     status_icon_class:string
+	 *     status_icon_class:string,
+	 *     is_ignored:bool
 	 *   }>
 	 * }|null $assessmentRowsByZone
 	 */
@@ -544,7 +541,8 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 	 *   item_icon_class:string,
 	 *   status:string,
 	 *   status_label:string,
-	 *   status_icon_class:string
+	 *   status_icon_class:string,
+	 *   is_ignored:bool
 	 * }>>
 	 */
 	private function buildDefaultAssessmentRowsByZone() :array {
@@ -567,7 +565,8 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 	 *   item_icon_class:string,
 	 *   status:string,
 	 *   status_label:string,
-	 *   status_icon_class:string
+	 *   status_icon_class:string,
+	 *   is_ignored:bool
 	 * }
 	 */
 	private function buildAssessmentRow(
@@ -589,6 +588,7 @@ class PageActionsQueueLandingBehaviorTest extends BaseUnitTest {
 			'status'            => $status,
 			'status_label'      => $statusLabel,
 			'status_icon_class' => $statusIconClass,
+			'is_ignored'        => false,
 		];
 	}
 
@@ -768,7 +768,8 @@ class PageActionsQueueLandingUnitTestDouble extends PageActionsQueueLanding {
 	 *     item_icon_class:string,
 	 *     status:string,
 	 *     status_label:string,
-	 *     status_icon_class:string
+	 *     status_icon_class:string,
+	 *     is_ignored:bool
 	 *   }>,
 	 *   maintenance:list<array{
 	 *     key:string,
@@ -777,7 +778,8 @@ class PageActionsQueueLandingUnitTestDouble extends PageActionsQueueLanding {
 	 *     item_icon_class:string,
 	 *     status:string,
 	 *     status_label:string,
-	 *     status_icon_class:string
+	 *     status_icon_class:string,
+	 *     is_ignored:bool
 	 *   }>
 	 * } $assessmentRowsByZone
 	 */

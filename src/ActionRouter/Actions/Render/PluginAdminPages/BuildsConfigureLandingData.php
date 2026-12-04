@@ -44,17 +44,15 @@ trait BuildsConfigureLandingData {
 	}
 
 	/**
-	 * An older link's row is a component; its settings now live in a topic of the goal.
+	 * An older link's row is a component; its settings now live in a topic of the goal. The row comes from the link,
+	 * so a row that's neither a topic nor a component, such as one from a link older still, leads nowhere: the goal
+	 * opens as it would with no row asked for.
 	 */
 	private function resolveLegacyConfigureRowKey( string $zoneKey, string $rowKey, string $configItem ) :string {
 		$optionKey = $configItem;
-		if ( $optionKey === '' && $rowKey !== '' ) {
-			try {
-				$optionKey = (string)( self::con()->comps->zones->getZoneComponent( $rowKey )->getOptions()[ 0 ] ?? '' );
-			}
-			catch ( \Exception $e ) {
-				$optionKey = '';
-			}
+		$zones = self::con()->comps->zones;
+		if ( $optionKey === '' && isset( $zones->enumZoneComponents()[ $rowKey ] ) ) {
+			$optionKey = (string)( $zones->getZoneComponent( $rowKey )->getOptions()[ 0 ] ?? '' );
 		}
 		$topic = $optionKey === '' ? null : ConfigureGoalPanels::topicForOption( $optionKey );
 		return ( $topic !== null && $topic[ 'goal' ] === $zoneKey ) ? $topic[ 'topic' ] : '';
@@ -249,6 +247,7 @@ trait BuildsConfigureLandingData {
 				'discard'      => __( 'Discard', 'wp-simple-firewall' ),
 				'save'         => __( 'Save changes', 'wp-simple-firewall' ),
 				'saving'       => __( 'Saving...', 'wp-simple-firewall' ),
+				'save_failed'  => __( "Your changes weren't saved. Please try again.", 'wp-simple-firewall' ),
 				'pin_mismatch' => __( 'The two Security Admin PIN fields don\'t match. Enter the same PIN in both.', 'wp-simple-firewall' ),
 			],
 		];

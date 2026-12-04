@@ -23,7 +23,7 @@ class Handler extends \FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Hand
 	public static function GetTypeName( string $type ) :string {
 		switch ( $type ) {
 			case self::T_MANUAL_BYPASS:
-				$name = __( 'Bypass', 'wp-simple-firewall' );
+				$name = __( 'Whitelist', 'wp-simple-firewall' );
 				break;
 			case self::T_MANUAL_BLOCK:
 				$name = __( 'Manual Block', 'wp-simple-firewall' );

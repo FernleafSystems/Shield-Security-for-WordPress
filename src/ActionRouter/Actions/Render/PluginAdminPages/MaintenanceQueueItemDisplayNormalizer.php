@@ -7,8 +7,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	MaintenanceItemIgnore,
 	MaintenanceItemUnignore
 };
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\OffCanvas\MaintenanceItemDetails;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
 	WpPluginVo,
@@ -20,7 +20,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @phpstan-type MaintenanceItemCta array{
  *   href:string,
  *   label:string,
- *   target?:string
+ *   target:''|'_blank'
  * }
  * @phpstan-type MaintenanceUiAction array{
  *   href:string,
@@ -63,7 +63,6 @@ use FernleafSystems\Wordpress\Services\Services;
  *   icon_class?:string,
  *   count:int,
  *   severity:string,
- *   drill_bucket?:'critical'|'review',
  *   description:string,
  *   href:string,
  *   action:string,
@@ -99,7 +98,8 @@ use FernleafSystems\Wordpress\Services\Services;
  *   target:string,
  *   cta:array{}|MaintenanceItemCta,
  *   toggle_action:array{}|MaintenanceUiAction,
- *   expansion:array{}|MaintenanceItemExpansion
+ *   expansion:array{}|MaintenanceItemExpansion,
+ *   drawer_json:string
  * }
  */
 class MaintenanceQueueItemDisplayNormalizer {
@@ -127,7 +127,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 	 * @return list<MaintenanceQueueItem>
 	 */
 	private function normalizeItems( array $items, ?string $healthyBucketKey ) :array {
-		$statesByKey = $this->buildMaintenanceIssueStateProvider()->buildStates();
+		$statesByKey = $this->buildMaintenanceStates();
 		$normalized = [];
 		$seenKeys = [];
 
@@ -191,24 +191,30 @@ class MaintenanceQueueItemDisplayNormalizer {
 			$item[ 'cta' ] = [];
 			$item[ 'toggle_action' ] = [];
 			$item[ 'expansion' ] = [];
+			$item[ 'drawer_json' ] = '';
 			return $item;
 		}
 
-		$item[ 'cta' ] = $this->buildCta( $item );
+		$item[ 'cta' ] = $this->ctaFor( $item );
+		// Every to-do explains itself in a drawer, opened from the name of any of its rows.
+		$item[ 'drawer_json' ] = MaintenanceItemDetails::requestJsonFor( $item[ 'key' ] );
 		$item[ 'toggle_action' ] = $this->buildToggleAction( $item, $state );
 		$item[ 'expansion' ] = $this->buildExpansion( $item, $state );
 		return $item;
 	}
 
 	/**
-	 * @param QueueItem $item
+	 * Where a to-do is put right, and what the link there says: shown in its drawer, or in its group's heading for
+	 * plugin and theme housekeeping.
+	 * @param array{key:string,href:string,action:string,target:string} $item
 	 * @return array{}|MaintenanceItemCta
 	 */
-	private function buildCta( array $item ) :array {
+	public function ctaFor( array $item ) :array {
 		$href = $item[ 'href' ];
 		$target = $item[ 'target' ];
 
 		switch ( $item[ 'key' ] ) {
+			case 'scans_blocked':
 			case 'report_email':
 			case 'default_admin_user':
 				return $this->buildMappedCta( $href, $item[ 'action' ], $target );
@@ -245,11 +251,11 @@ class MaintenanceQueueItemDisplayNormalizer {
 			return [];
 		}
 
-		return \array_filter( [
+		return [
 			'href'   => $href,
 			'label'  => $label,
-			'target' => $target,
-		], static fn( $value ) :bool => !\in_array( $value, [ '', null ], true ) );
+			'target' => $target === '_blank' ? '_blank' : '',
+		];
 	}
 
 	/**
@@ -545,8 +551,8 @@ class MaintenanceQueueItemDisplayNormalizer {
 		$actionClass = $isIgnored ? MaintenanceItemUnignore::class : MaintenanceItemIgnore::class;
 		$label = $isIgnored ? __( 'Stop ignoring', 'wp-simple-firewall' ) : __( 'Ignore', 'wp-simple-firewall' );
 		$tooltip = $isIgnored
-			? __( 'Stop ignoring this maintenance item', 'wp-simple-firewall' )
-			: __( 'Ignore this maintenance item', 'wp-simple-firewall' );
+			? __( 'Stop ignoring this to-do', 'wp-simple-firewall' )
+			: __( 'Ignore this to-do', 'wp-simple-firewall' );
 		$ajaxAction = ActionData::Build( $actionClass, true, \array_filter( [
 			'maintenance_key' => $maintenanceKey,
 			'identifier'      => $identifier,
@@ -575,6 +581,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 	private function buildUpdateContext( string $currentVersion, string $availableVersion ) :string {
 		if ( $currentVersion !== '' && $availableVersion !== '' ) {
 			return \sprintf(
+				/* translators: %1$s: currently installed version, %2$s: available version */
 				__( 'Current: %1$s | Available: %2$s', 'wp-simple-firewall' ),
 				$currentVersion,
 				$availableVersion
@@ -588,12 +595,14 @@ class MaintenanceQueueItemDisplayNormalizer {
 
 	private function buildVersionContext( string $version ) :string {
 		return $version !== ''
+			/* translators: %s: version number */
 			? \sprintf( __( 'Version: %s', 'wp-simple-firewall' ), $version )
 			: __( 'Version unavailable', 'wp-simple-firewall' );
 	}
 
 	private function buildInlineVersionMeta( string $version ) :string {
 		return $version !== ''
+			/* translators: %s: version number */
 			? \sprintf( __( 'Version %s', 'wp-simple-firewall' ), $version )
 			: '';
 	}
@@ -644,7 +653,7 @@ class MaintenanceQueueItemDisplayNormalizer {
 			'description'         => $item[ 'description' ],
 			'count'               => $item[ 'count' ],
 			'ignored_count'       => 0,
-			'drill_bucket'        => $this->deriveBucketFromItem( $item ),
+			'drill_bucket'        => 'review',
 			'severity'            => $item[ 'severity' ],
 			'href'                => $item[ 'href' ],
 			'action'              => $item[ 'action' ],
@@ -660,6 +669,13 @@ class MaintenanceQueueItemDisplayNormalizer {
 	}
 
 	/**
+	 * @return array<string,MaintenanceState>
+	 */
+	protected function buildMaintenanceStates() :array {
+		return self::con()->comps->site_query->maintenanceStates();
+	}
+
+	/**
 	 * @param MaintenanceState $state
 	 */
 	private function shouldAppendState( array $state, ?string $healthyBucketKey ) :bool {
@@ -672,24 +688,5 @@ class MaintenanceQueueItemDisplayNormalizer {
 		}
 
 		return $state[ 'drill_bucket' ] === $healthyBucketKey;
-	}
-
-	/**
-	 * @param QueueItem $item
-	 * @return 'critical'|'review'
-	 */
-	private function deriveBucketFromItem( array $item ) :string {
-		$drillBucket = \trim( (string)( $item[ 'drill_bucket' ] ?? '' ) );
-		if ( \in_array( $drillBucket, [ 'critical', 'review' ], true ) ) {
-			return $drillBucket;
-		}
-
-		foreach ( PluginNavs::actionsLandingAssessmentDefinitions() as $definition ) {
-			if ( $definition[ 'zone' ] === 'maintenance' && $definition[ 'key' ] === $item[ 'key' ] ) {
-				return $definition[ 'drill_bucket' ];
-			}
-		}
-
-		return 'review';
 	}
 }

@@ -67,7 +67,12 @@
 				{% endif %}
 				{# Folded, a lane with nothing in it says so in its heading; open, its body does. #}
 				{% if section.empty_text is not empty %}
-					<span class="actions-queue-section__summary is-folded-only">{{ section.empty_text }}</span>
+					<span class="actions-queue-section__summary is-folded-only">
+						{{ section.empty_text }}
+						{% if section.ignored_count > 0 %}
+							<span class="actions-queue-section__ignored"><i class="bi bi-eye-slash-fill" aria-hidden="true"></i>{{ strings.ignored_toggle|format( section.ignored_count ) }}</span>
+						{% endif %}
+					</span>
 				{% endif %}
 				{% if section.breakdown is not empty %}
 					<span class="actions-queue-section__breakdown">
@@ -85,6 +90,10 @@
 				{% if section.empty_text is not empty %}
 					<p class="actions-queue-section__empty">
 						<i class="bi bi-check-circle-fill" aria-hidden="true"></i>{{ section.empty_text }}
+						{# Nothing to do, but not nothing there: what's ignored is listed below, faded. #}
+						{% if section.ignored_count > 0 %}
+							<span class="actions-queue-section__ignored"><i class="bi bi-eye-slash-fill" aria-hidden="true"></i>{{ strings.ignored_toggle|format( section.ignored_count ) }}</span>
+						{% endif %}
 					</p>
 				{% endif %}
 				{#
@@ -93,20 +102,7 @@
 					so a heading never stands over nothing of its own.
 				#}
 				{% for box in section.boxes %}
-					{% if box.type == 'plain' %}
-						<div class="actions-queue-box">
-							{% for entry in box.entries %}
-								{% include '/wpadmin/components/actions_queue/landing_group_row.twig' with {
-									group: entry.group,
-									bucket_selection: entry.bucket_selection,
-									strings: strings,
-									collapsible: false,
-									two_columns: false,
-									alert_switch: null
-								} only %}
-							{% endfor %}
-						</div>
-					{% elseif box.type == 'group' %}
+					{% if box.type == 'group' %}
 						{# Only the kinds that can be left out of the queue have an alerts switch. #}
 						<div class="actions-queue-box" data-actions-queue-kind="{{ box.kind }}">
 							{% include '/wpadmin/components/actions_queue/landing_group_row.twig' with {
@@ -114,7 +110,9 @@
 								bucket_selection: box.entries[0].bucket_selection,
 								strings: strings,
 								collapsible: box.collapsible,
+								starts_open: box.starts_open,
 								two_columns: box.two_columns,
+								count: box.count,
 								alert_switch: alert_switches[box.kind] ?? null
 							} only %}
 						</div>
@@ -122,18 +120,21 @@
 						{% set body_id = 'AqBoxBody-' ~ random() %}
 						<div class="actions-queue-box"{% if box.kind is not empty %} data-actions-queue-kind="{{ box.kind }}"{% endif %}>
 							{% if box.collapsible %}
-								<div class="actions-queue-box__head">
-									<button type="button" class="actions-queue-box-toggle"
+								<div class="actions-queue-box__head position-relative">
+									<button type="button" class="actions-queue-box-toggle stretched-link"
 											data-actions-queue-box-toggle="kind:{{ box.kind }}"
 											aria-expanded="false" aria-controls="{{ body_id }}">
 										<i class="{{ box.icon_class }}" aria-hidden="true"></i>{{ box.heading }}
-										<span class="actions-queue-box-toggle__count">{{ box.entries|length }}</span>
-										<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
+										<span class="actions-queue-box-toggle__count">{{ box.count }}</span>
 									</button>
+									<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
 								</div>
 							{% elseif box.heading is not empty %}
 								<div class="actions-queue-box__head">
 									<i class="{{ box.icon_class }}" aria-hidden="true"></i>{{ box.heading }}
+									{% if box.count > 0 %}
+										<span class="actions-queue-box-toggle__count">{{ box.count }}</span>
+									{% endif %}
 								</div>
 							{% endif %}
 							<div id="{{ body_id }}"{% if box.type == 'passing' %} class="actions-queue-passing-grid"{% endif %} {% if box.collapsible %}hidden{% endif %}>
@@ -143,7 +144,9 @@
 										bucket_selection: entry.bucket_selection,
 										strings: strings,
 										collapsible: false,
+										starts_open: false,
 										two_columns: false,
+										count: 0,
 										alert_switch: null
 									} only %}
 								{% endfor %}

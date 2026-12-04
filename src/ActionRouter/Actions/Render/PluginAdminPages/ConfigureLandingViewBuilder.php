@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -87,10 +88,14 @@ class ConfigureLandingViewBuilder {
 	private function buildPostureSummaryText( array $postureSource ) :string {
 		$zoneCounts = $postureSource[ 'zones' ];
 		return \sprintf(
+			/* translators: %1$s: percentage of settings configured, as a number, %2$s: critical zones summary, %3$s: zones needing review summary, %4$s: zones ready summary */
 			__( '%1$s%% - %2$s - %3$s - %4$s', 'wp-simple-firewall' ),
 			$postureSource[ 'percentage' ],
+			/* translators: %s: number of critical zones */
 			\sprintf( _n( '%s critical zone', '%s critical zones', $zoneCounts[ 'critical' ], 'wp-simple-firewall' ), $zoneCounts[ 'critical' ] ),
+			/* translators: %s: number of zones needing review */
 			\sprintf( _n( '%s zone needs review', '%s zones need review', $zoneCounts[ 'warning' ], 'wp-simple-firewall' ), $zoneCounts[ 'warning' ] ),
+			/* translators: %s: number of zones that are ready */
 			\sprintf( _n( '%s zone ready', '%s zones ready', $zoneCounts[ 'good' ], 'wp-simple-firewall' ), $zoneCounts[ 'good' ] )
 		);
 	}
@@ -112,7 +117,7 @@ class ConfigureLandingViewBuilder {
 			'summary'          => $this->buildPostureSummaryText( $posture ),
 			'focus'            => $this->standardStatusLabel( $posture[ 'severity' ] ),
 			'next_step'        => __( 'Open a zone to review findings and move into focused settings changes.', 'wp-simple-firewall' ),
-			'icon_class'       => self::con()->svgs->iconClass( 'gear' ),
+			'icon_class'       => self::con()->svgs->iconClass( PluginNavs::modeIcon( PluginNavs::MODE_CONFIGURE ) ),
 			'badge'            => \sprintf( '%s%%', $posture[ 'percentage' ] ),
 			'badge_status'     => $posture[ 'severity' ],
 			'color_key'        => 'configure',

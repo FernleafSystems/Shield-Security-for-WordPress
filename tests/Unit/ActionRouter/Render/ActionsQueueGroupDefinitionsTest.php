@@ -134,10 +134,23 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 		$this->assertSame( 'maintenance_wordpress', $definitions->reviewMaintenanceGroupKeyForItemKey( 'wp_updates' ) );
 		$this->assertSame( 'maintenance_wordpress', $definitions->reviewMaintenanceGroupKeyForItemKey( 'wp_db_password' ) );
 		$this->assertSame( 'maintenance_wordpress', $definitions->reviewMaintenanceGroupKeyForItemKey( 'default_admin_user' ) );
+		$this->assertSame( 'maintenance_wordpress', $definitions->reviewMaintenanceGroupKeyForItemKey( 'admin_two_factor' ) );
 		$this->assertSame( 'wp_plugins_updates', $definitions->reviewMaintenanceGroupKeyForItemKey( 'wp_plugins_updates' ) );
 		$this->assertTrue( $definitions->isReviewMaintenanceAggregateGroupKey( 'maintenance_system' ) );
 		$this->assertTrue( $definitions->isReviewMaintenanceAggregateGroupKey( 'maintenance_wordpress' ) );
 		$this->assertFalse( $definitions->isReviewMaintenanceAggregateGroupKey( 'maintenance' ) );
+	}
+
+	public function test_shields_own_todos_share_a_group_that_alone_starts_open() :void {
+		$definitions = new ActionsQueueGroupDefinitions();
+
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceGroupKeyForItemKey( 'scans_blocked' ) );
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceGroupKeyForItemKey( 'report_email' ) );
+		$this->assertSame( 'maintenance_shield', $definitions->reviewMaintenanceAggregateGroupKeys()[ 0 ] );
+		$this->assertTrue( ActionsQueueGroupDefinitions::startsOpen( 'maintenance_shield' ) );
+		foreach ( [ 'maintenance_system', 'maintenance_wordpress', 'wp_plugins_updates', 'malware' ] as $groupKey ) {
+			$this->assertFalse( ActionsQueueGroupDefinitions::startsOpen( $groupKey ), $groupKey );
+		}
 	}
 
 	public function test_summary_behaviour_is_centralized() :void {

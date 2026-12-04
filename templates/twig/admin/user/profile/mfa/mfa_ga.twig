@@ -1,41 +1,43 @@
-{% if flags.is_profile_active %}
-	<tr>
-		<th>
-			<label for="shield_turn_off_ga" class="form-label">{{ strings.label_check_to_remove }}</label>
-		</th>
-		<td>
-			<button type="button" class="button shield_ga_remove"
-			        name="shield_turn_off_ga"
-			>{{ strings.remove_google_auth }}</button>
-			<p style="margin-bottom: 0;">{{ strings.generated_at }}</p>
-			{% if flags.show_explanatory_text %}
-				<p class="description">{{ strings.desc_remove }}</p>
-			{% endif %}
-		</td>
-	</tr>
-{% else %}
-	<tr>
-		<th><label for="ShieldGaCode" class="form-label">{{ strings.title }}</label></th>
-		<td style="text-align: center;">
-			<canvas style="margin-bottom: 8px;" class="shield-SvgQrCode" data-qr_url="{{ vars.qr_url }}"></canvas>
-			<div class="shield_ga_secret"
-				 style="width: fit-content; text-align: center; padding: 8px 4px; margin: 7px auto;"
-				 id="shield_ga_secret">{{ vars.secret }}</div>
-
-			<input class="regular-text shield_gacode"
-			       type="text"
-			       id="ShieldGaCode"
-			       name="{{ vars.otp_field_name }}"
-			       placeholder="{{ strings.enter_auth_app_code }}"
-			       value="" autocomplete="off" />
-			{% if flags.show_explanatory_text %}
-				<p class="description">
-					{{ strings.description_chart_url }}
-				</p>
-				<p class="description">
-					{{ strings.description_ga_secret }}
-				</p>
-			{% endif %}
-		</td>
-	</tr>
-{% endif %}
+<tr>
+	<th>{{ strings.title }}</th>
+	<td>
+		{% if flags.is_profile_active %}
+			<span>{{ strings.activated_on }}</span>
+			<button type="button" class="button-link button-link-delete shield-mfa-remove shield_ga_remove">{{ strings.remove_label }}</button>
+			<p class="description">{{ strings.desc_active }}</p>
+		{% else %}
+			<div class="shield-ga-start">
+				<span>{{ strings.not_set_up }}</span><br />
+				<button type="button" class="button shield-mfa-start shield-ga-setup">{{ strings.button_set_up }}</button>
+				<p class="description">{{ strings.desc_not_set_up }}</p>
+			</div>
+			<ol class="shield-ga-steps" tabindex="-1" hidden>
+				<li>{{ strings.step_install }}</li>
+				<li>
+					{{ strings.step_scan }}
+					<canvas class="shield-SvgQrCode" data-qr_url="{{ vars.qr_url }}"></canvas>
+					<span>{{ strings.cant_scan }}</span><br />
+					<code class="shield-mfa-code" id="shield_ga_secret">{{ vars.secret_grouped }}</code>
+					<button type="button" class="button shield-mfa-copy"
+							data-copy="{{ vars.secret }}" data-copied="{{ strings.copied }}">{{ strings.copy }}</button>
+				</li>
+				<li>
+					<label for="ShieldGaCode">{{ strings.step_code }}</label><br />
+					<input class="shield_gacode"
+						   type="text"
+						   id="ShieldGaCode"
+						   name="{{ vars.otp_field_name }}"
+						   inputmode="numeric"
+						   maxlength="6"
+						   autocomplete="one-time-code"
+						   value="" />
+					<button type="button" class="button button-primary shield-ga-verify">{{ strings.verify }}</button>
+					<button type="button" class="button shield-ga-cancel">{{ strings.cancel }}</button>
+					<div class="shield-ga-error" role="alert" hidden>
+						<div class="notice notice-error inline"><p></p></div>
+					</div>
+				</li>
+			</ol>
+		{% endif %}
+	</td>
+</tr>

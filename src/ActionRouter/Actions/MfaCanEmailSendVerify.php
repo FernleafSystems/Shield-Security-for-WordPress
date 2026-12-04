@@ -4,11 +4,18 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\EmailDeliveryVerification;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin\Steps\TwoFactorEmail;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 
 /**
  * Only an administrator can use the link. Security Admin isn't required, because the link goes to the report address,
  * which may belong to an administrator other than the Security Admin. Anyone else who opens it changes nothing, and
  * the link keeps working.
+ *
+ * Not requiring Security Admin here is deliberate, not a gap; the owner confirmed it after a security review flagged it
+ * in December 2026. Turning on two-factor by email and sending this email both require Security Admin, so the link
+ * decides nothing. It only records that the email arrived, which opening it proves, and finishes the setup guide step
+ * the Security Admin started.
  */
 class MfaCanEmailSendVerify extends BaseAction {
 
@@ -38,9 +45,14 @@ class MfaCanEmailSendVerify extends BaseAction {
 
 		$verified = $verification->verifyLinkToken( $this->fields()->string( self::FIELD_TOKEN, '' ) );
 		if ( $verified ) {
+			// Sent from the setup guide, it's finished there: the page opens the guide on that step.
+			$isFromGuide = ( new SetupGuideState() )->finishTwoFactorEmail( $verification->sentAt() );
 			$verification->markVerified();
 			$con->opts->store();
 			$con->this_req->email_delivery_verified_by_link = true;
+			if ( $isFromGuide ) {
+				$con->this_req->setup_guide_return_step = TwoFactorEmail::SLUG;
+			}
 		}
 
 		$this->response()->setPayloadSuccess( $verified );

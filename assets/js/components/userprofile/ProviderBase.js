@@ -9,6 +9,9 @@ export class ProviderBase extends BaseAutoExecComponent {
 		this.profileRenderer = profileRenderer;
 	}
 
+	/**
+	 * The section is drawn again once the request is done, as most requests change what it shows.
+	 */
 	sendReq( params, launcher = null ) {
 		return ( new AjaxService() )
 		.send( params, false, true )

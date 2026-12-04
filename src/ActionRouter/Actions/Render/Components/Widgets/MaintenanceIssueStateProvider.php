@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
+ * @phpstan-import-type ComponentGuidance from MeterComponentBase
  * @phpstan-type MaintenanceIssueState array{
  *   key:string,
  *   label:string,
@@ -38,6 +39,7 @@ class MaintenanceIssueStateProvider {
 	 * The choices of the Review Next Items setting.
 	 */
 	public const KINDS_THAT_CAN_BE_LEFT_OUT = [
+		'configuration',
 		'wp_plugins_updates',
 		'wp_themes_updates',
 		'wp_plugins_inactive',
@@ -64,27 +66,27 @@ class MaintenanceIssueStateProvider {
 	 */
 	public function buildStates() :array {
 		$states = [];
-		$contexts = $this->buildContexts();
+		// A kind that's been left out of Review next isn't reported at all, here or anywhere that reads these, so it
+		// isn't assessed either.
+		$contexts = $this->buildContexts( true );
 		$ignoredByKey = $this->getNormalizedStoredIgnoredItems(
 			$this->buildValidIdentifiersByKey( $contexts )
 		);
 
 		foreach ( $contexts as $context ) {
-			// A kind that's been left out of Review next isn't reported at all, here or anywhere that reads these.
-			if ( $this->isReported( $context[ 'key' ] ) ) {
-				$states[ $context[ 'key' ] ] = $this->buildStateFromContext(
-					$context,
-					$ignoredByKey[ $context[ 'key' ] ]
-				);
-			}
+			$states[ $context[ 'key' ] ] = $this->buildStateFromContext(
+				$context,
+				$ignoredByKey[ $context[ 'key' ] ]
+			);
 		}
 
 		return $states;
 	}
 
 	/**
-	 * Plugin and theme housekeeping (updates waiting, inactive ones) never ends on a busy site, so each kind can
-	 * be left out of Review next with the Review Next Items setting. Everything else is always reported.
+	 * Plugin and theme housekeeping (updates waiting, inactive ones) never ends on a busy site, and a site may run with
+	 * settings Configure calls out on purpose, so each of those kinds can be left out with the Review Next Items
+	 * setting. Everything else is always reported.
 	 */
 	public function canBeLeftOut( string $key ) :bool {
 		return \in_array( $key, self::KINDS_THAT_CAN_BE_LEFT_OUT, true );
@@ -108,6 +110,19 @@ class MaintenanceIssueStateProvider {
 		}
 
 		return $identifiers;
+	}
+
+	/**
+	 * A to-do's check explained, for its drawer; null when the key isn't a to-do's.
+	 * @return ComponentGuidance|null
+	 */
+	public function guidanceFor( string $key ) :?array {
+		foreach ( $this->getDefinitions() as $definition ) {
+			if ( $definition[ 'key' ] === $key ) {
+				return ( new $definition[ 'component_class' ]() )->guidance();
+			}
+		}
+		return null;
 	}
 
 	public function isKnownMaintenanceKey( string $key ) :bool {
@@ -183,6 +198,7 @@ class MaintenanceIssueStateProvider {
 	}
 
 	/**
+	 * Every kind by default, so ignoring one keeps what's been ignored for those left out until they're back.
 	 * @return list<array{
 	 *   key:string,
 	 *   component:array<string,mixed>,
@@ -191,10 +207,13 @@ class MaintenanceIssueStateProvider {
 	 *   supports_sub_items:bool
 	 * }>
 	 */
-	protected function buildContexts() :array {
+	protected function buildContexts( bool $reportedOnly = false ) :array {
 		$contexts = [];
 
 		foreach ( $this->getDefinitions() as $definition ) {
+			if ( $reportedOnly && !$this->isReported( $definition[ 'key' ] ) ) {
+				continue;
+			}
 			$context = $this->buildContext( $definition );
 			if ( $context !== null ) {
 				$contexts[] = $context;
@@ -207,9 +226,7 @@ class MaintenanceIssueStateProvider {
 	/**
 	 * @param array{
 	 *   key:string,
-	 *   zone:string,
 	 *   component_class:class-string<MeterComponentBase>,
-	 *   availability_strategy:string,
 	 *   drill_bucket:'critical'|'review'
 	 * } $definition
 	 * @return array{
@@ -231,7 +248,8 @@ class MaintenanceIssueStateProvider {
 			'key'                => $key,
 			'component'          => $component,
 			'issue_identifiers'  => $this->issueIdentifiersForKey( $key, $component ),
-			'drill_bucket'       => $definition[ 'drill_bucket' ],
+			// A to-do that's critical right now is in Fix now, whichever lane it's usually in.
+			'drill_bucket'       => $component[ 'is_critical' ] ? 'critical' : $definition[ 'drill_bucket' ],
 			'supports_sub_items' => $this->supportsSubItems( $key ),
 		];
 	}
@@ -321,17 +339,12 @@ class MaintenanceIssueStateProvider {
 	/**
 	 * @return list<array{
 	 *   key:string,
-	 *   zone:string,
 	 *   component_class:class-string<MeterComponentBase>,
-	 *   availability_strategy:string,
 	 *   drill_bucket:'critical'|'review'
 	 * }>
 	 */
 	protected function getDefinitions() :array {
-		return \array_values( \array_filter(
-			PluginNavs::actionsLandingAssessmentDefinitions(),
-			static fn( array $definition ) :bool => $definition[ 'zone' ] === 'maintenance'
-		) );
+		return PluginNavs::actionsLandingAssessmentDefinitions();
 	}
 
 	/**
@@ -412,8 +425,9 @@ class MaintenanceIssueStateProvider {
 		switch ( $key ) {
 			case 'wp_plugins_updates':
 				$description = \sprintf(
+					/* translators: %s: number of plugin updates */
 					_n(
-						'There is 1 plugin update waiting to be applied.',
+						'There is %s plugin update waiting to be applied.',
 						'There are %s plugin updates waiting to be applied.',
 						$activeCount,
 						'wp-simple-firewall'
@@ -424,8 +438,9 @@ class MaintenanceIssueStateProvider {
 
 			case 'wp_themes_updates':
 				$description = \sprintf(
+					/* translators: %s: number of theme updates */
 					_n(
-						'There is 1 theme update waiting to be applied.',
+						'There is %s theme update waiting to be applied.',
 						'There are %s theme updates waiting to be applied.',
 						$activeCount,
 						'wp-simple-firewall'
@@ -436,8 +451,9 @@ class MaintenanceIssueStateProvider {
 
 			case 'wp_plugins_inactive':
 				$description = \sprintf(
+					/* translators: %s: number of unused plugins */
 					_n(
-						'There is 1 unused plugin that should be uninstalled.',
+						'There is %s unused plugin that should be uninstalled.',
 						'There are %s unused plugins that should be uninstalled.',
 						$activeCount,
 						'wp-simple-firewall'
@@ -448,9 +464,10 @@ class MaintenanceIssueStateProvider {
 
 			case 'wp_themes_inactive':
 				$description = \sprintf(
+					/* translators: %s: number of inactive themes */
 					_n(
-						'There is 1 unused theme that should be uninstalled.',
-						'There are %s unused themes that should be uninstalled.',
+						'There is %s inactive theme. WordPress recommends keeping one as a fallback and removing the rest.',
+						'There are %s inactive themes. WordPress recommends keeping one as a fallback and removing the rest.',
 						$activeCount,
 						'wp-simple-firewall'
 					),
@@ -473,6 +490,7 @@ class MaintenanceIssueStateProvider {
 	private function buildIgnoredDescription( int $ignoredCount, bool $supportsSubItems ) :string {
 		return $supportsSubItems
 			? \sprintf(
+				/* translators: %s: number of ignored items */
 				_n(
 					'%s item is currently ignored.',
 					'%s items are currently ignored.',
@@ -481,7 +499,7 @@ class MaintenanceIssueStateProvider {
 				),
 				$ignoredCount
 			)
-			: __( 'This maintenance item is currently ignored.', 'wp-simple-firewall' );
+			: __( 'This to-do is currently ignored.', 'wp-simple-firewall' );
 	}
 
 	/**

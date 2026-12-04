@@ -26,8 +26,16 @@ class BuildAttentionItemsIntegrationTest extends ShieldIntegrationTestCase {
 			'file_scan_areas',
 			'filelocker_state',
 			'ignored_maintenance_items',
+			'maintenance_alert_items',
 			'snapi_data',
 		] );
+		// Configuration is left out: whether it is raised depends on the test site's settings.
+		self::con()->opts
+			->optSet( 'maintenance_alert_items', \array_values( \array_diff(
+				self::con()->opts->optDefault( 'maintenance_alert_items' ),
+				[ 'configuration' ]
+			) ) )
+			->store();
 		\delete_site_transient( 'update_plugins' );
 	}
 

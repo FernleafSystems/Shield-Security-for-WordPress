@@ -40,6 +40,10 @@ abstract class BaseZoneReportUsers extends BaseZoneReport {
 		];
 	}
 
+	protected function getItemMetaKey() :string {
+		return 'user_login';
+	}
+
 	protected function getNameForLog( LogRecord $log ) :string {
 		return $log->meta_data[ 'user_login' ];
 	}

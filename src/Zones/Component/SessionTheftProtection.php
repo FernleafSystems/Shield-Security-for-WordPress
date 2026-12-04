@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
-use FernleafSystems\Wordpress\Services\Services;
 
 class SessionTheftProtection extends Base {
 
@@ -15,6 +14,13 @@ class SessionTheftProtection extends Base {
 		return __( 'Protect user sessions against the threat of hijacking and theft.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Protect logged-in sessions', 'wp-simple-firewall' ),
+			'why'    => __( 'Someone who steals a person\'s login cookie can act as them without their password. Locking a session to where it started, or ending it once it\'s left idle, limits what a stolen one can do.', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -24,29 +30,16 @@ class SessionTheftProtection extends Base {
 
 		$status = parent::status();
 
-		if ( empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-		elseif ( !empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() > 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
+		// Neither a session lock nor an idle timeout is Important. Either one is enough not to raise the other.
+		$status[ 'level' ] = empty( $con->opts->optGet( 'session_lock' ) ) && $lookup->getSessionIdleInterval() === 0
+			? EnumEnabledStatus::OKAY
+			: EnumEnabledStatus::GOOD;
 
 		if ( empty( $con->opts->optGet( 'session_lock' ) ) ) {
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "It's good practice to lock a session at least 1 property to help prevent theft of the session.", 'wp-simple-firewall' ), 'session_lock' );
 		}
 		if ( $lookup->getSessionIdleInterval() === 0 ) {
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( "It's good practice to limit session lifetime, particularly when left idle.", 'wp-simple-firewall' ), 'session_idle_timeout_interval' );
-		}
-		$source = Services::Request()->getIpDetector()->getPublicRequestSource();
-		if ( $source !== 'REMOTE_ADDR' && \in_array( 'ip', $con->opts->optGet( 'session_lock' ), true ) ) {
-			$status[ 'level' ] = $status[ 'level' ] === EnumEnabledStatus::BAD ? EnumEnabledStatus::BAD : EnumEnabledStatus::OKAY;
-			$status[ 'exp' ][] = $this->explanationFixedBy(
-				sprintf( __( 'Session IP locking is enabled, but the current visitor IP source (%s) can weaken that protection.', 'wp-simple-firewall' ), sprintf( '<code>%s</code>', $source ) ),
-				'session_lock'
-			);
 		}
 
 		return $status;

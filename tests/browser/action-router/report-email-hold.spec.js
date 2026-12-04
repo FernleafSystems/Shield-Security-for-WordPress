@@ -3,15 +3,20 @@ const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
  * While Shield holds its first scan alerts for a report email, choosing one leads Review next in the Actions Queue.
- * The item can't be ignored, and its link opens the setup guide on the report email step, even when that step was
- * skipped before. Either save on that step ends the hold, and the item goes.
+ * The item can't be ignored, and the link in its drawer opens the setup guide on the report email step, which can't be
+ * skipped either. Either save on that step ends the hold, and the item goes.
  */
 
 const review = ( page ) => page.locator( '[data-actions-queue-section-key="review"]' );
-const reportEmailLink = ( page ) => review( page ).locator( 'a[href*="setup_step=report_email"]' );
+const reportEmailRow = ( page ) => review( page ).locator(
+	'[data-actions-queue-group-key="maintenance_shield"] .actions-queue-row--item:has([data-actions-queue-row-drawer*="report_email"])'
+);
+const reportEmailLink = ( page ) => page.locator( '#AptoOffcanvas.show a[href*="setup_step=report_email"]' );
 const reportEmailPane = ( page ) => page.locator( '#ShieldSetupGuide [data-setup-guide-pane="report_email"]' );
+// The step's second way of saving: the button that belongs to the form holding the "use the site admin email" choice.
+const useSiteAdminEmail = ( page ) => reportEmailPane( page ).locator( '[type="submit"][form^="ReportEmailUseAdmin"]' );
 
-async function openReviewSection( page ) {
+async function openReviewHead( page ) {
 	await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
 	await new ActionsQueuePage( page ).showSectionsView();
 	const head = review( page ).locator( '[data-actions-queue-section-toggle="1"]' );
@@ -19,18 +24,31 @@ async function openReviewSection( page ) {
 		await head.click();
 	}
 	await expect( head ).toHaveAttribute( 'aria-expanded', 'true' );
-	// Review next's boxes start folded; open each to reach its items.
+}
+
+async function openReviewSection( page ) {
+	await openReviewHead( page );
+	// Review next's boxes start folded, except Shield's own; open each to reach its items.
 	const toggles = review( page ).locator( '[data-actions-queue-box-toggle][aria-expanded="false"]' );
 	while ( await toggles.count() > 0 ) {
 		await toggles.first().click();
 	}
 }
 
-async function skipReportEmailStep( page ) {
+// Where the item is put right is linked from its drawer, which its name opens.
+async function openReportEmailDrawer( page ) {
+	await reportEmailRow( page ).locator( '.actions-queue-row__open' ).click();
+	await expect( reportEmailLink( page ) ).toBeVisible();
+}
+
+/**
+ * Where reports go has to be chosen: the step offers its two ways of saving, and no way of skipping it.
+ */
+async function expectReportEmailStepCannotBeSkipped( page ) {
 	await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview', setup_guide: 'open' } );
 	await expect( reportEmailPane( page ) ).toBeVisible();
-	await reportEmailPane( page ).locator( '[data-setup-guide-skip="report_email"]' ).click();
-	await expect( reportEmailPane( page ) ).toBeHidden();
+	await expect( reportEmailPane( page ).locator( '[type="submit"]' ) ).toHaveCount( 2 );
+	await expect( reportEmailPane( page ).locator( '[data-setup-guide-skip]' ) ).toHaveCount( 0 );
 }
 
 async function expectReportEmail( fixtureApi, expected ) {
@@ -42,21 +60,48 @@ async function expectReportEmail( fixtureApi, expected ) {
 
 test( 'the report email item leads Review next, cannot be ignored, and keeping the admin email ends it', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withReportEmailHoldFixture( async ( contract ) => {
-		await skipReportEmailStep( page );
+		await expectReportEmailStepCannotBeSkipped( page );
 		await openReviewSection( page );
 
+		// It's under Shield's own heading, which leads Review next.
 		await expect( review( page ).locator( '[data-actions-queue-box-toggle]' ).first() )
-		.toHaveAttribute( 'data-actions-queue-box-toggle', /report_email/ );
-		await expect( review( page ).locator( '[data-actions-queue-group-key^="report_email"] [data-actions-queue-maintenance-kind="ignore"]' ) )
-		.toHaveCount( 0 );
+		.toHaveAttribute( 'data-actions-queue-box-toggle', /maintenance_shield/ );
+		await expect( reportEmailRow( page ) ).toHaveCount( 1 );
+		await expect( reportEmailRow( page ).locator( '[data-actions-queue-maintenance-kind="ignore"]' ) ).toHaveCount( 0 );
 
+		await openReportEmailDrawer( page );
 		await reportEmailLink( page ).click();
 		await expect( reportEmailPane( page ) ).toBeVisible();
-		await reportEmailPane( page ).getByRole( 'button', { name: /Use the site admin email/ } ).click();
+		await useSiteAdminEmail( page ).click();
 		await expectReportEmail( fixtureApi, contract.site_admin_email );
 
 		await openReviewSection( page );
-		await expect( reportEmailLink( page ) ).toHaveCount( 0 );
+		await expect( reportEmailRow( page ) ).toHaveCount( 0 );
+	} );
+} );
+
+test( "Shield's own heading starts open, the others folded, and a heading stays as it was left when the queue refreshes", async ( { page, fixtureApi } ) => {
+	await fixtureApi.withReportEmailHoldFixture( async () => {
+		await openReviewHead( page );
+		const shield = review( page ).locator( '[data-actions-queue-box-toggle="maintenance_shield"]' );
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'true' );
+		await expect( review( page ).locator(
+			'[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"]):not([data-actions-queue-box-toggle="maintenance_shield"])[aria-expanded="true"]'
+		) ).toHaveCount( 0 );
+
+		// Fold Shield's heading, open another, and ignore an item there: the queue refreshes in place.
+		await shield.click();
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'false' );
+		const folded = review( page ).locator( '[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"]):not([data-actions-queue-box-toggle="maintenance_shield"])[aria-expanded="false"]' );
+		test.skip( await folded.count() === 0, 'This site has no other heading in Review next.' );
+		await folded.first().click();
+		const ignores = review( page ).locator( '[data-actions-queue-maintenance-kind="ignore"]:visible' );
+		const before = await ignores.count();
+		test.skip( before === 0, 'This site has no other item to ignore.' );
+		await ignores.first().click();
+		await expect.poll( async () => ignores.count(), { timeout: 20_000 } ).toBe( before - 1 );
+
+		await expect( shield ).toHaveAttribute( 'aria-expanded', 'false' );
 	} );
 } );
 
@@ -75,7 +120,8 @@ test( 'a report email saved in Configure completes the setup guide step on the s
 		const levelKey = await level.getAttribute( 'data-protection-level' );
 		await level.click();
 		await expect( guide.locator( `[data-protection-level="${levelKey}"]` ) ).toHaveAttribute( 'aria-pressed', 'true' );
-		await toggle.click();
+		await guide.locator( '.shield-setup-guide__leave > [data-setup-guide-minimise="1"]' ).click();
+		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
 
 		const navigations = [];
 		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
@@ -98,8 +144,10 @@ test( 'a report email saved in Configure completes the setup guide step on the s
 } );
 
 test( 'a finished setup guide step can be gone over again from its own link', async ( { page, fixtureApi } ) => {
-	await fixtureApi.withReportEmailHoldFixture( async () => {
-		await skipReportEmailStep( page );
+	await fixtureApi.withReportEmailHoldFixture( async ( contract ) => {
+		await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview', setup_guide: 'open' } );
+		await useSiteAdminEmail( page ).click();
+		await expectReportEmail( fixtureApi, contract.site_admin_email );
 
 		// A page that wasn't asked to show the guide draws a finished step without its form.
 		await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview' } );
@@ -114,9 +162,9 @@ test( 'a finished setup guide step can be gone over again from its own link', as
 	} );
 } );
 
-test( 'the licence step is skipped from the setup guide by the skip link in its own wording', async ( { page, fixtureApi } ) => {
+test( 'the licence step has one way to skip it, beside its button', async ( { page, fixtureApi } ) => {
 	// The guide has a licence step only on a site without a licence.
-	await fixtureApi.withMerlinWelcomeFixture( () => fixtureApi.withReportEmailHoldFixture( async () => {
+	await fixtureApi.withUnlicensedFixture( () => fixtureApi.withReportEmailHoldFixture( async () => {
 		await openShieldRoute( page, { nav: 'dashboard', nav_sub: 'overview' } );
 		const guide = page.locator( '#ShieldSetupGuide' );
 		const licenceStep = guide.locator( '[data-setup-guide-step="license"]' );
@@ -124,22 +172,25 @@ test( 'the licence step is skipped from the setup guide by the skip link in its 
 
 		await guide.locator( '[data-setup-guide-toggle="1"]' ).click();
 		await licenceStep.click();
-		await guide.locator( '[data-setup-guide-pane="license"] .skip-step' ).click();
-		await expect( licenceStep ).toHaveClass( /is-done/ );
+		const pane = guide.locator( '[data-setup-guide-pane="license"]' );
+		await pane.locator( '.shield-setup-guide__actions [data-setup-guide-skip]' ).click();
+		await expect( licenceStep ).toHaveClass( /is-skipped/ );
+		await expect( licenceStep ).not.toHaveClass( /is-done/ );
 	} ) );
 } );
 
 test( 'a typed report email saved from the queue link ends the hold', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withReportEmailHoldFixture( async () => {
 		await openReviewSection( page );
+		await openReportEmailDrawer( page );
 		await reportEmailLink( page ).click();
 		await expect( reportEmailPane( page ) ).toBeVisible();
 
-		await reportEmailPane( page ).getByLabel( 'Report email' ).fill( 'agency@example.test' );
-		await reportEmailPane( page ).getByRole( 'button', { name: 'Save Report Email' } ).click();
+		await reportEmailPane( page ).locator( '[data-report-email-input="1"]' ).fill( 'agency@example.test' );
+		await reportEmailPane( page ).locator( '[data-report-email-save="1"]' ).click();
 		await expectReportEmail( fixtureApi, 'agency@example.test' );
 
 		await openReviewSection( page );
-		await expect( reportEmailLink( page ) ).toHaveCount( 0 );
+		await expect( reportEmailRow( page ) ).toHaveCount( 0 );
 	} );
 } );

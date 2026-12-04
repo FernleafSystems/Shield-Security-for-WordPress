@@ -14,6 +14,17 @@ class CrowdsecBlocking extends Base {
 		return __( 'Crowd-Sourced IP address blocking in partnership with CrowdSec.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on CrowdSec IP blocking', 'wp-simple-firewall' ),
+			'why'    => sprintf(
+				/* translators: %s: plugin name */
+				__( 'CrowdSec shares the IP addresses of attackers seen across many sites. With it on, %s blocks those addresses before they reach this site.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			),
+		];
+	}
+
 	/**
 	 * @inheritDoc
 	 */
@@ -24,14 +35,10 @@ class CrowdsecBlocking extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = __( "Switch-on the CrowdSec feature to block known (crowd-sourced) malicious IPs.", 'wp-simple-firewall' );
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

@@ -26,13 +26,11 @@ class IpRuleRemove extends IpRuleAddRemoveBase {
 			$this->checkList( $this->execCmdArgs[ 'list' ] );
 
 			$ruleStatus = new IPs\Lib\IpRules\IpRuleStatus( $this->execCmdArgs[ 'ip' ] );
-			$records = \in_array( $this->execCmdArgs[ 'list' ], [ 'white', 'bypass' ] ) ?
-				$ruleStatus->getRulesForBypass() : $ruleStatus->getRulesForBlock();
+			$deleter = new IPs\Lib\IpRules\DeleteRule();
 
-			$success = false;
-			foreach ( $records as $record ) {
-				$success = ( new IPs\Lib\IpRules\DeleteRule() )->byRecord( $record );
-			}
+			$success = \in_array( $this->execCmdArgs[ 'list' ], [ 'white', 'bypass' ] )
+				? $deleter->removeBypass( $ruleStatus )
+				: $deleter->unblock( $ruleStatus );
 
 			$success ?
 				\WP_CLI::success( __( 'IP address removed successfully.', 'wp-simple-firewall' ) )

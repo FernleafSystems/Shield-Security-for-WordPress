@@ -1,178 +1,3 @@
-/* ── Modal Overlay ── */
-#MerlinOverlay {
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 100000;
-}
-
-.merlin-modal-dialog {
-  max-width: 1400px;
-}
-
-.merlin-modal-dialog .modal-content {
-  height: 85vh;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
-  background: $surface-color-neutral-base;
-  position: relative;
-  font-size: 0.875rem;
-}
-
-.merlin-close {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  z-index: 2;
-}
-
-.merlin-modal-dialog .modal-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
-
-#merlin {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 2.5rem 10rem 1.5rem;
-}
-
-/* ── Custom Stepper ── */
-.stepper {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  margin-bottom: 2.5rem;
-  padding: 0 1rem;
-}
-
-.stepper-step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  position: relative;
-  flex: 1;
-  max-width: 120px;
-
-  &:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    top: 16px;
-    left: calc(50% + 18px);
-    width: calc(100% - 36px);
-    height: 2px;
-    background: $border-color-neutral-subtle;
-    z-index: 0;
-  }
-
-  &.completed:not(:last-child)::after {
-    background: $status-color-good;
-  }
-}
-
-.stepper-circle {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 700;
-  z-index: 1;
-  position: relative;
-}
-
-.stepper-step.completed .stepper-circle {
-  background: $status-color-good;
-  color: #fff;
-}
-
-.stepper-step.current .stepper-circle {
-  background: #fff;
-  border: 2.5px solid $status-color-good;
-  color: $status-color-good;
-}
-
-.stepper-step.future .stepper-circle {
-  background: #fff;
-  border: 2px solid #ccc;
-  color: #999;
-}
-
-.stepper-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  margin-top: 0.4rem;
-  text-align: center;
-  color: #5f6974;
-  line-height: 1.2;
-}
-
-.stepper-step.current .stepper-label {
-  font-weight: 700;
-  color: $status-color-good;
-}
-
-/* ── Wizard Card ── */
-.wizard-card {
-  border-radius: $card-border-radius;
-  box-shadow: $card-box-shadow;
-  overflow: hidden;
-  background: #fff;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.wizard-card-accent {
-  height: $card-accent-height;
-  background: $accent-color-salt-green;
-}
-
-.wizard-card-body {
-  padding: 2.5rem 3.5rem;
-  overflow-y: auto;
-  flex: 1;
-  min-height: 0;
-}
-
-.wizard-card-footer {
-  padding: 2.5rem 2rem 1rem;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 1rem;
-}
-
-/* ── Content Typography ── */
-.wizard-step-pane {
-  h4 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 0 0 0.75rem;
-  }
-
-  p {
-    color: #5f6974;
-    font-size: 0.85rem;
-  }
-
-  li {
-    font-size: 14px;
-  }
-
-  .list-group {
-    --bs-list-group-bg: transparent;
-  }
-
-  input[name=offenses] {
-    width: 60px;
-  }
-}
-
 /* ── Form Footer (separator + button) ── */
 .merlin-form-footer {
   margin-top: 1rem;
@@ -195,8 +20,37 @@
   }
 }
 
+/* ── A step waiting on something outside the page, such as two-factor login on its emailed link ── */
+.merlin-waiting {
+  align-items: flex-start;
+  background: $card-bg-info;
+  border: 1px solid $panel-border-info-subtle;
+  border-radius: 6px;
+  display: flex;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+
+  &__icon {
+    color: $status-text-color-info;
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  &__heading {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 0.35rem;
+  }
+
+  &__status {
+    color: #646970;
+    font-size: 13px;
+  }
+}
+
 /* ── Protection levels: pick a level, see what changes ── */
-// Three choices, then the chosen level's settings as "now" and "after". Shown in the wizard and in the setup guide.
+// Three choices, then the chosen level's settings as "now" and "after". Shown in the setup guide and on
+// Configure's Protection level tab.
 .protection-levels {
   display: grid;
   gap: 0.85rem;
@@ -257,14 +111,25 @@
   }
 }
 
-.protection-levels__closest {
-  background: #e8f0fb;
+.protection-levels__recommended {
+  background: $status-color-good;
   border-radius: 999px;
-  color: #0a4b8f;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 600;
   padding: 1px 8px;
   white-space: nowrap;
+}
+
+// A level that would loosen what the site has says so on its card, before it's chosen.
+.protection-levels__loosens {
+  background: #fcf0e3;
+  border-radius: 4px;
+  color: #8a4b00;
+  font-size: 12px;
+  font-weight: 600;
+  justify-self: start;
+  padding: 1px 7px;
 }
 
 .protection-levels__subtitle {
@@ -312,6 +177,35 @@
   &.is-looser {
     background: #fef6e6;
     color: #946200;
+  }
+}
+
+// The count of settings a level leaves alone shows and hides them.
+.protection-levels__chip--toggle {
+  align-items: center;
+  border: 1px solid #c3c4c7;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 5px;
+  line-height: inherit;
+
+  .bi {
+    font-size: 0.7rem;
+    transition: transform 0.15s ease;
+  }
+
+  &:hover {
+    background: #e2e4e7;
+    color: #1d2327;
+  }
+
+  &[aria-pressed="true"] {
+    background: #e2e4e7;
+    color: #1d2327;
+
+    .bi {
+      transform: rotate(180deg);
+    }
   }
 }
 
@@ -443,16 +337,6 @@
   text-align: left;
 }
 
-.protection-levels__only-changes {
-  align-items: center;
-  color: #646970;
-  cursor: pointer;
-  display: inline-flex;
-  font-size: 12.5px;
-  gap: 6px;
-  margin: 0;
-}
-
 @media (max-width: 782px) {
   .protection-levels__choices {
     grid-template-columns: minmax(0, 1fr);
@@ -470,16 +354,5 @@
     &--head > :last-child {
       display: none;
     }
-  }
-}
-
-/* ── Responsive ── */
-@media (max-width: 768px) {
-  .stepper {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .stepper-step:not(:last-child)::after {
-    display: none;
   }
 }

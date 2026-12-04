@@ -13,7 +13,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
  *   target:string,
  *   ajax_action_json:string,
  *   kind:''|'ignore'|'unignore',
- *   maintenance_key:string
+ *   maintenance_key:string,
+ *   is_drawer_only?:bool
  * }
  * @phpstan-type CompactSummaryRow array{
  *   icon_class:string,
@@ -56,7 +57,8 @@ class ActionsQueueCompactSummaryRowBuilder {
 	}
 
 	/**
-	 * A vulnerable or abandoned plugin or theme, listed in the queue itself with its actions.
+	 * A vulnerable or abandoned plugin or theme, listed in the queue itself with its actions. The link to the asset on
+	 * the Plugins or Themes screen is left out, as its group's heading links there.
 	 * @phpstan-param VulnerabilityItem $item
 	 * @return CompactSummaryRow
 	 */
@@ -73,7 +75,10 @@ class ActionsQueueCompactSummaryRowBuilder {
 				'kind'             => '',
 				'maintenance_key'  => '',
 			],
-			$item[ 'actions' ]
+			\array_values( \array_filter(
+				$item[ 'actions' ],
+				static fn( array $action ) :bool => !( $action[ 'is_asset_link' ] ?? false )
+			) )
 		);
 
 		$ignoreAction = $item[ 'ignore_action' ] ?? null;

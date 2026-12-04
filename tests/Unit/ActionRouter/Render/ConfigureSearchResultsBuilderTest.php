@@ -15,7 +15,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 	ConfigureLandingViewBuilder,
 	ConfigureSearchResultsBuilder
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrainMonkeyWordPressWrapperFunctions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
@@ -24,13 +27,16 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 
 class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
+	use BrainMonkeyWordPressWrapperFunctions;
+
 	private array $optionDefs;
 	private array $landingViewData;
 
 	protected function setUp() :void {
 		parent::setUp();
+		$this->registerWordPressWrapperFunctions();
+		$this->registerWordPressEscapingAndTranslationFunctions();
 
-		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
 		Functions\when( 'sanitize_key' )->alias(
 			static fn( $text ) :string => \is_string( $text )
 				? ( \preg_replace( '/[^a-z0-9_-]/', '', \strtolower( \trim( $text ) ) ) ?? '' )
@@ -93,8 +99,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			],
 			'block_aggressive' => [
 				'section'         => 'section_firewall_blocking_options',
-				'name'            => 'Aggressive Scan',
-				'summary'         => 'Aggressively Block Data',
+				'name'            => 'Aggressive Rules',
+				'summary'         => 'Block More Kinds Of Suspicious Request',
 				'description'     => [ 'Employs a set of aggressive rules to detect and block malicious data submitted to your site.' ],
 				'zone_comp_slugs' => [ 'web_application_firewall', 'module_firewall' ],
 			],
@@ -218,26 +224,35 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_build_returns_flat_option_and_zone_results_for_silentcaptcha_search() :void {
-		$results = $this->newBuilder()->build( 'silentcaptcha' );
+	public function test_settings_topics_and_goals_each_open_where_they_live() :void {
+		$byKind = [];
+		foreach ( $this->search( 'silentcaptcha spam' ) as $result ) {
+			$byKind[ $result[ 'kind' ] ] ??= $result;
+		}
 
-		// The option names silentCAPTCHA in its summary; the zone only mentions it in row text.
-		$this->assertSame( [ 'option', 'zone' ], \array_column( $results, 'type' ) );
-		$this->assertSame( 'bi bi-sliders', $results[ 0 ][ 'icon_class' ] ?? '' );
+		// A setting opens its row with the setting picked out.
 		$this->assertSame( [
 			'row_key'     => 'silentcaptcha_component',
 			'config_item' => 'custom_silentcaptcha_toggle',
-		], \json_decode( (string)( $results[ 0 ][ 'focus_request_json' ] ?? '' ), true ) );
-		$this->assertResultHrefQueryMatches( $results[ 0 ], [
+		], \json_decode( $byKind[ 'setting' ][ 'focus_request_json' ], true ) );
+		$this->assertResultHrefQueryMatches( $byKind[ 'setting' ], [
 			'zone'        => 'spam',
 			'row_key'     => 'silentcaptcha_component',
 			'config_item' => 'custom_silentcaptcha_toggle',
 		] );
-		$this->assertSame(
-			$this->landingViewData[ 'tile_lookup' ][ 'spam' ][ 'summary' ],
-			$results[ 1 ][ 'summary' ] ?? ''
-		);
-		$this->assertSame( 'bi bi-shield-fill', $results[ 1 ][ 'icon_class' ] ?? '' );
+
+		// A topic opens its row, with no setting picked out.
+		$this->assertSame( [
+			'row_key'     => 'silentcaptcha_component',
+			'config_item' => '',
+		], \json_decode( $byKind[ 'topic' ][ 'focus_request_json' ], true ) );
+		$this->assertResultHrefQueryMatches( $byKind[ 'topic' ], [
+			'zone'    => 'spam',
+			'row_key' => 'silentcaptcha_component',
+		] );
+
+		// A goal opens the goal.
+		$this->assertSame( $this->landingViewData[ 'tile_lookup' ][ 'spam' ][ 'summary' ], $byKind[ 'goal' ][ 'summary' ] );
 		$this->assertSame( [
 			'key'        => 'spam',
 			'label'      => 'Spam',
@@ -246,14 +261,58 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			'header'     => [
 				'title' => 'Spam',
 			],
-		], \json_decode( (string)( $results[ 1 ][ 'selection_json' ] ?? '' ), true ) );
-		$this->assertSame( '', $results[ 1 ][ 'focus_request_json' ] ?? 'missing' );
+		], \json_decode( $byKind[ 'goal' ][ 'selection_json' ], true ) );
+		$this->assertSame( '', $byKind[ 'goal' ][ 'focus_request_json' ] );
+	}
+
+	public function test_a_sensitive_setting_shows_no_value() :void {
+		$this->optionDefs[ 'test_plain' ] = [ 'type' => 'text', 'test_value' => 'sentinel-plain' ];
+		$this->optionDefs[ 'test_secret' ] = [ 'type' => 'text', 'sensitive' => true, 'test_value' => 'sentinel-secret' ];
+		$this->installControllerStub();
+
+		$values = \array_column( \array_column( $this->newBuilder()->withCurrentValues( \array_map(
+			static fn( string $key ) :array => [ 'id' => 'option:'.$key, 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => false ] ],
+			[ 'test_plain', 'test_secret' ]
+		) ), 'configure' ), 'value' );
+
+		$this->assertSame( [ 'sentinel-plain', '' ], $values );
+	}
+
+	public function test_a_setting_outside_the_plan_is_found_as_pro_only() :void {
+		$this->optionDefs[ 'pass_min_strength' ][ 'test_outside_plan' ] = true;
+		$this->installControllerStub();
+
+		$isProOnly = [];
+		foreach ( $this->newBuilder()->destinations() as $destination ) {
+			if ( \in_array( $destination[ 'id' ], [ 'option:pass_min_strength', 'option:pass_prevent_pwned' ], true ) ) {
+				$isProOnly[ $destination[ 'id' ] ] = $destination[ 'configure' ][ 'is_pro_only' ];
+			}
+		}
+
+		$this->assertSame( [ 'option:pass_prevent_pwned' => false, 'option:pass_min_strength' => true ], $isProOnly );
+	}
+
+	/**
+	 * Outside the plan a setting's value is only its default, so in place of a value it says it's Pro only, as
+	 * Configure marks it.
+	 */
+	public function test_a_setting_outside_the_plan_shows_pro_only_in_place_of_its_value() :void {
+		$this->optionDefs[ 'test_plain' ] = [ 'type' => 'text', 'test_value' => 'sentinel-plain' ];
+		$this->optionDefs[ 'test_pro' ] = [ 'type' => 'text', 'test_value' => 'sentinel-pro' ];
+		$this->installControllerStub();
+
+		$values = \array_column( \array_column( $this->newBuilder()->withCurrentValues( [
+			[ 'id' => 'option:test_plain', 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => false ] ],
+			[ 'id' => 'option:test_pro', 'kind' => 'setting', 'configure' => [ 'value' => '', 'is_pro_only' => true ] ],
+		] ), 'configure' ), 'value' );
+
+		$this->assertSame( [ 'sentinel-plain', BuildOptionsForDisplay::outsidePlanLabel() ], $values );
 	}
 
 	public function test_option_name_matches_rank_above_summary_only_matches() :void {
 		$labels = \array_values( \array_column( \array_filter(
-			$this->newBuilder()->build( 'login' ),
-			static fn( array $result ) :bool => $result[ 'type' ] === 'option'
+			$this->search( 'login' ),
+			static fn( array $result ) :bool => $result[ 'kind' ] === 'setting'
 		), 'label' ) );
 
 		$nameMatch = \array_search( 'User Login Notification Email', $labels, true );
@@ -264,15 +323,15 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_build_uses_exact_row_keys_and_excludes_unresolvable_options() :void {
-		$results = $this->newBuilder()->build( 'comments cooldown orphan shadow' );
+		$results = $this->search( 'comments cooldown orphan shadow' );
 		$optionResults = \array_values( \array_filter(
 			$results,
-			static fn( array $result ) :bool => ( $result[ 'type' ] ?? '' ) === 'option'
+			static fn( array $result ) :bool => $result[ 'kind' ] === 'setting'
 		) );
 
 		$this->assertSame(
 			[],
-			\array_diff( \array_column( $results, 'type' ), [ 'option', 'zone' ] )
+			\array_diff( \array_column( $results, 'kind' ), [ 'setting', 'topic', 'goal' ] )
 		);
 		$configItems = \array_map(
 			static fn( array $result ) :string => (string)( \json_decode(
@@ -295,15 +354,15 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_shared_options_prefer_specific_component_rows_over_module_rows() :void {
-		$results = $this->newBuilder()->build( 'aggressive firewall blocks' );
+		$results = $this->search( 'aggressive firewall blocks' );
 		$optionResults = [];
 		foreach ( $results as $result ) {
-			if ( ( $result[ 'type' ] ?? '' ) === 'option' ) {
-				$optionResults[ $result[ 'label' ] ?? '' ] = $result;
+			if ( $result[ 'kind' ] === 'setting' ) {
+				$optionResults[ $result[ 'label' ] ] = $result;
 			}
 		}
 
-		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Scan' ], [
+		$this->assertResultHrefQueryMatches( $optionResults[ 'Aggressive Rules' ], [
 			'zone'        => 'firewall',
 			'row_key'     => 'web_application_firewall',
 			'config_item' => 'block_aggressive',
@@ -313,7 +372,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'row_key'     => 'web_application_firewall',
 				'config_item' => 'block_aggressive',
 			],
-			\json_decode( (string)( $optionResults[ 'Aggressive Scan' ][ 'focus_request_json' ] ?? '' ), true )
+			\json_decode( (string)( $optionResults[ 'Aggressive Rules' ][ 'focus_request_json' ] ?? '' ), true )
 		);
 		$this->assertResultHrefQueryMatches( $optionResults[ 'Firewall Blocks' ], [
 			'zone'        => 'reports_alerts',
@@ -328,10 +387,10 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_zone_search_matches_authored_tile_summary_text() :void {
-		$results = $this->newBuilder()->build( 'stable firewall' );
+		$results = $this->search( 'stable firewall' );
 
 		$this->assertNotSame( [], $results );
-		$this->assertSame( 'zone', $results[ 0 ][ 'type' ] ?? '' );
+		$this->assertSame( 'goal', $results[ 0 ][ 'kind' ] );
 		$this->assertSame(
 			$this->landingViewData[ 'tile_lookup' ][ 'firewall' ][ 'summary' ],
 			$results[ 0 ][ 'summary' ] ?? ''
@@ -339,14 +398,14 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_hyphenated_option_queries_match_compact_and_split_dash_terms() :void {
-		$xmlRpcResults = $this->newBuilder()->build( 'xml-rpc' );
-		$xmlRpcCompactResults = $this->newBuilder()->build( 'xmlrpc' );
+		$xmlRpcResults = $this->search( 'xml-rpc' );
+		$xmlRpcCompactResults = $this->search( 'xmlrpc' );
 
 		$xmlRpcResult = $this->findOptionResultByConfigItem( $xmlRpcResults, 'disable_xmlrpc' );
 		$xmlRpcCompactResult = $this->findOptionResultByConfigItem( $xmlRpcCompactResults, 'disable_xmlrpc' );
 
 		$this->assertNotNull( $xmlRpcResult );
-		$this->assertSame( 'option', $xmlRpcResult[ 'type' ] ?? '' );
+		$this->assertSame( 'setting', $xmlRpcResult[ 'kind' ] );
 		$this->assertSame(
 			[
 				'row_key'     => 'xml_rpc_component',
@@ -377,15 +436,15 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	public function test_reports_and_alert_option_queries_route_to_scoped_rows() :void {
 		$reportResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'alert reporting frequency' ),
+			$this->search( 'alert reporting frequency' ),
 			'frequency_alert'
 		);
 		$alertResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'instant admins alert' ),
+			$this->search( 'instant admins alert' ),
 			'instant_alert_admins'
 		);
 		$firewallAlertResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'firewall blocks alert' ),
+			$this->search( 'firewall blocks alert' ),
 			'instant_alert_firewall_block'
 		);
 
@@ -434,11 +493,11 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	public function test_two_factor_option_queries_route_to_split_rows() :void {
 		$emailResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'email authentication verification' ),
+			$this->search( 'email authentication verification' ),
 			'enable_email_authentication'
 		);
 		$passkeyResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'passkeys verification' ),
+			$this->search( 'passkeys verification' ),
 			'enable_passkeys'
 		);
 
@@ -473,27 +532,27 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	public function test_ips_and_users_option_queries_route_to_retagged_rows() :void {
 		$userAutoRecoverResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'auto unblock visitor' ),
+			$this->search( 'auto unblock visitor' ),
 			'user_auto_recover'
 		);
 		$requestWhitelistResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'request path whitelist' ),
+			$this->search( 'request path whitelist' ),
 			'request_whitelist'
 		);
 		$crowdsecEnrollResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'crowdsec enroll id' ),
+			$this->search( 'crowdsec enroll id' ),
 			'cs_enroll_id'
 		);
 		$pwnedPasswordsResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'prevent pwned passwords' ),
+			$this->search( 'prevent pwned passwords' ),
 			'pass_prevent_pwned'
 		);
 		$passwordStrengthResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'minimum password strength' ),
+			$this->search( 'minimum password strength' ),
 			'pass_min_strength'
 		);
 		$passwordPoliciesResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'enforce password policies' ),
+			$this->search( 'enforce password policies' ),
 			'enable_password_policies'
 		);
 
@@ -584,19 +643,19 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	public function test_session_suspension_and_bot_signal_queries_route_to_correct_rows() :void {
 		$trackXmlRpcResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'xml-rpc bot action' ),
+			$this->search( 'xml-rpc bot action' ),
 			'track_xmlrpc'
 		);
 		$loginNotificationResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'login notification email' ),
+			$this->search( 'login notification email' ),
 			'enable_user_login_email_notification'
 		);
 		$manualSuspendResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'manual user suspension' ),
+			$this->search( 'manual user suspension' ),
 			'manual_suspend'
 		);
 		$autoPasswordResult = $this->findOptionResultByConfigItem(
-			$this->newBuilder()->build( 'expired password suspension' ),
+			$this->search( 'expired password suspension' ),
 			'auto_password'
 		);
 
@@ -627,6 +686,24 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			'row_key'     => 'inactive_users',
 			'config_item' => 'auto_password',
 		] );
+	}
+
+	/**
+	 * What Configure's search finds for a query, ranked, as the Configure results it opens, each with its
+	 * destination's kind and label. The Protection level tab is a link, with no Configure result, so it's left out.
+	 * @return list<array<string,mixed>>
+	 */
+	private function search( string $query ) :array {
+		$results = [];
+		foreach ( ( new SearchRanker() )->rank( $query, $this->newBuilder()->destinations(), 50 ) as $destination ) {
+			if ( $destination[ 'configure' ] !== null ) {
+				$results[] = $destination[ 'configure' ] + [
+					'kind'  => $destination[ 'kind' ],
+					'label' => $destination[ 'label' ],
+				];
+			}
+		}
+		return $results;
 	}
 
 	private function newBuilder() :ConfigureSearchResultsBuilder {
@@ -1092,11 +1169,6 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				return $brand === 'silentcaptcha' ? 'silentCAPTCHA' : $brand;
 			}
 		};
-		$controller->svgs = new class {
-			public function iconClass( string $icon ) :string {
-				return 'bi bi-'.$icon;
-			}
-		};
 		$controller->cfg = (object)[
 			'configuration' => (object)[
 				'options'  => $this->optionDefs,
@@ -1118,6 +1190,11 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 					};
 				}
 			},
+			'security_profiles' => new class {
+				public function meta( string $level ) :array {
+					return [ 'title' => \ucfirst( $level ) ];
+				}
+			},
 			'opts_lookup' => new class {
 				public function getReportEmail() :string {
 					return 'reports@example.com';
@@ -1132,7 +1209,11 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			}
 
 			public function optGet( string $key ) {
-				return null;
+				return $this->optionDefs[ $key ][ 'test_value' ] ?? null;
+			}
+
+			public function optHasAccess( string $key ) :bool {
+				return !( $this->optionDefs[ $key ][ 'test_outside_plan' ] ?? false );
 			}
 
 			public function optDefault( string $key ) {
@@ -1149,7 +1230,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 
 	private function findOptionResultByConfigItem( array $results, string $configItem ) :?array {
 		foreach ( $results as $result ) {
-			if ( !\is_array( $result ) || ( $result[ 'type' ] ?? '' ) !== 'option' ) {
+			if ( $result[ 'kind' ] !== 'setting' ) {
 				continue;
 			}
 

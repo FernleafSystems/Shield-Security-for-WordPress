@@ -24,7 +24,7 @@ class AnonRestApiDisable extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				__( "Anonymous (unauthenticated) requests to the WP REST API is allowed.", 'wp-simple-firewall' ),
 				'disable_anonymous_restapi'

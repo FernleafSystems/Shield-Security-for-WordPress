@@ -27,16 +27,19 @@ class MerlinAction extends BaseAction {
 			$msg = $e->getMessage();
 		}
 
-		// The setup guide and the wizard share these steps, so a completed step counts in both. A form that was
-		// processed named its step.
-		if ( $success ) {
+		// A completed step counts as done in the setup guide, wherever its form was sent from. A form that was
+		// processed named its step. A step left waiting, such as for an emailed link, isn't complete yet.
+		$isWaiting = $response->data[ 'step_waiting' ] ?? false;
+		if ( $success && !$isWaiting ) {
 			( new SetupGuideState() )->markDone( $form[ 'step_slug' ] );
 		}
 
 		$this->response()->setPayload( [
-			'message'     => $msg,
-			'page_reload' => $response->data[ 'page_reload' ] ?? false,
-			'show_toast'  => true,
+			'message'      => $msg,
+			'page_reload'  => $response->data[ 'page_reload' ] ?? false,
+			'redirect_url' => $response->data[ 'redirect_url' ] ?? '',
+			'step_waiting' => $isWaiting,
+			'show_toast'   => true,
 		] )->setPayloadSuccess( $success );
 	}
 }

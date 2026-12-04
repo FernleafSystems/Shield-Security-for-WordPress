@@ -4,93 +4,68 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsSections;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SearchTextTokenBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Search\SearchRanker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Profiles\Levels;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
+ * What search can find in Configure: each setting, each topic of a goal, and each goal, with what the results list
+ * needs to open it there. Ranking them is the search ranker's job.
+ *
  * @phpstan-import-type ConfigureLandingViewData from ConfigureLandingRenderContracts
  * @phpstan-import-type ConfigureSearchResult from ConfigureLandingRenderContracts
- * @phpstan-import-type DiagnosisContract from ConfigureLandingRenderContracts
  * @phpstan-import-type DiagnosisFinding from ConfigureLandingRenderContracts
- * @phpstan-type ScoredConfigureSearchResult array{
- *   type:'zone'|'option',
- *   icon_class:string,
- *   label:string,
- *   summary:string,
- *   path:string,
- *   value:string,
- *   selection_json:string,
- *   focus_request_json:string,
- *   href:string,
- *   score:int
- * }
+ * @phpstan-import-type SearchDestination from SearchRanker
  */
 class ConfigureSearchResultsBuilder {
 
 	use PluginControllerConsumer;
 
 	/**
-	 * Name matches outrank summary matches, which outrank matches found only in descriptions
-	 * or section text, so "email" lists "Report Email" ahead of options that only mention email.
+	 * Instant alerts and bot-signal tracking carry the words of the topics they report on in their names.
 	 */
-	private const WEIGHT_NAME = 10;
-	private const WEIGHT_SUMMARY = 4;
-	private const WEIGHT_ANY = 1;
-	private const BONUS_NAME_PHRASE = 20;
+	private const SECTION_WEIGHT_CLASSES = [
+		'section_alerts'         => 'alert',
+		'section_bot_behaviours' => 'signal',
+	];
 
 	private ConfigureLandingViewBuilder $landingViewBuilder;
-	private SearchTextTokenBuilder $searchTextTokenBuilder;
 	private ?array $configureLandingViewDataCache = null;
 
-	public function __construct(
-		?ConfigureLandingViewBuilder $landingViewBuilder = null,
-		?SearchTextTokenBuilder $searchTextTokenBuilder = null
-	) {
+	public function __construct( ?ConfigureLandingViewBuilder $landingViewBuilder = null ) {
 		$this->landingViewBuilder = $landingViewBuilder ?? new ConfigureLandingViewBuilder();
-		$this->searchTextTokenBuilder = $searchTextTokenBuilder ?? new SearchTextTokenBuilder();
 	}
 
 	/**
-	 * @return list<ConfigureSearchResult>
+	 * @return list<SearchDestination>
 	 */
-	public function build( string $search ) :array {
-		$search = sanitize_text_field( $search );
-		$terms = $this->searchTextTokenBuilder->extractTerms( $search );
-		if ( empty( $terms ) ) {
-			return [];
-		}
-
-		$results = \array_merge(
-			$this->buildOptionResults( $terms, $search ),
-			$this->buildZoneResults( $terms, $search )
+	public function destinations() :array {
+		return \array_merge(
+			$this->buildOptionDestinations(),
+			$this->buildTopicDestinations(),
+			$this->buildGoalDestinations(),
+			[ $this->buildProtectionLevelDestination() ]
 		);
+	}
 
-		\usort( $results, function ( array $a, array $b ) :int {
-			$scoreCompare = $b[ 'score' ] <=> $a[ 'score' ];
-			if ( $scoreCompare !== 0 ) {
-				return $scoreCompare;
+	/**
+	 * Each setting's current value, beside it in the results, or that it's Pro only where the site's plan doesn't
+	 * include it, as its value then is only its default. Read only for the results shown: reading a setting can
+	 * correct its stored value, and a search mustn't change settings it doesn't show.
+	 * @param list<SearchDestination> $destinations ranked
+	 * @return list<SearchDestination>
+	 */
+	public function withCurrentValues( array $destinations ) :array {
+		return \array_map( function ( array $destination ) :array {
+			if ( $destination[ 'kind' ] === 'setting' ) {
+				$destination[ 'configure' ][ 'value' ] = $destination[ 'configure' ][ 'is_pro_only' ]
+					? BuildOptionsForDisplay::outsidePlanLabel()
+					: $this->currentValueLabel( \substr( $destination[ 'id' ], \strlen( 'option:' ) ) );
 			}
-
-			$typeCompare = $this->typePriority( $a[ 'type' ] )
-				<=> $this->typePriority( $b[ 'type' ] );
-			if ( $typeCompare !== 0 ) {
-				return $typeCompare;
-			}
-
-			// Among equal scores a shorter name is the more specific match: "Report Email" before "Allow Email Override".
-			$lengthCompare = \strlen( $a[ 'label' ] ) <=> \strlen( $b[ 'label' ] );
-			if ( $lengthCompare !== 0 ) {
-				return $lengthCompare;
-			}
-
-			return \strcasecmp( $a[ 'label' ], $b[ 'label' ] );
-		} );
-
-		return \array_values( \array_map( static function ( array $result ) :array {
-			unset( $result[ 'score' ] );
-			return $result;
-		}, $results ) );
+			return $destination;
+		}, $destinations );
 	}
 
 	/**
@@ -104,83 +79,122 @@ class ConfigureSearchResultsBuilder {
 	}
 
 	/**
-	 * @return list<ScoredConfigureSearchResult>
+	 * @return list<SearchDestination>
 	 */
-	private function buildZoneResults( array $terms, string $search ) :array {
-		$results = [];
-		$landingViewData = $this->getConfigureLandingViewData();
-
-		foreach ( $landingViewData[ 'diagnoses' ] as $diagnosis ) {
-			$zoneSummary = $this->requireZoneSummary( $diagnosis[ 'zone_key' ] );
-			$score = $this->weightedScore(
-				$terms,
-				$search,
+	private function buildGoalDestinations() :array {
+		$destinations = [];
+		foreach ( $this->getConfigureLandingViewData()[ 'diagnoses' ] as $diagnosis ) {
+			$summary = $this->requireZoneSummary( $diagnosis[ 'zone_key' ] );
+			$destinations[] = $this->destination(
+				'goal:'.$diagnosis[ 'zone_key' ],
+				'goal',
+				'normal',
 				$diagnosis[ 'zone_label' ],
-				$zoneSummary,
-				$this->buildZoneTokens( $diagnosis, $zoneSummary )
+				'',
+				$summary,
+				'',
+				[
+					'summary'            => $summary,
+					'path'               => '',
+					'value'              => '',
+					'is_pro_only'        => false,
+					'selection_json'     => $diagnosis[ 'zone_selection_json' ],
+					'focus_request_json' => '',
+					'href'               => self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
+				]
 			);
-			if ( $score < 1 ) {
-				continue;
-			}
-
-			$results[] = [
-				'type'       => 'zone',
-				'icon_class' => $diagnosis[ 'zone_icon_class' ],
-				'label'      => $diagnosis[ 'zone_label' ],
-				'summary'    => $zoneSummary,
-				'path'       => '',
-				'value'      => '',
-				'selection_json'     => $diagnosis[ 'zone_selection_json' ],
-				'focus_request_json' => '',
-				'href'       => self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
-				'score'      => $score,
-			];
 		}
+		return $destinations;
+	}
 
-		return $results;
+	/**
+	 * Configure's Protection level tab, found by its levels' names too.
+	 * @return SearchDestination
+	 */
+	private function buildProtectionLevelDestination() :array {
+		$profiles = self::con()->comps->security_profiles;
+		return [
+			'id'           => 'page:protection_level',
+			'kind'         => 'page',
+			'weight_class' => 'normal',
+			'label'        => __( 'Protection level', 'wp-simple-firewall' ),
+			'context'      => '',
+			'summary'      => '',
+			'body'         => \implode( ' ', \array_map(
+				fn( string $level ) :string => $profiles->meta( $level )[ 'title' ],
+				Levels::Enum()
+			) ),
+			'configure'    => null,
+			'link'         => [
+				'href'        => self::con()->plugin_urls->protectionLevel(),
+				'is_external' => false,
+			],
+		];
+	}
+
+	/**
+	 * A goal's topics are its rows in Configure. A topic opens with its row expanded.
+	 * @return list<SearchDestination>
+	 */
+	private function buildTopicDestinations() :array {
+		$destinations = [];
+		foreach ( $this->getConfigureLandingViewData()[ 'diagnoses' ] as $diagnosis ) {
+			foreach ( $this->getDiagnosisRowsInSearchOrder( $diagnosis ) as $row ) {
+				if ( !$row[ 'expand_action' ][ 'is_expandable' ] ) {
+					continue;
+				}
+				$focusQueryArgs = [
+					'row_key'     => $row[ 'key' ],
+					'config_item' => '',
+				];
+				$destinations[] = $this->destination(
+					'topic:'.$diagnosis[ 'zone_key' ].':'.$row[ 'key' ],
+					'topic',
+					'normal',
+					$row[ 'title' ],
+					$diagnosis[ 'zone_label' ],
+					$row[ 'summary' ],
+					'',
+					[
+						'summary'            => $row[ 'summary' ],
+						'path'               => $diagnosis[ 'zone_label' ],
+						'value'              => '',
+						'is_pro_only'        => false,
+						'selection_json'     => $diagnosis[ 'zone_selection_json' ],
+						'focus_request_json' => OperatorChromeContract::encodeJson( $focusQueryArgs ),
+						'href'               => URL::Build(
+							self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
+							$focusQueryArgs
+						),
+					]
+				);
+			}
+		}
+		return $destinations;
 	}
 
 	private function requireZoneSummary( string $zoneKey ) :string {
 		$tile = $this->getConfigureLandingViewData()[ 'tile_lookup' ][ $zoneKey ] ?? null;
 		if ( !\is_array( $tile ) ) {
-			throw new \LogicException( 'Configure search zone results require a landing tile for every diagnosis: '.$zoneKey );
+			throw new \LogicException( 'Configure search zone results require a landing tile for every diagnosis: '.$zoneKey ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: LogicException for a broken zone definition; the AJAX capture logs it and shows a generic message.
 		}
 
 		$summary = \trim( (string)( $tile[ 'summary' ] ?? '' ) );
 		if ( $summary === '' ) {
-			throw new \LogicException( 'Configure search zone results require a non-empty tile summary: '.$zoneKey );
+			throw new \LogicException( 'Configure search zone results require a non-empty tile summary: '.$zoneKey ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: LogicException for a broken zone definition; the AJAX capture logs it and shows a generic message.
 		}
 
 		return $summary;
 	}
 
-	private function buildZoneTokens( array $diagnosis, string $zoneSummary ) :string {
-		$rowTexts = [];
-		foreach ( $this->getDiagnosisRowsInSearchOrder( $diagnosis ) as $row ) {
-			$rowTexts[] = $row[ 'title' ];
-			$rowTexts[] = $row[ 'summary' ];
-			foreach ( $row[ 'explanations' ] as $explanation ) {
-				$rowTexts[] = $explanation;
-			}
-		}
-
-		return $this->searchTextTokenBuilder->build( \array_merge(
-			[
-				$diagnosis[ 'zone_label' ],
-				$zoneSummary,
-				$diagnosis[ 'preview_text' ],
-				$diagnosis[ 'risk_context' ],
-			],
-			$rowTexts
-		) );
-	}
-
 	/**
-	 * @return list<ScoredConfigureSearchResult>
+	 * @return list<SearchDestination>
 	 */
-	private function buildOptionResults( array $terms, string $search ) :array {
-		$results = [];
+	private function buildOptionDestinations() :array {
+		$destinations = [];
 		$stringsOptions = new StringsOptions();
+		$stringsSections = new StringsSections();
+		$nested = $this->nestedOptionKeys();
 
 		foreach ( $this->buildOptionFocusLookup() as $optionKey => $focusTarget ) {
 			try {
@@ -190,80 +204,91 @@ class ConfigureSearchResultsBuilder {
 				continue;
 			}
 
-			$score = $this->weightedScore(
-				$terms,
-				$search,
-				(string)$optionStrings[ 'name' ],
-				(string)( $optionStrings[ 'summary' ] ?? '' ),
-				$this->buildOptionTokens( $optionKey )
-			);
-			if ( $score < 1 ) {
-				continue;
-			}
-
-			$results[] = [
-				'type'       => 'option',
-				'icon_class' => self::con()->svgs->iconClass( 'sliders' ),
-				'label'      => $optionStrings[ 'name' ],
-				'summary'    => $this->buildOptionSummary( $focusTarget[ 'row_title' ], $optionStrings ),
-				'path'       => \implode( ' › ', \array_filter( [ $focusTarget[ 'zone_label' ], \trim( $focusTarget[ 'row_title' ] ) ] ) ),
-				'value'      => $this->currentValueLabel( $optionKey ),
-				'selection_json'     => $focusTarget[ 'selection_json' ],
-				'focus_request_json' => $this->buildFocusRequestJson( $optionKey, $focusTarget ),
-				'href'       => URL::Build(
-					self::con()->plugin_urls->configureHome( $focusTarget[ 'zone_key' ] ),
-					$this->buildFocusQueryArgs( $optionKey, $focusTarget )
-				),
-				'score'      => $score,
+			$section = self::con()->opts->optDef( $optionKey )[ 'section' ];
+			$sectionStrings = $stringsSections->getFor( $section );
+			$description = $optionStrings[ 'description' ];
+			$focusQueryArgs = [
+				'row_key'     => $focusTarget[ 'row_key' ],
+				'config_item' => $optionKey,
 			];
+
+			$destinations[] = $this->destination(
+				'option:'.$optionKey,
+				'setting',
+				self::SECTION_WEIGHT_CLASSES[ $section ] ?? ( isset( $nested[ $optionKey ] ) ? 'nested' : 'normal' ),
+				(string)$optionStrings[ 'name' ],
+				$focusTarget[ 'row_title' ],
+				(string)( $optionStrings[ 'summary' ] ?? '' ),
+				\implode( ' ', \array_merge(
+					\is_array( $description ) ? $description : [ (string)$description ],
+					[ $focusTarget[ 'zone_label' ], $sectionStrings[ 'title' ], $sectionStrings[ 'title_short' ] ],
+					$sectionStrings[ 'summary' ]
+				) ),
+				[
+					'summary'            => $this->buildOptionSummary( $focusTarget[ 'row_title' ], $optionStrings ),
+					'path'               => \implode( ' › ', \array_filter( [ $focusTarget[ 'zone_label' ], \trim( $focusTarget[ 'row_title' ] ) ] ) ),
+					'value'              => '',
+					'is_pro_only'        => !self::con()->opts->optHasAccess( $optionKey ),
+					'selection_json'     => $focusTarget[ 'selection_json' ],
+					'focus_request_json' => OperatorChromeContract::encodeJson( $focusQueryArgs ),
+					'href'               => URL::Build(
+						self::con()->plugin_urls->configureHome( $focusTarget[ 'zone_key' ] ),
+						$focusQueryArgs
+					),
+				]
+			);
 		}
 
-		return $results;
+		return $destinations;
 	}
 
 	/**
-	 * Returns 0 when no term appears anywhere, so callers keep dropping non-matches with "score < 1".
-	 * @param list<string> $terms
+	 * The settings that sit beneath another in their topic, and those a goal keeps under Advanced options because
+	 * few sites need to change them.
+	 * @return array<string,true>
 	 */
-	private function weightedScore( array $terms, string $search, string $name, string $summary, string $allTokens ) :int {
-		$tokens = $this->searchTextTokenBuilder;
-		$any = $tokens->countMatches( $allTokens, $terms );
-		if ( $any < 1 ) {
-			return 0;
+	private function nestedOptionKeys() :array {
+		$nested = [];
+		foreach ( ConfigureGoalPanels::goals() as $goal ) {
+			foreach ( $goal[ 'topics' ] as $topicKey => $topic ) {
+				foreach ( $topic[ 'blocks' ] as $block ) {
+					foreach ( $block[ 'items' ] as $item ) {
+						$keys = $topicKey === 'advanced'
+							? ConfigureGoalPanels::flattenItemKeys( [ $item ] )
+							: ConfigureGoalPanels::flattenItemKeys( $item[ 'children' ] ?? [] );
+						$nested += \array_fill_keys( $keys, true );
+					}
+				}
+			}
 		}
-
-		$score = $any*self::WEIGHT_ANY
-				 + $tokens->countMatches( $tokens->build( [ $name ] ), $terms )*self::WEIGHT_NAME
-				 + $tokens->countMatches( $tokens->build( [ $summary ] ), $terms )*self::WEIGHT_SUMMARY;
-
-		$phrase = \strtolower( $search );
-		if ( $phrase !== '' && \str_contains( \strtolower( $name ), $phrase ) ) {
-			$score += self::BONUS_NAME_PHRASE;
-		}
-
-		return $score;
+		return $nested;
 	}
 
-	private function buildOptionTokens( string $optionKey ) :string {
-		$optDef = self::con()->opts->optDef( $optionKey );
-		if ( empty( $optDef ) ) {
-			return '';
-		}
-
-		$optionStrings = ( new StringsOptions() )->getFor( $optionKey );
-		$sectionStrings = ( new StringsSections() )->getFor( (string)( $optDef[ 'section' ] ?? '' ) );
-		$description = $optionStrings[ 'description' ];
-
-		return $this->searchTextTokenBuilder->build( \array_merge(
-			[
-				$optionStrings[ 'name' ],
-				$optionStrings[ 'summary' ],
-				\is_array( $description ) ? \implode( ' ', $description ) : (string)$description,
-				$sectionStrings[ 'title' ],
-				$sectionStrings[ 'title_short' ],
-			],
-			$sectionStrings[ 'summary' ]
-		) );
+	/**
+	 * @param ConfigureSearchResult $configure
+	 * @return SearchDestination
+	 */
+	private function destination(
+		string $id,
+		string $kind,
+		string $weightClass,
+		string $label,
+		string $context,
+		string $summary,
+		string $body,
+		array $configure
+	) :array {
+		return [
+			'id'           => $id,
+			'kind'         => $kind,
+			'weight_class' => $weightClass,
+			'label'        => $label,
+			'context'      => $context,
+			'summary'      => $summary,
+			'body'         => $body,
+			'configure'    => $configure,
+			'link'         => null,
+		];
 	}
 
 	private function buildOptionSummary( string $rowTitle, array $optionStrings ) :string {
@@ -285,6 +310,9 @@ class ConfigureSearchResultsBuilder {
 	 */
 	private function currentValueLabel( string $optionKey ) :string {
 		$def = self::con()->opts->optDef( $optionKey );
+		if ( !empty( $def[ 'sensitive' ] ) ) {
+			return '';
+		}
 		$value = self::con()->opts->optGet( $optionKey );
 		switch ( (string)( $def[ 'type' ] ?? '' ) ) {
 			case 'checkbox':
@@ -310,19 +338,6 @@ class ConfigureSearchResultsBuilder {
 			default:
 				return '';
 		}
-	}
-
-	private function buildFocusQueryArgs( string $optionKey, array $focusTarget ) :array {
-		return [
-			'row_key'     => $focusTarget[ 'row_key' ],
-			'config_item' => $optionKey,
-		];
-	}
-
-	private function buildFocusRequestJson( string $optionKey, array $focusTarget ) :string {
-		return OperatorChromeContract::encodeJson(
-			$this->buildFocusQueryArgs( $optionKey, $focusTarget )
-		);
 	}
 
 	/**
@@ -436,10 +451,6 @@ class ConfigureSearchResultsBuilder {
 		) );
 
 		return \array_fill_keys( $optionKeys, true );
-	}
-
-	private function typePriority( string $type ) :int {
-		return $type === 'zone' ? 0 : 1;
 	}
 
 	private function normalizeCsvString( string $value ) :string {

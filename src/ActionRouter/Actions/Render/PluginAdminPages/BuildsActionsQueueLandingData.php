@@ -74,6 +74,7 @@ trait BuildsActionsQueueLandingData {
 
 		return $latestScanAt > 0
 			? \sprintf(
+				/* translators: %s: how long ago the last scan ran, such as "2 hours ago" */
 				__( 'Last scan: %s', 'wp-simple-firewall' ),
 				Services::Request()->carbon( true )->setTimestamp( $latestScanAt )->diffForHumans()
 			)
@@ -179,6 +180,9 @@ trait BuildsActionsQueueLandingData {
 					'compare_plans'  => __( 'Compare plans', 'wp-simple-firewall' ),
 					'turn_on'        => __( 'Turn on', 'wp-simple-firewall' ),
 					'review'         => __( 'Review', 'wp-simple-firewall' ),
+					'more_info'      => __( 'More info', 'wp-simple-firewall' ),
+					/* translators: %s: name of a link, such as "Manage Vulnerable Plugins" */
+					'opens_new_tab'  => __( '%s (opens in a new tab)', 'wp-simple-firewall' ),
 					'ignore_all'     => __( 'Ignore all', 'wp-simple-firewall' ),
 					'stop_ignoring_all' => __( 'Stop ignoring all', 'wp-simple-firewall' ),
 					/* translators: %s: how many of a group's items are ignored */
@@ -192,25 +196,26 @@ trait BuildsActionsQueueLandingData {
 
 	/**
 	 * The switch in the heading of each kind of plugin and theme housekeeping. Turning it off, once confirmed,
-	 * leaves that kind out of Review next (the Review Next Items setting); the setting turns it back on.
+	 * leaves that kind out of Review next (the Review Next Items setting); the setting turns it back on. Configuration
+	 * is listed under a heading of its own, with Ignore on its row, so it's left out only from the setting.
 	 * @return array<string,array{action_json:string,confirm:string}>
 	 */
 	private function buildMaintenanceAlertSwitches() :array {
 		$confirmations = [
-			'wp_plugins_updates'  => __( 'Are you sure you want to turn off maintenance alerts for plugin updates?', 'wp-simple-firewall' ),
-			'wp_themes_updates'   => __( 'Are you sure you want to turn off maintenance alerts for theme updates?', 'wp-simple-firewall' ),
-			'wp_plugins_inactive' => __( 'Are you sure you want to turn off maintenance alerts for inactive plugins?', 'wp-simple-firewall' ),
-			'wp_themes_inactive'  => __( 'Are you sure you want to turn off maintenance alerts for inactive themes?', 'wp-simple-firewall' ),
+			'wp_plugins_updates'  => __( 'Are you sure you want to turn off alerts for plugin updates?', 'wp-simple-firewall' ),
+			'wp_themes_updates'   => __( 'Are you sure you want to turn off alerts for theme updates?', 'wp-simple-firewall' ),
+			'wp_plugins_inactive' => __( 'Are you sure you want to turn off alerts for inactive plugins?', 'wp-simple-firewall' ),
+			'wp_themes_inactive'  => __( 'Are you sure you want to turn off alerts for inactive themes?', 'wp-simple-firewall' ),
 		];
 		$wayBack = __( 'They will no longer be counted or reported. You can turn them back on in the Configure section, under Scans.', 'wp-simple-firewall' );
 
 		$switches = [];
-		foreach ( MaintenanceIssueStateProvider::KINDS_THAT_CAN_BE_LEFT_OUT as $kind ) {
+		foreach ( $confirmations as $kind => $confirmation ) {
 			$switches[ $kind ] = [
 				'action_json' => ActionData::BuildJson( MaintenanceAlertsTurnOff::class, true, [
 					'maintenance_key' => $kind,
 				] ),
-				'confirm'     => $confirmations[ $kind ].' '.$wayBack,
+				'confirm'     => $confirmation.' '.$wayBack,
 			];
 		}
 		return $switches;
@@ -233,12 +238,14 @@ trait BuildsActionsQueueLandingData {
 			'icon_class'       => $summary[ 'icon_class' ],
 			'badge'            => $summary[ 'has_items' ]
 				? \sprintf(
+					/* translators: %s: number of items */
 					_n( '%s item', '%s items', $totalItems, 'wp-simple-firewall' ),
 					$totalItems
 				)
 				: __( 'All Clear', 'wp-simple-firewall' ),
 			'badge_status'     => $summary[ 'severity' ],
-			'color_key'        => 'actions',
+			// The queue's chip in the breadcrumb is drawn after the queue's most severe item, as its sidebar item is.
+			'color_key'        => $summary[ 'severity' ],
 		];
 	}
 

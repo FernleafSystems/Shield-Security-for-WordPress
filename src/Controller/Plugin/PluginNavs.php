@@ -64,13 +64,20 @@ class PluginNavs {
 	public const SUBNAV_TOOLS_WHITELABEL = 'whitelabel';
 	public const SUBNAV_TOOLS_LOGINHIDE = 'loginhide';
 	public const SUBNAV_TOOLS_SESSIONS = 'sessions';
-	public const NAV_WIZARD = 'merlin';
 	public const NAV_ZONES = 'zones';
 	public const SUBNAV_ZONES_OVERVIEW = 'overview';
 	public const NAV_ZONE_COMPONENTS = 'zone_components';
-	public const SUBNAV_WIZARD_WELCOME = 'welcome';
 	public const SUBNAV_INDEX = 'index'; /* special case used only to indicate pick first in subnav list, for now */
 	public const SUBNAV_LOGS = 'logs';
+	/**
+	 * @deprecated 22.5.0 The wizard is gone and nothing routes to it. Kept for code from an earlier version still
+	 * running during an in-place upgrade: its asset customizer reads them on every page load.
+	 */
+	public const NAV_WIZARD = 'merlin';
+	/**
+	 * @deprecated 22.5.0 As NAV_WIZARD.
+	 */
+	public const SUBNAV_WIZARD_WELCOME = 'welcome';
 
 	public static function GetNav() :string {
 		return sanitize_key( (string)Services::Request()->query( self::FIELD_NAV ) );
@@ -102,7 +109,6 @@ class PluginNavs {
 				self::NAV_SCANS           => self::scansNavDefinition(),
 				self::NAV_TOOLS           => self::toolsNavDefinition(),
 				self::NAV_TRAFFIC         => self::trafficNavDefinition(),
-				self::NAV_WIZARD          => self::wizardNavDefinition(),
 				self::NAV_ZONES           => self::zonesNavDefinition(),
 			]
 		);
@@ -137,7 +143,6 @@ class PluginNavs {
 			case self::NAV_TOOLS:
 			case self::NAV_ZONE_COMPONENTS:
 			case self::NAV_OPTIONS_CONFIG:
-			case self::NAV_WIZARD:
 			case self::NAV_LICENSE:
 				return self::MODE_CONFIGURE;
 
@@ -235,6 +240,27 @@ class PluginNavs {
 
 			default:
 				return __( 'Mode Selector', 'wp-simple-firewall' );
+		}
+	}
+
+	/**
+	 * Each mode's icon, wherever the mode is named: the sidebar, the dashboard's cards, and the mode's own pages.
+	 * The Actions Queue shows its queue's state instead, wherever that's known (NavMenuBuilder::modeIconClass()).
+	 */
+	public static function modeIcon( string $mode ) :string {
+		switch ( self::sanitizeOperatorMode( $mode ) ) {
+			case self::MODE_ACTIONS:
+				return 'exclamation-triangle-fill';
+
+			case self::MODE_INVESTIGATE:
+				return 'search';
+
+			case self::MODE_REPORTS:
+				return 'bar-chart-line';
+
+			case self::MODE_CONFIGURE:
+			default:
+				return 'sliders';
 		}
 	}
 
@@ -458,64 +484,14 @@ class PluginNavs {
 			],
 			'maintenance' => [
 				'slug'  => 'maintenance',
-				'label' => __( 'Maintenance', 'wp-simple-firewall' ),
+				'label' => __( 'To-dos', 'wp-simple-firewall' ),
 				'icon'  => 'wrench',
 			],
 		];
 	}
 
 	/**
-	 * @return array<string,array{
-	 *   slug:string,
-	 *   label:string,
-	 *   icon:string,
-	 *   summary_keys:list<string>
-	 * }>
-	 */
-	public static function actionsLandingScanDefinitions() :array {
-		return [
-			'wordpress'       => [
-				'slug'            => 'wordpress',
-				'label'           => __( 'WordPress Files', 'wp-simple-firewall' ),
-				'icon'            => 'wordpress',
-				'summary_keys'    => [ 'wp_files' ],
-			],
-			'plugins'         => [
-				'slug'            => 'plugins',
-				'label'           => __( 'Plugin Files', 'wp-simple-firewall' ),
-				'icon'            => 'plug',
-				'summary_keys'    => [ 'plugin_files' ],
-			],
-			'themes'          => [
-				'slug'            => 'themes',
-				'label'           => __( 'Theme Files', 'wp-simple-firewall' ),
-				'icon'            => 'brush',
-				'summary_keys'    => [ 'theme_files' ],
-			],
-			'vulnerabilities' => [
-				'slug'            => 'vulnerabilities',
-				'label'           => __( 'Vulnerabilities', 'wp-simple-firewall' ),
-				'icon'            => 'shield-exclamation',
-				'summary_keys'    => [ 'vulnerable_assets', 'abandoned' ],
-			],
-			'malware'         => [
-				'slug'            => 'malware',
-				'label'           => __( 'Malware', 'wp-simple-firewall' ),
-				'icon'            => 'bug',
-				'summary_keys'    => [ 'malware' ],
-			],
-			'file_locker'     => [
-				'slug'            => 'file_locker',
-				'label'           => __( 'File Locker', 'wp-simple-firewall' ),
-				'icon'            => 'file-lock2',
-				'summary_keys'    => [ 'file_locker', 'file_locker_unlocked' ],
-			],
-		];
-	}
-
-	/**
-	 * Queue-local scan definitions split abandoned assets from vulnerabilities while
-	 * preserving the classic landing definitions for non-queue consumers.
+	 * The Actions Queue's scan groups, keyed by slug, each with the keys of the rows it holds.
 	 *
 	 * @return array<string,array{
 	 *   slug:string,
@@ -525,39 +501,56 @@ class PluginNavs {
 	 * }>
 	 */
 	public static function actionsQueueScanDefinitions() :array {
-		$definitions = self::actionsLandingScanDefinitions();
-		$definitions[ 'vulnerabilities' ][ 'summary_keys' ] = [ 'vulnerable_assets' ];
-
-		return \array_merge(
-			\array_slice( $definitions, 0, 4, true ),
-			[
-				'abandoned' => [
-					'slug'         => 'abandoned',
-					'label'        => __( 'Abandoned Assets', 'wp-simple-firewall' ),
-					'icon'         => 'archive',
-					'summary_keys' => [ 'abandoned' ],
-				],
-				'hidden_plugins' => [
-					'slug'         => 'hidden_plugins',
-					'label'        => __( 'Cloaked Plugins', 'wp-simple-firewall' ),
-					'icon'         => 'eye-slash-fill',
-					'summary_keys' => [ 'hidden_plugins' ],
-				],
+		return [
+			'wordpress'       => [
+				'slug'         => 'wordpress',
+				'label'        => __( 'WordPress Files', 'wp-simple-firewall' ),
+				'icon'         => 'wordpress',
+				'summary_keys' => [ 'wp_files' ],
 			],
-			\array_slice( $definitions, 4, null, true )
-		);
-	}
-
-	/**
-	 * @return array{
-	 *   slug:string,
-	 *   label:string,
-	 *   icon:string,
-	 *   summary_keys:list<string>
-	 * }|null
-	 */
-	public static function actionsLandingScanDefinitionForSummaryKey( string $summaryKey ) :?array {
-		return self::scanDefinitionForSummaryKey( self::actionsLandingScanDefinitions(), $summaryKey );
+			'plugins'         => [
+				'slug'         => 'plugins',
+				'label'        => __( 'Plugin Files', 'wp-simple-firewall' ),
+				'icon'         => 'plug',
+				'summary_keys' => [ 'plugin_files' ],
+			],
+			'themes'          => [
+				'slug'         => 'themes',
+				'label'        => __( 'Theme Files', 'wp-simple-firewall' ),
+				'icon'         => 'brush',
+				'summary_keys' => [ 'theme_files' ],
+			],
+			'vulnerabilities' => [
+				'slug'         => 'vulnerabilities',
+				'label'        => __( 'Vulnerabilities', 'wp-simple-firewall' ),
+				'icon'         => 'shield-exclamation',
+				'summary_keys' => [ 'vulnerable_assets' ],
+			],
+			'abandoned'       => [
+				'slug'         => 'abandoned',
+				'label'        => __( 'Abandoned Assets', 'wp-simple-firewall' ),
+				'icon'         => 'archive',
+				'summary_keys' => [ 'abandoned' ],
+			],
+			'hidden_plugins'  => [
+				'slug'         => 'hidden_plugins',
+				'label'        => __( 'Cloaked Plugins', 'wp-simple-firewall' ),
+				'icon'         => 'eye-slash-fill',
+				'summary_keys' => [ 'hidden_plugins' ],
+			],
+			'malware'         => [
+				'slug'         => 'malware',
+				'label'        => __( 'Malware', 'wp-simple-firewall' ),
+				'icon'         => 'bug',
+				'summary_keys' => [ 'malware' ],
+			],
+			'file_locker'     => [
+				'slug'         => 'file_locker',
+				'label'        => __( 'File Locker', 'wp-simple-firewall' ),
+				'icon'         => 'file-lock2',
+				'summary_keys' => [ 'file_locker', 'file_locker_unlocked' ],
+			],
+		];
 	}
 
 	/**
@@ -596,149 +589,85 @@ class PluginNavs {
 		return null;
 	}
 
-	public static function actionsLandingScanRowIcon( string $summaryKey ) :string {
-		return ( new ActionsQueueItemIcons() )->iconForKey( $summaryKey );
-	}
-
-	public static function actionsLandingScanRailIconClass( string $scanKey ) :string {
-		return ( new ActionsQueueItemIcons() )->iconClassForScanKey( $scanKey );
-	}
-
 	/**
+	 * The to-dos' checks. The kinds of scan are the scan state's, from ActionsQueueScanStateBuilder.
 	 * @return list<array{
 	 *   key:string,
-	 *   zone:string,
 	 *   component_class:class-string<Component\Base>,
-	 *   availability_strategy:string,
 	 *   drill_bucket:'critical'|'review'
 	 * }>
 	 */
 	public static function actionsLandingAssessmentDefinitions() :array {
 		return [
 			[
-				'key'                   => 'wp_files',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsWcf::class,
-				'availability_strategy' => 'scan_afs_core_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'plugin_files',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsPluginFiles::class,
-				'availability_strategy' => 'scan_afs_plugins_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'theme_files',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsThemeFiles::class,
-				'availability_strategy' => 'scan_afs_themes_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'malware',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsMal::class,
-				'availability_strategy' => 'scan_malware_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'file_locker',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsFileLocker::class,
-				'availability_strategy' => 'scan_file_locker_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'vulnerable_assets',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsWpv::class,
-				'availability_strategy' => 'scan_wpv_enabled',
-				'drill_bucket'          => 'critical',
-			],
-			[
-				'key'                   => 'abandoned',
-				'zone'                  => 'scans',
-				'component_class'       => Component\ScanResultsApc::class,
-				'availability_strategy' => 'scan_apc_enabled',
-				'drill_bucket'          => 'critical',
+				'key'                   => 'scans_blocked',
+				'component_class'       => Component\ScansBlocked::class,
+				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'report_email',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\ReportEmailChoice::class,
-				'availability_strategy' => 'always',
+				'drill_bucket'          => 'review',
+			],
+			[
+				// In Fix now instead while anything in Configure is Critical.
+				'key'                   => 'configuration',
+				'component_class'       => Component\ConfigurationIssues::class,
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'default_admin_user',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\DefaultAdminUser::class,
-				'availability_strategy' => 'always',
+				'drill_bucket'          => 'review',
+			],
+			[
+				'key'                   => 'admin_two_factor',
+				'component_class'       => Component\AdminTwoFactor::class,
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_updates',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpUpdates::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_plugins_updates',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpPluginsUpdates::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_themes_updates',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpThemesUpdates::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_plugins_inactive',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpPluginsInactive::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_themes_inactive',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpThemesInactive::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'system_ssl_certificate',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\SystemSslCertificate::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'system_php_version',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\SystemPhpVersion::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'wp_db_password',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\WpDbPassword::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 			[
 				'key'                   => 'system_lib_openssl',
-				'zone'                  => 'maintenance',
 				'component_class'       => Component\SystemLibOpenssl::class,
-				'availability_strategy' => 'always',
 				'drill_bucket'          => 'review',
 			],
 		];
@@ -898,15 +827,6 @@ class PluginNavs {
 			'sub_navs' => [
 				self::SUBNAV_LOGS => self::routeDefinition( PluginAdminPages\PageInvestigateLanding::class, CommonDisplayStrings::get( 'web_request_log_label' ) ),
 				self::SUBNAV_LIVE => self::routeDefinition( PluginAdminPages\PageInvestigateLanding::class, __( 'Live Traffic', 'wp-simple-firewall' ) ),
-			],
-		];
-	}
-
-	private static function wizardNavDefinition() :array {
-		return [
-			'name'     => __( 'Wizards', 'wp-simple-firewall' ),
-			'sub_navs' => [
-				self::SUBNAV_WIZARD_WELCOME => self::routeDefinition( PluginAdminPages\PageMerlin::class ),
 			],
 		];
 	}

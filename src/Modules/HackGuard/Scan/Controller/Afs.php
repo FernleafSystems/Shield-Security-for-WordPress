@@ -120,6 +120,16 @@ class Afs extends Base {
 			elseif ( $item->is_checksumfail && $CFH->isCoreFileHashValid( $item->path_full ) ) {
 				$changed = $updater->setItemRepaired( $item->VO->resultitem_id );
 			}
+			// A file the scan accepts as WordPress's original is neither unidentified nor unrecognised. This settles such
+			// findings even when no scan revisits them, such as those stored under a path spelling scans no longer use,
+			// or in an area that's no longer scanned. Malware findings are left for the malware scan to settle, and
+			// findings already resolved keep their resolution.
+			elseif ( ( $item->is_unidentified || $item->is_unrecognised )
+					 && !$item->is_mal
+					 && (int)$item->VO->resolved_at === 0
+					 && ( new Scans\Afs\Scans\WpCoreFile( $item->path_full ) )->isOriginalCoreFile() ) {
+				$changed = $updater->setItemCleanRescan( $item->VO->resultitem_id );
+			}
 		}
 		elseif ( $item->is_in_plugin || $item->is_in_theme ) {
 			try {
@@ -160,40 +170,43 @@ class Afs extends Base {
 		return self::con()->opts->optIs( 'enable_core_file_integrity_scan', 'Y' );
 	}
 
+	/**
+	 * The areas come from getFileScanAreas(), which already leaves out those outside this plan.
+	 */
 	public function isEnabledMalwareScanPHP() :bool {
-		return $this->isEnabled()
-			   && \in_array( 'malware_php', $this->getFileScanAreas() )
-			   && self::con()->caps->canScanMalwareLocal();
+		return $this->isEnabled() && \in_array( 'malware_php', $this->getFileScanAreas() );
 	}
 
 	public function isScanEnabledPlugins() :bool {
 		return $this->isEnabled()
 			   && \in_array( 'plugins', $this->getFileScanAreas() )
-			   && self::con()->cache_dir_handler->exists()
-			   && self::con()->caps->canScanPluginsThemesLocal();
+			   && self::con()->cache_dir_handler->exists();
 	}
 
 	public function isScanEnabledThemes() :bool {
 		return $this->isEnabled()
 			   && \in_array( 'themes', $this->getFileScanAreas() )
-			   && self::con()->cache_dir_handler->exists()
-			   && self::con()->caps->canScanPluginsThemesLocal();
+			   && self::con()->cache_dir_handler->exists();
 	}
 
 	public function isScanEnabledWpContent() :bool {
-		return $this->isEnabled()
-			   && \in_array( 'wpcontent', $this->getFileScanAreas() )
-			   && self::con()->caps->canScanAllFiles();
+		return $this->isEnabled() && \in_array( 'wpcontent', $this->getFileScanAreas() );
 	}
 
 	public function isScanEnabledWpCore() :bool {
 		return $this->isEnabled() && \in_array( 'wp', $this->getFileScanAreas() );
 	}
 
+	/**
+	 * Whether the WordPress Files kind is scanned: the scanner files WP root and wp-content findings under core too
+	 * (is_in_core), so any of the three areas counts.
+	 */
+	public function isScanEnabledWpFiles() :bool {
+		return $this->isScanEnabledWpCore() || $this->isScanEnabledWpRoot() || $this->isScanEnabledWpContent();
+	}
+
 	public function isScanEnabledWpRoot() :bool {
-		return $this->isEnabled()
-			   && \in_array( 'wproot', $this->getFileScanAreas() )
-			   && self::con()->caps->canScanAllFiles();
+		return $this->isEnabled() && \in_array( 'wproot', $this->getFileScanAreas() );
 	}
 
 	protected function isPremiumOnly() :bool {

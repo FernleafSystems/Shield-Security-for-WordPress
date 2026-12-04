@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\Bui
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\RetrieveMalwareMalaiStatus;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 class ScanResultsTableAction extends BaseAction {
 
@@ -96,7 +97,7 @@ class ScanResultsTableAction extends BaseAction {
 				$result = ( new RetrieveMalwareMalaiStatus() )->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_MANUAL );
 			}
 			finally {
-				$this->refreshScanSummary();
+				self::con()->comps->scans->resetScanResultsCountMemoization();
 			}
 			$response[ 'success' ] = !$result[ 'has_failures' ];
 			if ( $result[ 'has_failures' ] ) {
@@ -109,15 +110,9 @@ class ScanResultsTableAction extends BaseAction {
 			}
 		}
 		catch ( \Throwable $e ) {
-			error_log( 'Shield malware assessment refresh failed: '.$e->getMessage() );
+			ErrorLog::write( 'Shield malware assessment refresh failed: '.$e->getMessage() );
 		}
 		return $response;
-	}
-
-	private function refreshScanSummary() :void {
-		$scans = self::con()->comps->scans;
-		$scans->resetScanResultsCountMemoization();
-		$scans->getAdminBarScanSummaryCache()->refresh( $scans->getScanResultsCount() );
 	}
 
 	/**
@@ -131,7 +126,7 @@ class ScanResultsTableAction extends BaseAction {
 		}
 
 		if ( $successfulItemCount > 0 ) {
-			$this->refreshScanSummary();
+			self::con()->comps->scans->resetScanResultsCountMemoization();
 		}
 
 		return $this->buildActionResponse( $action, $itemCount, $successfulItemCount );
@@ -154,7 +149,7 @@ class ScanResultsTableAction extends BaseAction {
 		$type = \trim( $this->fields()->string( 'type', '' ) );
 		$file = \trim( $this->fields()->string( 'file', '' ) );
 		if ( $type === '' || $file === '' ) {
-			throw new \Exception( __( 'No scan results scope was provided.', 'wp-simple-firewall' ) );
+			throw new \Exception( __( 'No scan results scope was provided.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ScanResultsTableAction::exec() returns it as the AJAX JSON message.
 		}
 
 		$results = ( new RetrieveItems() )
@@ -192,6 +187,7 @@ class ScanResultsTableAction extends BaseAction {
 					break;
 			}
 			$msg = sprintf( '%s: %s', $msg,
+				/* translators: %s: number of items */
 				sprintf( _n( '%s item processed', '%s items processed', $itemCount, 'wp-simple-firewall' ), $itemCount ) );
 		}
 		else {
@@ -233,7 +229,7 @@ class ScanResultsTableAction extends BaseAction {
 	private function getItemIDs() :array {
 		$itemIDs = $this->fields()->positiveIntList( 'rids', [] );
 		if ( empty( $itemIDs ) ) {
-			throw new \Exception( __( 'No items selected.', 'wp-simple-firewall' ) );
+			throw new \Exception( __( 'No items selected.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ScanResultsTableAction::exec() returns it as the AJAX JSON message.
 		}
 		return $itemIDs;
 	}

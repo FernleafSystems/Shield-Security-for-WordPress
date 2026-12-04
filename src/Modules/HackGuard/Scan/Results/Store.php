@@ -15,7 +15,21 @@ class Store {
 
 	use PluginControllerConsumer;
 
+	/**
+	 * Results count towards the site's status as soon as they're stored, while the rest of the scan runs.
+	 */
 	public function store( QueueItemVO $queueItem, array $results ) {
+		try {
+			$this->storeResults( $queueItem, $results );
+		}
+		finally {
+			if ( !empty( $results ) ) {
+				self::con()->comps->site_query->statusChanged();
+			}
+		}
+	}
+
+	private function storeResults( QueueItemVO $queueItem, array $results ) :void {
 		if ( empty( $results ) ) {
 			return;
 		}
@@ -105,8 +119,8 @@ class Store {
 				foreach ( $scanResult->meta as $metaKey => $metaValue ) {
 					$metaRows[] = [
 						'ri_ref'     => $resultRecord->id,
-						'meta_key'   => $metaKey,
-						'meta_value' => \is_scalar( $metaValue ) ? $metaValue : \wp_json_encode( $metaValue ),
+						'meta_key'   => $metaKey, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Columns of Shield's own scan result meta table, not a WordPress meta query.
+						'meta_value' => \is_scalar( $metaValue ) ? $metaValue : \wp_json_encode( $metaValue ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Columns of Shield's own scan result meta table, not a WordPress meta query.
 					];
 				}
 			}

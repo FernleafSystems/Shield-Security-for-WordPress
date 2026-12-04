@@ -14,7 +14,14 @@ class WebApplicationFirewall extends Base {
 		return __( 'Block requests to the site that contain suspicious data.', 'wp-simple-firewall' );
 	}
 
-	protected function configureStatus() :array {
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Turn on the firewall rules', 'wp-simple-firewall' ),
+			'why'    => __( 'Directory traversal and SQL queries in requests are common ways to attack a site. Each firewall rule blocks requests that try one of them.', 'wp-simple-firewall' ),
+		];
+	}
+
+	protected function status() :array {
 		$ruleStates = $this->firewallRuleStates();
 		$status = parent::status();
 
@@ -25,42 +32,23 @@ class WebApplicationFirewall extends Base {
 				static fn( array $definition ) :bool => !empty( $definition[ 'primary' ] )
 			)
 		) ) ) === 0 ) {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
 			$status[ 'exp' ][] = __( 'No primary exploit-blocking firewall rules are enabled.', 'wp-simple-firewall' );
 		}
 
+		$isRaised = !empty( $status[ 'exp' ] );
 		foreach ( \array_keys( \array_filter( $ruleStates, static fn( bool $enabled ) :bool => !$enabled ) ) as $ruleKey ) {
-			$status[ 'exp' ][] = $this->ruleNotInterceptedExplanation( $ruleKey );
+			if ( $this->firewallRuleDefinitions()[ $ruleKey ][ 'strong_only' ] ) {
+				$status[ 'exp' ][] = $this->saidOnly( $this->ruleNotInterceptedExplanation( $ruleKey ) );
+			}
+			else {
+				$status[ 'exp' ][] = $this->ruleNotInterceptedExplanation( $ruleKey );
+				$isRaised = true;
+			}
 		}
 
-		if ( $status[ 'level' ] !== EnumEnabledStatus::BAD ) {
-			$status[ 'level' ] = empty( $status[ 'exp' ] ) ? EnumEnabledStatus::GOOD : EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	protected function status() :array {
-		$status = parent::status();
-		$rules = $this->firewallRuleStates();
-		$enabled = \array_keys( \array_filter( $rules ) );
-
-		if ( \count( $enabled ) > 3 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-		}
-		elseif ( \count( $enabled ) > 2 ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-		}
-
-		foreach ( \array_diff( \array_keys( $rules ), $enabled ) as $key ) {
-			$status[ 'exp' ][] = $this->ruleNotInterceptedExplanation( $key );
-		}
+		// Rules switched off are Important, whichever they are: none of them is Critical. A rule only the Strong
+		// protection level turns on is only said, as the recommended level leaves it off.
+		$status[ 'level' ] = $isRaised ? EnumEnabledStatus::OKAY : EnumEnabledStatus::GOOD;
 
 		return $status;
 	}
@@ -70,6 +58,7 @@ class WebApplicationFirewall extends Base {
 	 */
 	private function ruleNotInterceptedExplanation( string $ruleKey ) :string {
 		return $this->explanationFixedBy( sprintf(
+			/* translators: %s: name of the firewall rule */
 			__( "Requests that trigger the firewall rule '%s' aren't intercepted.", 'wp-simple-firewall' ),
 			$this->firewallRuleDefinitions()[ $ruleKey ][ 'name' ]
 		), $ruleKey );
@@ -87,15 +76,16 @@ class WebApplicationFirewall extends Base {
 	}
 
 	/**
-	 * @return array<string,array{name:string,primary:bool}>
+	 * strong_only: only the Strong protection level turns the rule on.
+	 * @return array<string,array{name:string,primary:bool,strong_only:bool}>
 	 */
 	private function firewallRuleDefinitions() :array {
 		return [
-			'block_dir_traversal'    => [ 'name' => __( 'Directory Traversals', 'wp-simple-firewall' ), 'primary' => true ],
-			'block_sql_queries'      => [ 'name' => __( 'SQL Queries', 'wp-simple-firewall' ), 'primary' => true ],
-			'block_field_truncation' => [ 'name' => __( 'Field Truncation', 'wp-simple-firewall' ), 'primary' => false ],
-			'block_php_code'         => [ 'name' => __( 'PHP Code', 'wp-simple-firewall' ), 'primary' => true ],
-			'block_aggressive'       => [ 'name' => __( 'Aggressive Scan', 'wp-simple-firewall' ), 'primary' => false ],
+			'block_dir_traversal'    => [ 'name' => __( 'Directory Traversals', 'wp-simple-firewall' ), 'primary' => true, 'strong_only' => false ],
+			'block_sql_queries'      => [ 'name' => __( 'SQL Queries', 'wp-simple-firewall' ), 'primary' => true, 'strong_only' => false ],
+			'block_field_truncation' => [ 'name' => __( 'Field Truncation', 'wp-simple-firewall' ), 'primary' => false, 'strong_only' => false ],
+			'block_php_code'         => [ 'name' => __( 'PHP Code', 'wp-simple-firewall' ), 'primary' => true, 'strong_only' => true ],
+			'block_aggressive'       => [ 'name' => __( 'Aggressive Rules', 'wp-simple-firewall' ), 'primary' => false, 'strong_only' => true ],
 		];
 	}
 }

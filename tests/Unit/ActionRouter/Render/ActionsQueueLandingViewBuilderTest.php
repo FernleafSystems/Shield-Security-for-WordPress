@@ -20,6 +20,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	UnitTestControllerFactory,
 	UnitTestOptionsComponent,
 	UnitTestRequest,
+	UnitTestSiteQueryCon,
 	UnitTestUsers
 };
 
@@ -142,9 +143,11 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 					'label'             => 'WordPress Files',
 					'description'       => 'All WordPress Core files appear to be clean and unmodified.',
 					'item_icon_class'   => 'bi bi-wordpress',
+					'drill_bucket'      => 'critical',
 					'status'            => 'good',
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-check-circle-fill',
+					'is_ignored'        => false,
 				],
 			],
 			'maintenance' => [
@@ -153,9 +156,11 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 					'label'             => 'WordPress Version',
 					'description'       => 'WordPress has all available upgrades applied.',
 					'item_icon_class'   => 'bi bi-wordpress',
+					'drill_bucket'      => 'review',
 					'status'            => 'good',
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-check-circle-fill',
+					'is_ignored'        => false,
 				],
 			],
 		] );
@@ -215,9 +220,11 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 						'label'             => 'PHP Version',
 						'description'       => 'PHP is supported.',
 						'item_icon_class'   => 'bi bi-code-slash',
+						'drill_bucket'      => 'review',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
 					],
 				],
 			]
@@ -248,20 +255,21 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 							'label'         => 'PHP Version',
 							'count'         => 0,
 							'severity'      => 'good',
-							'description'   => 'This maintenance item is currently ignored.',
+							'description'   => 'This to-do is currently ignored.',
 							'href'          => '/wp-admin/update-core.php',
 							'action'        => 'Open',
 							'target'        => '',
 							'cta'           => [
-								'label' => 'Open',
-								'href'  => '/wp-admin/update-core.php',
+								'label'  => 'Open',
+								'href'   => '/wp-admin/update-core.php',
+								'target' => '',
 							],
 							'toggle_action' => [
 								'label'       => 'Stop ignoring',
 								'href'        => '',
 								'is_action'   => true,
 								'icon'        => 'bi bi-eye-fill',
-								'tooltip'     => 'Stop ignoring this maintenance item',
+								'tooltip'     => 'Stop ignoring this to-do',
 								'ajax_action_json' => '{"ex":"maintenance_item_unignore"}',
 							],
 							'expansion'     => [],
@@ -275,11 +283,13 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 					[
 						'key'               => 'system_php_version',
 						'label'             => 'PHP Version',
-						'description'       => 'This maintenance item is currently ignored.',
+						'description'       => 'This to-do is currently ignored.',
 						'item_icon_class'   => 'bi bi-code-slash',
+						'drill_bucket'      => 'review',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
 					],
 				],
 			]
@@ -296,10 +306,12 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 	}
 
 	private function installControllerStub() :void {
-		UnitTestControllerFactory::install(
+		$controller = UnitTestControllerFactory::install(
 			null,
 			null,
 			(object)[
+				// No settings, so nothing in Configure is called out and the configuration to-do has nothing to say.
+				'cfg'  => (object)[ 'configuration' => (object)[ 'options' => [] ] ],
 				'opts' => new UnitTestOptionsComponent( [
 					'ignored_maintenance_items' => \array_fill_keys( [
 						'default_admin_user',
@@ -316,6 +328,7 @@ class ActionsQueueLandingViewBuilderTest extends BaseUnitTest {
 				] ),
 			]
 		);
+		$controller->comps->site_query = new UnitTestSiteQueryCon();
 	}
 
 	private function installServices( array $pluginFixture = [], array $themeFixture = [] ) :void {

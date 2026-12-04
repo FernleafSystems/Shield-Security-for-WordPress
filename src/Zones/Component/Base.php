@@ -13,6 +13,13 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	 */
 	private static array $explanationOptionKeys = [];
 
+	/**
+	 * Explanation text => the highest level that reason is raised at, when it's lower than its component's: OKAY
+	 * for at most Important, GOOD for only said. Recorded as each reason is built, so the latest assessment wins.
+	 * @var array<string,string>
+	 */
+	private static array $explanationCeilings = [];
+
 	protected function run() {
 	}
 
@@ -25,10 +32,59 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	}
 
 	/**
-	 * @return array<string,string> explanation text => option key, for explanations built so far in this request
+	 * Records that no setting puts a reason right, such as something the server lacks. It's shown above a topic's
+	 * settings, never beside one, even when its component has just the one. Returns the reason so it can be added
+	 * inline.
+	 */
+	protected function fixedByNoSetting( string $explanation ) :string {
+		return $this->explanationFixedBy( $explanation, '' );
+	}
+
+	/**
+	 * Records that a reason is only said: tuning, an extra, or what another topic raises. It's shown plainly even
+	 * when something else in its component is Critical or Important. Returns the reason so it can be added inline.
+	 */
+	protected function saidOnly( string $explanation ) :string {
+		return $this->raisedAtMost( $explanation, EnumEnabledStatus::GOOD );
+	}
+
+	/**
+	 * Records that a reason is raised no higher than the level given, whatever its component's level, and returns
+	 * the reason so it can be added inline.
+	 */
+	protected function raisedAtMost( string $explanation, string $level ) :string {
+		self::$explanationCeilings[ \trim( $explanation ) ] = $level;
+		return $explanation;
+	}
+
+	/**
+	 * Records that a reason is raised at its component's level, undoing a ceiling an earlier assessment recorded.
+	 */
+	protected function raisedInFull( string $explanation ) :string {
+		unset( self::$explanationCeilings[ \trim( $explanation ) ] );
+		return $explanation;
+	}
+
+	/**
+	 * @return array<string,string> explanation text => option key, or '' where no setting puts it right, for
+	 *                              explanations built so far in this request
 	 */
 	public static function explanationFixLookup() :array {
 		return self::$explanationOptionKeys;
+	}
+
+	/**
+	 * How a reason is shown: at its component's level, critical or warning, or lower where the reason itself is
+	 * raised no higher; and as info when it's only said, as every reason of a component not called out is.
+	 * @return 'critical'|'warning'|'info'
+	 */
+	public static function explanationSeverity( string $explanation, string $componentLevel ) :string {
+		$severity = EnumEnabledStatus::toSeverity( $componentLevel );
+		$ceiling = self::$explanationCeilings[ \trim( $explanation ) ] ?? null;
+		if ( $severity === 'good' || $ceiling === EnumEnabledStatus::GOOD ) {
+			return 'info';
+		}
+		return $ceiling === EnumEnabledStatus::OKAY ? 'warning' : $severity;
 	}
 
 	public function title() :string {
@@ -41,6 +97,18 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 
 	public function explanation() :array {
 		return $this->status()[ 'exp' ];
+	}
+
+	/**
+	 * What the Actions Queue says when Configure calls this out: what to do about it, and why it matters. It's only
+	 * asked of a component rated Critical or Important, so each component that can be has its own.
+	 * @return array{action:string,why:string}
+	 */
+	public function attentionGuidance() :array {
+		return [
+			'action' => '',
+			'why'    => '',
+		];
 	}
 
 	public function enabledStatus() :string {
@@ -124,21 +192,10 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 	 * @return array{level:string,exp:list<string>}
 	 */
 	protected function configureStatus() :array {
-		$status = [
+		return [
 			'level' => $this->enabledStatus(),
 			'exp'   => $this->explanation(),
 		];
-
-		if ( $status[ 'level' ] === EnumEnabledStatus::BAD
-			 && $this->configureTreatsBadStatusAsWarning() ) {
-			$status[ 'level' ] = EnumEnabledStatus::OKAY;
-		}
-
-		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return false;
 	}
 
 	/**
@@ -241,22 +298,60 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Zones\Commo
 			throw new \LogicException( 'Configure rows require a stable non-empty producer-owned key.' );
 		}
 
-		return [
-			'key'            => $key,
-			'title'          => \trim( $title ),
-			'enabled_status' => \trim( $enabledStatus ),
-			'note'           => \trim( $note ),
-			'explanations'   => \array_values( \array_filter( \array_map(
+		$scope = $this->buildConfigureRowScope(
+			$configScope[ 'zone_component_slugs' ] ?? [],
+			$configScope[ 'option_keys' ] ?? [],
+			(string)( $configScope[ 'config_item' ] ?? '' ),
+			(string)( $configScope[ 'title' ] ?? '' )
+		);
+		[ $enabledStatus, $explanations ] = $this->statusThisPlanCanActOn(
+			\trim( $enabledStatus ),
+			\array_values( \array_filter( \array_map(
 				static fn( $line ) :string => \trim( (string)$line ),
 				$explanations
 			) ) ),
-			'config_scope'   => $this->buildConfigureRowScope(
-				$configScope[ 'zone_component_slugs' ] ?? [],
-				$configScope[ 'option_keys' ] ?? [],
-				(string)( $configScope[ 'config_item' ] ?? '' ),
-				(string)( $configScope[ 'title' ] ?? '' )
-			),
+			$scope[ 'option_keys' ]
+		);
+
+		return [
+			'key'            => $key,
+			'title'          => \trim( $title ),
+			'enabled_status' => $enabledStatus,
+			'note'           => \trim( $note ),
+			'explanations'   => $explanations,
+			'config_scope'   => $scope,
 		];
+	}
+
+	/**
+	 * Configure only raises what the site can act on. A reason fixed by a setting outside the site's plan is left
+	 * out, and a row that then has no reasons left no longer needs attention. A row made up only of such settings
+	 * says nothing at all.
+	 * @param list<string> $explanations
+	 * @param list<string> $optionKeys
+	 * @return array{0:string,1:list<string>}
+	 */
+	private function statusThisPlanCanActOn( string $status, array $explanations, array $optionKeys ) :array {
+		$opts = self::con()->opts;
+		$inPlan = static fn( string $optionKey ) :bool => $opts->optHasAccess( $optionKey );
+
+		if ( !empty( $optionKeys ) && empty( \array_filter( $optionKeys, $inPlan ) ) ) {
+			return [ EnumEnabledStatus::NEUTRAL, [] ];
+		}
+
+		$kept = \array_values( \array_filter(
+			$explanations,
+			static function ( string $explanation ) use ( $inPlan ) :bool {
+				$fixedBy = self::$explanationOptionKeys[ $explanation ] ?? '';
+				return $fixedBy === '' || $inPlan( $fixedBy );
+			}
+		) );
+		if ( empty( $kept ) && !empty( $explanations )
+			 && \in_array( $status, [ EnumEnabledStatus::BAD, EnumEnabledStatus::OKAY, EnumEnabledStatus::OFF ], true ) ) {
+			$status = EnumEnabledStatus::GOOD;
+		}
+
+		return [ $status, $kept ];
 	}
 
 	/**

@@ -4,7 +4,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\IPs;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\LoadIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler as IpRulesHandler;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
+	DeleteRule,
+	IpRuleStatus
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
@@ -166,6 +169,29 @@ class IpRuleStatusTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( $status->hasCrowdsecBlock() );
 		$this->assertTrue( $status->isBlockedByCrowdsec() );
 		$this->assertTrue( $status->isBlocked() );
+	}
+
+	public function test_the_rule_for_a_block_is_the_one_that_decides_it_not_a_lifted_one() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$now = Services::Request()->ts();
+		TestDataFactory::insertCrowdsecBlock( '10.0.0.115', [
+			'blocked_at'   => $now - 100,
+			'unblocked_at' => $now - 50,
+		] );
+		TestDataFactory::insertAutoBlock( '10.0.0.115', [
+			'blocked_at'     => $now,
+			'unblocked_at'   => 0,
+			'last_access_at' => $now,
+		] );
+
+		$status = $this->makeStatus( '10.0.0.115' );
+		$this->assertTrue( $status->isBlocked() );
+		$this->assertSame( IpRulesHandler::T_AUTO_BLOCK, $status->getRuleForBlock()->type );
+		$this->assertSame( IpRulesHandler::T_AUTO_BLOCK, $status->getBlockType() );
+
+		$this->assertNull( $this->makeStatus( '10.0.0.116' )->getRuleForBlock() );
 	}
 
 	// ── CrowdSec respects bypass ──────────────────────────────────
@@ -373,5 +399,28 @@ class IpRuleStatusTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( $status->isAutoBlacklisted() );
 		$this->assertFalse( $status->hasAutoBlock(), 'blocked_at=0 means not actively blocked' );
 		$this->assertFalse( $status->isBlocked() );
+	}
+
+	// ── Unblock ───────────────────────────────────────────────────
+
+	/**
+	 * Unblocking deletes every rule that blocks the address, the range it sits in included, and nothing else; with
+	 * nothing blocking it, there's nothing to unblock.
+	 */
+	public function test_unblock_deletes_every_rule_that_blocks_the_address() {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		TestDataFactory::insertManualBlock( '10.0.13.0', [ 'cidr' => 24, 'is_range' => true ] );
+		TestDataFactory::insertCrowdsecBlock( '10.0.13.5' );
+		TestDataFactory::insertAutoBlock( '10.0.13.5' );
+		TestDataFactory::insertBypass( '10.0.13.6' );
+
+		$this->assertTrue( ( new DeleteRule() )->unblock( $this->makeStatus( '10.0.13.5' ) ) );
+
+		$this->assertFalse( $this->makeStatus( '10.0.13.5' )->hasRules() );
+		$this->assertFalse( $this->makeStatus( '10.0.13.7' )->hasRules() );
+		$this->assertTrue( $this->makeStatus( '10.0.13.6' )->isBypass() );
+		$this->assertFalse( ( new DeleteRule() )->unblock( $this->makeStatus( '10.0.13.5' ) ) );
 	}
 }

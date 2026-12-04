@@ -41,18 +41,19 @@ class InvestigateUserLookupBuilder {
 
 	/**
 	 * Users for the Investigate lookup: the matches for a search, or the first users when nothing is typed.
-	 * @return list<array{value:string,title:string,meta:string}>
+	 * @return list<array{value:string,title:string,meta:string,action:null}>
 	 */
 	public function lookupRows( string $search, int $limit = 20 ): array {
 		$users = trim( $search ) === '' ? $this->loadUsersForStaticSelect( $limit ) : $this->searchUsers( $search, $limit );
 		return \array_values( \array_map(
 			fn( \WP_User $user ): array => [
-				'value' => (string)$user->ID,
-				'title' => trim( (string)$user->user_login ) === '' ? (string)$user->display_name : (string)$user->user_login,
-				'meta'  => \implode( ' · ', \array_filter( [
+				'value'  => (string)$user->ID,
+				'title'  => trim( (string)$user->user_login ) === '' ? (string)$user->display_name : (string)$user->user_login,
+				'meta'   => \implode( ' · ', \array_filter( [
 					$this->formatPrimaryRole( $user ),
 					trim( (string)$user->user_email ),
 				] ) ),
+				'action' => null,
 			],
 			$users
 		) );
@@ -118,6 +119,7 @@ class InvestigateUserLookupBuilder {
 	private function searchUsersByNumericTerm( string $search, int $limit ): array {
 		$wpdb = Services::WpDb()->loadWpdb();
 		$like = '%'.$wpdb->esc_like( $search ).'%';
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- WordPress's users table put in with sprintf(), whose %% leaves the placeholders for prepare(); the search term is escaped for LIKE and every value goes through prepare(). A live admin search, so it isn't cached.
 		$rows = $wpdb->get_results(
 			(string)$wpdb->prepare(
 				\sprintf(
@@ -139,6 +141,7 @@ class InvestigateUserLookupBuilder {
 				max( 1, $limit )
 			)
 		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 
 		$users = [];
 		foreach ( \is_array( $rows ) ? $rows : [] as $row ) {

@@ -48,12 +48,10 @@
 				</button>
 			{% else %}
 				<div class="shield-scan-run__foot-note">
-					{{ strings.scans_disabled_prefix }}
-					<ul class="shield-scan-run__reasons">
-						{% for cannot_scan_reason in vars.cannot_scan_reasons %}
-							<li>{{ strings[cannot_scan_reason] }}</li>
-						{% endfor %}
-					</ul>
+					{% for cannot_scan_reason in vars.cannot_scan_reasons %}
+						<p class="shield-scan-run__reason">{{ strings[cannot_scan_reason] }}</p>
+					{% endfor %}
+					<a href="{{ vars.site_health_href }}" target="_blank">{{ strings.open_site_health }}</a>
 				</div>
 			{% endif %}
 		</div>

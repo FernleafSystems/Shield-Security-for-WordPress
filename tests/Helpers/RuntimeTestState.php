@@ -2,12 +2,16 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Common\TableReadyCache;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\MfaRecordsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Traffic\Lib\RequestLogger;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Users\UserMeta;
 use WP_User;
 
 class RuntimeTestState {
@@ -181,7 +185,12 @@ class RuntimeTestState {
 	}
 
 	public static function resetScanResultCountMemoization() :void {
-		self::controller()->comps->scans->resetScanResultsCountMemoization();
+		$scans = self::controller()->comps->scans;
+		$scans->resetScanResultsCountMemoization();
+		// Whether scans can run is worked out once a request; each test is a request of its own.
+		$reasons = new \ReflectionProperty( ScansController::class, 'reasonsScansCantExecute' );
+		$reasons->setAccessible( true );
+		$reasons->setValue( $scans, null );
 	}
 
 	public static function clearFileLocks() :void {
@@ -258,6 +267,20 @@ class RuntimeTestState {
 		}
 
 		unset( $opts->mod_opts_all, $opts->mod_opts_free, $opts->mod_opts_pro );
+		// Settings changed here may never be saved, and saving them is what tells the site query its status changed.
+		self::controller()->comps->site_query->statusChanged();
+	}
+
+	/**
+	 * Each test is a request of its own: it starts without asking for the status afresh, and with nothing kept from
+	 * an earlier test, whose fixtures may have been written without a change being marked.
+	 */
+	public static function resetSiteQueryRequestState() :void {
+		$siteQuery = self::controller()->comps->site_query;
+		$fresh = new \ReflectionProperty( SiteQueryCon::class, 'freshStatusRequired' );
+		$fresh->setAccessible( true );
+		$fresh->setValue( $siteQuery, false );
+		$siteQuery->statusChanged();
 	}
 
 	public static function resetMfaProviderCache() :void {
@@ -271,6 +294,18 @@ class RuntimeTestState {
 			$property = $reflection->getProperty( 'providers' );
 			$property->setAccessible( true );
 			$property->setValue( $mfa, [] );
+		}
+	}
+
+	/**
+	 * Shield holds each user's records for the rest of a request once it has loaded them. This forgets them all,
+	 * so that the next time they're asked for they come from the database.
+	 */
+	public static function forgetLoadedUserRecords() :void {
+		foreach ( [ [ UserMeta::class, 'metas' ], [ MfaRecordsHandler::class, 'records' ] ] as [ $class, $property ] ) {
+			$held = new \ReflectionProperty( $class, $property );
+			$held->setAccessible( true );
+			$held->setValue( null, [] );
 		}
 	}
 

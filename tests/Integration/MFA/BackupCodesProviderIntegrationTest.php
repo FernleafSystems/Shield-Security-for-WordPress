@@ -130,6 +130,25 @@ class BackupCodesProviderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 0, $this->loadRecordsForSlug( $user->ID, BackupCodes::ProviderSlug() ) );
 	}
 
+	/**
+	 * A backup code counts for nothing on its own, so the profile offers to make one only beside another method.
+	 */
+	public function test_the_profile_offers_a_backup_code_only_beside_another_method() :void {
+		$user = \get_user_by( 'id', $this->loginAsAdministrator() );
+		RuntimeTestState::resetMfaProviderCache();
+		$this->assertStringNotContainsString(
+			'shield-gen-backup-login-code',
+			( new BackupCodes( $user ) )->renderUserProfileConfigFormField()
+		);
+
+		$this->seedGoogleAuthRecord( $user );
+		RuntimeTestState::resetMfaProviderCache();
+		$this->assertStringContainsString(
+			'shield-gen-backup-login-code',
+			( new BackupCodes( $user ) )->renderUserProfileConfigFormField()
+		);
+	}
+
 	public function test_normalized_backup_code_validates_once_clears_intent_and_sends_notification() :void {
 		$this->captureShieldEvents();
 

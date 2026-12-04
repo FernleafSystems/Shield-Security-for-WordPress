@@ -108,6 +108,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 	use Brain\Monkey\Functions;
+	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\StartScansResult;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\ModCon;
 	use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
@@ -434,6 +435,11 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 					'opts_lookup'       => new class {
 					},
 					'scans'             => $scans,
+					// What's kept of the site's status between requests, which resetting clears.
+					'site_query'        => new class {
+						public function deleteState() :void {
+						}
+					},
 				],
 				'db_con'     => $this->newResetDbCon(),
 				'plugin'     => new class extends ModCon {
@@ -528,6 +534,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 		}
 
 		private function installResetServices() :void {
+			// Resetting removes Shield's data from WordPress's user meta, for every user.
+			Functions\when( 'delete_metadata' )->justReturn( true );
 			ServicesState::mergeItems( [
 				'service_wpgeneral' => new class extends \FernleafSystems\Wordpress\Services\Core\General {
 					public array $deletedOptions = [];
@@ -565,29 +573,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 				}
 			};
 
-			foreach ( [
-				'activity_logs_meta',
-				'activity_logs',
-				'activity_snapshots',
-				'scan_results',
-				'scan_result_item_meta',
-				'scan_result_items',
-				'scan_items',
-				'scans',
-				'file_locker',
-				'malware',
-				'crowdsec_signals',
-				'bot_signals',
-				'ip_rules',
-				'mfa',
-				'req_logs',
-				'user_meta',
-				'ip_meta',
-				'ips',
-				'events',
-				'reports',
-				'rules',
-			] as $table ) {
+			// Every table Shield has, as resetting drops them all.
+			foreach ( \array_keys( DbCon::MAP ) as $table ) {
 				$dbCon->{$table} = new WpCliResetDbHandler( $table );
 			}
 

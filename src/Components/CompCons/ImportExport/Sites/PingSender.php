@@ -28,7 +28,7 @@ class PingSender {
 			$url = $this->urlValidator->validateTrustedSyncUrl( $url );
 		}
 		catch ( \InvalidArgumentException $e ) {
-			return self::result( false, 0, 'invalid_url', self::observation(
+			return self::result( false, 0, $e->getMessage(), self::observation(
 				SyncObservation::RESULT_LOCAL_TARGET_VALIDATION_FAILED
 			) );
 		}
@@ -43,17 +43,20 @@ class PingSender {
 			$url,
 			$aux
 		);
-		return ( new ScopedTargetHostRequest() )->run( $targetUrl, static function () use ( $targetUrl, $timeout ) :array {
+		return ( new ScopedTargetHostRequest() )->run( $targetUrl, static function () use ( $targetUrl, $url, $timeout ) :array {
 			$http = Services::HttpRequest();
 			$http->get( $targetUrl, [
 				'timeout'            => $timeout,
 				'reject_unsafe_urls' => true,
 			] );
 			$outcome = HttpOutcome::fromRequest( '', $http );
+			// A request that was sent but not answered in time may still have been received, so it counts as sent.
+			$sent = $outcome->hasResponse() || $outcome->timedOutAwaitingResponse();
 			return self::result(
-				true,
+				$sent,
 				$outcome->status() ?? 0,
-				'',
+				// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
+				$sent ? '' : \str_replace( $targetUrl, $url, $outcome->errorMessage() ),
 				self::observation(
 					$outcome->hasResponse()
 						? SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED

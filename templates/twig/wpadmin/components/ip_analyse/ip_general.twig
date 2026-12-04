@@ -12,6 +12,10 @@
 					<div style="font-size:.7rem; color:#5f6974">{{ vars.ip }}</div>
 				</div>
 
+				{% if vars.overview.never_seen_note is not empty %}
+				{# Never seen, so there's nothing to score: the note stands where the score would. #}
+				<div style="width:100%; font-size:.8rem; color:#5f6974">{{ vars.overview.never_seen_note }}</div>
+				{% else %}
 				<div style="width:100%">
 					<div style="display:flex; align-items:flex-end; justify-content:center; gap:.75rem; width:100%">
 						<div class="text-{{ vars.overview.score_text_class }}" style="font-family:monospace; font-size:2.25rem; font-weight:900; line-height:1">
@@ -34,6 +38,7 @@
 						</div>
 					</div>
 				</div>
+				{% endif %}
 			</div>
 
 			<div style="padding:1.125rem">
@@ -91,14 +96,14 @@
 				<div style="font-size:.72rem; font-weight:700; color:#5f6974; text-transform:uppercase; letter-spacing:.06em; margin-bottom:.65rem">{{ strings.title_security }}</div>
 
 				<div style="display:flex; align-items:center; gap:.5rem; padding:.32rem 0; border-bottom:1px solid #f0f1f0; font-size:.81rem">
-					<i class="bi {{ vars.status.is_blocked ? 'bi-lock-fill text-danger' : 'bi-unlock text-success' }}" style="width:14px; text-align:center; font-size:.78rem"></i>
+					<i class="bi {{ vars.status.is_exempt ? 'bi-lock-fill text-warning' : ( vars.status.is_blocked ? 'bi-lock-fill text-danger' : 'bi-unlock text-success' ) }}" style="width:14px; text-align:center; font-size:.78rem"></i>
 					<span style="flex:1; color:#5f6974">{{ strings.status.is_blocked }}</span>
 					{% if vars.status.is_blocked %}
-						<button type="button" class="text-primary ip_analyse_action shield-button-link" data-ip_action="unblock" data-ip="{{ vars.ip }}" style="font-size:.75rem; white-space:nowrap">{{ strings.unblock_ip }}</button>
+						<button type="button" class="text-primary ip_analyse_action shield-button-link" data-ip_action="unblock" data-ip="{{ vars.ip }}" data-confirm-message="{{ vars.status.unblock_confirm|e('html_attr') }}" style="font-size:.75rem; white-space:nowrap">{{ strings.unblock_ip }}</button>
 					{% elseif not vars.status.is_bypass %}
 						<button type="button" class="text-primary ip_analyse_action shield-button-link" data-ip_action="block" data-ip="{{ vars.ip }}" style="font-size:.75rem; white-space:nowrap">{{ strings.block_ip }}</button>
 					{% endif %}
-					<span class="badge bg-{{ vars.status.is_blocked ? 'danger' : 'success' }}" style="font-size:.77rem; padding:.2rem .55rem; border-radius:4px; min-width:72px; text-align:center">
+					<span class="badge bg-{{ vars.status.is_exempt ? 'warning text-dark' : ( vars.status.is_blocked ? 'danger' : 'success' ) }}" style="font-size:.77rem; padding:.2rem .55rem; border-radius:4px; min-width:72px; text-align:center">
 						{{ vars.status.is_blocked ? strings.status.block_type : strings.no }}
 					</span>
 				</div>
@@ -168,7 +173,7 @@
 				{% set action_button_style = 'width:100%; margin:0; font-size:.8rem; text-align:left; display:flex; align-items:center; justify-content:flex-start; gap:.4rem' %}
 				<div style="display:flex; flex-direction:column; gap:.4rem">
 					{% if vars.status.is_blocked %}
-						<button type="button" class="btn btn-sm btn-outline-secondary ip_analyse_action" data-ip_action="unblock" data-ip="{{ vars.ip }}" style="{{ action_button_style }}">
+						<button type="button" class="btn btn-sm btn-outline-secondary ip_analyse_action" data-ip_action="unblock" data-ip="{{ vars.ip }}" data-confirm-message="{{ vars.status.unblock_confirm|e('html_attr') }}" style="{{ action_button_style }}">
 							<i class="bi bi-unlock"></i>{{ strings.unblock_ip }}
 						</button>
 					{% elseif not vars.status.is_bypass %}

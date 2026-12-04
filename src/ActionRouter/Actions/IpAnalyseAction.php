@@ -67,6 +67,7 @@ class IpAnalyseAction extends BaseAction {
 				case 'block':
 					try {
 						if ( !\in_array( $ipKey, [ IpID::UNKNOWN, IpID::VISITOR ] ) ) {
+							/* translators: %s: name of the service the IP address belongs to */
 							throw new \Exception( sprintf( __( "IP can't be blocked from this page as it's a known service IP: %s", 'wp-simple-firewall' ), $ipName ) );
 						}
 						( new IpRules\AddRule() )
@@ -81,9 +82,7 @@ class IpAnalyseAction extends BaseAction {
 					break;
 
 				case 'unblock':
-					foreach ( $ruleStatus->getRulesForBlock() as $record ) {
-						$success = ( new IpRules\DeleteRule() )->byRecord( $record );
-					}
+					$success = ( new IpRules\DeleteRule() )->unblock( $ruleStatus );
 					$msg = $success ? __( 'IP address unblocked.', 'wp-simple-firewall' )
 						: __( "IP address couldn't be unblocked at this time.", 'wp-simple-firewall' );
 					break;
@@ -94,7 +93,7 @@ class IpAnalyseAction extends BaseAction {
 							->setIP( $ip )
 							->toManualWhitelist();
 						$success = true;
-						$msg = __( 'IP address added to Bypass list.', 'wp-simple-firewall' );
+						$msg = __( 'IP address added to the whitelist.', 'wp-simple-firewall' );
 					}
 					catch ( \Exception $e ) {
 						$msg = $e->getMessage();
@@ -102,11 +101,9 @@ class IpAnalyseAction extends BaseAction {
 					break;
 
 				case 'unbypass':
-					foreach ( $ruleStatus->getRulesForBypass() as $record ) {
-						$success = ( new IpRules\DeleteRule() )->byRecord( $record );
-					}
-					$msg = $success ? __( 'IP address removed from Bypass list.', 'wp-simple-firewall' )
-						: __( "IP address couldn't be removed from Bypass list at this time.", 'wp-simple-firewall' );
+					$success = ( new IpRules\DeleteRule() )->removeBypass( $ruleStatus );
+					$msg = $success ? __( 'IP address removed from the whitelist.', 'wp-simple-firewall' )
+						: __( "IP address couldn't be removed from the whitelist at this time.", 'wp-simple-firewall' );
 					break;
 
 				case 'delete_notbot':
@@ -117,6 +114,7 @@ class IpAnalyseAction extends BaseAction {
 					$success = ( new BotSignalsRecord() )
 						->setIP( $ip )
 						->delete();
+					/* translators: %s: name of the bot detection feature */
 					$msg = $success ? sprintf( __( 'IP %s Score Reset.', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'silentcaptcha' ) )
 						: __( "IP NotBot Score couldn't be reset at this time.", 'wp-simple-firewall' );
 					break;

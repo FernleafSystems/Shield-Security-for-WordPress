@@ -41,19 +41,20 @@ class SiteRepository {
 			return true;
 		}
 		if ( (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0 ) {
+			$this->clearLegacySiteList();
 			return true;
 		}
 
-		$fallbackUrls = $this->canonicalLegacyWhitelistUrls();
+		$legacyUrls = $this->canonicalLegacyWhitelistUrls();
 		$urlIds = $this->legacyImportIds();
 
 		$now = Services::Request()->ts();
-		$oldQueuedUrls = $includeOldQueueState ? $this->canonicalOldQueueUrls( $fallbackUrls ) : [];
-		$existingRows = $this->findByUrls( $fallbackUrls, true );
+		$oldQueuedUrls = $includeOldQueueState ? $this->canonicalOldQueueUrls( $legacyUrls ) : [];
+		$existingRows = $this->findByUrls( $legacyUrls, true );
 		$insertRows = [];
 		$updateRowsByHash = [];
 
-		foreach ( $fallbackUrls as $url ) {
+		foreach ( $legacyUrls as $url ) {
 			$row = $existingRows[ $url ] ?? null;
 			$markDue = \in_array( $url, $oldQueuedUrls, true );
 			$importID = (string)( $urlIds[ $this->urlHash( $url ) ] ?? '' );
@@ -88,6 +89,7 @@ class SiteRepository {
 		}
 
 		self::con()->opts->optSet( self::MIGRATED_AT_OPTION, $now );
+		$this->clearLegacySiteList();
 		$this->storeOptionsIfChanged();
 		$this->clearOldQueueState();
 		return true;
@@ -669,6 +671,37 @@ class SiteRepository {
 	}
 
 	/**
+	 * How many rows meet each of the given conditions, answered in a single query. Every count is zero when the
+	 * table can't be read.
+	 * @param non-empty-array<string,non-empty-string> $conditions SQL conditions, each under the key its count is
+	 *                                                             reported back by
+	 * @return array<string,int> a count for every key given
+	 */
+	public function countRowsByCondition( array $conditions ) :array {
+		$dbh = $this->dbOrNull();
+		$counts = \array_fill_keys( \array_keys( $conditions ), 0 );
+		if ( !( $dbh instanceof SitesDB ) || !$dbh->isReady() ) {
+			return $counts;
+		}
+
+		$selects = [];
+		foreach ( \array_values( $conditions ) as $index => $condition ) {
+			$selects[] = \sprintf( 'SUM(CASE WHEN (%s) THEN 1 ELSE 0 END) AS `c%d`', $condition, $index );
+		}
+		$rows = Services::WpDb()->selectCustom(
+			\sprintf( 'SELECT %s FROM `%s`', \implode( ',', $selects ), $dbh->getTable() )
+		);
+		// An empty table sums to NULL, which counts as zero.
+		$found = \is_array( $rows ) ? \reset( $rows ) : false;
+		if ( \is_array( $found ) ) {
+			foreach ( \array_keys( $conditions ) as $index => $key ) {
+				$counts[ $key ] = (int)$found[ 'c'.$index ];
+			}
+		}
+		return $counts;
+	}
+
+	/**
 	 * @return Record[]
 	 */
 	public function selectFilteredRows(
@@ -808,8 +841,8 @@ class SiteRepository {
 		return \is_array( $ids ) ? $ids : [];
 	}
 
-	private function canonicalOldQueueUrls( array $fallbackUrls ) :array {
-		if ( empty( $fallbackUrls ) ) {
+	private function canonicalOldQueueUrls( array $legacyUrls ) :array {
+		if ( empty( $legacyUrls ) ) {
 			return [];
 		}
 
@@ -819,7 +852,7 @@ class SiteRepository {
 			foreach ( $queue->get_batches() as $batch ) {
 				foreach ( \is_array( $batch->data ?? null ) ? $batch->data : [] as $url ) {
 					$url = $this->canonicalizeUrl( (string)$url );
-					if ( !empty( $url ) && \in_array( $url, $fallbackUrls, true ) ) {
+					if ( !empty( $url ) && \in_array( $url, $legacyUrls, true ) ) {
 						$queued[] = $url;
 					}
 				}
@@ -829,6 +862,19 @@ class SiteRepository {
 		}
 
 		return \array_values( \array_unique( $queued ) );
+	}
+
+	/**
+	 * Once imported, the table is the only site list. Kept, the old list would put back every site since removed
+	 * from the table whenever the import ran again.
+	 */
+	private function clearLegacySiteList() :void {
+		$opts = self::con()->opts;
+		if ( !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) ) ) {
+			$opts->optSet( 'importexport_whitelist', [] )
+				 ->optSet( 'import_url_ids', [] )
+				 ->store();
+		}
 	}
 
 	private function clearOldQueueState() :void {
@@ -1567,7 +1613,7 @@ class SiteRepository {
 		}
 
 		global $wpdb;
-		return (string)$wpdb->prepare( $sql, ...$values );
+		return (string)$wpdb->prepare( $sql, ...$values ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Callers build $sql from Shield's table, schema-checked column names and literal WHERE clauses; the values are passed for prepare().
 	}
 
 	private function executePreparedSql( string $sql, array $values ) :bool {

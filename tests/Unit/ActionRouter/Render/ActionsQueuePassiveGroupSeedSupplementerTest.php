@@ -13,7 +13,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 	ActionsQueueScanResultScopeStateBuilder,
 	ScansResultsRailTabAvailability
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 
 class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
@@ -27,41 +26,11 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 		);
 	}
 
-	public function test_supplement_marks_healthy_file_locker_group_as_pending_when_initial_locks_are_outstanding() :void {
-		$definitions = new ActionsQueueGroupDefinitions();
-		$maintenanceSeedBuilder = new ActionsQueueMaintenanceGroupSeedBuilder(
-			$definitions,
-			new ActionsQueueCompactSummaryRowBuilder()
-		);
-		$maintenanceSource = $this->getMockBuilder( ActionsQueueGroupMaintenanceSource::class )
-								  ->disableOriginalConstructor()
-								  ->onlyMethods( [ 'itemsForBucket' ] )
-								  ->getMock();
-		$maintenanceSource->method( 'itemsForBucket' )->willReturn( [] );
-
-		$supplementer = new ActionsQueuePassiveGroupSeedSupplementer(
-			$definitions,
-			$maintenanceSeedBuilder,
-			$maintenanceSource,
-			$this->makeScanSource(),
-			$this->makePendingFileLockDisplays( [
-				[
-					'file_key' => 'root_htaccess',
-					'title'    => '.htaccess',
-					'path'     => '/srv/www/.htaccess',
-				],
-				[
-					'file_key' => 'wpconfig',
-					'title'    => 'wp-config.php',
-					'path'     => '/srv/www/wp-config.php',
-				],
-			] ),
-			$this->makeScanResultScopeStateBuilder(),
-			null,
-			$this->makeRailTabAvailability()
-		);
-
-		$seeds = $supplementer->supplement(
+	/**
+	 * Waiting is the scan state's: the group reads it from its row, and says what the row says.
+	 */
+	public function test_supplement_marks_healthy_file_locker_group_as_pending_when_its_row_is_waiting() :void {
+		$seeds = $this->newSupplementer()->supplement(
 			'critical',
 			[
 				'attention_items'  => [],
@@ -72,11 +41,14 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 					[
 						'key'               => 'file_locker',
 						'label'             => 'File Locker',
-						'description'       => 'Locked files are healthy.',
+						'description'       => 'waiting-sentinel',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => true,
 					],
 				],
 				'maintenance' => [],
@@ -91,8 +63,8 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 		$this->assertNotSame( '', $seeds[ 0 ][ 'status_label_override' ] );
 		$this->assertSame( $seeds[ 0 ][ 'status_label_override' ], $seeds[ 0 ][ 'header_badge_override' ] );
 		$this->assertSame( 'neutral', $seeds[ 0 ][ 'header_badge_status_override' ] );
-		$this->assertArrayHasKey( 'header_summary_override', $seeds[ 0 ] );
-		$this->assertNotSame( '', $seeds[ 0 ][ 'header_summary_override' ] );
+		$this->assertSame( 'waiting-sentinel', $seeds[ 0 ][ 'narrative' ] );
+		$this->assertSame( 'waiting-sentinel', $seeds[ 0 ][ 'header_summary_override' ] );
 	}
 
 	public function test_supplement_builds_healthy_aggregate_companion_only_when_active_base_exists() :void {
@@ -119,11 +91,13 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 				'action'        => 'Manage Users',
 				'target'        => '',
 				'cta'           => [
-					'href'  => '/wp-admin/users.php',
-					'label' => 'Manage Users',
+					'href'   => '/wp-admin/users.php',
+					'label'  => 'Manage Users',
+					'target' => '',
 				],
 				'toggle_action' => [],
 				'expansion'     => [],
+				'drawer_json'   => '',
 			],
 			[
 				'key'           => 'wp_db_password',
@@ -140,6 +114,7 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 				'cta'           => [],
 				'toggle_action' => [],
 				'expansion'     => [],
+				'drawer_json'   => '',
 			],
 		] );
 
@@ -148,7 +123,6 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 			$maintenanceSeedBuilder,
 			$maintenanceSource,
 			$this->makeScanSource(),
-			$this->makeFailingPendingFileLockDisplays(),
 			$this->makeScanResultScopeStateBuilder(),
 			null,
 			$this->makeRailTabAvailability()
@@ -187,28 +161,8 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 		$this->assertSame( 'maintenance_wordpress', $baseSeeds[ 0 ][ 'definition_key' ] );
 	}
 
-	public function test_supplement_does_not_query_pending_file_locks_for_other_healthy_scan_groups() :void {
-		$definitions = new ActionsQueueGroupDefinitions();
-		$maintenanceSeedBuilder = new ActionsQueueMaintenanceGroupSeedBuilder(
-			$definitions,
-			new ActionsQueueCompactSummaryRowBuilder()
-		);
-		$maintenanceSource = $this->getMockBuilder( ActionsQueueGroupMaintenanceSource::class )
-								  ->disableOriginalConstructor()
-								  ->onlyMethods( [ 'itemsForBucket' ] )
-								  ->getMock();
-		$maintenanceSource->method( 'itemsForBucket' )->willReturn( [] );
-
-		$seeds = ( new ActionsQueuePassiveGroupSeedSupplementer(
-			$definitions,
-			$maintenanceSeedBuilder,
-			$maintenanceSource,
-			$this->makeScanSource(),
-			$this->makeFailingPendingFileLockDisplays(),
-			$this->makeScanResultScopeStateBuilder(),
-			null,
-			$this->makeRailTabAvailability()
-		) )->supplement(
+	public function test_supplement_leaves_other_healthy_scan_groups_passing() :void {
+		$seeds = $this->newSupplementer()->supplement(
 			'critical',
 			[
 				'attention_items' => [],
@@ -221,9 +175,12 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 						'label'             => 'WordPress Files',
 						'description'       => 'WordPress files are healthy.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -246,9 +203,12 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 					'label'             => 'Cloaked Plugins',
 					'description'       => 'No cloaked plugins detected.',
 					'drill_bucket'      => 'critical',
+					'item_icon_class'   => '',
 					'status'            => 'good',
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-patch-check-fill',
+					'is_ignored'        => false,
+					'is_waiting'        => false,
 				] ],
 				'maintenance' => [],
 			],
@@ -264,7 +224,7 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 
 	public function test_supplement_lists_ignored_cloaked_plugins_and_keeps_file_locker_default_detail() :void {
 		$ignoredRow = ( new ActionsQueueCompactSummaryRowBuilder() )->build( 'bi bi-plug', 'Quiet Plugin', 'Hidden', 'Ignored', true );
-		$seeds = $this->newSupplementer( [], [ $ignoredRow ] )->supplement(
+		$seeds = $this->newSupplementer( [ $ignoredRow ] )->supplement(
 			'critical',
 			[ 'attention_items' => [], 'disabled_groups' => [] ],
 			[
@@ -274,18 +234,24 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 						'label'             => 'Cloaked Plugins',
 						'description'       => 'No cloaked plugins detected.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'file_locker',
 						'label'             => 'File Locker',
 						'description'       => 'Locked files are healthy.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -296,6 +262,7 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 		$byKey = \array_column( $seeds, null, 'key' );
 		$this->assertFalse( $byKey[ 'hidden_plugins' ][ 'is_interactive_override' ] );
 		$this->assertSame( [ $ignoredRow ], $byKey[ 'hidden_plugins' ][ 'ignored_rows' ] );
+		$this->assertSame( 'good', $byKey[ 'file_locker' ][ 'status' ] );
 		$this->assertTrue( $byKey[ 'file_locker' ][ 'is_interactive_override' ] );
 		$this->assertNotSame( [], $byKey[ 'file_locker' ][ 'render_action_data_override' ] );
 	}
@@ -317,7 +284,6 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 			$maintenanceSeedBuilder,
 			$maintenanceSource,
 			$this->makeScanSource(),
-			$this->makeFailingPendingFileLockDisplays(),
 			$this->makeScanResultScopeStateBuilder( [
 				'malware:malware'     => [
 					'active_count'  => 0,
@@ -408,22 +374,7 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 		$this->assertArrayNotHasKey( 'is_pro_upsell', $notEnabledSeeds[ 0 ] );
 	}
 
-	private function makePendingFileLockDisplays( array $displays ) :GetPendingFileLockDisplays {
-		return new class( $displays ) extends GetPendingFileLockDisplays {
-
-			private array $displays;
-
-			public function __construct( array $displays ) {
-				$this->displays = $displays;
-			}
-
-			public function run() :array {
-				return $this->displays;
-			}
-		};
-	}
-
-	private function newSupplementer( ?array $pendingFileLockDisplays = null, array $ignoredCloakedRows = [] ) :ActionsQueuePassiveGroupSeedSupplementer {
+	private function newSupplementer( array $ignoredCloakedRows = [] ) :ActionsQueuePassiveGroupSeedSupplementer {
 		$definitions = new ActionsQueueGroupDefinitions();
 		$maintenanceSeedBuilder = new ActionsQueueMaintenanceGroupSeedBuilder(
 			$definitions,
@@ -440,9 +391,6 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 			$maintenanceSeedBuilder,
 			$maintenanceSource,
 			$this->makeScanSource( $ignoredCloakedRows ),
-			$pendingFileLockDisplays === null
-				? $this->makeFailingPendingFileLockDisplays()
-				: $this->makePendingFileLockDisplays( $pendingFileLockDisplays ),
 			$this->makeScanResultScopeStateBuilder(),
 			null,
 			$this->makeRailTabAvailability()
@@ -463,14 +411,6 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 			'ignored_items' => [],
 		] );
 		return $scanSource;
-	}
-
-	private function makeFailingPendingFileLockDisplays() :GetPendingFileLockDisplays {
-		return new class extends GetPendingFileLockDisplays {
-			public function run() :array {
-				throw new \LogicException( 'Pending File Locker provider should not be queried.' );
-			}
-		};
 	}
 
 	private function makeScanResultScopeStateBuilder( array $countsByScope = [] ) :ActionsQueueScanResultScopeStateBuilder {

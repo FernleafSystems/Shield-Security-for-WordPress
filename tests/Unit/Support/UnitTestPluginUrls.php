@@ -37,6 +37,10 @@ class UnitTestPluginUrls {
 		return empty( $zone ) ? $url : $url.'?zone='.$zone;
 	}
 
+	public function protectionLevel() :string {
+		return '/admin/zones/overview?tab=protection_level';
+	}
+
 	public function setupGuide() :string {
 		return '/admin/zones/overview?setup_guide=open';
 	}
@@ -51,10 +55,6 @@ class UnitTestPluginUrls {
 
 	public function adminIpRules() :string {
 		return '/admin/ips/rules';
-	}
-
-	public function wizard( string $step ) :string {
-		return '/admin/wizard/'.$step;
 	}
 
 	public function investigateUserSessions() :string {

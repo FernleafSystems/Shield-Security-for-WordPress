@@ -128,7 +128,9 @@
 	background: #fffafa;
 }
 
-.operator-mode-overview__overall-icon {
+// Reusable as .shield-status-tile: an icon on a tile coloured by its status, as the Launchpad's status card has.
+.operator-mode-overview__overall-icon,
+.shield-status-tile {
 	align-items: center;
 	background: $badge-good-bg;
 	border-radius: 12px;
@@ -164,6 +166,26 @@
 	font-size: 0.84rem;
 	line-height: 1.4;
 	margin: 0.25rem 0 0;
+}
+
+// Beside "All Clear" or "Nothing to review": how many items are ignored. Not good news, so not in green.
+.operator-mode-overview__ignored,
+.operator-mode-overview__summary-ignored {
+	align-items: center;
+	color: #646970;
+	display: inline-flex;
+	font-size: 0.8rem;
+	gap: 0.3rem;
+	line-height: 1.3;
+	margin-top: 0.3rem;
+}
+
+.operator-mode-overview__ignored {
+	text-decoration: underline;
+
+	&:hover {
+		color: #1d2327;
+	}
 }
 
 .operator-mode-overview__summaries {
@@ -751,12 +773,15 @@
 	text-align: right;
 }
 
-.dashboard-recent-events__unrecorded {
-	border-top: 1px solid #eef0f1;
+// A dashboard section with nothing to show yet says so in a line, rather than counting out zeros.
+.dashboard-empty-note {
+	background: #ffffff;
+	border: 1px dashed #dcdcde;
+	border-radius: 8px;
 	color: #646970;
-	font-size: 12px;
+	font-size: 13px;
 	margin: 0;
-	padding: 8px 12px;
+	padding: 12px 14px;
 }
 
 @container (max-width: 560px) {

@@ -2,8 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
-
 /**
  * @phpstan-import-type BucketSource from ActionsQueueBucketsBuilder
  * @phpstan-import-type GroupSeed from ActionsQueueGroupContractBuilder
@@ -25,7 +23,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 	private ActionsQueueMaintenanceGroupSeedBuilder $maintenanceSeedBuilder;
 	private ActionsQueueGroupMaintenanceSource $maintenanceSource;
 	private ActionsQueueGroupScanSource $scanSource;
-	private ?GetPendingFileLockDisplays $pendingFileLockDisplays;
 	private ActionsQueueScanResultScopeStateBuilder $scanResultScopeStateBuilder;
 	private ActionsQueueScanResultScopeResolver $scanResultScopeResolver;
 	private ScansResultsRailTabAvailability $scanAvailability;
@@ -35,7 +32,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		ActionsQueueMaintenanceGroupSeedBuilder $maintenanceSeedBuilder,
 		ActionsQueueGroupMaintenanceSource $maintenanceSource,
 		ActionsQueueGroupScanSource $scanSource,
-		?GetPendingFileLockDisplays $pendingFileLockDisplays = null,
 		?ActionsQueueScanResultScopeStateBuilder $scanResultScopeStateBuilder = null,
 		?ActionsQueueScanResultScopeResolver $scanResultScopeResolver = null,
 		?ScansResultsRailTabAvailability $scanAvailability = null
@@ -44,7 +40,6 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		$this->maintenanceSeedBuilder = $maintenanceSeedBuilder;
 		$this->maintenanceSource = $maintenanceSource;
 		$this->scanSource = $scanSource;
-		$this->pendingFileLockDisplays = $pendingFileLockDisplays;
 		$this->scanResultScopeStateBuilder = $scanResultScopeStateBuilder ?? new ActionsQueueScanResultScopeStateBuilder();
 		$this->scanResultScopeResolver = $scanResultScopeResolver ?? new ActionsQueueScanResultScopeResolver();
 		$this->scanAvailability = $scanAvailability ?? new ScansResultsRailTabAvailability();
@@ -72,7 +67,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 			$existingGroupKeys[ $seed[ 'key' ] ] = true;
 		}
 
-		foreach ( $this->buildHealthyScanSeedsForBucket( $bucketKey, $assessmentRowsByZone[ 'scans' ] ?? [] ) as $seed ) {
+		foreach ( $this->buildHealthyScanSeedsForBucket( $bucketKey, $assessmentRowsByZone[ 'scans' ] ) as $seed ) {
 			if ( isset( $existingGroupKeys[ $seed[ 'key' ] ] ) ) {
 				continue;
 			}
@@ -127,7 +122,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		$seeds = [];
 		foreach ( $this->groupDefinitions->ignoredOnlyDirectTableGroupKeys() as $definitionKey ) {
 			$availability = $this->scanAvailability->build( $definitionKey );
-			if ( empty( $availability[ 'is_available' ] ) || empty( $availability[ 'show_in_actions_queue' ] ) ) {
+			if ( !$availability[ 'is_available' ] || !$availability[ 'show_in_actions_queue' ] ) {
 				continue;
 			}
 
@@ -158,7 +153,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                      => 'good',
 				'narrative'                   => __( 'No active results remain in this group.', 'wp-simple-firewall' ),
 				'detail_shell'                => $definition[ 'detail_shell' ],
-				'management_link'             => [],
+				'management_links'            => [],
 				'is_interactive_override'     => true,
 				'render_action_data_override' => $definition[ 'render_action_data' ],
 				'attention_items'             => [],
@@ -189,7 +184,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                  => 'neutral',
 				'narrative'               => $availability[ 'disabled_message' ],
 				'detail_shell'            => $definition[ 'detail_shell' ],
-				'management_link'         => [],
+				'management_links'        => [],
 				'is_interactive_override' => true,
 				'attention_items'         => [],
 				'maintenance_rows'        => [],
@@ -211,7 +206,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				$seed[ 'is_pro_upsell' ] = true;
 			}
 			if ( $availability[ 'disabled_reason' ] === 'not_enabled' ) {
-				$seed[ 'enable_dialog_json' ] = ( new ProtectionEnableDialogBuilder() )->forScan( $definitionKey, $definition[ 'icon_class' ] );
+				$seed[ 'enable_dialog_json' ] = ( new ProtectionEnableDialogBuilder() )->forScan( $definitionKey );
 			}
 			$seeds[] = $seed;
 		}
@@ -251,7 +246,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'status'                      => 'good',
 				'narrative'                   => $this->combineHealthyAssessmentNarratives( $rows ),
 				'detail_shell'                => $definition[ 'detail_shell' ],
-				'management_link'             => [],
+				'management_links'            => [],
 				'is_interactive_override'     => $interaction[ 'is_interactive' ],
 				'render_action_data_override' => $interaction[ 'render_action_data' ],
 				'attention_items'             => [],
@@ -259,55 +254,36 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				'summary_row'                 => [],
 			];
 			if ( $definitionKey === 'abandoned' ) {
-				// Everything here may be ignored, and each still needs its way back.
-				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets(
-					$this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ]
-				);
+				// Everything here may be ignored, and each still needs its way back, and to where it's managed.
+				$ignoredItems = $this->scanSource->vulnerabilitySection( 'abandoned' )[ 'ignored_items' ];
+				$seed[ 'ignored_rows' ] = ( new ActionsQueueCompactSummaryRowBuilder() )->buildForAssets( $ignoredItems );
+				$seed[ 'management_links' ] = ( new ActionsQueueAssetManagementLinks() )->forAssets( $definitionKey, $ignoredItems );
 			}
 			if ( $definitionKey === 'hidden_plugins' ) {
 				$seed[ 'ignored_rows' ] = $this->scanSource->cloakedPluginRows()[ 'ignored' ];
 			}
-			if ( $definitionKey === 'file_locker' ) {
-				$pendingFileLockerCount = $this->getPendingFileLockerCount();
-				if ( $pendingFileLockerCount > 0 ) {
-					$pendingFileLockerState = $this->describePendingFileLockerState( $pendingFileLockerCount );
-					$pendingStatusLabel = __( 'Pending', 'wp-simple-firewall' );
-					$seed = \array_merge(
-						$seed,
-						[
-							'status'                        => 'neutral',
-							'narrative'                     => $pendingFileLockerState,
-							'status_label_override'         => $pendingStatusLabel,
-							'header_summary_override'       => $pendingFileLockerState,
-							'header_focus_override'         => \sprintf(
-								_n(
-									'%s protected file is still waiting for its first lock.',
-									'%s protected files are still waiting for their first lock.',
-									$pendingFileLockerCount,
-									'wp-simple-firewall'
-								),
-								$pendingFileLockerCount
-							),
-							'header_next_step_override'     => __( 'Open this view to monitor the files still waiting for their first lock.', 'wp-simple-firewall' ),
-							'header_badge_override'         => $pendingStatusLabel,
-							'header_badge_status_override'  => 'neutral',
-							'header_color_key_override'     => 'neutral',
-						]
-					);
-				}
+			// File Locker waiting for its first locks passes, but says it's still to finish. Its row says how many.
+			$isWaiting = !empty( \array_filter( $rows, static fn( array $row ) :bool => $row[ 'is_waiting' ] ) );
+			if ( $isWaiting ) {
+				$pendingStatusLabel = __( 'Pending', 'wp-simple-firewall' );
+				$seed = \array_merge(
+					$seed,
+					[
+						'status'                        => 'neutral',
+						'status_label_override'         => $pendingStatusLabel,
+						'header_summary_override'       => $seed[ 'narrative' ],
+						'header_focus_override'         => __( 'Protected files are still waiting for their first lock.', 'wp-simple-firewall' ),
+						'header_next_step_override'     => __( 'Open this view to monitor the files still waiting for their first lock.', 'wp-simple-firewall' ),
+						'header_badge_override'         => $pendingStatusLabel,
+						'header_badge_status_override'  => 'neutral',
+						'header_color_key_override'     => 'neutral',
+					]
+				);
 			}
 			$seeds[] = $seed;
 		}
 
 		return $seeds;
-	}
-
-	private function getPendingFileLockerCount() :int {
-		return $this->pendingFileLockDisplays()->count();
-	}
-
-	private function describePendingFileLockerState( int $pendingFileLockerCount ) :string {
-		return $this->pendingFileLockDisplays()->describeCount( $pendingFileLockerCount );
 	}
 
 	/**
@@ -362,13 +338,5 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 		}
 
 		return $grouped;
-	}
-
-	private function pendingFileLockDisplays() :GetPendingFileLockDisplays {
-		if ( $this->pendingFileLockDisplays === null ) {
-			$this->pendingFileLockDisplays = new GetPendingFileLockDisplays();
-		}
-
-		return $this->pendingFileLockDisplays;
 	}
 }

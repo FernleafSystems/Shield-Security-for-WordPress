@@ -31,4 +31,11 @@ class UnitTestScansComponent {
 	public function APC() :UnitTestScansApcComponent {
 		return $this->apc ??= new UnitTestScansApcComponent();
 	}
+
+	/**
+	 * No scan controllers, so nothing that looks at scheduled scans applies.
+	 */
+	public function getAllScanCons() :array {
+		return [];
+	}
 }

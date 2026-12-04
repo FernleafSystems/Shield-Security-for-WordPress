@@ -346,6 +346,16 @@ $aq-pro-bg: #f2ebfc;
 	padding: 4px 2px;
 }
 
+// Beside "nothing to do": how much of that is down to what's ignored. Not good news, so not in green.
+.actions-queue-section__ignored {
+	align-items: center;
+	color: $aq-muted;
+	display: inline-flex;
+	font-weight: 400;
+	gap: 0.3rem;
+	margin-left: 0.25rem;
+}
+
 // The way to choose what a lane reports, under whatever it holds.
 .actions-queue-section__foot {
 	display: flex;
@@ -593,6 +603,16 @@ $aq-pro-bg: #f2ebfc;
 	text-transform: uppercase;
 }
 
+// A group heading's name, its icons and its chevron, kept together: short of room, the name wraps rather than the
+// icons or chevron leaving it for a line of their own. Only the narrowest phones, with no room for that, wrap them.
+.actions-queue-row-group__lead {
+	align-items: center;
+	display: inline-flex;
+	flex: 0 1 auto;
+	gap: 8px;
+	min-width: 0;
+}
+
 .actions-queue-row-group__icon {
 	font-size: 14px;
 	line-height: 1;
@@ -694,7 +714,8 @@ $aq-pro-bg: #f2ebfc;
 	font-size: 13px;
 }
 
-// A row's name, when it opens the item in a drawer.
+// A row's name, when it opens the item in a drawer. On a narrow screen the name breaks where it must, and its icon
+// moves to the next line, rather than the row running past its box.
 .actions-queue-row__open {
 	align-items: center;
 	background: none;
@@ -702,15 +723,12 @@ $aq-pro-bg: #f2ebfc;
 	color: inherit;
 	cursor: pointer;
 	display: inline-flex;
+	flex-wrap: wrap;
 	font: inherit;
 	gap: 6px;
+	overflow-wrap: anywhere;
 	padding: 0;
 	text-align: left;
-
-	i {
-		color: $aq-muted;
-		font-size: 13px;
-	}
 
 	&:hover {
 		text-decoration: underline;
@@ -721,11 +739,29 @@ $aq-pro-bg: #f2ebfc;
 	}
 }
 
-// One cloaked plugin, opened in the drawer: a stack of the queue's own boxes and rows. Only what sits inside a
+// The name is stretched over its row, so that anywhere on the row opens the drawer. The row's own buttons are
+// lifted above it, each by itself, so that the space between them still opens the drawer.
+.actions-queue-row--item.is-actionable > .actions-queue-row__links > .action {
+	position: relative;
+	z-index: 2;
+}
+
+// One item of the queue, opened in the drawer: a stack of the queue's own boxes and rows. Only what sits inside a
 // box that isn't a row is styled here.
-.shield-cloaked-drawer {
+.actions-queue-drawer {
 	display: grid;
 	gap: 12px;
+
+	// A list that could run long scrolls inside its box, so that the boxes after it stay within reach.
+	&__scroll {
+		max-height: 330px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+
+		> .actions-queue-row:first-child {
+			border-top: 0;
+		}
+	}
 
 	&__body {
 		font-size: 14px;
@@ -735,10 +771,23 @@ $aq-pro-bg: #f2ebfc;
 			margin-bottom: 0;
 		}
 
-		ul {
-			list-style: disc;
+		ul,
+		ol {
 			margin: 0 0 8px;
 			padding-left: 18px;
+		}
+
+		ul {
+			list-style: disc;
+		}
+
+		// Steps are read one at a time, so they're set apart.
+		ol {
+			list-style: decimal;
+
+			li + li {
+				margin-top: 6px;
+			}
 		}
 
 		li {
@@ -771,6 +820,87 @@ $aq-pro-bg: #f2ebfc;
 	&__note {
 		color: $aq-muted;
 		font-size: 13px;
+	}
+}
+
+// The configuration to-do's drawer. Each topic opens with a card per thing that calls it out, laid out as the
+// dashboard's status card is, then a card of the settings that put it right.
+.actions-queue-config {
+	gap: 16px;
+
+	&__callout {
+		background: #fffdf8;
+		display: flex;
+		gap: 1rem;
+		padding: 1.1rem 1.2rem 1.1rem 1.4rem;
+		position: relative;
+
+		&--critical {
+			background: #fffafa;
+		}
+
+		> .shield-card-accent {
+			bottom: 0;
+			height: auto;
+			left: 0;
+			position: absolute;
+			top: 0;
+			width: $card-accent-height;
+		}
+	}
+
+	&__copy {
+		min-width: 0;
+	}
+
+	&__heading {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	&__title {
+		color: #1d2327;
+		font-size: 0.95rem;
+		font-weight: 700;
+		line-height: 1.3;
+		margin: 0;
+	}
+
+	&__reason {
+		color: #646970;
+		font-size: 0.84rem;
+		line-height: 1.4;
+		margin: 0.3rem 0 0;
+	}
+
+	&__why {
+		color: #3c434a;
+		font-size: 0.84rem;
+		line-height: 1.5;
+		margin: 0.65rem 0 0;
+	}
+
+	&__settings {
+		padding: 0.5rem 1.2rem 0;
+
+		// The cards above say what no setting here puts right, so the panel doesn't repeat it above its settings.
+		.shield-panel-notices {
+			display: none;
+		}
+
+		.shield-options-rail-save {
+			border-top: 1px solid $aq-soft-line;
+			margin: 0.5rem -1.2rem 0;
+			padding: 0.75rem 1.2rem;
+		}
+	}
+
+	&__more {
+		display: flex;
+		justify-content: flex-end;
+		margin: 0;
 	}
 }
 
@@ -900,7 +1030,8 @@ $aq-pro-bg: #f2ebfc;
 
 // A group of maintenance items: a small heading row (styled with the box headings above), then one row per item.
 
-// A folded box's heading is the button that opens it, with how many it holds and a chevron.
+// A folded box's heading: its name and how many it holds are the button that opens it, stretched over the whole
+// heading so that anywhere on it opens the box. A chevron follows the name and any icons beside it.
 .actions-queue-box-toggle {
 	align-items: center;
 	background: none;
@@ -908,11 +1039,12 @@ $aq-pro-bg: #f2ebfc;
 	color: inherit;
 	cursor: pointer;
 	display: inline-flex;
-	flex: 1 1 auto;
+	flex: 0 1 auto;
 	font: inherit;
 	gap: 8px;
 	letter-spacing: inherit;
 	margin: -7px -14px;
+	min-width: 0;
 	padding: 7px 14px;
 	text-align: left;
 	text-transform: inherit;
@@ -942,11 +1074,10 @@ $aq-pro-bg: #f2ebfc;
 	}
 
 	&__chevron {
-		margin-left: auto;
 		transition: transform 0.15s ease;
 	}
 
-	&[aria-expanded="true"] &__chevron {
+	&[aria-expanded="true"] ~ &__chevron {
 		transform: rotate(180deg);
 	}
 
@@ -963,8 +1094,51 @@ $aq-pro-bg: #f2ebfc;
 	}
 }
 
-// A group's own link (Manage Plugins) is a quiet button like Ignore, at the end of its heading. Only the first of
-// them takes the spare room, or they'd share it and land wherever the heading's length left them.
+// Small icons beside a group's name: "More info", which opens the drawer explaining the group, and where its plugins
+// or themes are managed. Each names itself in a tooltip, and is big enough to be an easy target (24px at least).
+.actions-queue-row-group__tool {
+	align-items: center;
+	background: none;
+	border: 0;
+	border-radius: 4px;
+	color: #646970;
+	cursor: pointer;
+	display: inline-flex;
+	flex: 0 0 auto;
+	font-size: 14px;
+	height: 26px;
+	justify-content: center;
+	line-height: 1;
+	padding: 0;
+	text-decoration: none;
+	width: 26px;
+
+	&:hover,
+	&:focus {
+		background: #dcdcde;
+		color: #1d2327;
+		text-decoration: none;
+	}
+
+	&:focus-visible {
+		@include shield-focus-ring();
+	}
+
+	& + & {
+		margin-left: -4px;
+	}
+}
+
+// A heading's own buttons and switch are lifted above its stretched name, each by itself, so that the space between
+// them still opens the group.
+.actions-queue-row-group__lead > .actions-queue-row-group__tool,
+.actions-queue-row-group__head > .actions-queue-row-group__link,
+.actions-queue-row-group__head > .actions-queue-alert-switch {
+	position: relative;
+	z-index: 2;
+}
+
+// "N ignored" is a quiet button like Ignore, at the end of its group's heading.
 .actions-queue-row-group__link {
 	align-items: center;
 	background: #ffffff;
@@ -991,16 +1165,6 @@ $aq-pro-bg: #f2ebfc;
 
 	&:focus-visible {
 		@include shield-focus-ring();
-	}
-
-	& + & {
-		margin-left: 0;
-	}
-
-	// The same width whichever it is, so the "N ignored" beside each lines up from one group to the next.
-	@at-root a#{&} {
-		justify-content: center;
-		min-width: 132px;
 	}
 
 	.actions-queue-box-toggle:hover > & {
@@ -1087,14 +1251,10 @@ button.actions-queue-row-group__link {
 		padding-left: 0;
 	}
 
-	// A heading's own link drops beneath it on a phone, rather than being pushed out of its box.
+	// On a phone, a heading's "N ignored" and alerts switch drop beneath its name when there's no room beside it,
+	// rather than being pushed out of its box.
 	.actions-queue-row-group__head {
 		flex-wrap: wrap;
-
-		> .actions-queue-box-toggle {
-			flex-basis: 100%;
-			min-width: 0;
-		}
 	}
 }
 
@@ -1114,7 +1274,8 @@ button.actions-queue-row-group__link {
 		display: none;
 	}
 
-	.actions-queue-row-group__head > .actions-queue-box-toggle {
+	.actions-queue-row-group__lead,
+	.actions-queue-row-group__lead > .actions-queue-box-toggle {
 		flex-wrap: wrap;
 	}
 }
@@ -1423,6 +1584,15 @@ html.shield-results-overlay-open {
 
 	.status-critical > & {
 		color: #d63638;
+	}
+}
+
+// Beside each file's name, a padlock: green when the file is locked, red when it isn't yet.
+.actions-queue-file-tab__lock {
+	color: #d63638;
+
+	&.is-locked {
+		color: #008a20;
 	}
 }
 

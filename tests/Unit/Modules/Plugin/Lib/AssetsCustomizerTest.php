@@ -38,8 +38,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Assets\Enqueue;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\AssetsCustomizer;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\TourManager;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\AjaxRenderPolicyAssertions;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrainMonkeyWordPressWrapperFunctions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
@@ -52,17 +52,19 @@ use FernleafSystems\Wordpress\Services\Core\General;
 class AssetsCustomizerTest extends BaseUnitTest {
 
 	use AjaxRenderPolicyAssertions;
+	use BrainMonkeyWordPressWrapperFunctions;
 
-	private const VALID_VIDEO_URL = 'https://vimeo.com/123456789';
 
 	private array $servicesSnapshot = [];
 
 	protected function setUp() :void {
 		parent::setUp();
+		$this->registerWordPressWrapperFunctions();
 		if ( !\defined( 'HOUR_IN_SECONDS' ) ) {
 			\define( 'HOUR_IN_SECONDS', 3600 );
 		}
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'wp_kses' )->returnArg();
 		Functions\when( 'esc_html__' )->alias( static fn( string $text ) :string => htmlspecialchars( $text ) );
 		Functions\when( 'sanitize_key' )->alias(
 			static fn( $text ) :string => \is_string( $text ) ? \strtolower( \preg_replace( '/[^a-z0-9_\-]/', '', $text ) ) : ''
@@ -87,57 +89,6 @@ class AssetsCustomizerTest extends BaseUnitTest {
 		PluginControllerInstaller::reset();
 		ServicesState::restore( $this->servicesSnapshot );
 		parent::tearDown();
-	}
-
-	public function test_plugin_onboarding_asset_is_enqueued_when_dashboard_tour_available() :void {
-		$this->installEnvironment();
-
-		$assets = $this->buildCustomEnqueueAssets();
-
-		$this->assertContains( 'plugin_onboarding', $assets );
-		$this->assertNotContains( 'shield/tp/vimeo_player', $assets );
-	}
-
-	public function test_plugin_onboarding_asset_is_not_enqueued_when_dashboard_tour_completed() :void {
-		$this->installEnvironment( [], [
-			TourManager::TOUR_DASHBOARD => 1700000000,
-		] );
-
-		$assets = $this->buildCustomEnqueueAssets();
-
-		$this->assertNotContains( 'plugin_onboarding', $assets );
-	}
-
-	public function test_plugin_onboarding_asset_is_not_enqueued_outside_dashboard_route() :void {
-		$this->installEnvironment( [
-			PluginNavs::FIELD_NAV    => PluginNavs::NAV_REPORTS,
-			PluginNavs::FIELD_SUBNAV => PluginNavs::SUBNAV_REPORTS_OVERVIEW,
-		] );
-
-		$assets = $this->buildCustomEnqueueAssets();
-
-		$this->assertNotContains( 'plugin_onboarding', $assets );
-	}
-
-	public function test_plugin_onboarding_data_is_localized_for_plugin_onboarding_handle() :void {
-		$this->installEnvironment();
-
-		$onboardingComps = $this->getLocalisedCompsForHandle( 'plugin_onboarding' );
-
-		$this->assertArrayHasKey( 'plugin_onboarding', $onboardingComps );
-		$this->assertSame(
-			TourManager::TOUR_DASHBOARD,
-			$onboardingComps[ 'plugin_onboarding' ][ 'vars' ][ 'tour' ][ 'key' ] ?? ''
-		);
-		$this->assertArrayHasKey( 'finished', $onboardingComps[ 'plugin_onboarding' ][ 'ajax' ] ?? [] );
-	}
-
-	public function test_plugin_onboarding_data_is_not_localized_when_tour_unavailable() :void {
-		$this->installEnvironment( [], [
-			TourManager::TOUR_DASHBOARD => 1700000000,
-		] );
-
-		$this->assertSame( [], $this->getLocalisedCompsForHandle( 'plugin_onboarding' ) );
 	}
 
 	public function test_main_handle_localizes_navigation_component_without_dead_dynamic_load_payload() :void {
@@ -179,13 +130,13 @@ class AssetsCustomizerTest extends BaseUnitTest {
 	}
 
 	public function test_ip_detect_component_is_not_localized_for_user_without_base_permission() :void {
-		$this->installEnvironment( [], [], false, false );
+		$this->installEnvironment( [], false, false );
 
 		$this->assertArrayNotHasKey( 'ip_detect', $this->getLocalisedComponents( 'wpadmin', 'ip_detect' ) );
 	}
 
 	public function test_email_delivery_verified_dialog_is_localized_when_its_link_verified_this_request() :void {
-		$this->installEnvironment( [], [], false, true, true );
+		$this->installEnvironment( [], false, true, true );
 
 		$dialog = $this->getLocalisedComponents( 'main', 'email_delivery_verified' )[ 'email_delivery_verified' ] ?? null;
 
@@ -248,7 +199,7 @@ class AssetsCustomizerTest extends BaseUnitTest {
 		$this->installEnvironment( [
 			PluginNavs::FIELD_NAV    => PluginNavs::NAV_SCANS,
 			PluginNavs::FIELD_SUBNAV => PluginNavs::SUBNAV_SCANS_OVERVIEW,
-		], [], true );
+		], true );
 
 		$scansComp = $this->getComponentDefinition( 'scans' );
 		$scansData = \is_callable( $scansComp[ 'data' ] ?? null ) ? \call_user_func( $scansComp[ 'data' ] ) : [];
@@ -352,7 +303,6 @@ class AssetsCustomizerTest extends BaseUnitTest {
 
 	private function installEnvironment(
 		array $query = [],
-		array $completedTours = [],
 		bool $hasRunningScans = false,
 		bool $meetsBasePermissions = true,
 		bool $emailDeliveryVerifiedByLink = false
@@ -381,8 +331,6 @@ class AssetsCustomizerTest extends BaseUnitTest {
 			new AssetsCustomizerControllerStub(
 				true,
 				true,
-				new AssetsCustomizerUserMetasStub( (object)[ 'tours' => $completedTours ] ),
-				self::VALID_VIDEO_URL,
 				$hasRunningScans,
 				$meetsBasePermissions,
 				$emailDeliveryVerifiedByLink
@@ -390,13 +338,6 @@ class AssetsCustomizerTest extends BaseUnitTest {
 		);
 
 		( new AssetsCustomizer() )->execute();
-	}
-
-	private function buildCustomEnqueueAssets() :array {
-		$method = new \ReflectionMethod( AssetsCustomizer::class, 'buildCustomEnqueueAssets' );
-		$method->setAccessible( true );
-		$assets = $method->invoke( new AssetsCustomizer(), [] );
-		return \is_array( $assets ) ? $assets : [];
 	}
 
 	private function getLocalisedCompsForHandle( string $handle ) :array {
@@ -533,8 +474,6 @@ class AssetsCustomizerControllerStub extends Controller {
 	public function __construct(
 		bool $pluginAdminPage,
 		bool $pluginAdmin,
-		object $userMetas,
-		string $dashboardVideoURL,
 		bool $hasRunningScans = false,
 		bool $meetsBasePermissions = true,
 		bool $emailDeliveryVerifiedByLink = false
@@ -542,14 +481,9 @@ class AssetsCustomizerControllerStub extends Controller {
 		$this->pluginAdminPage = $pluginAdminPage;
 		$this->pluginAdmin = $pluginAdmin;
 		$this->meetsBasePermissions = $meetsBasePermissions;
-		$this->user_metas = $userMetas;
 		$this->this_req = (object)[
 			'email_delivery_verified_by_link' => $emailDeliveryVerifiedByLink,
-		];
-		$this->cfg = (object)[
-			'configuration' => new AssetsCustomizerConfigStub( [
-				'dashboard_intro_video_url_v22' => $dashboardVideoURL,
-			] ),
+			'setup_guide_return_step'         => null,
 		];
 		$this->opts = new class {
 			public function optGet( string $key ) {
@@ -607,31 +541,5 @@ class AssetsCustomizerControllerStub extends Controller {
 
 	public function isPremiumActive() :bool {
 		return false;
-	}
-}
-
-class AssetsCustomizerUserMetasStub {
-
-	private object $meta;
-
-	public function __construct( object $meta ) {
-		$this->meta = $meta;
-	}
-
-	public function current() :object {
-		return $this->meta;
-	}
-}
-
-class AssetsCustomizerConfigStub {
-
-	private array $defs;
-
-	public function __construct( array $defs ) {
-		$this->defs = $defs;
-	}
-
-	public function def( string $key ) {
-		return $this->defs[ $key ] ?? null;
 	}
 }

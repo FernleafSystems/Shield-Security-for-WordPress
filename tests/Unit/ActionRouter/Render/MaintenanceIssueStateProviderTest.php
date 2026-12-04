@@ -19,9 +19,9 @@ class MaintenanceIssueStateProviderTest extends BaseUnitTest {
 	public function test_normalize_ignored_items_enforces_known_buckets_and_valid_identifiers() :void {
 		$provider = new MaintenanceIssueStateProviderTestDouble(
 			[
-				[ 'key' => 'default_admin_user', 'zone' => 'maintenance', 'component_class' => 'default-admin-user', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'wp_plugins_updates', 'zone' => 'maintenance', 'component_class' => 'plugin-updates', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'system_php_version', 'zone' => 'maintenance', 'component_class' => 'php-version', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
+				[ 'key' => 'default_admin_user', 'component_class' => 'default-admin-user', 'drill_bucket' => 'review' ],
+				[ 'key' => 'wp_plugins_updates', 'component_class' => 'plugin-updates', 'drill_bucket' => 'review' ],
+				[ 'key' => 'system_php_version', 'component_class' => 'php-version', 'drill_bucket' => 'review' ],
 			],
 			[],
 			[],
@@ -66,8 +66,8 @@ class MaintenanceIssueStateProviderTest extends BaseUnitTest {
 	public function test_normalize_ignored_items_treats_missing_new_keys_as_empty_for_back_compat() :void {
 		$provider = new MaintenanceIssueStateProviderTestDouble(
 			[
-				[ 'key' => 'default_admin_user', 'zone' => 'maintenance', 'component_class' => 'default-admin-user', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'system_php_version', 'zone' => 'maintenance', 'component_class' => 'php-version', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
+				[ 'key' => 'default_admin_user', 'component_class' => 'default-admin-user', 'drill_bucket' => 'review' ],
+				[ 'key' => 'system_php_version', 'component_class' => 'php-version', 'drill_bucket' => 'review' ],
 			],
 			[],
 			[],
@@ -94,9 +94,9 @@ class MaintenanceIssueStateProviderTest extends BaseUnitTest {
 	public function test_build_states_applies_partial_and_full_ignore_rules() :void {
 		$provider = new MaintenanceIssueStateProviderTestDouble(
 			[
-				[ 'key' => 'default_admin_user', 'zone' => 'maintenance', 'component_class' => 'default-admin-user', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'wp_plugins_updates', 'zone' => 'maintenance', 'component_class' => 'plugin-updates', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'system_php_version', 'zone' => 'maintenance', 'component_class' => 'php-version', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
+				[ 'key' => 'default_admin_user', 'component_class' => 'default-admin-user', 'drill_bucket' => 'review' ],
+				[ 'key' => 'wp_plugins_updates', 'component_class' => 'plugin-updates', 'drill_bucket' => 'review' ],
+				[ 'key' => 'system_php_version', 'component_class' => 'php-version', 'drill_bucket' => 'review' ],
 			],
 			[
 				'default-admin-user' => [
@@ -195,9 +195,9 @@ class MaintenanceIssueStateProviderTest extends BaseUnitTest {
 		];
 		$provider = new MaintenanceIssueStateProviderTestDouble(
 			[
-				[ 'key' => 'wp_plugins_updates', 'zone' => 'maintenance', 'component_class' => 'any', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'wp_plugins_inactive', 'zone' => 'maintenance', 'component_class' => 'any', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
-				[ 'key' => 'system_php_version', 'zone' => 'maintenance', 'component_class' => 'any', 'availability_strategy' => 'always', 'drill_bucket' => 'review' ],
+				[ 'key' => 'wp_plugins_updates', 'component_class' => 'any', 'drill_bucket' => 'review' ],
+				[ 'key' => 'wp_plugins_inactive', 'component_class' => 'any', 'drill_bucket' => 'review' ],
+				[ 'key' => 'system_php_version', 'component_class' => 'any', 'drill_bucket' => 'review' ],
 			],
 			[ 'any' => $component ],
 			[

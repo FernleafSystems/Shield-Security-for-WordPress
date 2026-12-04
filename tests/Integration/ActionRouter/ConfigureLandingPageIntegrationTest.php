@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageConfigureLanding;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Profiles\ProtectionLevelPicker;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\PluginAdminRouteRenderAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -44,18 +45,31 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	/**
-	 * Configure's results are the one list in the shared results list; each opens its goal in place, so it
-	 * carries what that needs. Goals are the results labelled with a type.
+	 * Configure's results are the one list in the shared results list. A setting, topic or goal opens in place,
+	 * so it carries what that needs, and what it opens says which it is: a goal opens with nothing focused, a
+	 * topic with its row, a setting with its row and itself. A page is a plain link to its own page.
 	 * @return list<array{type:string,href:string,focus_request_json:string}>
 	 */
 	private function configureSearchResults( array $payload ) :array {
 		$sections = $payload[ 'render_data' ][ 'vars' ][ 'sections' ];
 		$this->assertLessThanOrEqual( 1, \count( $sections ) );
-		return \array_map( fn( array $result ) :array => [
-			'type'               => $result[ 'type_label' ] === '' ? 'option' : 'zone',
-			'href'               => $result[ 'href' ],
-			'focus_request_json' => $result[ 'attributes' ][ 'data-configure-focus-request' ],
-		], $sections[ 0 ][ 'results' ] ?? [] );
+		return \array_map( function ( array $result ) :array {
+			$focus = $result[ 'attributes' ][ 'data-configure-focus-request' ] ?? null;
+			if ( $focus === null ) {
+				$type = 'page';
+			}
+			elseif ( $focus === '' ) {
+				$type = 'zone';
+			}
+			else {
+				$type = \json_decode( $focus, true )[ 'config_item' ] === '' ? 'topic' : 'option';
+			}
+			return [
+				'type'               => $type,
+				'href'               => $result[ 'href' ],
+				'focus_request_json' => (string)$focus,
+			];
+		}, $sections[ 0 ][ 'results' ] ?? [] );
 	}
 
 	public function test_landing_renders_shared_operator_chrome_and_two_layer_drill_shell() :void {
@@ -96,6 +110,25 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertSame( 1, (int)( $validPayload[ 'render_data' ][ 'vars' ][ 'drill_shell' ][ 'active_index' ] ?? -1 ) );
 		$this->assertSame( 0, (int)( $invalidPayload[ 'render_data' ][ 'vars' ][ 'drill_shell' ][ 'active_index' ] ?? -1 ) );
+	}
+
+	public function test_protection_level_tab_opens_when_asked_for_with_no_level_chosen() :void {
+		$asked = $this->renderConfigureLandingPage( [ 'tab' => 'protection_level' ] )[ 'render_data' ][ 'vars' ];
+		$this->assertSame( 'protection_level', $asked[ 'configure_current_tab' ] );
+		// Configure shows the site as it is: no level is put forward.
+		$this->assertSame( '', $asked[ 'protection_level' ][ 'vars' ][ 'recommended' ] );
+		$this->assertCount( 3, $asked[ 'protection_level' ][ 'vars' ][ 'levels' ] );
+		// It's applied as the setup guide's own step, saying it was applied from Configure.
+		$this->assertSame( 'apply_security_profile', $asked[ 'protection_level' ][ 'vars' ][ 'step_slug' ] );
+		$this->assertSame( ProtectionLevelPicker::PLACE_CONFIGURE, $asked[ 'protection_level' ][ 'vars' ][ 'place' ] );
+		$action = $asked[ 'protection_level' ][ 'form_data' ][ 'protection-levels-action' ];
+		$this->assertSame( 'merlin_action', \json_decode( $action, true )[ 'ex' ] );
+
+		$this->assertSame( 'search', $this->renderConfigureLandingPage()[ 'render_data' ][ 'vars' ][ 'configure_current_tab' ] );
+
+		// A goal asked for wins.
+		$goal = $this->renderConfigureLandingPage( [ 'zone' => 'login', 'tab' => 'protection_level' ] );
+		$this->assertSame( 'login', $goal[ 'render_data' ][ 'vars' ][ 'configure_current_tab' ] );
 	}
 
 	public function test_landing_search_dock_exposes_search_action_and_normalized_focus_payload() :void {
@@ -145,7 +178,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		) );
 	}
 
-	public function test_search_render_returns_flat_option_and_zone_results_for_real_query() :void {
+	public function test_search_render_returns_topic_and_option_results_for_real_query() :void {
 		$payload = $this->renderConfigureSearchResults( [
 			'search' => 'silentcaptcha',
 		] );
@@ -153,7 +186,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		$results = $this->configureSearchResults( $payload );
 
 		$this->assertNotSame( [], $results );
-		$this->assertContains( 'zone', \array_column( $results, 'type' ) );
+		$this->assertContains( 'topic', \array_column( $results, 'type' ) );
 		$this->assertContains( 'option', \array_column( $results, 'type' ) );
 		$optionResult = $this->findFirstConfigureOptionResultByConfigItem( $results, [
 			'silentcaptcha_complexity',
@@ -277,7 +310,8 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_goal_diagnosis_rows_are_topics_that_open_their_panels() :void {
 		$diagnoses = ( new ConfigureLandingViewBuilder() )->build()[ 'diagnoses' ];
 
-		$this->assertDiagnosisRowScope( $diagnoses[ 'code' ] ?? [], 'scan_schedule', 'scan_scheduling', [ 'scan_frequency' ] );
+		// How often scans run sits with what they scan.
+		$this->assertDiagnosisRowScope( $diagnoses[ 'code' ] ?? [], 'file_scanning', 'scan_scheduling', [ 'scan_frequency', 'file_scan_areas' ] );
 		// Settings few sites change are gathered into the goal's Advanced options.
 		$this->assertDiagnosisRowScope( $diagnoses[ 'spam' ] ?? [], 'advanced', 'trusted_commenters', [ 'trusted_commenter_minimum', 'trusted_user_roles' ] );
 		$this->assertDiagnosisRowScope( $diagnoses[ 'accounts' ] ?? [], 'two_factor', 'two_factor_auth', [ 'enable_email_authentication', 'enable_passkeys' ] );
@@ -286,6 +320,25 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertDiagnosisRowScope( $diagnoses[ 'attacks' ] ?? [], 'bot_signals', 'bot_actions', [ 'track_xmlrpc' ] );
 		$this->assertDiagnosisRowScope( $diagnoses[ 'login' ] ?? [], 'login_guards', 'bot_actions', [ 'track_loginfailed', 'block_author_discovery' ] );
 		$this->assertDiagnosisRowScope( $diagnoses[ 'shield' ] ?? [], 'general', 'plugin_general', [ 'visitor_address_source' ] );
+	}
+
+	public function test_a_topic_outside_the_plan_needs_no_attention_until_the_plan_includes_it() :void {
+		try {
+			$this->disablePremiumCapabilities();
+			$onFree = $this->findDiagnosisRowByKey( ( new ConfigureLandingViewBuilder() )->build()[ 'diagnoses' ][ 'code' ], 'file_locker' );
+
+			$this->enablePremiumCapabilities( [ 'scan_file_locker' ] );
+			$onPro = $this->findDiagnosisRowByKey( ( new ConfigureLandingViewBuilder() )->build()[ 'diagnoses' ][ 'code' ], 'file_locker' );
+		}
+		finally {
+			$this->disablePremiumCapabilities();
+		}
+
+		$this->assertNotNull( $onFree );
+		$this->assertNotNull( $onPro );
+		$this->assertSame( 'neutral', $onFree[ 'status' ] );
+		// No files are locked, which is a problem once the site could lock them.
+		$this->assertContains( $onPro[ 'status' ], [ 'warning', 'critical' ] );
 	}
 
 	public function test_own_page_settings_have_no_configure_topic() :void {
@@ -381,6 +434,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 			'file_scan_areas',
 			'file_repair_areas',
 			'disable_xmlrpc',
+			'disable_anonymous_restapi',
 		] );
 
 		try {
@@ -389,6 +443,7 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 				->optSet( 'file_scan_areas', [ 'malware_php', 'plugins', 'themes', 'wpcontent', 'wproot' ] )
 				->optSet( 'file_repair_areas', [ 'plugin', 'theme' ] )
 				->optSet( 'disable_xmlrpc', 'N' )
+				->optSet( 'disable_anonymous_restapi', 'N' )
 				->store();
 
 			$tiles = ( new ConfigureZoneTilesBuilder() )->build();
@@ -397,8 +452,14 @@ class ConfigureLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 
 			$this->assertNotNull( $fileScanningRow );
 			$this->assertNotNull( $xmlRpcRow );
+			// Scanning without the core files is Critical. XML-RPC and the anonymous REST API both allowed is off,
+			// but not called out: no colour, and labelled apart from a topic with nothing to rate.
 			$this->assertSame( 'critical', $fileScanningRow[ 'status' ] ?? null );
-			$this->assertSame( 'warning', $xmlRpcRow[ 'status' ] ?? null );
+			$this->assertSame( 'neutral', $xmlRpcRow[ 'status' ] ?? null );
+			$this->assertNotSame(
+				$this->findBuiltConfigureRowByKey( $tiles, 'headers' )[ 'status_label' ] ?? '',
+				$xmlRpcRow[ 'status_label' ] ?? ''
+			);
 		}
 		finally {
 			$this->restoreSelectedOptions( $snapshot );

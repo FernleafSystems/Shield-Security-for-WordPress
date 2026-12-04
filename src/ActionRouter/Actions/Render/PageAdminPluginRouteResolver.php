@@ -35,7 +35,7 @@ class PageAdminPluginRouteResolver {
 		$subNav = $this->resolveSubNav( $actionData, $nav );
 		$delegateAction = PluginNavs::GetNavHierarchy()[ $nav ][ 'sub_navs' ][ $subNav ][ 'handler' ] ?? '';
 		if ( empty( $delegateAction ) ) {
-			throw new ActionException( 'Unavailable nav handling: '.$nav.' '.$subNav );
+			throw new ActionException( 'Unavailable nav handling: '.$nav.' '.$subNav ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Shown only through the action router: AJAX responses show it as text, and render() escapes it when printing.
 		}
 
 		return [
@@ -121,7 +121,7 @@ class PageAdminPluginRouteResolver {
 			}
 		}
 		if ( $nav === PluginNavs::NAV_ZONES ) {
-			foreach ( [ 'zone', 'row_key', 'config_item' ] as $key ) {
+			foreach ( [ 'zone', 'row_key', 'config_item', 'tab' ] as $key ) {
 				if ( isset( $actionData[ $key ] ) && \is_string( $actionData[ $key ] ) ) {
 					$data[ $key ] = sanitize_key( $actionData[ $key ] );
 				}

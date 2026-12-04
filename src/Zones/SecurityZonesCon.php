@@ -11,10 +11,13 @@ class SecurityZonesCon {
 	use PluginControllerConsumer;
 
 	/**
-	 * @return Component\Base
+	 * @throws \InvalidArgumentException for a slug that isn't a component's, so a caller can catch it as it means to
 	 */
 	public function getZoneComponent( string $slug ) :Component\Base {
-		$c = $this->enumZoneComponents()[ $slug ];
+		$c = $this->enumZoneComponents()[ $slug ] ?? null;
+		if ( $c === null ) {
+			throw new \InvalidArgumentException( 'No zone component: '.$slug ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: never shown; callers catch it or the action router logs it.
+		}
 		return new $c();
 	}
 
@@ -24,30 +27,6 @@ class SecurityZonesCon {
 			$indexed[ $class::Slug() ] = $class;
 		}
 		return $indexed;
-	}
-
-	public function enumZones() :array {
-		$indexed = [];
-		foreach ( $this->rawEnumZones() as $class ) {
-			$indexed[ $class::Slug() ] = $class;
-		}
-		return $indexed;
-	}
-
-	/**
-	 * @return string[]|Zone\Base[]
-	 */
-	private function rawEnumZones() :array {
-		return [
-			Zone\Secadmin::class,
-			Zone\Firewall::class,
-			Zone\Ips::class,
-			Zone\Scans::class,
-			Zone\Login::class,
-			Zone\Users::class,
-			Zone\Spam::class,
-			Zone\Headers::class,
-		];
 	}
 
 	/**

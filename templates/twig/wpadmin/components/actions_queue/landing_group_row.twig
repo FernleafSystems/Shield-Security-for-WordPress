@@ -14,7 +14,8 @@
 {#
 	A group that lists its items (maintenance, or each vulnerable, abandoned or cloaked asset) shows them in place. Where
 	asked (Review next, the longest lane), it starts folded to its heading and a count, and its heading opens it.
-	Items that are ignored count for nothing, so a passing group can still list them, behind "2 ignored" in its heading.
+	Items that are ignored count for nothing, so a group with nothing left to do can still list them, behind "2 ignored"
+	in its heading.
 	Where asked (housekeeping on plugins and themes), its items list two to a line when there's room.
 #}
 {% set ignored_rows = group.ignored_rows %}
@@ -24,7 +25,9 @@
 	{# With everything ignored there's nothing to fold: the group shows faded, its items behind "N ignored". #}
 	{% set is_all_ignored = group_rows is empty and ignored_rows is not empty %}
 	{% set is_collapsible = collapsible and not is_all_ignored %}
-	{# The heading counts what still needs doing; ignored rows listed among them are counted apart. #}
+	{# Shield's own to-dos start open; other groups start folded. #}
+	{% set is_open = is_collapsible and starts_open %}
+	{# The heading counts what still needs doing (the lane's own count for its box); ignored rows listed among them are counted apart. #}
 	{% set ignored_in_rows = group_rows|filter( r => r.is_ignored )|length %}
 	{% set body_id = 'AqGroupBody-' ~ random() %}
 	{% set ignored_id = 'AqGroupIgnored-' ~ random() %}
@@ -34,40 +37,67 @@
 	{% endset %}
 	<div class="actions-queue-row-group{% if two_columns %} actions-queue-row-group--columns{% endif %}{% if is_all_ignored %} is-all-ignored{% endif %}" data-actions-queue-group-key="{{ group.key|e('html_attr') }}"
 		 {% if bucket_selection.selection_json is defined and bucket_selection.selection_json is not empty %}data-actions-queue-bucket-selection="{{ bucket_selection.selection_json|e('html_attr') }}"{% endif %}>
-		<div class="actions-queue-row-group__head status-{{ group.status }}">
-			{% if is_collapsible or is_all_ignored %}
-				{# With everything ignored, the whole heading opens the ignored items. #}
-				<button type="button" class="actions-queue-box-toggle"
-						data-actions-queue-box-toggle="{{ ( is_all_ignored ? 'ignored:' ~ group.key : group.key )|e('html_attr') }}"
-						aria-expanded="false" aria-controls="{{ is_all_ignored ? ignored_id : body_id }}">
+		<div class="actions-queue-row-group__head status-{{ group.status }}{% if is_collapsible or is_all_ignored %} position-relative{% endif %}">
+			{# The name, its icons and the chevron stay together; short of room, the name wraps before they part. #}
+			<span class="actions-queue-row-group__lead">
+				{% if is_collapsible or is_all_ignored %}
+					{#
+						The name is stretched over the heading, so that anywhere on it opens the group (or, with everything
+						ignored, the ignored items); the heading's own buttons sit above it.
+					#}
+					<button type="button" class="actions-queue-box-toggle stretched-link"
+							data-actions-queue-box-toggle="{{ ( is_all_ignored ? 'ignored:' ~ group.key : group.key )|e('html_attr') }}"
+							aria-expanded="{{ is_open ? 'true' : 'false' }}" aria-controls="{{ is_all_ignored ? ignored_id : body_id }}">
+						<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
+						<span class="actions-queue-row-group__label">{{ group.label }}</span>
+						{% if is_all_ignored %}
+							<span class="actions-queue-row-group__link">{{ ignored_label }}</span>
+						{% else %}
+							<span class="actions-queue-box-toggle__count">{{ count }}</span>
+							{% if ignored_in_rows > 0 %}
+								<span class="actions-queue-box-toggle__ignored">{{ strings.ignored_count|format( ignored_in_rows ) }}</span>
+							{% endif %}
+						{% endif %}
+					</button>
+				{% else %}
 					<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
 					<span class="actions-queue-row-group__label">{{ group.label }}</span>
-					{% if is_all_ignored %}
-						<span class="actions-queue-row-group__link">{{ ignored_label }}</span>
-					{% else %}
-						<span class="actions-queue-box-toggle__count">{{ group_rows|length - ignored_in_rows }}</span>
-						{% if ignored_in_rows > 0 %}
-							<span class="actions-queue-box-toggle__ignored">{{ strings.ignored_count|format( ignored_in_rows ) }}</span>
-						{% endif %}
-						<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
+					{% if count > 0 %}
+						<span class="actions-queue-box-toggle__count">{{ count }}</span>
 					{% endif %}
-				</button>
-			{% else %}
-				<span class="actions-queue-row-group__icon"><i class="{{ group.icon_class }}" aria-hidden="true"></i></span>
-				<span class="actions-queue-row-group__label">{{ group.label }}</span>
-			{% endif %}
+				{% endif %}
+				{#
+					Small icons beside the group's name, each named in a tooltip: the explanation its items all share, opened
+					from here rather than from each of its rows, and where its plugins or themes are managed.
+				#}
+				{% if group.heading_drawer_json is not empty %}
+					<button type="button" class="actions-queue-row-group__tool actions-queue-row-group__info"
+							data-actions-queue-row-drawer="{{ group.heading_drawer_json|e('html_attr') }}"
+							data-bs-toggle="tooltip" title="{{ strings.more_info|e('html_attr') }}"
+							aria-label="{{ ( strings.more_info ~ ': ' ~ group.label )|e('html_attr') }}">
+						<i class="bi bi-layout-sidebar-inset-reverse" aria-hidden="true"></i>
+					</button>
+				{% endif %}
+				{% for link in group.management_links %}
+					{% set manage_name = link.target == '_blank' ? strings.opens_new_tab|format( link.label ) : link.label %}
+					<a class="actions-queue-row-group__tool actions-queue-row-group__manage"
+					   href="{{ link.href }}"
+					   {% if link.target is not empty %}target="{{ link.target }}"{% endif %}
+					   {% if link.rel is not empty %}rel="{{ link.rel }}"{% endif %}
+					   data-bs-toggle="tooltip" title="{{ manage_name|e('html_attr') }}"
+					   aria-label="{{ manage_name|e('html_attr') }}">
+						<i class="{{ link.icon_class }}" aria-hidden="true"></i>
+					</a>
+				{% endfor %}
+				{# A group that folds shows its chevron after its name and the icons beside it. #}
+				{% if is_collapsible %}
+					<i class="bi bi-chevron-down actions-queue-box-toggle__chevron" aria-hidden="true"></i>
+				{% endif %}
+			</span>
 			{% if ignored_rows is not empty and not is_all_ignored %}
 				<button type="button" class="actions-queue-row-group__link"
 						data-actions-queue-box-toggle="ignored:{{ group.key|e('html_attr') }}"
 						aria-expanded="false" aria-controls="{{ ignored_id }}">{{ ignored_label }}</button>
-			{% endif %}
-			{% if group.management_link is not empty %}
-				<a class="actions-queue-row-group__link"
-				   href="{{ group.management_link.href }}"
-				   {% if group.management_link.target is not empty %}target="{{ group.management_link.target }}"{% endif %}
-				   {% if group.management_link.rel is not empty %}rel="{{ group.management_link.rel }}"{% endif %}>
-					<i class="bi {{ group.management_link.icon_class }}" aria-hidden="true"></i>{{ group.management_link.label }}
-				</a>
 			{% endif %}
 			{#
 				Housekeeping that never ends (updates, inactive plugins and themes) can be left out of the queue.
@@ -88,7 +118,7 @@
 				</label>
 			{% endif %}
 		</div>
-		<div class="actions-queue-row-group__body" id="{{ body_id }}" {% if is_collapsible %}hidden{% endif %}>
+		<div class="actions-queue-row-group__body" id="{{ body_id }}" {% if is_collapsible and not is_open %}hidden{% endif %}>
 		{% for row in group_rows %}
 			{% include '/wpadmin/components/actions_queue/landing_item_row.twig' with {
 				row: row,

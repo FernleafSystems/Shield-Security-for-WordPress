@@ -107,10 +107,6 @@ class PluginURLsTest extends BaseUnitTest {
 		$urls = new PluginURLs();
 
 		$this->assertSame(
-			$urls->investigateByPlugin( 'akismet/akismet.php' ).'#tab-navlink-plugin-vulnerabilities',
-			$urls->investigatePluginVulnerabilities( 'akismet/akismet.php' )
-		);
-		$this->assertSame(
 			'https://clk.shldscrty.com/shieldvulnerabilitylookup?type=plugin&slug=akismet&version=5.0',
 			$urls->vulnerabilityLookupByPlugin( 'akismet', '5.0' )
 		);
@@ -119,10 +115,6 @@ class PluginURLsTest extends BaseUnitTest {
 	public function test_theme_vulnerability_helpers_build_expected_urls() :void {
 		$urls = new PluginURLs();
 
-		$this->assertSame(
-			$urls->investigateByTheme( 'twentytwentysix' ).'#tab-navlink-theme-vulnerabilities',
-			$urls->investigateThemeVulnerabilities( 'twentytwentysix' )
-		);
 		$this->assertSame(
 			'https://clk.shldscrty.com/shieldvulnerabilitylookup?type=theme&slug=twentytwentysix&version=1.2',
 			$urls->vulnerabilityLookupByTheme( 'twentytwentysix', '1.2' )
@@ -141,8 +133,6 @@ class PluginURLsTest extends BaseUnitTest {
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=scans&nav_sub=run', $urls->scansRun() );
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=tools&nav_sub=debug', $urls->debugInfo() );
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=tools&nav_sub=blockdown', $urls->lockdown() );
-		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=traffic&nav_sub=logs', $urls->trafficLog() );
-		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=traffic&nav_sub=live', $urls->trafficLive() );
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=license&nav_sub=check', $urls->licenseCheck() );
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=rules&nav_sub=build', $urls->rulesBuild() );
 		$this->assertSame( '/shield-admin.php?page=icwp-wpsf-plugin&nav=rules&nav_sub=manage', $urls->rulesManage() );
@@ -214,5 +204,22 @@ class PluginURLsTest extends BaseUnitTest {
 		);
 		$this->assertSame( $urls->reportsHome( 'list' ), $urls->legacyAdminRouteRedirect( 'reports', 'list' ) );
 		$this->assertNull( $urls->legacyAdminRouteRedirect( 'reports', 'overview' ) );
+	}
+
+	public function test_setup_guide_links_open_configure_with_the_guide() :void {
+		$urls = new PluginURLs();
+
+		$this->assertSame(
+			'/shield-admin.php?page=icwp-wpsf-plugin&nav=zones&nav_sub=overview&setup_guide=open',
+			$urls->setupGuide()
+		);
+		$this->assertSame(
+			'/shield-admin.php?page=icwp-wpsf-plugin&nav=zones&nav_sub=overview&setup_guide=open&setup_step=report_email',
+			$urls->setupGuide( 'report_email' )
+		);
+		// The welcome wizard's old links open the setup guide that replaced it.
+		foreach ( [ 'welcome', '' ] as $subNav ) {
+			$this->assertSame( $urls->setupGuide(), $urls->legacyAdminRouteRedirect( 'merlin', $subNav ) );
+		}
 	}
 }

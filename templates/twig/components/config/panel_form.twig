@@ -18,10 +18,7 @@
 		{% if vars.panel.notices is not empty %}
 			<ul class="shield-panel-notices">
 				{% for notice in vars.panel.notices %}
-					<li class="shield-panel-issue {{ notice.severity == 'critical' ? 'shield-panel-issue--critical' : 'shield-panel-issue--warning' }}">
-						<i class="bi {{ notice.severity == 'critical' ? 'bi-x-circle-fill' : 'bi-exclamation-triangle-fill' }}" aria-hidden="true"></i>
-						<span>{{ notice.text }}</span>
-					</li>
+					{{ panel.issue( notice ) }}
 				{% endfor %}
 			</ul>
 		{% endif %}

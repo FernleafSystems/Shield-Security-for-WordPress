@@ -15,7 +15,7 @@ class OptionsCorrections {
 	use PluginControllerConsumer;
 
 	public function run() :void {
-		$this->backupCodesFreeOption();
+		$this->proOptionsNowFree();
 		$this->requestLogging();
 		$this->alerts();
 		$this->comments();
@@ -31,14 +31,32 @@ class OptionsCorrections {
 		$this->user();
 	}
 
-	public function runUpgradeMigrations() :void {
-		$this->backupCodesFreeOption();
+	/**
+	 * @param string $previousVersion the version upgraded from. An earlier version's HandleUpgrade, still running
+	 *                                during an in-place upgrade, gives none, and then only version-gated steps are left out.
+	 */
+	public function runUpgradeMigrations( string $previousVersion = '' ) :void {
+		$this->proOptionsNowFree();
 		$this->requestLogging();
 		$this->alerts();
+		$this->actionsQueueKinds( $previousVersion );
 		$this->dashboardDisplay();
 		$this->pluginBadgeMode();
 		$this->reporting();
 		$this->silentCaptcha();
+	}
+
+	/**
+	 * Configuration issues joined the Actions Queue's to-dos after 22.4.3. A site with the setting saved from then
+	 * has it listing the kinds there were, so the new kind is added once; a site can then leave it out as it likes.
+	 */
+	private function actionsQueueKinds( string $previousVersion ) :void {
+		$opts = self::con()->opts;
+		$kinds = $opts->optGet( 'maintenance_alert_items' );
+		if ( $previousVersion !== '' && \version_compare( $previousVersion, '22.4.3', '<=' )
+			 && !\in_array( 'configuration', $kinds, true ) ) {
+			$opts->optSet( 'maintenance_alert_items', \array_merge( [ 'configuration' ], $kinds ) );
+		}
 	}
 
 	/**
@@ -343,7 +361,12 @@ class OptionsCorrections {
 		return self::con()->opts->optIs( 'block_send_email', 'Y' );
 	}
 
-	private function backupCodesFreeOption() :void {
+	/**
+	 * A setting that was Pro-only keeps the value chosen on Pro in the Pro set, and the free set holds its default.
+	 * Once everyone has the setting, that value moves to the free set: it applies whatever the license, and it can't
+	 * come back over a value chosen later.
+	 */
+	private function proOptionsNowFree() :void {
 		$con = self::con();
 		$opts = $con->opts;
 		$all = $opts->mod_opts_all;
@@ -351,17 +374,24 @@ class OptionsCorrections {
 		$free = \is_array( $values[ OptsHandler::TYPE_FREE ] ?? null ) ? $values[ OptsHandler::TYPE_FREE ] : [];
 		$pro = \is_array( $values[ OptsHandler::TYPE_PRO ] ?? null ) ? $values[ OptsHandler::TYPE_PRO ] : [];
 
-		if ( !\array_key_exists( 'allow_backupcodes', $pro ) ) {
+		$moved = \array_intersect_key( $pro, \array_flip( [
+			'allow_backupcodes',
+			'track_404',
+			'track_fakewebcrawler',
+			'track_invalidscript',
+			'track_linkcheese',
+			'track_logininvalid',
+		] ) );
+		if ( empty( $moved ) ) {
 			return;
 		}
 
-		$free[ 'allow_backupcodes' ] = $pro[ 'allow_backupcodes' ];
-		unset( $pro[ 'allow_backupcodes' ] );
-
-		$all[ 'values' ][ OptsHandler::TYPE_FREE ] = $free;
-		$all[ 'values' ][ OptsHandler::TYPE_PRO ] = $pro;
+		$all[ 'values' ][ OptsHandler::TYPE_FREE ] = \array_merge( $free, $moved );
+		$all[ 'values' ][ OptsHandler::TYPE_PRO ] = \array_diff_key( $pro, $moved );
 		$opts->mod_opts_all = $all;
-		$opts->optSet( 'allow_backupcodes', $free[ 'allow_backupcodes' ] );
+		foreach ( $moved as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
 		Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
 	}
 

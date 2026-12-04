@@ -232,6 +232,13 @@ class ScansVulnerabilitiesBuilderTest extends BaseUnitTest {
 		$this->assertCount( 2, $itemsByAssetKey[ 'twentytwentyfive' ][ 'actions' ] );
 		$this->assertSame( 'navigate', $itemsByAssetKey[ 'plugin-alpha/plugin-alpha.php' ][ 'actions' ][ 0 ][ 'type' ] );
 		$this->assertSame( 'navigate', $itemsByAssetKey[ 'twentytwentyfive' ][ 'actions' ][ 0 ][ 'type' ] );
+		// The link to the asset itself says so, for lists whose heading already links there; the lookup doesn't.
+		foreach ( $itemsByAssetKey as $item ) {
+			$this->assertSame(
+				[ true, false ],
+				\array_map( static fn( array $action ) :bool => $action[ 'is_asset_link' ] ?? false, $item[ 'actions' ] )
+			);
+		}
 	}
 
 	public function test_vulnerable_rows_with_same_slug_are_grouped_by_item_type() :void {

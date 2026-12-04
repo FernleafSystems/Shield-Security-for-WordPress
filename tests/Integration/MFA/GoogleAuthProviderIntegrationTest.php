@@ -112,15 +112,22 @@ class GoogleAuthProviderIntegrationTest extends ShieldIntegrationTestCase {
 	/**
 	 * @dataProvider invalidActivationOtpProvider
 	 */
-	public function test_invalid_activation_otp_fails_without_creating_record( string $otp ) :void {
+	public function test_invalid_activation_otp_fails_without_creating_record_and_the_right_code_can_follow( string $otp ) :void {
 		$user = \get_user_by( 'id', $this->createAdministratorUser() );
 		$provider = new GoogleAuth( $user );
 
-		$provider->resetSecret();
+		$secret = $provider->resetSecret();
 		$result = $provider->activateGA( $otp );
 
 		$this->assertFalse( $result->success );
 		$this->assertCount( 0, $this->loadRecordsForSlug( $user->ID, GoogleAuth::ProviderSlug() ) );
+		// The QR code already scanned is still good: a mistyped code doesn't mean scanning a new one.
+		$this->assertSame( $secret, (string)$this->requireController()->user_metas->for( $user )->ga_temp_secret );
+
+		$retry = $provider->activateGA( $this->calculateOtp( $secret ) );
+
+		$this->assertTrue( $retry->success, $retry->error_text );
+		$this->assertSame( $secret, $this->loadRecordsForSlug( $user->ID, GoogleAuth::ProviderSlug() )[ 0 ]->unique_id );
 		$this->assertEmpty( $this->requireController()->user_metas->for( $user )->ga_temp_secret );
 	}
 
@@ -129,6 +136,27 @@ class GoogleAuthProviderIntegrationTest extends ShieldIntegrationTestCase {
 			'wrong six digits' => [ '000000' ],
 			'malformed'        => [ 'not-an-otp' ],
 		];
+	}
+
+	/**
+	 * The app may have scanned the QR code before something else redraws the profile section (making a backup code,
+	 * say), so drawing it again shows the same key until a code for it is accepted.
+	 */
+	public function test_the_profile_keeps_showing_the_key_waiting_for_its_first_code() :void {
+		$user = \get_user_by( 'id', $this->loginAsAdministrator() );
+		$meta = $this->requireController()->user_metas->for( $user );
+
+		$first = ( new GoogleAuth( $user ) )->renderUserProfileConfigFormField();
+		$pending = (string)$meta->ga_temp_secret;
+		$this->assertTrue( GoogleAuth::IsValidBase32Secret( $pending ) );
+		$this->assertStringContainsString( 'secret='.$pending, \html_entity_decode( $first ) );
+
+		$again = ( new GoogleAuth( $user ) )->renderUserProfileConfigFormField();
+		$this->assertSame( $pending, (string)$meta->ga_temp_secret );
+		$this->assertStringContainsString( 'secret='.$pending, \html_entity_decode( $again ) );
+
+		$this->assertTrue( ( new GoogleAuth( $user ) )->activateGA( $this->calculateOtp( $pending ) )->success );
+		$this->assertStringNotContainsString( $pending, ( new GoogleAuth( $user ) )->renderUserProfileConfigFormField() );
 	}
 
 	public function test_profile_toggle_action_activates_and_removes_google_auth_record() :void {
@@ -173,6 +201,19 @@ class GoogleAuthProviderIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertSame( 'Invalid request field: ga_otp', $e->getMessage() );
 		}
 
+		$this->assertCount( 1, $this->loadRecordsForSlug( $user->ID, GoogleAuth::ProviderSlug() ) );
+	}
+
+	public function test_profile_toggle_action_treats_a_zero_code_as_a_wrong_code_not_a_removal() :void {
+		$user = \get_user_by( 'id', $this->loginAsAdministrator() );
+		$this->activateProviderAndReturnSecret( $user );
+
+		$payload = ( new PluginAdminRouteRuntime() )->processActionPayloadWithAdminBypass(
+			MfaGoogleAuthToggle::SLUG,
+			\array_merge( ActionData::Build( MfaGoogleAuthToggle::class, false ), [ 'ga_otp' => '0' ] )
+		);
+
+		$this->assertFalse( (bool)( $payload[ 'success' ] ?? true ) );
 		$this->assertCount( 1, $this->loadRecordsForSlug( $user->ID, GoogleAuth::ProviderSlug() ) );
 	}
 

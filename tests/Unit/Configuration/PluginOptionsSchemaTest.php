@@ -240,7 +240,9 @@ class PluginOptionsSchemaTest extends TestCase {
 		$this->assertSame( true, $option['tracking_exclude'] ?? false );
 		$this->assertSame(
 			[
+				'scans_blocked',
 				'default_admin_user',
+				'admin_two_factor',
 				'wp_updates',
 				'wp_plugins_updates',
 				'wp_themes_updates',
@@ -271,7 +273,9 @@ class PluginOptionsSchemaTest extends TestCase {
 		$this->assertSame( true, $option['tracking_exclude'] );
 		$this->assertSame(
 			[
+				'scans_blocked',
 				'default_admin_user',
+				'admin_two_factor',
 				'wp_updates',
 				'wp_plugins_updates',
 				'wp_themes_updates',
@@ -575,13 +579,6 @@ class PluginOptionsSchemaTest extends TestCase {
 		}
 	}
 
-	public function testImportExportWhitelistNotifyOptionIsNotSensitive() :void {
-		$sourceOptions = $this->sourceOptionsByKey();
-
-		$this->assertNotSame( true, $sourceOptions[ 'importexport_whitelist_notify' ][ 'sensitive' ] ?? false );
-		$this->assertNotSame( true, $this->options[ 'importexport_whitelist_notify' ][ 'sensitive' ] ?? false );
-	}
-
 	public function testImportExportNetworkInviteBlockOptionIsHiddenLocalIntegerState() :void {
 		$sourceOptions = $this->sourceOptionsByKey();
 
@@ -615,15 +612,13 @@ class PluginOptionsSchemaTest extends TestCase {
 		}
 	}
 
-	public function testLegacyImportExportWhitelistOptionsAreHidden() :void {
+	public function testLegacyImportExportWhitelistOptionIsHidden() :void {
 		$sourceOptions = $this->sourceOptionsByKey();
 
-		foreach ( [ 'importexport_whitelist', 'importexport_whitelist_notify' ] as $key ) {
-			$this->assertSame( 'section_hidden', $sourceOptions[ $key ][ 'section' ] ?? null );
-			$this->assertSame( 'section_hidden', $this->options[ $key ][ 'section' ] ?? null );
-			$this->assertArrayNotHasKey( 'zone_comp_slugs', $sourceOptions[ $key ] );
-			$this->assertArrayNotHasKey( 'zone_comp_slugs', $this->options[ $key ] );
-		}
+		$this->assertSame( 'section_hidden', $sourceOptions[ 'importexport_whitelist' ][ 'section' ] ?? null );
+		$this->assertSame( 'section_hidden', $this->options[ 'importexport_whitelist' ][ 'section' ] ?? null );
+		$this->assertArrayNotHasKey( 'zone_comp_slugs', $sourceOptions[ 'importexport_whitelist' ] );
+		$this->assertArrayNotHasKey( 'zone_comp_slugs', $this->options[ 'importexport_whitelist' ] );
 	}
 
 	public function testSecurityOverviewPrefsOptionIsAbsentFromGeneratedConfig() :void {

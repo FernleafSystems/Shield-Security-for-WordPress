@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans\ScansProgress;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageScansRun;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\BrainMonkeyWordPressWrapperFunctions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\UnitTestPluginUrls;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
@@ -21,16 +22,21 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	ServicesState,
 	UnitTestRequest
 };
-use FernleafSystems\Wordpress\Services\Core\Db;
+use FernleafSystems\Wordpress\Services\Core\{
+	Db,
+	General
+};
 
 class PageScansRunBehaviorTest extends BaseUnitTest {
+
+	use BrainMonkeyWordPressWrapperFunctions;
 
 	private array $servicesSnapshot = [];
 
 	protected function setUp() :void {
 		parent::setUp();
 		$this->servicesSnapshot = ServicesState::snapshot();
-		Functions\when( '__' )->returnArg();
+		$this->registerWordPressEscapingAndTranslationFunctions();
 		Functions\when( 'sanitize_key' )->returnArg();
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'rawurlencode_deep' )->alias( fn( $value ) => $value );
@@ -115,6 +121,13 @@ class PageScansRunBehaviorTest extends BaseUnitTest {
 		$this->assertSame( [ 'afs', 'apc' ], $controller->action_router->rendered[ 'completed' ][ 'scan_slugs' ] );
 	}
 
+	public function test_scan_run_page_breadcrumb_takes_the_actions_queue_status() :void {
+		$this->installDb( [] );
+		$this->installController( [] );
+
+		$this->assertSame( 'warning', $this->renderPage()[ 'vars' ][ 'mode_shell' ][ 'root_step' ][ 'color_key' ] );
+	}
+
 	private function renderPage( array $actionData = [] ) :array {
 		$method = new \ReflectionMethod( PageScansRun::class, 'getRenderData' );
 		$method->setAccessible( true );
@@ -153,8 +166,13 @@ class PageScansRunBehaviorTest extends BaseUnitTest {
 			}
 		};
 		ServicesState::installItems( [
-			'service_request' => new UnitTestRequest(),
-			'service_wpdb'    => $db,
+			'service_request'   => new UnitTestRequest(),
+			'service_wpdb'      => $db,
+			'service_wpgeneral' => new class extends General {
+				public function getAdminUrl( string $path = '', bool $wpmsOnly = false ) :string {
+					return '/wp-admin/'.$path;
+				}
+			},
 		] );
 		return $db;
 	}
@@ -251,6 +269,10 @@ class PageScansRunBehaviorTest extends BaseUnitTest {
 				}
 			},
 			'site_query' => new class {
+				public function attention() :array {
+					return [ 'summary' => [ 'severity' => 'warning' ] ];
+				}
+
 				public function latestCompletedScanTimestamps() :array {
 					return [
 						'malware'         => 0,

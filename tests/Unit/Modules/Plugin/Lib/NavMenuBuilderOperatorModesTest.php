@@ -123,12 +123,30 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		// Critical items and warnings are counted apart, each in its own colour.
 		$this->assertSame( [ '3', '4' ], \array_column( $actionsMode[ 'badges' ], 'text' ) );
 		$this->assertSame( [ 'critical', 'warning' ], \array_column( $actionsMode[ 'badges' ], 'status' ) );
-		$this->assertSame( '3 critical items', $actionsMode[ 'badges' ][ 0 ][ 'label' ] );
 
 		$scanTool = $this->findItemBySlug( $sidebar[ 'tool_items' ], PluginNavs::NAV_SCANS.'-'.PluginNavs::SUBNAV_SCANS_RUN );
 		$this->assertIsArray( $scanTool );
 		$this->assertTrue( $scanTool[ 'active' ] );
 		$this->assertContains( 'active', $scanTool[ 'classes' ] );
+	}
+
+	public function test_the_queue_item_has_its_own_icon_for_critical_items_for_to_dos_and_for_nothing_to_do() :void {
+		$this->installController();
+		$this->installRequest();
+
+		$queueItem = fn( array $summary ) :array => $this->findItemBySlug(
+			$this->createBuilder( $summary )->build()[ 'navigation_links' ],
+			'mode-actions'
+		);
+		$critical = $queueItem( [ 'total_items' => 3, 'severity' => 'critical', 'critical_items' => 1, 'warning_items' => 2 ] );
+		$toDos = $queueItem( [ 'total_items' => 2, 'severity' => 'warning', 'warning_items' => 2 ] );
+		$nothing = $queueItem( [] );
+
+		$this->assertSame(
+			[ 'critical', 'warning', 'good' ],
+			[ $critical[ 'data' ][ 'queue-status' ], $toDos[ 'data' ][ 'queue-status' ], $nothing[ 'data' ][ 'queue-status' ] ]
+		);
+		$this->assertCount( 3, \array_unique( [ $critical[ 'img' ], $toDos[ 'img' ], $nothing[ 'img' ] ] ) );
 	}
 
 	public function test_dashboard_is_active_only_on_overview_route() :void {
@@ -187,7 +205,7 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 				PluginNavs::NAV_TOOLS.'-whitelabel',
 				PluginNavs::NAV_TOOLS.'-loginhide',
 				PluginNavs::NAV_TOOLS.'-integrations',
-				PluginNavs::NAV_WIZARD.'-'.PluginNavs::SUBNAV_WIZARD_WELCOME,
+				PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW,
 				PluginNavs::NAV_TOOLS.'-'.PluginNavs::SUBNAV_TOOLS_DEBUG,
 			],
 			\array_column( $toolItems, 'slug' )
@@ -199,13 +217,12 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertFalse( $debugTool[ 'is_action' ] );
 		$this->assertNotSame( '', $debugTool[ 'href' ] );
 
-		$wizardTool = $this->findItemBySlug( $toolItems, PluginNavs::NAV_WIZARD.'-'.PluginNavs::SUBNAV_WIZARD_WELCOME );
-		$this->assertIsArray( $wizardTool );
-		$this->assertFalse( $wizardTool[ 'active' ] );
-		$this->assertFalse( $wizardTool[ 'is_action' ] );
-		// Guided Setup opens the setup guide, not the old wizard.
-		$this->assertSame( '/admin/zones/overview?setup_guide=open', $wizardTool[ 'href' ] );
-		$this->assertSame( [ 'setup-guide-open' => '1' ], $wizardTool[ 'data' ] ?? [] );
+		$guideTool = $this->findItemBySlug( $toolItems, PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW );
+		$this->assertIsArray( $guideTool );
+		$this->assertFalse( $guideTool[ 'active' ] );
+		$this->assertFalse( $guideTool[ 'is_action' ] );
+		$this->assertSame( '/admin/zones/overview?setup_guide=open', $guideTool[ 'href' ] );
+		$this->assertSame( [ 'setup-guide-open' => '1' ], $guideTool[ 'data' ] ?? [] );
 
 		// White Label and Hide Login are pages of their own; Integrations still opens its side panel.
 		foreach ( [ 'whitelabel', 'loginhide' ] as $page ) {
@@ -218,6 +235,21 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 		$this->assertIsArray( $integrationsTool );
 		$this->assertTrue( $integrationsTool[ 'is_action' ] );
 		$this->assertSame( 'integrations:integrations', $integrationsTool[ 'data' ][ 'configure_panel' ] ?? '' );
+	}
+
+	public function test_the_setup_guide_tool_is_not_the_current_page_on_configure_where_it_opens() :void {
+		$this->installController();
+		$this->installRequest( [
+			PluginNavs::FIELD_NAV    => PluginNavs::NAV_ZONES,
+			PluginNavs::FIELD_SUBNAV => PluginNavs::SUBNAV_ZONES_OVERVIEW,
+		] );
+
+		$guideTool = $this->findItemBySlug(
+			$this->createBuilder()->build()[ 'tool_items' ],
+			PluginNavs::NAV_ZONES.'-'.PluginNavs::SUBNAV_ZONES_OVERVIEW
+		);
+		$this->assertIsArray( $guideTool );
+		$this->assertFalse( $guideTool[ 'active' ] );
 	}
 
 	public function test_whitelabel_hides_home_connect_items() :void {

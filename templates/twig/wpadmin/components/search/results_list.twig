@@ -1,6 +1,6 @@
 {#
 	The one search results list, for Configure's search and the search dialog: the best match first and set
-	apart, then the rest, under a heading for each kind of result where there are several kinds.
+	apart, then the rest. A section with a heading (IP addresses, in the dialog) is listed under it.
 	Settings show where they live and their current value. Built by SearchResultsList.
 #}
 <div class="shield-search-results" data-search-results="1">
@@ -15,6 +15,7 @@
 					{% if section.heading is empty and loop.index == 2 %}
 						<div class="shield-search-results__heading">{{ strings.more_label }}</div>
 					{% endif %}
+					{% if result.action is not null %}<div class="shield-search-results__row{{ is_best ? ' is-best' : '' }}">{% endif %}
 					<a class="shield-search-results__item{{ is_best ? ' is-best' : '' }}{% for class in result.classes %} {{ class }}{% endfor %}"
 					   href="{{ result.href }}"
 					   {% if result.is_external %}target="_blank" rel="noopener"{% endif %}
@@ -37,12 +38,22 @@
 								</span>
 							{% endif %}
 						</span>
-						{% if result.value is not empty %}
+						{% if result.is_pro_only %}
+							{# Drawn as Configure's own "Pro only", without being a button of its own inside the link. #}
+							<span class="shield-search-results__value shield-pro-only-button"><i class="bi bi-lock-fill" aria-hidden="true"></i>{{ result.value }}</span>
+						{% elseif result.value is not empty %}
 							<span class="shield-search-results__value">{{ result.value }}</span>
 						{% elseif result.is_external %}
 							<span class="shield-search-results__value"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></span>
 						{% endif %}
 					</a>
+					{# Beside the result, not in it: a button can't sit inside a link. #}
+					{% if result.action is not null %}
+						<button type="button"
+								class="btn btn-sm btn-outline-secondary shield-search-results__action{% for class in result.action.classes %} {{ class }}{% endfor %}"
+								{% for attr, value in result.action.attributes %} {{ attr }}="{{ value|e('html_attr') }}"{% endfor %}>{{ result.action.label }}</button>
+						</div>
+					{% endif %}
 				{% endfor %}
 			{% endfor %}
 		</div>

@@ -47,7 +47,23 @@ class IpRuleStatus {
 	}
 
 	public function getBlockType() :string {
-		return $this->isBlocked() ? \current( $this->getRulesForBlock() )->type : '';
+		$rule = $this->getRuleForBlock();
+		return $rule === null ? '' : $rule->type;
+	}
+
+	/**
+	 * The rule that blocks this IP, in the order the checks below decide it: a manual block, then an active
+	 * auto-block, then CrowdSec. Not merely the first of its block rules, some of which may be lifted.
+	 */
+	public function getRuleForBlock() :?IpRuleRecord {
+		if ( !$this->isBlocked() ) {
+			return null;
+		}
+		if ( $this->isBlockedByShield() ) {
+			$manual = \current( $this->getRulesForManualBlock() );
+			return $manual instanceof IpRuleRecord ? $manual : $this->getRuleForAutoBlock();
+		}
+		return $this->getRuleForCrowdsec();
 	}
 
 	public function getOffenses() :int {
@@ -162,14 +178,22 @@ class IpRuleStatus {
 	}
 
 	public function hasCrowdsecBlock() :bool {
-		$has = false;
+		$rule = $this->getRuleForCrowdsec();
+		return $rule !== null && $rule->blocked_at > $rule->unblocked_at;
+	}
+
+	/**
+	 * The CrowdSec rule that decides this IP: its own rule if it has one, otherwise the last range covering it.
+	 */
+	private function getRuleForCrowdsec() :?IpRuleRecord {
+		$deciding = null;
 		foreach ( $this->getRulesForCrowdsec() as $rule ) {
-			$has = $rule->blocked_at > $rule->unblocked_at;
+			$deciding = $rule;
 			if ( !$rule->is_range ) {
 				break;
 			}
 		}
-		return $has;
+		return $deciding;
 	}
 
 	public function hasCrowdsecRule() :bool {
@@ -208,21 +232,12 @@ class IpRuleStatus {
 		return $this->isBlockedByShield() || $this->isBlockedByCrowdsec();
 	}
 
+	/**
+	 * Whether the address's auto-block has been lifted: it stays on the auto-block list, with its offences.
+	 */
 	public function isUnBlocked() :bool {
-		$isUnblocked = false;
-		if ( $this->isAutoBlacklisted() ) {
-			$rule = $this->getRuleForAutoBlock();
-			$isUnblocked = $rule->unblocked_at > $rule->blocked_at;
-		}
-		elseif ( $this->hasCrowdsecBlock() ) {
-			foreach ( $this->getRulesForCrowdsec() as $rule ) {
-				if ( !$rule->is_range && $rule->unblocked_at > $rule->blocked_at ) {
-					$isUnblocked = true;
-					break;
-				}
-			}
-		}
-		return $isUnblocked;
+		$rule = $this->getRuleForAutoBlock();
+		return $rule !== null && $rule->unblocked_at > $rule->blocked_at;
 	}
 
 	private function removeRecordFromCache( IpRuleRecord $recordToRemove ) {

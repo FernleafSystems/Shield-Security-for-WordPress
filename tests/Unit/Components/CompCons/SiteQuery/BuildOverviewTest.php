@@ -10,7 +10,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQueryCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\ServicesState;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
+	ServicesState,
+	UnitTestSiteQueryCon
+};
 use FernleafSystems\Wordpress\Services\Core\Request;
 
 class BuildOverviewTest extends BaseUnitTest {
@@ -195,7 +198,7 @@ class BuildOverviewUsesSiteQueryConTestDouble extends BuildOverview {
 	}
 }
 
-class BuildOverviewSiteQueryConTestDouble extends SiteQueryCon {
+class BuildOverviewSiteQueryConTestDouble extends UnitTestSiteQueryCon {
 
 	/**
 	 * @var array<string,int>

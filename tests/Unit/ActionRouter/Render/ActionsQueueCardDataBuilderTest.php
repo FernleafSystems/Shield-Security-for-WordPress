@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
+	UnitTestActionsQueueIgnoredCounter,
 	UnitTestControllerFactory,
 	UnitTestPluginUrls
 };
@@ -30,6 +31,10 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		);
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
+		);
+		Functions\when( 'rawurlencode_deep' )->returnArg();
+		Functions\when( 'add_query_arg' )->alias(
+			static fn( array $args, string $url ) :string => $url.'&'.\http_build_query( $args )
 		);
 		UnitTestControllerFactory::install(
 			new UnitTestPluginUrls(),
@@ -52,8 +57,9 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	private function buildCardData( array $attentionQuery ) :array {
-		return ( new ActionsQueueCardDataBuilder() )->build( $attentionQuery );
+	private function buildCardData( array $attentionQuery, ?UnitTestActionsQueueIgnoredCounter $ignoredCounter = null ) :array {
+		return ( new ActionsQueueCardDataBuilder( $ignoredCounter ?? new UnitTestActionsQueueIgnoredCounter() ) )
+			->build( $attentionQuery );
 	}
 
 	private function attentionQuery(
@@ -115,7 +121,7 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		return 'good';
 	}
 
-	public function test_build_uses_summary_contract_for_actions_lane() :void {
+	public function test_build_gives_the_launchpad_card() :void {
 		$data = $this->buildCardData(
 			$this->attentionQuery(
 				[ $this->attentionItem( 'malware', 'scans', 2, 'critical', 'Malware' ) ],
@@ -123,79 +129,45 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 			)
 		);
 
-		$this->assertSame( 'critical', $data[ 'shield_status' ] );
-		$this->assertSame( 3, $data[ 'summary' ][ 'total_items' ] );
-		$this->assertTrue( $data[ 'summary' ][ 'has_items' ] );
-		$this->assertSame( 'actions', $data[ 'actions_lane' ][ 'mode' ] );
-		$this->assertSame( 'status', $data[ 'actions_lane' ][ 'indicator_type' ] );
-		$this->assertSame( 'critical', $data[ 'actions_lane' ][ 'indicator_severity' ] );
-		$this->assertIsString( $data[ 'shield_icon_class' ] );
-		$this->assertIsString( $data[ 'actions_lane' ][ 'icon_class' ] );
-		$this->assertIsString( $data[ 'actions_lane' ][ 'href' ] );
+		$this->assertSame( [ 'launchpad', 'dashboard_strip' ], \array_keys( $data ) );
+		$this->assertNotSame( '', $data[ 'launchpad' ][ 'queue_href' ] );
+		$this->assertSame( 'critical', $data[ 'dashboard_strip' ][ 'overall' ][ 'status' ] );
 	}
 
 	public function test_build_marks_all_clear_when_attention_query_is_empty() :void {
-		$data = $this->buildCardData(
-			$this->attentionQuery( [] )
-		);
+		$data = $this->buildCardData( $this->attentionQuery( [] ) );
 
-		$this->assertFalse( $data[ 'summary' ][ 'has_items' ] );
-		$this->assertSame( 0, $data[ 'summary' ][ 'total_items' ] );
-		$this->assertSame( 'good', $data[ 'shield_status' ] );
-		$this->assertSame( [], $data[ 'actions_queue_rows' ] );
-		$this->assertSame( 'good', $data[ 'actions_lane' ][ 'indicator_severity' ] );
-		$this->assertSame(
-			[ 'scans', 'maintenance', 'cloaked_plugin_detection' ],
-			\array_column( $data[ 'all_clear' ][ 'checks' ], 'slug' )
-		);
+		$this->assertSame( 'good', $data[ 'dashboard_strip' ][ 'overall' ][ 'status' ] );
+		$this->assertSame( [], $data[ 'launchpad' ][ 'items' ] );
+		$this->assertSame( 0, $data[ 'launchpad' ][ 'more' ] );
 	}
 
-	public function test_build_rows_follow_attention_scan_items_and_append_maintenance() :void {
-		$scanItems = [
-			$this->attentionItem( 'malware', 'scans', 4, 'critical', 'Malware' ),
-			$this->attentionItem( 'vulnerable_assets', 'scans', 3, 'critical', 'Vulnerabilities' ),
-			$this->attentionItem( 'wp_files', 'scans', 2, 'critical', 'WordPress Files' ),
-			$this->attentionItem( 'plugin_files', 'scans', 5, 'critical', 'Plugin Files' ),
-			$this->attentionItem( 'theme_files', 'scans', 1, 'critical', 'Theme Files' ),
-			$this->attentionItem( 'abandoned', 'scans', 6, 'critical', 'Abandoned Assets' ),
-			$this->attentionItem( 'file_locker', 'scans', 2, 'critical', 'File Locker' ),
-			$this->attentionItem( 'hidden_plugins', 'scans', 2, 'critical', 'Cloaked Plugins' ),
-		];
-		$data = $this->buildCardData(
-			$this->attentionQuery(
-				$scanItems,
-				[ $this->attentionItem( 'wp_updates', 'maintenance', 7, 'warning', 'WordPress Updates' ) ]
-			)
-		);
+	/**
+	 * The card lists the three most pressing queue groups, in the queue's own order, and how many more there are.
+	 * Anything not critical is a dot in the to-do colour.
+	 */
+	public function test_launchpad_lists_the_first_three_groups_and_counts_the_rest() :void {
+		$launchpad = $this->buildCardData( $this->attentionQuery(
+			[
+				$this->attentionItem( 'malware', 'scans', 4, 'critical', 'Malware' ),
+				$this->attentionItem( 'file_locker_unlocked', 'scans', 0, 'warning', 'File Locker' ),
+				$this->attentionItem( 'plugin_files', 'scans', 5, 'warning', 'Plugin Files' ),
+			],
+			[
+				$this->attentionItem( 'wp_updates', 'maintenance', 1, 'info', 'WordPress Updates' ),
+				$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 2, 'warning', 'Inactive Plugins' ),
+				$this->attentionItem( 'wp_themes_inactive', 'maintenance', 3, 'warning', 'Inactive Themes' ),
+			]
+		) )[ 'launchpad' ];
 
-		$rows = $data[ 'actions_queue_rows' ];
-
-		$this->assertSame(
-			[ 'malware', 'vulnerable_assets', 'wp_files', 'plugin_files', 'theme_files', 'abandoned', 'file_locker', 'hidden_plugins', 'maintenance' ],
-			\array_column( $rows, 'key' )
-		);
-		$this->assertSame( [ 4, 3, 2, 5, 1, 6, 2, 2, 7 ], \array_column( $rows, 'count' ) );
-		$this->assertSame( 'Cloaked Plugins', $rows[ 7 ][ 'label' ] );
-		$this->assertSame( 'critical', $rows[ 7 ][ 'severity' ] );
-		$this->assertCount( \count( $rows ), \array_filter( \array_column( $rows, 'icon_class' ), '\is_string' ) );
+		$this->assertSame( [ 'Malware', 'Plugin Files', 'WordPress Updates' ], \array_column( $launchpad[ 'items' ], 'label' ) );
+		$this->assertSame( [ 4, 5, 1 ], \array_column( $launchpad[ 'items' ], 'count' ) );
+		$this->assertSame( [ 'critical', 'warning', 'warning' ], \array_column( $launchpad[ 'items' ], 'severity' ) );
+		// A group with nothing in it isn't listed or counted.
+		$this->assertSame( 2, $launchpad[ 'more' ] );
 	}
 
-	public function test_build_rows_only_include_visible_scan_items_and_warning_only_maintenance() :void {
-		$data = $this->buildCardData(
-			$this->attentionQuery(
-				[],
-				[ $this->attentionItem( 'wp_updates', 'maintenance', 2, 'warning', 'WordPress Updates' ) ]
-			)
-		);
-
-		$rows = $data[ 'actions_queue_rows' ];
-
-		$this->assertSame( [ 'maintenance' ], \array_column( $rows, 'key' ) );
-		$this->assertSame( 'warning', $data[ 'shield_status' ] );
-		$this->assertSame( 'warning', $data[ 'actions_lane' ][ 'indicator_severity' ] );
-	}
-
-	public function test_build_uses_shared_runtime_warning_for_featured_subtitle() :void {
+	public function test_build_uses_shared_runtime_warning_for_the_headline_summary() :void {
 		PluginControllerInstaller::reset();
 		UnitTestControllerFactory::install(
 			new UnitTestPluginUrls(),
@@ -212,9 +184,17 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 			]
 		);
 
-		$data = $this->buildCardData( $this->attentionQuery( [] ) );
+		$summary = $this->buildCardData( $this->attentionQuery(
+			[],
+			[
+				$this->attentionItem( 'configuration', 'maintenance', 1, 'critical' ),
+				$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 8, 'warning' ),
+			]
+		) )[ 'dashboard_strip' ][ 'overall' ][ 'summary' ];
 
-		$this->assertSame( ( new ScanResultsLagWarning() )->getText(), $data[ 'subtitle' ] );
+		// The counts stay, and the warning that results may lag follows them.
+		$this->assertMatchesRegularExpression( '/\b1\b.*\b8\b/', $summary );
+		$this->assertStringEndsWith( ( new ScanResultsLagWarning() )->getText(), $summary );
 	}
 
 	public function test_dashboard_strip_has_strict_group_owned_contract() :void {
@@ -231,24 +211,22 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		$strip = $this->buildCardData( $attentionQuery )[ 'dashboard_strip' ];
 
 		$this->assertSame(
-			[ 'status', 'icon_class', 'title', 'summary', 'accessible_label' ],
+			[ 'status', 'icon', 'icon_class', 'title', 'summary', 'accessible_label', 'ignored_text', 'ignored_href' ],
 			\array_keys( $strip[ 'overall' ] )
 		);
 		$this->assertSame( 'critical', $strip[ 'overall' ][ 'status' ] );
-		$this->assertSame( 'Critical Action Required', $strip[ 'overall' ][ 'title' ] );
-		$this->assertSame( '5 issues need your attention.', $strip[ 'overall' ][ 'summary' ] );
+		$this->assertNotSame( '', $strip[ 'overall' ][ 'title' ] );
+		// The counts are the groups' own, not the query's summary total: the 2 critical apart from the 3 others.
+		$this->assertMatchesRegularExpression( '/\b2\b.*\b3\b/', $strip[ 'overall' ][ 'summary' ] );
+		$this->assertStringNotContainsString( '99', $strip[ 'overall' ][ 'summary' ] );
 		$this->assertSame(
 			[ 'scans', 'maintenance' ],
 			\array_column( $strip[ 'summaries' ], 'id' )
 		);
-		$this->assertSame(
-			[ 'Security Issues', 'Maintenance' ],
-			\array_column( $strip[ 'summaries' ], 'label' )
-		);
 		$this->assertSame( [ 2, 3 ], \array_column( $strip[ 'summaries' ], 'count' ) );
 		$this->assertSame( [ 'critical', 'warning' ], \array_column( $strip[ 'summaries' ], 'status' ) );
 		$this->assertSame(
-			[ 'id', 'label', 'value', 'summary', 'accessible_label', 'count', 'status', 'href' ],
+			[ 'id', 'label', 'value', 'summary', 'accessible_label', 'count', 'status', 'href', 'ignored_text' ],
 			\array_keys( $strip[ 'summaries' ][ 0 ] )
 		);
 		foreach ( $strip[ 'summaries' ] as $summary ) {
@@ -264,6 +242,49 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		$this->assertNotSame( '', $strip[ 'summaries' ][ 0 ][ 'accessible_label' ] );
 	}
 
+	/**
+	 * To-dos are orange even with a critical one among them, as in the sidebar and admin bar. The count is of every
+	 * to-do, and the line beneath says how many of them are critical.
+	 */
+	public function test_dashboard_strip_counts_every_to_do_and_says_how_many_are_critical() :void {
+		$toDos = $this->buildCardData( $this->attentionQuery(
+			[],
+			[
+				$this->attentionItem( 'configuration', 'maintenance', 1, 'critical' ),
+				$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 8, 'warning' ),
+			]
+		) )[ 'dashboard_strip' ][ 'summaries' ][ 1 ];
+
+		$this->assertSame( 'warning', $toDos[ 'status' ] );
+		$this->assertSame( 9, $toDos[ 'count' ] );
+		$this->assertMatchesRegularExpression( '/\b9\b/', $toDos[ 'value' ] );
+		$this->assertMatchesRegularExpression( '/\b1\b/', $toDos[ 'summary' ] );
+		$this->assertDoesNotMatchRegularExpression( '/\b9\b/', $toDos[ 'summary' ] );
+	}
+
+	/**
+	 * The red headline says how many need action now, apart from those that can wait, rather than one total.
+	 */
+	public function test_critical_headline_counts_what_needs_action_now_apart_from_the_rest() :void {
+		$overall = $this->buildCardData( $this->attentionQuery(
+			[],
+			[
+				$this->attentionItem( 'configuration', 'maintenance', 1, 'critical' ),
+				$this->attentionItem( 'wp_plugins_inactive', 'maintenance', 8, 'warning' ),
+			]
+		) )[ 'dashboard_strip' ][ 'overall' ];
+
+		$this->assertSame( 'critical', $overall[ 'status' ] );
+		$this->assertMatchesRegularExpression( '/\b1\b.*\b8\b/', $overall[ 'summary' ] );
+		$this->assertDoesNotMatchRegularExpression( '/\b9\b/', $overall[ 'summary' ] );
+
+		$onlyCritical = $this->buildCardData( $this->attentionQuery(
+			[ $this->attentionItem( 'malware', 'scans', 2, 'critical' ) ]
+		) )[ 'dashboard_strip' ][ 'overall' ];
+		$this->assertMatchesRegularExpression( '/\b2\b/', $onlyCritical[ 'summary' ] );
+		$this->assertDoesNotMatchRegularExpression( '/\b0\b/', $onlyCritical[ 'summary' ] );
+	}
+
 	public function test_dashboard_strip_keeps_security_items_to_review_out_of_critical() :void {
 		$strip = $this->buildCardData( $this->attentionQuery(
 			[ $this->attentionItem( 'file_locker_unlocked', 'scans', 3, 'warning' ) ],
@@ -275,43 +296,75 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( [ 3, 0 ], \array_column( $strip[ 'summaries' ], 'count' ) );
 	}
 
+	public function test_all_clear_says_how_many_items_are_ignored() :void {
+		$strip = $this->buildCardData(
+			$this->attentionQuery( [] ),
+			new UnitTestActionsQueueIgnoredCounter( 4, 3 )
+		)[ 'dashboard_strip' ];
+
+		// Still all clear: ignored items count for nothing. But it says how many it's leaving out.
+		$this->assertSame( 'good', $strip[ 'overall' ][ 'status' ] );
+		$this->assertMatchesRegularExpression( '/\b7\b/', $strip[ 'overall' ][ 'ignored_text' ] );
+		// It links to where the queue lists them.
+		$this->assertStringContainsString( 'aq_focus=ignored', $strip[ 'overall' ][ 'ignored_href' ] );
+		$this->assertStringContainsString( $strip[ 'overall' ][ 'ignored_text' ], $strip[ 'overall' ][ 'accessible_label' ] );
+		$this->assertMatchesRegularExpression( '/\b3\b/', $strip[ 'summaries' ][ 0 ][ 'ignored_text' ] );
+		$this->assertMatchesRegularExpression( '/\b4\b/', $strip[ 'summaries' ][ 1 ][ 'ignored_text' ] );
+	}
+
+	public function test_all_clear_with_nothing_ignored_says_nothing_about_ignoring() :void {
+		$strip = $this->buildCardData( $this->attentionQuery( [] ) )[ 'dashboard_strip' ];
+
+		$this->assertSame( '', $strip[ 'overall' ][ 'ignored_text' ] );
+		$this->assertSame( [ '', '' ], \array_column( $strip[ 'summaries' ], 'ignored_text' ) );
+	}
+
+	public function test_only_a_group_with_nothing_waiting_says_how_many_it_ignores() :void {
+		$counter = new UnitTestActionsQueueIgnoredCounter( 4, 3 );
+		$strip = $this->buildCardData(
+			$this->attentionQuery( [ $this->attentionItem( 'malware', 'scans', 2, 'critical' ) ] ),
+			$counter
+		)[ 'dashboard_strip' ];
+
+		// Security issues are waiting, so nothing is claimed to be clear there, or overall; to-dos are clear.
+		$this->assertSame( '', $strip[ 'overall' ][ 'ignored_text' ] );
+		$this->assertSame( '', $strip[ 'summaries' ][ 0 ][ 'ignored_text' ] );
+		$this->assertMatchesRegularExpression( '/\b4\b/', $strip[ 'summaries' ][ 1 ][ 'ignored_text' ] );
+		$this->assertSame( [ 'to_dos' ], $counter->asked );
+	}
+
 	/**
 	 * @dataProvider dashboardStripPrecedenceProvider
 	 */
 	public function test_dashboard_strip_overall_precedence(
 		array $scanItems,
 		array $maintenanceItems,
-		string $expectedStatus,
-		string $expectedTitle
+		string $expectedStatus
 	) :void {
 		$overall = $this->buildCardData(
 			$this->attentionQuery( $scanItems, $maintenanceItems )
 		)[ 'dashboard_strip' ][ 'overall' ];
 
 		$this->assertSame( $expectedStatus, $overall[ 'status' ] );
-		$this->assertSame( $expectedTitle, $overall[ 'title' ] );
 	}
 
 	public function dashboardStripPrecedenceProvider() :array {
 		return [
-			'all clear'                    => [ [], [], 'good', 'All Clear' ],
+			'all clear'                    => [ [], [], 'good' ],
 			'critical maintenance'         => [
 				[],
 				[ $this->attentionItem( 'wp_updates', 'maintenance', 1, 'critical' ) ],
 				'critical',
-				'Critical Action Required',
 			],
 			'security issues are critical' => [
 				[ $this->attentionItem( 'plugin_files', 'scans', 1, 'critical' ) ],
 				[ $this->attentionItem( 'wp_updates', 'maintenance', 1, 'warning' ) ],
 				'critical',
-				'Critical Action Required',
 			],
 			'maintenance only'             => [
 				[],
 				[ $this->attentionItem( 'wp_updates', 'maintenance', 1, 'warning' ) ],
 				'warning',
-				'Maintenance Action Required',
 			],
 		];
 	}

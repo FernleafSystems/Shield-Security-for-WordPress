@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\NavMenuBuilder;
 
 /**
  * @phpstan-import-type OperatorChromeStepInput from OperatorChromeContract
@@ -14,6 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
  *   home_label:string,
  *   parent_href:string,
  *   parent_label:string,
+ *   parent_icon_class:string,
  *   is_mode_landing:bool,
  *   is_interactive:bool,
  *   use_operator_chrome:bool,
@@ -243,11 +245,13 @@ abstract class PageModeLandingBase extends BasePluginAdminPage {
 		$rootStep = $this->normalizeOperatorChromeStep( \is_array( $modeShell[ 'root_step' ] ?? null ) ? $modeShell[ 'root_step' ] : [] );
 		$parentHref = '';
 		$parentLabel = '';
+		$parentIconClass = '';
 		if ( $this->hasOperatorModeParent() ) {
 			$mode = $this->getLandingMode();
 			$entry = PluginNavs::defaultEntryForMode( $mode );
 			$parentHref = self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
 			$parentLabel = PluginNavs::modeLabel( $mode );
+			$parentIconClass = ( new NavMenuBuilder() )->modeIconClass( $mode );
 		}
 
 		return [
@@ -257,6 +261,7 @@ abstract class PageModeLandingBase extends BasePluginAdminPage {
 			'home_label'          => $homeLabel,
 			'parent_href'         => $parentHref,
 			'parent_label'        => $parentLabel,
+			'parent_icon_class'   => $parentIconClass,
 			'is_mode_landing'     => true,
 			'is_interactive'      => (bool)( $modeShell[ 'is_interactive' ] ?? false ),
 			'use_operator_chrome' => (bool)( $modeShell[ 'use_operator_chrome' ] ?? false ),

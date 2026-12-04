@@ -67,6 +67,19 @@ class BuildAttentionItemsTest extends BaseUnitTest {
 		$this->assertSame( 0, $query[ 'groups' ][ 'maintenance' ][ 'total' ] );
 	}
 
+	public function test_counts_split_critical_items_from_the_rest() :void {
+		$this->assertSame(
+			[ 'critical' => 5, 'todo' => 4 ],
+			BuildAttentionItems::countsOf( [
+				[ 'count' => 3, 'severity' => 'critical' ],
+				[ 'count' => 2, 'severity' => 'critical' ],
+				[ 'count' => 3, 'severity' => 'warning' ],
+				[ 'count' => 1, 'severity' => 'good' ],
+			] )
+		);
+		$this->assertSame( [ 'critical' => 0, 'todo' => 0 ], BuildAttentionItems::countsOf( [] ) );
+	}
+
 	public function test_items_are_sorted_by_severity_count_and_key_priority() :void {
 		$query = ( new BuildAttentionItemsTestDouble(
 			[
@@ -193,8 +206,6 @@ class BuildAttentionItemsTest extends BaseUnitTest {
 						'target'   => '',
 					],
 				],
-				'tabs'               => [],
-				'rail_accent_status' => 'warning',
 			]
 		) )->build();
 
@@ -217,6 +228,10 @@ class BuildAttentionItemsTestDouble extends BuildAttentionItems {
 		$this->securityCheckItems = $securityCheckItems;
 	}
 
+	protected function isSiteQueryCurrent() :bool {
+		return true;
+	}
+
 	protected function buildScanItems() :array {
 		return $this->scanItems;
 	}
@@ -236,6 +251,10 @@ class BuildAttentionItemsScanStateTestDouble extends BuildAttentionItems {
 
 	public function __construct( array $scanState ) {
 		$this->scanState = $scanState;
+	}
+
+	protected function isSiteQueryCurrent() :bool {
+		return true;
 	}
 
 	protected function buildScanState() :array {

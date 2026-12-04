@@ -1,4 +1,4 @@
-const { buildShieldUrl, test, expect, openShieldRoute } = require( './support/shield-test' );
+const { test, expect, openShieldRoute } = require( './support/shield-test' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
 const { expectModalHiddenWithoutAriaModal, expectNamedDialog } = require( './support/modal-accessibility' );
 
@@ -52,11 +52,6 @@ async function expectNetworkSyncDisabledStateVisible( page ) {
 	await expect( page.locator( '[data-import-export-network-disabled="1"]' ) ).toBeVisible( { timeout: 15_000 } );
 	await expect( page.locator( '[data-import-export-workbench="1"]' ) ).toHaveCount( 0 );
 	await expect( page.locator( '#ShieldTable-ImportExportSites' ) ).toHaveCount( 0 );
-}
-
-async function visibleMerlinStepId( page ) {
-	return page.locator( '#merlin .wizard-step-pane:not(.d-none)' )
-	.evaluate( ( element ) => element.id );
 }
 
 test( 'debug contextual action controls are buttons and keep purge and print behavior', async ( { page } ) => {
@@ -143,41 +138,6 @@ test( 'IP rules delete button opens accessible confirm and sends the stable rule
 		await deleteRequest;
 
 		expect( nativeDialogs ).toEqual( [] );
-	} );
-} );
-
-test( 'Merlin skip-step button advances the wizard by keyboard and click', async ( { page, fixtureApi } ) => {
-	await fixtureApi.withMerlinWelcomeFixture( async () => {
-		await page.goto( buildShieldUrl( {
-			nav: 'merlin',
-			nav_sub: 'welcome',
-		} ), { waitUntil: 'load' } );
-		await expect( page.locator( '#MerlinOverlay' ) ).toBeVisible();
-
-		const licensePane = page.locator( '#step-license' );
-		// Report email and Security Admin come before the licence step while they still need doing.
-		for ( let step = 0; step < 3 && !( await licensePane.isVisible() ); step++ ) {
-			await page.locator( '#merlin .merlin-next' ).click();
-		}
-		await expect( licensePane ).toBeVisible();
-		await expect.poll( () => visibleMerlinStepId( page ) ).toBe( 'step-license' );
-
-		const skipAction = licensePane.locator( 'button.skip-step' );
-		await expectActionButton( skipAction );
-		await skipAction.focus();
-		await page.keyboard.press( 'Enter' );
-		await expect.poll( () => visibleMerlinStepId( page ) ).not.toBe( 'step-license' );
-		const keyboardNextStep = await visibleMerlinStepId( page );
-		expect( keyboardNextStep ).toMatch( /^step-/ );
-
-		await page.locator( '#merlin .merlin-prev' ).click();
-		await expect( licensePane ).toBeVisible();
-		await skipAction.click();
-		await expect.poll( () => visibleMerlinStepId( page ) ).toBe( keyboardNextStep );
-		// The next pane can reflow a button under the pointer. Check its resting colours, not a hover fading out.
-		await page.emulateMedia( { reducedMotion: 'reduce' } );
-		await page.mouse.move( 0, 0 );
-		await expectNoAxeViolations( page, '#MerlinOverlay', [ 'heading-order' ] );
 	} );
 } );
 

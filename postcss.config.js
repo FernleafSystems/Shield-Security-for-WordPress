@@ -95,15 +95,13 @@ module.exports = {
 					'in-edit',
 
 					// ===================
-					// SMARTWIZARD
+					// STATE CLASSES
 					// ===================
-					'sw',
 					'done',
 					'error',
 					'warning',
 					'hidden',
 					'default',
-					'num',
 
 					// ===================
 					// LOADING OVERLAY
@@ -173,18 +171,6 @@ module.exports = {
 					/^select2-/,
 
 					// ===================
-					// SMARTWIZARD PATTERNS
-					// ===================
-					/^sw-/,
-					/^toolbar/,
-
-					// ===================
-					// INTRO.JS PATTERNS
-					// ===================
-					/^introjs-/,
-					/^introjsFloatingElement/,
-
-					// ===================
 					// DATEPICKER PATTERNS
 					// ===================
 					/^datepicker-/,
@@ -232,12 +218,6 @@ module.exports = {
 					// Micromodal data attributes
 					/data-micromodal/,
 				],
-
-				// CSS custom properties to preserve
-				variables: [
-					// SmartWizard theme variables (overridden in merlin.scss)
-					/^--sw-/,
-				]
 			},
 
 			// Keep CSS variables

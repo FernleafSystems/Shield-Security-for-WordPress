@@ -28,9 +28,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	MaintenancePluginsService,
 	PluginControllerInstaller,
 	PluginUrlsControllerInstaller,
-	ServicesState
+	ServicesState,
+	UnitTestOptionsComponent
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
 use FernleafSystems\Wordpress\Services\Core\{
 	General,
 	Request,
@@ -58,6 +58,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		);
 		Functions\when( 'number_format_i18n' )->alias( static fn( int $number ) :string => (string)$number );
 		Functions\when( 'wp_create_nonce' )->alias( static fn( string $action ) :string => 'nonce-'.$action );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ) :string => '/wp-admin/'.\ltrim( $path, '/' ) );
 		Functions\when( 'wp_hash' )->alias(
 			static fn( string $data, string $scheme = 'auth' ) :string => 'hash-'.$scheme.'-'.$data
 		);
@@ -207,13 +208,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'items' => [
 					[
 						'key'      => 'wp_files',
-						'count'    => 4,
+						'count'    => 1,
 						'severity' => 'critical',
 						'zone'     => 'scans',
 					],
 					[
 						'key'      => 'plugin_files',
-						'count'    => 3,
+						'count'    => 1,
 						'severity' => 'critical',
 						'zone'     => 'scans',
 					],
@@ -260,7 +261,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( 'critical', $data[ 'bucket_selection' ][ 'key' ] );
 		$this->assertSame( 'critical', $data[ 'bucket_selection' ][ 'status' ] );
-		$this->assertSame( 17, $data[ 'bucket_selection' ][ 'item_count' ] );
+		$this->assertSame( 12, $data[ 'bucket_selection' ][ 'item_count' ] );
 		$this->assertSame(
 			[
 				[ 'wordpress', 'plugins:example-plugin', 'themes:example-theme', 'malware', 'file_locker' ],
@@ -271,6 +272,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertSame( [], $data[ 'healthy_sections' ] );
 		$this->assertSame( [ 'expandable' ], \array_values( \array_unique( \array_column( $groups, 'card_type' ) ) ) );
 		$groups = \array_column( $groups, null, 'key' );
+		// Core files and each plugin count once in the queue; what's inside them is their files.
+		$this->assertSame( 1, $groups[ 'wordpress' ][ 'queue_count' ] );
+		$this->assertSame( 40, $groups[ 'wordpress' ][ 'item_count' ] );
+		$this->assertSame( 1, $groups[ 'plugins:example-plugin' ][ 'queue_count' ] );
+		$this->assertSame( 3, $groups[ 'plugins:example-plugin' ][ 'item_count' ] );
+		$this->assertSame( 2, $groups[ 'malware' ][ 'queue_count' ] );
+		$this->assertSame( 2, $groups[ 'malware' ][ 'item_count' ] );
 		$this->assertSame( Wordpress::SLUG, $groups[ 'wordpress' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
 		$this->assertSame( Malware::SLUG, $groups[ 'malware' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
 		$this->assertSame( FileLocker::SLUG, $groups[ 'file_locker' ][ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
@@ -393,6 +401,28 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 	public function test_build_surfaces_disabled_fix_now_scan_groups_as_neutral_clickable_cards() :void {
 		$controller = $this->createMock( \FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller::class );
 		$controller->method( 'isPremiumActive' )->willReturn( false );
+		// A scan that is switched off carries the dialog that turns it on, which reads what is scanned now and
+		// what the plan includes.
+		$parts = [
+			'comps'  => (object)[
+				'scans' => new class {
+					public function AFS() :object {
+						return new class {
+							public function isEnabled() :bool {
+								return false;
+							}
+
+							public function getFileScanAreas() :array {
+								return [];
+							}
+						};
+					}
+				},
+			],
+			'opts'   => new UnitTestOptionsComponent( [], UnitTestOptionsComponent::FREE_PLAN_EXCLUDES ),
+			'labels' => (object)[ 'Name' => 'Plugin' ],
+		];
+		$controller->method( '__get' )->willReturnCallback( static fn( string $key ) => $parts[ $key ] ?? null );
 		PluginControllerInstaller::install( $controller );
 		$builder = $this->createBuilder(
 			[],
@@ -525,18 +555,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'WordPress Files',
 						'description'       => 'WordPress core files are healthy.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
 						'label'             => 'Abandoned Assets',
 						'description'       => 'Previous scans did not detect any abandoned assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -614,11 +650,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Open Site Health',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/site-health.php',
-						'label' => 'Open Site Health',
+						'href'   => '/wp-admin/site-health.php',
+						'label'  => 'Open Site Health',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
+					'drawer_json'   => 'drawer:system_ssl_certificate',
 				],
 				[
 					'key'           => 'system_php_version',
@@ -628,7 +666,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'count'         => 0,
 					'severity'      => 'good',
 					'drill_bucket'  => 'review',
-					'description'   => 'This maintenance item is currently ignored.',
+					'description'   => 'This to-do is currently ignored.',
 					'href'          => '/wp-admin/site-health.php',
 					'action'        => 'Open Site Health',
 					'target'        => '',
@@ -639,12 +677,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'href'             => '',
 						'is_action'        => true,
 						'icon'             => 'bi bi-eye-fill',
-						'tooltip'          => 'Stop ignoring this maintenance item',
+						'tooltip'          => 'Stop ignoring this to-do',
 						'target'           => '',
 						'ajax_action_json' => '{"ex":"maintenance_item_unignore"}',
 						'maintenance_key'  => 'wp_plugins_updates',
 					],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 				[
 					'key'           => 'wp_updates',
@@ -659,11 +698,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Updates',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Updates',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Updates',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 				[
 					'key'           => 'default_admin_user',
@@ -678,11 +719,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Users',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/users.php',
-						'label' => 'Manage Users',
+						'href'   => '/wp-admin/users.php',
+						'label'  => 'Manage Users',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 				[
 					'key'           => 'wp_db_password',
@@ -699,6 +742,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'cta'           => [],
 					'toggle_action' => [],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 				[
 					'key'           => 'wp_plugins_updates',
@@ -713,8 +757,9 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Update now',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Plugins',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Plugins',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [
@@ -740,7 +785,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 											'href'             => '',
 											'is_action'        => true,
 											'icon'             => 'bi bi-eye-slash-fill',
-											'tooltip'          => 'Ignore this maintenance item',
+											'tooltip'          => 'Ignore this to-do',
 											'target'           => '',
 											'ajax_action_json' => '{"ex":"maintenance_item_ignore"}',
 											'maintenance_key'  => 'wp_plugins_updates',
@@ -750,6 +795,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 							],
 						],
 					],
+					'drawer_json'   => 'drawer:wp_plugins_updates',
 				],
 			]
 		);
@@ -784,29 +830,38 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					[
 						'key'               => 'system_php_version',
 						'label'             => 'PHP Version',
-						'description'       => 'This maintenance item is currently ignored.',
+						'description'       => 'This to-do is currently ignored.',
 						'drill_bucket'      => 'review',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'default_admin_user',
 						'label'             => 'Default Admin User',
 						'description'       => 'The default admin user is no longer available.',
 						'drill_bucket'      => 'review',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'wp_db_password',
 						'label'             => 'MySQL DB Password',
 						'description'       => 'The database password is strong.',
 						'drill_bucket'      => 'review',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 			]
@@ -836,15 +891,19 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 
 		$systemGroup = $activeGroups[ 'maintenance_system' ];
 		$this->assertArrayHasKey( 'icon_class', $systemGroup );
-		$this->assertSame( [], $systemGroup[ 'management_link' ] );
+		$this->assertSame( [], $systemGroup[ 'management_links' ] );
 		$this->assertSame( 'warning', $systemGroup[ 'status' ] );
 		$this->assertSame( 1, $systemGroup[ 'item_count' ] );
 		$systemRows = \array_values( $systemGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 2, $systemRows );
 		$this->assertSame( 'SSL Certificate', $systemRows[ 0 ][ 'title' ] );
-		$this->assertSame( '', $systemRows[ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] );
-		$this->assertFalse( $systemRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		// A to-do's row has only what's done to it there and then, and this one can't be ignored: where it's put right is
+		// linked from its drawer, not from the row.
+		$this->assertSame( [], $systemRows[ 0 ][ 'actions' ] );
 		$this->assertFalse( $systemRows[ 0 ][ 'is_ignored' ] );
+		// A to-do's row opens that to-do's drawer, and the group of several to-dos has none of its own.
+		$this->assertSame( 'drawer:system_ssl_certificate', $systemRows[ 0 ][ 'drawer_json' ] );
+		$this->assertSame( '', $systemGroup[ 'heading_drawer_json' ] );
 		$this->assertSame( [], $systemGroup[ 'ignored_rows' ] );
 
 		// The ignored item comes last, faded, and can be restored.
@@ -858,14 +917,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		);
 
 		$wordpressGroup = $activeGroups[ 'maintenance_wordpress' ];
-		$this->assertSame( [], $wordpressGroup[ 'management_link' ] );
+		$this->assertSame( [], $wordpressGroup[ 'management_links' ] );
 		$this->assertSame( 'warning', $wordpressGroup[ 'status' ] );
 		$this->assertSame( 1, $wordpressGroup[ 'item_count' ] );
 		$wordpressRows = \array_values( $wordpressGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 1, $wordpressRows );
 		$this->assertSame( 'WordPress Version', $wordpressRows[ 0 ][ 'title' ] );
-		$this->assertSame( '/wp-admin/update-core.php', $wordpressRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] );
-		$this->assertFalse( $wordpressRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		$this->assertSame( [], $this->linkActions( $wordpressRows[ 0 ] ) );
 
 		$wordpressHealthyGroup = $healthyGroups[ 'maintenance_wordpress:healthy' ];
 		$this->assertSame( 'WordPress', $wordpressHealthyGroup[ 'label' ] );
@@ -874,8 +932,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$wordpressHealthyRows = \array_values( $wordpressHealthyGroup[ 'maintenance_rows' ] );
 		$this->assertCount( 2, $wordpressHealthyRows );
 		$this->assertSame( [ 'Default Admin User', 'MySQL DB Password' ], \array_column( $wordpressHealthyRows, 'title' ) );
-		$this->assertSame( '/wp-admin/users.php', $wordpressHealthyRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] );
-		$this->assertFalse( $wordpressHealthyRows[ 0 ][ 'actions' ][ 0 ][ 'is_action' ] );
+		$this->assertSame( [], $this->linkActions( $wordpressHealthyRows[ 0 ] ) );
 		$this->assertSame( [], $wordpressHealthyRows[ 1 ][ 'actions' ] );
 
 		$pluginUpdatesGroup = $activeGroups[ 'wp_plugins_updates' ];
@@ -884,21 +941,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'href'       => '/wp-admin/update-core.php',
 				'target'     => '',
 				'rel'        => '',
-				'icon_class' => 'bi-arrow-right',
+				// The link shows as an icon of what it manages: the to-do's own icon.
+				'icon_class' => $pluginUpdatesGroup[ 'icon_class' ],
 			],
-			[
-				'href'       => $pluginUpdatesGroup[ 'management_link' ][ 'href' ] ?? '',
-				'target'     => $pluginUpdatesGroup[ 'management_link' ][ 'target' ] ?? '',
-				'rel'        => $pluginUpdatesGroup[ 'management_link' ][ 'rel' ] ?? '',
-				'icon_class' => $pluginUpdatesGroup[ 'management_link' ][ 'icon_class' ] ?? '',
-			]
+			\array_intersect_key(
+				$pluginUpdatesGroup[ 'management_links' ][ 0 ],
+				\array_flip( [ 'href', 'target', 'rel', 'icon_class' ] )
+			)
 		);
+		$this->assertCount( 1, $pluginUpdatesGroup[ 'management_links' ] );
 		$this->assertNotEmpty( $pluginUpdatesGroup[ 'maintenance_rows' ] );
 		$this->assertSame(
 			'maintenance_item_ignore',
 			$this->decodeAjaxAction( $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
 		);
 		$this->assertTrue( $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'actions' ][ 0 ][ 'is_action' ] ?? false );
+		// The plugins all share the to-do's drawer, so the group's heading opens it and no plugin's row does.
+		$this->assertSame( 'drawer:wp_plugins_updates', $pluginUpdatesGroup[ 'heading_drawer_json' ] );
+		$this->assertSame( '', $pluginUpdatesGroup[ 'maintenance_rows' ][ 0 ][ 'drawer_json' ] );
 		$this->assertSame( '', $pluginUpdatesGroup[ 'drill_hint' ] );
 		$this->assertSame( 'maintenance', $pluginUpdatesGroup[ 'detail_shell' ] );
 	}
@@ -928,10 +988,18 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$group = $payload[ 'selected_group' ];
 		$this->assertSame( 2, $group[ 'item_count' ] );
 		$this->assertSame( '2 plugins/themes contain known vulnerabilities.', $group[ 'narrative' ] );
-		// A vulnerable plugin puts the Plugins screen's Vulnerable view in the group's heading, in a new tab.
-		$this->assertSame( 'Manage Vulnerable Plugins', $group[ 'management_link' ][ 'label' ] );
-		$this->assertSame( '/wp-admin/plugins.php?plugin_status=vulnerable', $group[ 'management_link' ][ 'href' ] );
-		$this->assertSame( '_blank', $group[ 'management_link' ][ 'target' ] );
+		// A vulnerable plugin puts the Plugins screen's Vulnerable view in the group's heading, and a vulnerable theme the
+		// Themes screen, each in a new tab.
+		$this->assertSame(
+			[
+				[ '/wp-admin/plugins.php?plugin_status=vulnerable', '_blank' ],
+				[ '/wp-admin/themes.php', '_blank' ],
+			],
+			\array_map(
+				static fn( array $link ) :array => [ $link[ 'href' ], $link[ 'target' ] ],
+				$group[ 'management_links' ]
+			)
+		);
 		$this->assertFalse( $group[ 'is_interactive' ] );
 		$this->assertSame( [], $group[ 'selection' ][ 'detail_render_action' ] );
 		$this->assertSame( [], $group[ 'render_action_data' ] );
@@ -1036,11 +1104,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'action'        => 'Manage Updates',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/update-core.php',
-						'label' => 'Manage Updates',
+						'href'   => '/wp-admin/update-core.php',
+						'label'  => 'Manage Updates',
+						'target' => '',
 					],
 					'toggle_action' => [],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 				[
 					'key'           => 'default_admin_user',
@@ -1050,13 +1120,14 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'count'         => 0,
 					'severity'      => 'good',
 					'drill_bucket'  => 'review',
-					'description'   => 'This maintenance item is currently ignored.',
+					'description'   => 'This to-do is currently ignored.',
 					'href'          => '/wp-admin/users.php',
 					'action'        => 'Manage Users',
 					'target'        => '',
 					'cta'           => [
-						'href'  => '/wp-admin/users.php',
-						'label' => 'Manage Users',
+						'href'   => '/wp-admin/users.php',
+						'label'  => 'Manage Users',
+						'target' => '',
 					],
 					'toggle_action' => [
 						'kind'             => 'unignore',
@@ -1064,12 +1135,13 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'href'             => '',
 						'is_action'        => true,
 						'icon'             => 'bi bi-eye-fill',
-						'tooltip'          => 'Stop ignoring this maintenance item',
+						'tooltip'          => 'Stop ignoring this to-do',
 						'target'           => '',
 						'ajax_action_json' => '{"ex":"maintenance_item_unignore"}',
 						'maintenance_key'  => 'wp_plugins_updates',
 					],
 					'expansion'     => [],
+					'drawer_json'   => '',
 				],
 			]
 		);
@@ -1088,18 +1160,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'WordPress Version',
 						'description'       => 'WordPress is up to date.',
 						'drill_bucket'      => 'review',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-check-circle-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'default_admin_user',
 						'label'             => 'Default Admin User',
-						'description'       => 'This maintenance item is currently ignored.',
+						'description'       => 'This to-do is currently ignored.',
 						'drill_bucket'      => 'review',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 			]
@@ -1112,17 +1190,17 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertArrayNotHasKey( 'next_move', $payload[ 'selected_group' ] );
 		$this->assertSame( 'maintenance_wordpress', $payload[ 'selected_group' ][ 'key' ] );
 		$this->assertSame( 2, $payload[ 'selected_group' ][ 'item_count' ] );
-		$this->assertSame( [], $payload[ 'selected_group' ][ 'management_link' ] );
+		$this->assertSame( [], $payload[ 'selected_group' ][ 'management_links' ] );
 		$selectedRows = \array_values( $payload[ 'selected_group' ][ 'maintenance_rows' ] );
 		$this->assertCount( 1, $selectedRows );
-		$this->assertSame( '/wp-admin/update-core.php', $selectedRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] ?? '' );
-		// The ignored item is listed apart, so it can be restored.
+		$this->assertSame( [], $this->linkActions( $selectedRows[ 0 ] ) );
+		// The ignored item is listed apart, so it can be restored, and restoring is all its row offers.
 		$ignoredRows = \array_values( $payload[ 'selected_group' ][ 'ignored_rows' ] );
 		$this->assertCount( 1, $ignoredRows );
-		$this->assertSame( '/wp-admin/users.php', $ignoredRows[ 0 ][ 'actions' ][ 0 ][ 'href' ] ?? '' );
+		$this->assertCount( 1, $ignoredRows[ 0 ][ 'actions' ] );
 		$this->assertSame(
 			'maintenance_item_unignore',
-			$this->decodeAjaxAction( $ignoredRows[ 0 ][ 'actions' ][ 1 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
+			$this->decodeAjaxAction( $ignoredRows[ 0 ][ 'actions' ][ 0 ][ 'ajax_action_json' ] )[ 'ex' ] ?? ''
 		);
 	}
 
@@ -1192,9 +1270,12 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'Abandoned Assets',
 						'description'       => 'Previous scans did not detect any abandoned assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1207,6 +1288,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'good', $group[ 'status' ] );
 		$this->assertSame( [], $group[ 'maintenance_rows' ] );
 		$this->assertSame( 'Ignored Plugin', $group[ 'ignored_rows' ][ 0 ][ 'title' ] );
+		// Its heading still links to where its plugins are managed, as its rows don't.
+		$this->assertSame( [ '/wp-admin/plugins.php' ], \array_column( $group[ 'management_links' ], 'href' ) );
 	}
 
 	private function assetItem( string $prefix, string $label, string $ignoreKind = '' ) :array {
@@ -1249,18 +1332,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'Known Vulnerabilities',
 						'description'       => 'Previous scans did not detect any vulnerable assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
 						'label'             => 'Abandoned Assets',
 						'description'       => 'Previous scans did not detect any abandoned assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1302,6 +1391,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1333,6 +1424,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'status'            => 'good',
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-patch-check-fill',
+					'is_ignored'        => false,
+					'is_waiting'        => false,
 				] ],
 				'maintenance' => [],
 			]
@@ -1356,7 +1449,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					'show_in_actions_queue' => true,
 				],
 			],
-			[],
 			[
 				'malware:malware' => [
 					'active_count'  => 0,
@@ -1402,18 +1494,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'Known Vulnerabilities',
 						'description'       => 'Previous scans did not detect any vulnerable assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
 						'label'             => 'Abandoned Assets',
 						'description'       => 'Previous scans did not detect any abandoned assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1481,18 +1579,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'Theme Files',
 						'description'       => 'All theme files appear to be valid.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'abandoned',
 						'label'             => 'Abandoned Assets',
 						'description'       => 'Previous scans did not detect any abandoned assets.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1557,9 +1661,12 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'File Locker',
 						'description'       => 'Locked files are healthy.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1594,27 +1701,36 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'scan-label-wp',
 						'description'       => 'scan-description-wp',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'plugin_files',
 						'label'             => 'scan-label-plugin',
 						'description'       => 'scan-description-plugin',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'theme_files',
 						'label'             => 'scan-label-theme',
 						'description'       => 'scan-description-theme',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'status-label-good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1663,18 +1779,24 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						'label'             => 'Plugin Files',
 						'description'       => 'All plugin files appear to be valid.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 					[
 						'key'               => 'theme_files',
 						'label'             => 'Theme Files',
 						'description'       => 'All theme files appear to be valid.',
 						'drill_bucket'      => 'critical',
+						'item_icon_class'   => '',
 						'status'            => 'good',
 						'status_label'      => 'Good',
 						'status_icon_class' => 'bi bi-patch-check-fill',
+						'is_ignored'        => false,
+						'is_waiting'        => false,
 					],
 				],
 				'maintenance' => [],
@@ -1749,6 +1871,14 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 	}
 
 	/**
+	 * A row's actions that take you somewhere else, rather than acting on the item there and then.
+	 * @return list<array<string,mixed>>
+	 */
+	private function linkActions( array $row ) :array {
+		return \array_values( \array_filter( $row[ 'actions' ], static fn( array $action ) :bool => !$action[ 'is_action' ] ) );
+	}
+
+	/**
 	 * @return array<string,mixed>
 	 */
 	private function makeQueueAssetSummary( string $key, string $title, int $count, string $subjectType, string $subjectId ) :array {
@@ -1785,7 +1915,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 		array $vulnerabilities = [],
 		array $maintenanceItems = [],
 		array $tabAvailability = [],
-		array $pendingFileLockDisplays = [],
 		array $scopeCountsByActionScope = []
 	) :ActionsQueueGroupsBuilder {
 		return new class(
@@ -1794,7 +1923,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 			$vulnerabilities,
 			$maintenanceItems,
 			$tabAvailability,
-			$pendingFileLockDisplays,
 			$scopeCountsByActionScope
 		) extends ActionsQueueGroupsBuilder {
 
@@ -1805,7 +1933,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 			private array $vulnerabilities;
 			private array $maintenanceItems;
 			private array $tabAvailability;
-			private array $pendingFileLockDisplays;
 			private array $scopeCountsByActionScope;
 
 			public function __construct(
@@ -1814,7 +1941,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				array $vulnerabilities,
 				array $maintenanceItems,
 				array $tabAvailability,
-				array $pendingFileLockDisplays,
 				array $scopeCountsByActionScope
 			) {
 				$this->pluginCards = $pluginCards;
@@ -1822,7 +1948,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				$this->vulnerabilities = $vulnerabilities;
 				$this->maintenanceItems = $maintenanceItems;
 				$this->tabAvailability = $tabAvailability;
-				$this->pendingFileLockDisplays = $pendingFileLockDisplays;
 				$this->scopeCountsByActionScope = $scopeCountsByActionScope;
 			}
 
@@ -1887,21 +2012,6 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 							'active_count'  => (int)( $counts[ 'active_count' ] ?? 0 ),
 							'ignored_count' => (int)( $counts[ 'ignored_count' ] ?? 0 ),
 						];
-					}
-				};
-			}
-
-			protected function buildPendingFileLockDisplays() :GetPendingFileLockDisplays {
-				return new class( $this->pendingFileLockDisplays ) extends GetPendingFileLockDisplays {
-
-					private array $displays;
-
-					public function __construct( array $displays ) {
-						$this->displays = $displays;
-					}
-
-					public function run() :array {
-						return $this->displays;
 					}
 				};
 			}
@@ -1994,6 +2104,10 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 								],
 								'ignored' => [ $rows->build( 'bi bi-plug', 'Cloaked Three', 'Hidden', 'Ignored', true ) ],
 							];
+						}
+
+						public function wordpressFileCount() :int {
+							return 40;
 						}
 
 						public function getVulnerabilitiesPayloadCalls() :int {

@@ -114,6 +114,10 @@ async function expectMfaDialogHidden( page ) {
 	await expect( dialog ).toHaveAttribute( 'aria-hidden', 'true' );
 }
 
+async function expectNoMfaDialog( page ) {
+	await expect( page.locator( '[data-shield-accessible-dialog="1"]:not([aria-hidden="true"])' ) ).toHaveCount( 0 );
+}
+
 async function expectNoAxeViolations( page ) {
 	const results = await new AxeBuilder( { page } )
 	.include( '[data-shield-accessible-dialog="1"]:not([aria-hidden="true"])' )
@@ -143,18 +147,38 @@ function installNativeDialogGuard( page ) {
 	return nativeDialogs;
 }
 
-test( 'backup-code confirm uses accessible modal and cancel does not send ajax', async ( { page, fixtureApi } ) => {
+/**
+ * WordPress warns about unsaved changes when its profile form's fields aren't as they were when the page was drawn.
+ * Shield's 2FA fields are drawn into that form afterwards and are sent as they're used, never with the form.
+ */
+test( 'drawing the 2FA section does not leave the WordPress profile form looking changed', async ( { page, fixtureApi } ) => {
+	const nativeDialogs = installNativeDialogGuard( page );
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		await openMfaProfile( page, fixture );
+
+		const controls = page.locator( '#ShieldMfaUserProfileForm' ).locator( 'input, select, textarea, button' );
+		expect( await controls.count() ).toBeGreaterThan( 0 );
+		expect( await controls.evaluateAll( ( all ) => all.filter( ( control ) => control.form !== null ).length ) ).toBe( 0 );
+
+		// The browser only asks about leaving a page that has been used, so the page is clicked first.
+		await page.locator( '#ShieldUserProfileMFA' ).click( { position: { x: 2, y: 2 } } );
+		await page.goto( fixture.profile_path, { waitUntil: 'load' } );
+		expect( nativeDialogs ).toEqual( [] );
+	} );
+} );
+
+test( 'backup-code remove confirm uses accessible modal and cancel does not send ajax', async ( { page, fixtureApi } ) => {
 	const nativeDialogs = installNativeDialogGuard( page );
 	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
 		const renderData = await openMfaProfile( page, fixture );
 		let matchingRequests = 0;
 		page.on( 'request', ( request ) => {
-			if ( requestMatchesPayload( request, renderData.vars.providers.backupcode.ajax.profile_backup_codes_gen ) ) {
+			if ( requestMatchesPayload( request, renderData.vars.providers.backupcode.ajax.profile_backup_codes_del ) ) {
 				matchingRequests++;
 			}
 		} );
 
-		const launcher = page.locator( '.shield-gen-backup-login-code' );
+		const launcher = page.locator( '.shield-del-backup-login-code' );
 		await expect( launcher ).toBeVisible();
 		await launcher.click();
 
@@ -212,55 +236,92 @@ test( 'yubikey records use the shared MFA records table shape', async ( { page, 
 	} );
 } );
 
-test( 'backup-code confirm sends expected action payload', async ( { page, fixtureApi } ) => {
+/**
+ * Removing the code redraws the section, which mustn't change the authenticator app's QR code: the app may already
+ * hold the one shown. Once removed, a new code is made without asking and shown once, ready to copy.
+ */
+test( 'backup-code remove and generate mutate fixture-inspected records', async ( { page, fixtureApi } ) => {
 	const nativeDialogs = installNativeDialogGuard( page );
-	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
-		const renderData = await openMfaProfile( page, fixture );
-		const payload = renderData.vars.providers.backupcode.ajax.profile_backup_codes_gen;
-
-		await page.locator( '.shield-gen-backup-login-code' ).click();
-		const dialog = await expectNamedMfaDialog( page );
-		const request = page.waitForRequest( ( req ) => requestMatchesPayload( req, payload ), { timeout: 20_000 } );
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await request;
-		expect( nativeDialogs ).toEqual( [] );
-	} );
-} );
-
-test( 'backup-code generate and delete mutate fixture-inspected records', async ( { page, fixtureApi } ) => {
-	const nativeDialogs = installNativeDialogGuard( page );
+	await page.context().grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
 	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
 		const renderData = await openMfaProfile( page, fixture );
 		const genPayload = renderData.vars.providers.backupcode.ajax.profile_backup_codes_gen;
 		const delPayload = renderData.vars.providers.backupcode.ajax.profile_backup_codes_del;
-
-		await page.locator( '.shield-gen-backup-login-code' ).click();
-		let dialog = await expectNamedMfaDialog( page );
-		const generateResponse = page.waitForResponse( ( response ) => {
-			return response.ok() && requestMatchesPayload( response.request(), genPayload );
-		}, { timeout: 20_000 } );
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await generateResponse;
-
-		let inspected = await fixtureApi.inspectMfaProfileFixture();
-		expect( inspected.user_record_counts.backupcode ).toBe( 1 );
-
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await expectMfaDialogHidden( page );
+		const scanned = ( await fixtureApi.inspectMfaProfileFixture() ).google_auth.temp_secret;
 
 		await page.locator( '.shield-del-backup-login-code' ).click();
-		dialog = await expectNamedMfaDialog( page );
+		const dialog = await expectNamedMfaDialog( page );
 		const deleteResponse = page.waitForResponse( ( response ) => {
 			return response.ok() && requestMatchesPayload( response.request(), delPayload );
 		}, { timeout: 20_000 } );
 		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
 		await deleteResponse;
+		await expectMfaDialogHidden( page );
+
+		// Once the section is drawn again, its QR code is still the one first shown.
+		const generate = page.locator( '.shield-gen-backup-login-code' );
+		await expect( generate ).toBeVisible();
+		await expect( page.locator( '.shield-ga-steps .shield-mfa-copy' ) ).toHaveAttribute( 'data-copy', scanned );
+		let inspected = await fixtureApi.inspectMfaProfileFixture();
+		expect( inspected.user_record_counts.backupcode || 0 ).toBe( 0 );
+		expect( inspected.google_auth.temp_secret ).toBe( scanned );
+		const generateResponse = page.waitForResponse( ( response ) => {
+			return response.ok() && requestMatchesPayload( response.request(), genPayload );
+		}, { timeout: 20_000 } );
+		await generate.click();
+		const code = parseShieldAjaxPayload( await ( await generateResponse ).text() ).data.code;
+
+		const shown = page.locator( '.shield-backup-code-new' );
+		await expect( shown ).toBeVisible();
+		await expect( shown.locator( 'input' ) ).toHaveValue( code );
+		await expectNoMfaDialog( page );
+		inspected = await fixtureApi.inspectMfaProfileFixture();
+		expect( inspected.user_record_counts.backupcode ).toBe( 1 );
+
+		await shown.locator( '.shield-mfa-copy' ).click();
+		await expect.poll( () => page.evaluate( () => navigator.clipboard.readText() ) ).toBe( code );
+		expect( nativeDialogs ).toEqual( [] );
+	} );
+} );
+
+/**
+ * A mistyped code mustn't make a new secret and QR code: the app already holds the one that was scanned.
+ */
+test( 'a wrong authenticator code can be followed by the right one for the QR code already scanned', async ( { page, fixtureApi } ) => {
+	const nativeDialogs = installNativeDialogGuard( page );
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		await openMfaProfile( page, fixture );
+		const scanned = ( await fixtureApi.inspectMfaProfileFixture() ).google_auth;
+		const secretShown = page.locator( '#shield_ga_secret' );
+		await expect( secretShown ).toBeHidden();
+		await page.locator( '.shield-ga-setup' ).click();
+		await expect( secretShown ).toHaveText( scanned.temp_secret.match( /.{4}/g ).join( ' ' ) );
+		await expect( page.locator( '.shield-ga-steps .shield-mfa-copy' ) ).toHaveAttribute( 'data-copy', scanned.temp_secret );
+
+		const otpInput = page.locator( 'input.shield_gacode' );
+		const error = page.locator( '.shield-ga-error' );
+		await expect( error ).toBeHidden();
+		await otpInput.fill( scanned.current_otp === '000000' ? '000001' : '000000' );
+		await page.locator( '.shield-ga-verify' ).click();
+
+		// Told it was wrong in place, with the same QR code still there and the field ready for another go.
+		await expect( error ).toBeVisible();
+		await expectNoMfaDialog( page );
+		await expect( secretShown ).toBeVisible();
+		await expect( otpInput ).toHaveValue( '' );
+		await expect( otpInput ).toBeFocused();
+		let inspected = await fixtureApi.inspectMfaProfileFixture();
+		expect( inspected.google_auth.temp_secret ).toBe( scanned.temp_secret );
+		expect( inspected.user_record_counts[ fixture.ga_provider_slug ] || 0 ).toBe( 0 );
+
+		// Enter verifies as the button does.
+		await otpInput.fill( inspected.google_auth.current_otp );
+		await otpInput.press( 'Enter' );
+		await expect( page.locator( '.shield_ga_remove' ) ).toBeVisible();
+		await expectNoMfaDialog( page );
 
 		inspected = await fixtureApi.inspectMfaProfileFixture();
-		expect( inspected.user_record_counts.backupcode || 0 ).toBe( 0 );
-
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await expectMfaDialogHidden( page );
+		expect( inspected.user_record_counts[ fixture.ga_provider_slug ] ).toBe( 1 );
 		expect( nativeDialogs ).toEqual( [] );
 	} );
 } );
@@ -290,22 +351,22 @@ test( 'google authenticator setup and removal use action payloads and mutate ins
 		}, { timeout: 20_000 } );
 
 		const otpInput = page.locator( 'input.shield_gacode' );
-		await expect( otpInput ).toBeVisible();
-		await otpInput.fill( '' );
-		await otpInput.pressSequentially( inspected.google_auth.current_otp );
+		await expect( otpInput ).toBeHidden();
+		await page.locator( '.shield-ga-setup' ).click();
+		await expect( page.locator( '.shield-ga-steps' ) ).toBeFocused();
+		await otpInput.fill( inspected.google_auth.current_otp );
+		await page.locator( '.shield-ga-verify' ).click();
 		await activateResponse;
 
-		let dialog = await expectNamedMfaDialog( page );
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await expectMfaDialogHidden( page );
-
+		// The section is drawn again to say so; nothing pops up.
+		const removeLauncher = page.locator( '.shield_ga_remove' );
+		await expect( removeLauncher ).toBeVisible();
+		await expectNoMfaDialog( page );
 		inspected = await fixtureApi.inspectMfaProfileFixture();
 		expect( inspected.user_record_counts[ fixture.ga_provider_slug ] ).toBe( 1 );
 
-		const removeLauncher = page.locator( '.shield_ga_remove' );
-		await expect( removeLauncher ).toBeVisible();
 		await removeLauncher.click();
-		dialog = await expectNamedMfaDialog( page );
+		const dialog = await expectNamedMfaDialog( page );
 		await expectVisibleActionButtonsNamed( dialog, 2 );
 
 		const removeResponse = page.waitForResponse( ( response ) => {
@@ -314,10 +375,8 @@ test( 'google authenticator setup and removal use action payloads and mutate ins
 		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
 		await removeResponse;
 
-		dialog = await expectNamedMfaDialog( page );
-		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
-		await expectMfaDialogHidden( page );
-
+		await expect( page.locator( '.shield-ga-setup' ) ).toBeVisible();
+		await expectNoMfaDialog( page );
 		inspected = await fixtureApi.inspectMfaProfileFixture();
 		expect( inspected.user_record_counts[ fixture.ga_provider_slug ] || 0 ).toBe( 0 );
 		expect( nativeDialogs ).toEqual( [] );
@@ -389,7 +448,7 @@ test( 'active MFA profile dialog has no scoped axe violations', async ( { page, 
 	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
 		await openMfaProfile( page, fixture );
 
-		await page.locator( '.shield-gen-backup-login-code' ).click();
+		await page.locator( '.shield-del-backup-login-code' ).click();
 		const dialog = await expectNamedMfaDialog( page );
 		await expectNoAxeViolations( page );
 		await dialog.locator( '.shield-accessible-dialog__cancel' ).click();

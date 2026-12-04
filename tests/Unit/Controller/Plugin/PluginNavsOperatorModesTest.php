@@ -172,13 +172,7 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 			'module_plugin' => true,
 			'reporting'     => true,
 		];
-		$this->installZonesFixture(
-			[
-				'secadmin' => true,
-				'firewall' => true,
-			],
-			$zoneComponentSlugs
-		);
+		$this->installZonesFixture( $zoneComponentSlugs );
 
 		$hierarchy = PluginNavs::GetNavHierarchy();
 		$zonesSubNavs = $hierarchy[ PluginNavs::NAV_ZONES ][ 'sub_navs' ];
@@ -193,21 +187,16 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 
 	public function test_actions_assessment_definitions_keep_runtime_component_invariants() :void {
 		$definitions = PluginNavs::actionsLandingAssessmentDefinitions();
-		$maintenance = \array_filter( $definitions, static fn( array $definition ) :bool => $definition[ 'zone' ] === 'maintenance' );
-		$maintenanceKeys = \array_column( $maintenance, 'key' );
+		$maintenanceKeys = \array_column( $definitions, 'key' );
 
 		foreach ( $definitions as $definition ) {
 			$this->assertTrue( \is_subclass_of( $definition[ 'component_class' ], Component\Base::class ) );
-			$this->assertContains( $definition[ 'zone' ], [ 'scans', 'maintenance' ] );
-			$this->assertNotSame( '', \trim( $definition[ 'availability_strategy' ] ) );
 			$this->assertContains( $definition[ 'drill_bucket' ], [ 'critical', 'review' ] );
-		}
-
-		foreach ( $maintenance as $definition ) {
 			$this->assertSame( $definition[ 'key' ], $definition[ 'component_class' ]::SLUG );
 		}
 
 		$this->assertContains( 'default_admin_user', $maintenanceKeys );
+		$this->assertContains( 'admin_two_factor', $maintenanceKeys );
 	}
 
 	public function test_configure_tile_definitions_are_one_per_goal() :void {
@@ -237,11 +226,8 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 	}
 
 	public function test_actions_queue_scan_definitions_split_abandoned_without_ignored_only_keys() :void {
-		$landingDefinitions = PluginNavs::actionsLandingScanDefinitions();
 		$queueDefinitions = PluginNavs::actionsQueueScanDefinitions();
 
-		$this->assertSame( [ 'plugin_files' ], $landingDefinitions[ 'plugins' ][ 'summary_keys' ] );
-		$this->assertSame( [ 'vulnerable_assets', 'abandoned' ], $landingDefinitions[ 'vulnerabilities' ][ 'summary_keys' ] );
 		$this->assertSame( [ 'wp_files' ], $queueDefinitions[ 'wordpress' ][ 'summary_keys' ] );
 		$this->assertSame( [ 'plugin_files' ], $queueDefinitions[ 'plugins' ][ 'summary_keys' ] );
 		$this->assertSame( [ 'theme_files' ], $queueDefinitions[ 'themes' ][ 'summary_keys' ] );
@@ -252,25 +238,16 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 		$vulnerableDefinition = PluginNavs::actionsQueueScanDefinitionForSummaryKey( 'vulnerable_assets' );
 		$abandonedDefinition = PluginNavs::actionsQueueScanDefinitionForSummaryKey( 'abandoned' );
 		$cloakedPluginsDefinition = PluginNavs::actionsQueueScanDefinitionForSummaryKey( 'hidden_plugins' );
-		$landingAbandonedDefinition = PluginNavs::actionsLandingScanDefinitionForSummaryKey( 'abandoned' );
 		$this->assertNotNull( $vulnerableDefinition );
 		$this->assertNotNull( $abandonedDefinition );
 		$this->assertNotNull( $cloakedPluginsDefinition );
-		$this->assertNotNull( $landingAbandonedDefinition );
 		$this->assertSame( 'vulnerabilities', $vulnerableDefinition[ 'slug' ] );
 		$this->assertSame( 'abandoned', $abandonedDefinition[ 'slug' ] );
 		$this->assertSame( 'hidden_plugins', $cloakedPluginsDefinition[ 'slug' ] );
 		$this->assertNull( PluginNavs::actionsQueueScanDefinitionForSummaryKey( 'theme_files_ignored' ) );
-		$this->assertSame( 'vulnerabilities', $landingAbandonedDefinition[ 'slug' ] );
-		$this->assertNull( PluginNavs::actionsLandingScanDefinitionForSummaryKey( 'hidden_plugins' ) );
-		$this->assertNull( PluginNavs::actionsLandingScanDefinitionForSummaryKey( 'theme_files_ignored' ) );
 	}
 
 	private function installZonesFixture(
-		array $zones = [
-			'secadmin' => true,
-			'firewall' => true,
-		],
 		array $zoneComponents = [
 			'secadmin' => true,
 		]
@@ -280,7 +257,7 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 			null,
 			(object)[
 				'comps' => (object)[
-					'zones' => new UnitTestZonesComponent( $zones, $zoneComponents ),
+					'zones' => new UnitTestZonesComponent( $zoneComponents ),
 				],
 			]
 		);

@@ -7,7 +7,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Investigation\InvestigationTableContract;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\{
+	ActionsQueueItemIcons,
+	PluginNavs
+};
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans\ScansFileLockerDiff;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetFileLockCandidateDisplays;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetPendingFileLockDisplays;
@@ -60,7 +63,13 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
  *   enable_dialog_json:string,
  *   actions:list<QueueAssetAction>,
  *   table:array<string,mixed>,
- *   explanation:string
+ *   explanation:string,
+ *   lock:FileLockerTabLock
+ * }
+ * @phpstan-type FileLockerTabLock array{
+ *   is_locked:bool,
+ *   icon_class:string,
+ *   label:string
  * }
  * @phpstan-import-type PendingFileLockDisplay from GetPendingFileLockDisplays
  * @phpstan-import-type FileLockCandidateDisplay from GetFileLockCandidateDisplays
@@ -221,7 +230,7 @@ class ScansResultsViewBuilder {
 		if ( \is_array( $definition ) ) {
 			return [
 				'label'        => $definition[ 'label' ],
-				'icon_class'   => PluginNavs::actionsLandingScanRailIconClass( $key ),
+				'icon_class'   => ( new ActionsQueueItemIcons() )->iconClassForScanKey( $key ),
 				'summary_keys' => $definition[ 'summary_keys' ],
 			];
 		}
@@ -545,7 +554,7 @@ class ScansResultsViewBuilder {
 	private function normalizeDirectTableAreaKey( string $areaKey ) :string {
 		$areaKey = \strtolower( \trim( $areaKey ) );
 		if ( !\in_array( $areaKey, self::DIRECT_TABLE_AREA_KEYS, true ) ) {
-			throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no direct table.', $areaKey ) );
+			throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no direct table.', $areaKey ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Programming-error guard, not an ActionException: AJAX handlers log it and show a generic message, and the plugin never prints it.
 		}
 
 		return $areaKey;
@@ -564,7 +573,7 @@ class ScansResultsViewBuilder {
 				return 'themes';
 
 			default:
-				throw new \InvalidArgumentException( \sprintf( 'Unsupported scan result subject type "%s".', $subjectType ) );
+				throw new \InvalidArgumentException( \sprintf( 'Unsupported scan result subject type "%s".', $subjectType ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Not an ActionException: AJAX handlers log it and show a generic message, and the plugin never prints it.
 		}
 	}
 
@@ -579,7 +588,7 @@ class ScansResultsViewBuilder {
 				return $tableBuilder->buildMalwareTable( $resultsDisplayOptions );
 
 			default:
-				throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no direct table.', $areaKey ) );
+				throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no direct table.', $areaKey ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Programming-error guard, not an ActionException: AJAX handlers log it and show a generic message, and the plugin never prints it.
 		}
 	}
 
@@ -594,7 +603,7 @@ class ScansResultsViewBuilder {
 				return $tableBuilder->buildThemeTable( $subjectId, $resultsDisplayOptions );
 
 			default:
-				throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no subject table.', $areaKey ) );
+				throw new \InvalidArgumentException( \sprintf( 'Scan result area "%s" has no subject table.', $areaKey ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Programming-error guard, not an ActionException: AJAX handlers log it and show a generic message, and the plugin never prints it.
 		}
 	}
 
@@ -706,10 +715,24 @@ class ScansResultsViewBuilder {
 			'meta_text'          => $path,
 			// Why a file is worth locking only helps before it's locked.
 			'explanation'        => '',
+			'lock'               => $this->fileLockerTabLock( true ),
 			'render_action'      => $this->buildAjaxRenderActionData( ScansFileLockerDiff::class, [
 				'rid' => $rid,
 			] ),
 		] );
+	}
+
+	/**
+	 * Each critical file's tab shows a padlock beside its name, so which files are locked shows without opening them.
+	 * A file whose first lock is still being created isn't locked yet.
+	 * @return FileLockerTabLock
+	 */
+	private function fileLockerTabLock( bool $isLocked ) :array {
+		return [
+			'is_locked'  => $isLocked,
+			'icon_class' => $isLocked ? 'bi bi-lock-fill' : 'bi bi-unlock-fill',
+			'label'      => $isLocked ? __( 'Locked', 'wp-simple-firewall' ) : __( 'Not locked', 'wp-simple-firewall' ),
+		];
 	}
 
 	/**
@@ -745,6 +768,7 @@ class ScansResultsViewBuilder {
 			'stat_text'          => __( 'Initial lock is still being created.', 'wp-simple-firewall' ),
 			'meta_text'          => $path,
 			'explanation'        => '',
+			'lock'               => $this->fileLockerTabLock( false ),
 			'body_notice'        => __( 'Shield is still creating the first lock for this file. Check back in about a minute for the full lock details.', 'wp-simple-firewall' ),
 		] );
 	}
@@ -768,6 +792,7 @@ class ScansResultsViewBuilder {
 			'stat_text'          => __( 'This file is not currently protected.', 'wp-simple-firewall' ),
 			'meta_text'          => $path,
 			'explanation'        => ( new FileLockExplanations() )->forFileKey( $fileKey ),
+			'lock'               => $this->fileLockerTabLock( false ),
 			'enable_dialog_json' => ( new ProtectionEnableDialogBuilder() )->forFile( $fileKey, $path ),
 		] );
 	}
@@ -875,6 +900,7 @@ class ScansResultsViewBuilder {
 		$rowTitle = \trim( $rowTitle );
 
 		$accessibleLabel = $label !== '' && $rowTitle !== ''
+			/* translators: %1$s: column label, %2$s: row title */
 			? \sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), $label, $rowTitle )
 			: ( $label !== '' ? $label : $rowTitle );
 		if ( $accessibleLabel === '' ) {

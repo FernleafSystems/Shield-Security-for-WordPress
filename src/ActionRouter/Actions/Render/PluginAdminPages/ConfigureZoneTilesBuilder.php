@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\OffCanvas\ZoneComponentConfig;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
@@ -11,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
 
 /**
+ * @phpstan-import-type PanelTopic from ConfigureGoalPanels
  * @phpstan-type TileDefinition array{
  *   key:string,
  *   label:string,
@@ -50,6 +52,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
  *   classes:list<string>,
  *   data:ConfigureActionData
  * }
+ * @phpstan-type RaisedComponent array{
+ *   component:string,
+ *   status:'warning'|'critical',
+ *   reasons:list<string>
+ * }
  * @phpstan-type ConfigureRowContract array{
  *   key:string,
  *   title:string,
@@ -58,6 +65,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\SecurityZonesCon;
  *   status_icon_class:string,
  *   note:string,
  *   explanations:list<string>,
+ *   raised:list<RaisedComponent>,
  *   config_action:ConfigureActionContract
  * }
  * @phpstan-type ConfigureZoneTileContract array{
@@ -171,19 +179,37 @@ class ConfigureZoneTilesBuilder {
 				continue;
 			}
 
+			$isOutsidePlan = $this->isTopicOutsidePlan( $goal[ 'topics' ][ $topicKey ] );
 			// Advanced options gathers odd settings from across the goal, so it only speaks for problems
 			// its own settings fix, rather than taking on the state of every component they come from.
-			[ $status, $explanations ] = $this->topicStatus( $scope, $topicKey === 'advanced' );
+			[ $status, $explanations, $isOff, $raised ] = $isOutsidePlan
+				? [ 'neutral', [], false, [] ]
+				: $this->topicStatus( $scope, $topicKey === 'advanced' );
 			$configAction = $this->buildConfigActionForScope( $scope, $goalKey.':'.$topicKey );
+
+			// Off has its own label and icon, so it reads apart from a topic with nothing to rate, without colour.
+			if ( $isOutsidePlan ) {
+				$statusLabel = BuildOptionsForDisplay::outsidePlanLabel();
+				$statusIconClass = self::con()->svgs->iconClass( 'lock-fill' );
+			}
+			elseif ( $isOff ) {
+				$statusLabel = __( 'Off', 'wp-simple-firewall' );
+				$statusIconClass = self::con()->svgs->iconClass( 'toggle-off' );
+			}
+			else {
+				$statusLabel = $this->componentStatusLabel( $status );
+				$statusIconClass = $this->componentStatusIconClass( $status );
+			}
 
 			$rows[] = [
 				'key'               => $topicKey,
 				'title'             => $labels[ $topicKey ][ 'label' ] ?? $topicKey,
 				'status'            => $status,
-				'status_label'      => $this->componentStatusLabel( $status ),
-				'status_icon_class' => $this->componentStatusIconClass( $status ),
+				'status_label'      => $statusLabel,
+				'status_icon_class' => $statusIconClass,
 				'note'              => $labels[ $topicKey ][ 'summary' ] ?? '',
 				'explanations'      => $explanations,
+				'raised'            => $raised,
 				'config_action'     => $configAction,
 			];
 		}
@@ -193,12 +219,33 @@ class ConfigureZoneTilesBuilder {
 	}
 
 	/**
+	 * A topic the site's plan doesn't include has nothing in it to act on. The settings a topic starts with decide
+	 * that: the ones beneath them only apply once theirs is on.
+	 * @param PanelTopic $topic
+	 */
+	private function isTopicOutsidePlan( array $topic ) :bool {
+		$leadingKeys = [];
+		foreach ( $topic[ 'blocks' ] as $block ) {
+			$leadingKeys = \array_merge( $leadingKeys, \array_column( $block[ 'items' ], 'key' ) );
+		}
+		$leadingKeys = \array_filter( $leadingKeys, fn( string $key ) :bool => $this->isDisplayableOptionKey( $key ) );
+		$opts = self::con()->opts;
+		return !empty( $leadingKeys )
+			   && empty( \array_filter( $leadingKeys, static fn( string $key ) :bool => $opts->optHasAccess( $key ) ) );
+	}
+
+	/**
+	 * A topic takes the worst level of what it covers. One with nothing called out, where something it covers is
+	 * off, says so plainly rather than looking like it has nothing to rate.
 	 * @param ConfigureScope $scope
-	 * @return array{0:ConfigureStatus,1:list<string>}
+	 * @return array{0:ConfigureStatus,1:list<string>,2:bool,3:list<RaisedComponent>} the level, the reasons,
+	 * whether it reads as off, and each component that calls it out with the reasons it raises
 	 */
 	private function topicStatus( array $scope, bool $ownFixesOnly = false ) :array {
 		$statuses = [];
 		$explanations = [];
+		$hasOff = false;
+		$raised = [];
 		foreach ( $scope[ 'zone_component_slugs' ] as $slug ) {
 			if ( \strpos( $slug, 'module_' ) === 0 ) {
 				continue;
@@ -210,14 +257,45 @@ class ConfigureZoneTilesBuilder {
 				// Explanations record the option that fixes them as they're built, so read the lookup afterwards.
 				$fixLookup = Component\Base::explanationFixLookup();
 				$kept = [];
+				$fixedInAnotherTopic = 0;
 				foreach ( $rowInput[ 'explanations' ] as $explanation ) {
 					$fixedBy = $fixLookup[ \trim( $explanation ) ] ?? '';
 					if ( \in_array( $fixedBy, $scope[ 'option_keys' ], true ) || ( $fixedBy === '' && !$ownFixesOnly ) ) {
 						$kept[] = $explanation;
 					}
+					elseif ( \in_array( $fixedBy, $rowInput[ 'config_scope' ][ 'option_keys' ], true ) ) {
+						$fixedInAnotherTopic++;
+					}
+				}
+				$rowStatus = $this->componentStatusToConfigureStatus( $rowInput[ 'enabled_status' ] );
+				// A component's settings can be spread over several topics. When each reason it gives is either kept
+				// here or fixed by one of its settings in another topic, this topic takes the highest level among
+				// the reasons kept here: those fixed elsewhere are the other topic's, and one only said raises
+				// nothing. A reason waiting on another component's setting leaves the component's level as it is.
+				if ( \in_array( $rowStatus, [ 'warning', 'critical' ], true )
+					 && !empty( $rowInput[ 'explanations' ] )
+					 && \count( $kept ) + $fixedInAnotherTopic === \count( $rowInput[ 'explanations' ] ) ) {
+					// Info ranks below good, so a topic with only plain reasons here is good.
+					$rowStatus = StatusPriority::highest( \array_map(
+						static fn( string $text ) :string => Component\Base::explanationSeverity( $text, $rowInput[ 'enabled_status' ] ),
+						$kept
+					), 'good' );
 				}
 				if ( !$ownFixesOnly || !empty( $kept ) ) {
-					$statuses[] = $this->componentStatusToConfigureStatus( $rowInput[ 'enabled_status' ] );
+					$statuses[] = $rowStatus;
+					$hasOff = $hasOff || $rowInput[ 'enabled_status' ] === EnumEnabledStatus::OFF;
+					// A component with several rows calls the topic out once, at the highest of their levels.
+					if ( \in_array( $rowStatus, [ 'warning', 'critical' ], true ) ) {
+						$raisedReasons = \array_filter(
+							$kept,
+							static fn( string $text ) :bool => Component\Base::explanationSeverity( $text, $rowInput[ 'enabled_status' ] ) !== 'info'
+						);
+						$raised[ $slug ] = [
+							'component' => $slug,
+							'status'    => StatusPriority::highest( [ $rowStatus, $raised[ $slug ][ 'status' ] ?? 'warning' ], 'warning' ),
+							'reasons'   => \array_values( \array_unique( \array_merge( $raised[ $slug ][ 'reasons' ] ?? [], $raisedReasons ) ) ),
+						];
+					}
 				}
 				$explanations = \array_merge( $explanations, $kept );
 			}
@@ -226,7 +304,7 @@ class ConfigureZoneTilesBuilder {
 		$statuses = \array_values( \array_filter( $statuses, static fn( string $s ) :bool => $s !== 'neutral' ) );
 		/** @var ConfigureStatus $status */
 		$status = empty( $statuses ) ? 'neutral' : StatusPriority::highest( $statuses, 'good' );
-		return [ $status, \array_values( \array_unique( $explanations ) ) ];
+		return [ $status, \array_values( \array_unique( $explanations ) ), $status === 'neutral' && $hasOff, \array_values( $raised ) ];
 	}
 
 	/**
@@ -238,7 +316,7 @@ class ConfigureZoneTilesBuilder {
 		foreach ( $rows as $row ) {
 			$key = $row[ 'key' ];
 			if ( isset( $seenKeys[ $key ] ) ) {
-				throw new \LogicException( 'Configure row keys must be unique within a zone: '.$key );
+				throw new \LogicException( 'Configure row keys must be unique within a zone: '.$key ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Developer assertion on row keys defined in code, never user input; the plugin does not print it.
 			}
 			$seenKeys[ $key ] = true;
 		}
@@ -275,14 +353,17 @@ class ConfigureZoneTilesBuilder {
 
 		if ( $criticalCount > 0 && $warningCount > 0 ) {
 			$criticalText = sprintf(
+				/* translators: %s: number of critical groups */
 				_n( '%s critical group', '%s critical groups', $criticalCount, 'wp-simple-firewall' ),
 				$criticalCount
 			);
 			$warningText = sprintf(
+				/* translators: %s: number of groups that need work */
 				_n( '%s group needs work', '%s groups need work', $warningCount, 'wp-simple-firewall' ),
 				$warningCount
 			);
 			return sprintf(
+				/* translators: %1$s: number of critical groups, as text, %2$s: number of groups that need work, as text */
 				__( '%1$s, %2$s', 'wp-simple-firewall' ),
 				$criticalText,
 				$warningText
@@ -290,12 +371,14 @@ class ConfigureZoneTilesBuilder {
 		}
 		if ( $criticalCount > 0 ) {
 			return sprintf(
+				/* translators: %s: number of critical groups */
 				_n( '%s critical group', '%s critical groups', $criticalCount, 'wp-simple-firewall' ),
 				$criticalCount
 			);
 		}
 		if ( $warningCount > 0 ) {
 			return sprintf(
+				/* translators: %s: number of groups that need work */
 				_n( '%s group needs work', '%s groups need work', $warningCount, 'wp-simple-firewall' ),
 				$warningCount
 			);
@@ -348,11 +431,11 @@ class ConfigureZoneTilesBuilder {
 	 * @return ConfigureStatus
 	 */
 	private function componentStatusToConfigureStatus( string $componentStatus ) :string {
-		if ( $componentStatus === EnumEnabledStatus::NEUTRAL ) {
+		if ( \in_array( $componentStatus, [ EnumEnabledStatus::NEUTRAL, EnumEnabledStatus::OFF ], true ) ) {
 			return 'neutral';
 		}
 
-		return EnumEnabledStatus::toSeverity( $componentStatus, 'good' );
+		return EnumEnabledStatus::toSeverity( $componentStatus );
 	}
 
 	/**

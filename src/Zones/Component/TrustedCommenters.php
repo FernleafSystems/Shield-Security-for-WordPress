@@ -18,24 +18,18 @@ class TrustedCommenters extends Base {
 		return 'trusted_commenter_minimum';
 	}
 
+	/**
+	 * How much trust a commenter needs is tuning, so it's only said, never raised.
+	 */
 	protected function status() :array {
 		$status = parent::status();
-		$minimum = self::con()->comps->opts_lookup->getCommenterTrustedMinimum();
-		if ( $minimum > 1 ) {
-			$status[ 'level' ] = EnumEnabledStatus::GOOD;
-			$status[ 'exp' ][] = __( 'Comments are auto-approved only after a commenter has at least one approved comment.', 'wp-simple-firewall' );
-		}
-		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			$status[ 'exp' ][] = $this->explanationFixedBy(
+		$status[ 'level' ] = EnumEnabledStatus::GOOD;
+		$status[ 'exp' ][] = self::con()->comps->opts_lookup->getCommenterTrustedMinimum() > 1
+			? __( 'Comments are auto-approved only after a commenter has at least one approved comment.', 'wp-simple-firewall' )
+			: $this->explanationFixedBy(
 				__( 'New commenters can be auto-approved before they have an established history.', 'wp-simple-firewall' ),
 				'trusted_commenter_minimum'
 			);
-		}
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

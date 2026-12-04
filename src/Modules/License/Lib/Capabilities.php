@@ -9,6 +9,17 @@ class Capabilities {
 
 	use PluginControllerConsumer;
 
+	/**
+	 * The capabilities that include each of these: scanning malware with MalAI includes scanning it on the site, for
+	 * example. Only premium-only capabilities need an entry, as every plan has the others.
+	 */
+	private const INCLUDED_IN = [
+		'mainwp_level_1'           => [ 'mainwp_level_2' ],
+		'reports_local'            => [ 'reports_remote' ],
+		'scan_malware_local'       => [ 'scan_malware_malai' ],
+		'scan_pluginsthemes_local' => [ 'scan_pluginsthemes_remote' ],
+	];
+
 	public function canActivityLogsSendToIntegrations() :bool {
 		return $this->hasCap( 'activity_logs_send_to_integrations' );
 	}
@@ -17,6 +28,10 @@ class Capabilities {
 		return $this->hasCap( 'custom_security_rules' );
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Access to the bot
+	 * signal options is decided by their capability in the option spec.
+	 */
 	public function canBotsAdvancedBlocking() :bool {
 		return $this->hasCap( 'bots_advanced_blocking' );
 	}
@@ -41,8 +56,12 @@ class Capabilities {
 		return $this->hasCap( 'scan_files_everywhere' );
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Scan access is
+	 * decided by ScansEnable::isInPlan() and the scan controllers.
+	 */
 	public function canScanMalwareLocal() :bool {
-		return $this->hasCap( 'scan_malware_local' ) || $this->canScanMalwareMalai();
+		return $this->hasCap( 'scan_malware_local' );
 	}
 
 	public function canScanMalwareMalai() :bool {
@@ -50,13 +69,17 @@ class Capabilities {
 	}
 
 	public function canScanPluginsThemesLocal() :bool {
-		return $this->hasCap( 'scan_pluginsthemes_local' ) || $this->canScanPluginsThemesRemote();
+		return $this->hasCap( 'scan_pluginsthemes_local' );
 	}
 
 	public function canScanPluginsThemesRemote() :bool {
 		return $this->hasCap( 'scan_pluginsthemes_remote' );
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Scan access is
+	 * decided by ScansEnable::isInPlan() and the scan controllers.
+	 */
 	public function canScanVulnerabilities() :bool {
 		return $this->hasCap( 'scan_vulnerabilities' );
 	}
@@ -66,7 +89,7 @@ class Capabilities {
 	}
 
 	public function canMainwpLevel1() :bool {
-		return $this->hasCap( 'mainwp_level_1' ) || $this->canMainwpLevel2();
+		return $this->hasCap( 'mainwp_level_1' );
 	}
 
 	public function canMainwpLevel2() :bool {
@@ -74,7 +97,7 @@ class Capabilities {
 	}
 
 	public function canReportsLocal() :bool {
-		return $this->hasCap( 'reports_local' ) || $this->canReportsRemote();
+		return $this->hasCap( 'reports_local' );
 	}
 
 	public function canReportsRemote() :bool {
@@ -85,7 +108,7 @@ class Capabilities {
 	 * Can: Check for pro license
 	 */
 	public function canRestAPILevel1() :bool {
-		return $this->hasCap( 'rest_api_level_1' ) || $this->canRestAPILevel2();
+		return $this->hasCap( 'rest_api_level_1' );
 	}
 
 	/**
@@ -135,7 +158,7 @@ class Capabilities {
 	 * Can: Check for pro license
 	 */
 	public function canWpcliLevel1() :bool {
-		return $this->hasCap( 'wpcli_level_1' ) || $this->canWpcliLevel2();
+		return $this->hasCap( 'wpcli_level_1' );
 	}
 
 	/**
@@ -145,12 +168,18 @@ class Capabilities {
 		return $this->hasCap( 'wpcli_level_2' );
 	}
 
+	/**
+	 * A plan has a capability when it has it, or has one that includes it.
+	 */
 	public function hasCap( string $cap ) :bool {
 		$license = self::con()->comps->license->getLicense();
 		return !$this->isPremiumOnlyCap( $cap )
 			   || (
 				   self::con()->isPremiumActive()
-				   && ( \in_array( $cap, $license->capabilities, true ) || $license->lic_version === 0 )
+				   && (
+					   $license->lic_version === 0
+					   || !empty( \array_intersect( \array_merge( [ $cap ], self::INCLUDED_IN[ $cap ] ?? [] ), $license->capabilities ) )
+				   )
 			   );
 	}
 
@@ -168,7 +197,6 @@ class Capabilities {
 			'activity_logs_integrations',
 			'logs_retention_31',
 			'logs_retention_unlimited',
-			'bots_advanced_blocking',
 			'crowdsec_level_1',
 			'crowdsec_level_2',
 			'crowdsec_level_3',

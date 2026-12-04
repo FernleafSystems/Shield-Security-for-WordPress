@@ -12,10 +12,6 @@ abstract class Base {
 
 	public const SLUG = '';
 
-	public function getName() :string {
-		return 'Title Unset';
-	}
-
 	public function skipStep() :bool {
 		return false;
 	}

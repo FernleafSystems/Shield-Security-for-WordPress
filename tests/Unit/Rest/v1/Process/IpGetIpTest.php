@@ -34,20 +34,34 @@ class IpGetIpTest extends BaseUnitTest {
 		$this->assertNull( $payload[ 'score_shieldnet_value' ] );
 	}
 
+	/**
+	 * Shield has never seen the address, so it has no rating, as IP analysis says: no score is given.
+	 */
+	public function test_not_bot_info_gives_no_score_for_an_address_with_no_rating() :void {
+		$payload = $this->invokeNotBotInfo( $this->process( true, 42, false ) );
+
+		$this->assertNull( $payload[ 'human_probability' ] );
+		$this->assertNull( $payload[ 'score_local' ] );
+		$this->assertSame( 42, $payload[ 'score_shieldnet' ] );
+	}
+
 	private function invokeNotBotInfo( IpGetIp $process ) :array {
 		$method = new \ReflectionMethod( IpGetIp::class, 'getNotBotInfo' );
 		$method->setAccessible( true );
 		return $method->invoke( $process );
 	}
 
-	private function process( bool $shieldNetAvailable, ?int $shieldNetScore ) :IpGetIp {
-		return new class( $shieldNetAvailable, $shieldNetScore ) extends IpGetIp {
+	private function process( bool $shieldNetAvailable, ?int $shieldNetScore, bool $isRated = true ) :IpGetIp {
+		return new class( $shieldNetAvailable, $shieldNetScore, $isRated ) extends IpGetIp {
 			private bool $shieldNetAvailable;
+
+			private bool $isRated;
 
 			private ?int $shieldNetScore;
 
-			public function __construct( bool $shieldNetAvailable, ?int $shieldNetScore ) {
+			public function __construct( bool $shieldNetAvailable, ?int $shieldNetScore, bool $isRated ) {
 				$this->shieldNetAvailable = $shieldNetAvailable;
+				$this->isRated = $isRated;
 				$this->shieldNetScore = $shieldNetScore;
 			}
 
@@ -77,6 +91,7 @@ class IpGetIpTest extends BaseUnitTest {
 					],
 					'bot'                  => [
 						'is_available'       => true,
+						'is_rated'           => $this->isRated,
 						'is_bot'             => true,
 						'human_probability'  => 73,
 						'local_score'        => -12,

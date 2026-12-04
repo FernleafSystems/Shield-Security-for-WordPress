@@ -2,19 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
-
+/**
+ * Only its Slug() is used: it names the Security Admin zone.
+ */
 class Secadmin extends Base {
-
-	public function components() :array {
-		return [
-			Component\SecadminEnabled::class,
-			Component\SecadminWpOptions::class,
-			Component\SecadminWpAdmins::class,
-		];
-	}
-
-	public function title() :string {
-		return __( 'Security Admin', 'wp-simple-firewall' );
-	}
 }

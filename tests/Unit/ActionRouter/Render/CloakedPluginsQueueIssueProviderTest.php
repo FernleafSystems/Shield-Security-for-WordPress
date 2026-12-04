@@ -147,9 +147,11 @@ class CloakedPluginsQueueIssueProviderTest extends BaseUnitTest {
 		$this->assertSame( $finding->identityKey(), $untilChanged[ 'identifier' ] );
 		$this->assertSame( CloakedPluginState::IGNORE_MODE_CONTENTS, $untilChanged[ 'ignore_mode' ] );
 		$this->assertSame( $finding->contentsHash(), $untilChanged[ 'contents_hash' ] );
-		// "Always ignore" stays out of "Ignore all".
+		$this->assertFalse( $row[ 'actions' ][ 0 ][ 'is_drawer_only' ] ?? false );
+		// "Always ignore" stays out of "Ignore all", and beside "Ignore" it's offered only in the drawer.
 		$this->assertTrue( $row[ 'actions' ][ 1 ][ 'is_action' ] );
 		$this->assertSame( '', $row[ 'actions' ][ 1 ][ 'kind' ] );
+		$this->assertTrue( $row[ 'actions' ][ 1 ][ 'is_drawer_only' ] );
 		$always = $this->decodeAction( $row[ 'actions' ][ 1 ] );
 		$this->assertSame( CloakedPluginIgnore::SLUG, $always[ 'ex' ] );
 		$this->assertSame( CloakedPluginState::IGNORE_MODE_PATH, $always[ 'ignore_mode' ] );
@@ -251,6 +253,8 @@ class CloakedPluginsQueueIssueProviderTest extends BaseUnitTest {
 		$this->assertCount( 1, $row[ 'actions' ] );
 		$this->assertSame( CloakedPluginIgnore::SLUG, $this->decodeAction( $row[ 'actions' ][ 0 ] )[ 'ex' ] );
 		$this->assertSame( CloakedPluginState::IGNORE_MODE_PATH, $this->decodeAction( $row[ 'actions' ][ 0 ] )[ 'ignore_mode' ] );
+		// As its only way to be ignored, it stays on the row.
+		$this->assertFalse( $row[ 'actions' ][ 0 ][ 'is_drawer_only' ] );
 		$drawer = $provider->drawerData( $this->decodeAction( $row[ 'actions' ][ 0 ] )[ 'identifier' ] );
 		$this->assertSame( 'wp-content/mu-plugins/loader.php', $drawer[ 'file' ][ 0 ][ 'value' ] );
 		// It has no version, and gets no empty line where one would be. Its kind says all its state would.
@@ -345,6 +349,28 @@ class CloakedPluginsQueueIssueProviderTest extends BaseUnitTest {
 		);
 
 		$this->assertSame( [], $provider->queueRows()[ 'ignored' ][ 0 ][ 'actions' ] );
+		// Nobody ignored it, so it isn't counted as ignored.
+		$this->assertSame( 0, $provider->ignoredByUserCount() );
+	}
+
+	public function test_only_plugins_someone_ignored_are_counted_as_ignored() :void {
+		$shieldLoader = $this->finding(
+			new PluginEntry( PluginType::MustUse, MUHandler::PLUGIN_FILE_NAME, 'Shield MU', '1.0', '/mu-plugins/'.MUHandler::PLUGIN_FILE_NAME ),
+			[ CloakReason::ShowAdvancedPlugins ],
+			true
+		);
+		$ignoredByUser = $this->finding(
+			new PluginEntry( PluginType::Standard, 'quiet/quiet.php', 'Quiet Plugin', '2.0.0', '/plugins/quiet/quiet.php' ),
+			[ CloakReason::PluginsList ],
+			false
+		);
+		$provider = new CloakedPluginsQueueIssueProviderTestDouble(
+			[],
+			[ $shieldLoader, $ignoredByUser ],
+			[ $shieldLoader->identityKey() ]
+		);
+
+		$this->assertSame( 1, $provider->ignoredByUserCount() );
 	}
 
 	public function test_active_shield_mu_has_no_ignore_queue_action() :void {

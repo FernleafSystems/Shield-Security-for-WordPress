@@ -615,6 +615,59 @@
 	width: 100% !important;
 }
 
+// The sync-state filter: the mode tabs as buttons, each with its number of sites.
+.import-export-sites-states {
+	margin-bottom: 0.75rem;
+
+	.shield-tabs__tab {
+		background: none;
+		border-left: 0;
+		border-right: 0;
+		border-top: 0;
+		cursor: pointer;
+		font-size: 0.82rem;
+		gap: 0.35rem;
+		padding: 0.45rem 0.6rem 0.4rem;
+		white-space: nowrap;
+	}
+}
+
+.import-export-sites-states__count {
+	color: var(--bs-secondary-color);
+	font-variant-numeric: tabular-nums;
+	font-weight: 400;
+}
+
+// The search, the queue filter and the pages share one line, so the two inputs are kept small and the same height.
+.import-export-pane .shield-dt-nav {
+	gap: 0.5rem 0.65rem;
+
+	div.dt-search input,
+	.import-export-sites-queue select {
+		font-size: 0.82rem;
+		height: 2rem;
+		line-height: 1.5;
+		min-height: 0;
+		padding-bottom: 0.2rem;
+		padding-top: 0.2rem;
+	}
+
+	// The shared search box carries a bottom margin that would lift it above the filter and pages beside it.
+	div.dt-search input {
+		margin-bottom: 0;
+		width: 9.5rem;
+	}
+}
+
+// The queue filter sits between the search and the pages, and takes only the room its text needs.
+.import-export-sites-queue {
+	flex: 1 1 auto;
+
+	select {
+		width: auto;
+	}
+}
+
 .import-export-sync-details-popover {
 	max-width: min(42rem, calc(100vw - 2rem));
 }

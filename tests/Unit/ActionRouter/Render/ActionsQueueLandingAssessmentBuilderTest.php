@@ -16,45 +16,10 @@ class ActionsQueueLandingAssessmentBuilderTest extends BaseUnitTest {
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
 	}
 
-	public function test_build_groups_rows_by_zone_and_filters_unavailable_definitions() :void {
+	public function test_build_groups_rows_by_zone() :void {
 		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
 			[
-				[
-					'key'                   => 'wp_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'scan-results-core',
-					'availability_strategy' => 'enabled',
-					'drill_bucket'          => 'critical',
-				],
-				[
-					'key'                   => 'wp_updates',
-					'zone'                  => 'maintenance',
-					'component_class'       => 'wp-updates',
-					'availability_strategy' => 'always',
-					'drill_bucket'          => 'review',
-				],
-				[
-					'key'                   => 'abandoned',
-					'zone'                  => 'scans',
-					'component_class'       => 'scan-results-apc',
-					'availability_strategy' => 'disabled',
-					'drill_bucket'          => 'critical',
-				],
-			],
-			[
-				'enabled'  => true,
-				'always'   => true,
-				'disabled' => false,
-			],
-			[
-				'scan-results-core' => [
-					'title'            => 'WordPress Files',
-					'desc_protected'   => 'All WordPress Core files appear to be clean and unmodified.',
-					'desc_unprotected' => 'At least 1 WordPress Core file appears to be modified or unrecognised.',
-					'is_protected'     => true,
-					'is_critical'      => true,
-					'is_applicable'    => true,
-				],
+				$this->scanRow( 'wp_files', 'clean' ),
 			],
 			[
 				'wp_updates' => [
@@ -82,37 +47,47 @@ class ActionsQueueLandingAssessmentBuilderTest extends BaseUnitTest {
 		$this->assertNotEmpty( $rows[ 'maintenance' ][ 0 ][ 'status_icon_class' ] ?? '' );
 	}
 
-	public function test_build_skips_non_applicable_components() :void {
-		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[
-				[
-					'key'                   => 'wp_updates',
-					'zone'                  => 'maintenance',
-					'component_class'       => 'wp-updates',
-					'availability_strategy' => 'always',
-					'drill_bucket'          => 'review',
-				],
-			],
-			[
-				'always' => true,
-			],
-			[],
-			[]
-		);
+	/**
+	 * Each kind of scan is a row with its state from the scan state: clean and waiting pass, and a kind that needs
+	 * attention keeps its severity. A kind with no row isn't scanned.
+	 */
+	public function test_scan_rows_are_the_scan_states_kinds() :void {
+		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble( [
+			$this->scanRow( 'plugin_files', 'clean', 'text-sentinel' ),
+			$this->scanRow( 'theme_files', 'needs_attention' ),
+			$this->scanRow( 'file_locker', 'waiting' ),
+			$this->scanRow( 'file_locker_unlocked', 'needs_attention', '', 'warning' ),
+		] );
 
-		$this->assertSame( [ 'scans' => [], 'maintenance' => [] ], $builder->build() );
+		$rows = $builder->build()[ 'scans' ];
+
+		$this->assertSame( [ 'plugin_files', 'theme_files', 'file_locker', 'file_locker_unlocked' ], \array_column( $rows, 'key' ) );
+		$this->assertSame( [ 'good', 'critical', 'good', 'warning' ], \array_column( $rows, 'status' ) );
+		$this->assertSame( [ false, false, true, false ], \array_column( $rows, 'is_waiting' ) );
+		$this->assertSame( [ false, false, false, false ], \array_column( $rows, 'is_ignored' ) );
+		$this->assertSame( 'text-sentinel', $rows[ 0 ][ 'description' ] );
 	}
 
-	public function test_build_marks_fully_ignored_maintenance_items_as_good() :void {
+	public function test_build_marks_fully_ignored_maintenance_items_as_ignored_and_no_others() :void {
 		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
 			[],
-			[],
-			[],
 			[
-				'system_php_version' => [
-					'label'       => 'PHP Version',
-					'description' => 'This maintenance item is currently ignored.',
-					'severity'    => 'good',
+				'system_php_version'  => [
+					'label'         => 'PHP Version',
+					'description'   => 'This to-do is currently ignored.',
+					'severity'      => 'good',
+					'ignored_count' => 1,
+				],
+				// Some ignored, some still to do: it needs attention, so it isn't an ignored to-do.
+				'wp_plugins_inactive' => [
+					'label'         => 'Inactive Plugins',
+					'severity'      => 'warning',
+					'count'         => 2,
+					'ignored_count' => 1,
+				],
+				'system_lib_openssl'  => [
+					'label'    => 'OpenSSL',
+					'severity' => 'good',
 				],
 			]
 		);
@@ -125,170 +100,12 @@ class ActionsQueueLandingAssessmentBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'good', $rows[ 'maintenance' ][ 0 ][ 'status' ] ?? '' );
 		$this->assertArrayNotHasKey( 'count', $rows[ 'maintenance' ][ 0 ] );
 		$this->assertArrayNotHasKey( 'ignored_count', $rows[ 'maintenance' ][ 0 ] );
-	}
-
-	public function test_build_includes_only_plugin_files_when_only_plugin_scan_is_available() :void {
-		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[
-				[
-					'key'                   => 'plugin_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'plugin-files',
-					'availability_strategy' => 'scan_afs_plugins_enabled',
-					'drill_bucket'          => 'critical',
-				],
-				[
-					'key'                   => 'theme_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'theme-files',
-					'availability_strategy' => 'scan_afs_themes_enabled',
-					'drill_bucket'          => 'critical',
-				],
-			],
-			[
-				'scan_afs_plugins_enabled' => true,
-				'scan_afs_themes_enabled'  => false,
-			],
-			[
-				'plugin-files' => [
-					'title'            => 'Plugin Files',
-					'desc_protected'   => 'All plugin files appear to be valid.',
-					'desc_unprotected' => 'At least 1 plugin file appears to be modified.',
-					'is_protected'     => true,
-					'is_critical'      => true,
-					'is_applicable'    => true,
-				],
-			]
-		);
-
-		$rows = $builder->build();
-
-		$this->assertSame( [ 'plugin_files' ], \array_column( $rows[ 'scans' ] ?? [], 'key' ) );
-	}
-
-	public function test_build_includes_only_theme_files_when_only_theme_scan_is_available() :void {
-		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[
-				[
-					'key'                   => 'plugin_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'plugin-files',
-					'availability_strategy' => 'scan_afs_plugins_enabled',
-					'drill_bucket'          => 'critical',
-				],
-				[
-					'key'                   => 'theme_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'theme-files',
-					'availability_strategy' => 'scan_afs_themes_enabled',
-					'drill_bucket'          => 'critical',
-				],
-			],
-			[
-				'scan_afs_plugins_enabled' => false,
-				'scan_afs_themes_enabled'  => true,
-			],
-			[
-				'theme-files' => [
-					'title'            => 'Theme Files',
-					'desc_protected'   => 'All theme files appear to be valid.',
-					'desc_unprotected' => 'At least 1 theme file appears to be modified.',
-					'is_protected'     => true,
-					'is_critical'      => true,
-					'is_applicable'    => true,
-				],
-			]
-		);
-
-		$rows = $builder->build();
-
-		$this->assertSame( [ 'theme_files' ], \array_column( $rows[ 'scans' ] ?? [], 'key' ) );
-	}
-
-	public function test_build_includes_plugin_and_theme_files_when_both_scans_are_available() :void {
-		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[
-				[
-					'key'                   => 'plugin_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'plugin-files',
-					'availability_strategy' => 'scan_afs_plugins_enabled',
-					'drill_bucket'          => 'critical',
-				],
-				[
-					'key'                   => 'theme_files',
-					'zone'                  => 'scans',
-					'component_class'       => 'theme-files',
-					'availability_strategy' => 'scan_afs_themes_enabled',
-					'drill_bucket'          => 'critical',
-				],
-			],
-			[
-				'scan_afs_plugins_enabled' => true,
-				'scan_afs_themes_enabled'  => true,
-			],
-			[
-				'plugin-files' => [
-					'title'            => 'Plugin Files',
-					'desc_protected'   => 'All plugin files appear to be valid.',
-					'desc_unprotected' => 'At least 1 plugin file appears to be modified.',
-					'is_protected'     => true,
-					'is_critical'      => true,
-					'is_applicable'    => true,
-				],
-				'theme-files' => [
-					'title'            => 'Theme Files',
-					'desc_protected'   => 'All theme files appear to be valid.',
-					'desc_unprotected' => 'At least 1 theme file appears to be modified.',
-					'is_protected'     => true,
-					'is_critical'      => true,
-					'is_applicable'    => true,
-				],
-			]
-		);
-
-		$rows = $builder->build();
-
-		$this->assertSame( [ 'plugin_files', 'theme_files' ], \array_column( $rows[ 'scans' ] ?? [], 'key' ) );
-	}
-
-	public function test_build_keeps_healthy_scan_rows_in_their_owned_bucket() :void {
-		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[
-				[
-					'key'                   => 'vulnerable_assets',
-					'zone'                  => 'scans',
-					'component_class'       => 'scan-results-wpv',
-					'availability_strategy' => 'enabled',
-					'drill_bucket'          => 'critical',
-				],
-			],
-			[
-				'enabled' => true,
-			],
-			[
-				'scan-results-wpv' => [
-					'title'            => 'Known Vulnerabilities',
-					'desc_protected'   => 'Previous scans did not detect any vulnerable assets.',
-					'desc_unprotected' => 'Vulnerable assets require review.',
-					'is_protected'     => true,
-					'is_critical'      => false,
-					'is_applicable'    => true,
-				],
-			]
-		);
-
-		$rows = $builder->build();
-
-		$this->assertSame( 'critical', $rows[ 'scans' ][ 0 ][ 'drill_bucket' ] ?? '' );
-		$this->assertSame( 'good', $rows[ 'scans' ][ 0 ][ 'status' ] ?? '' );
+		$this->assertSame( [ true, false, false ], \array_column( $rows[ 'maintenance' ], 'is_ignored' ) );
 	}
 
 	public function test_build_appends_security_check_rows_to_scan_assessment() :void {
 		$builder = new ActionsQueueLandingAssessmentBuilderTestDouble(
-			[],
-			[],
-			[],
+			[ $this->scanRow( 'malware', 'clean' ) ],
 			[],
 			[
 				[
@@ -300,59 +117,57 @@ class ActionsQueueLandingAssessmentBuilderTest extends BaseUnitTest {
 					'status'            => 'good',
 					'status_label'      => 'Good',
 					'status_icon_class' => 'bi bi-patch-check-fill',
+					'is_ignored'        => false,
+					'is_waiting'        => false,
 				],
 			]
 		);
 
-		$rows = $builder->build();
+		$scanRows = $builder->build()[ 'scans' ];
 
-		$scanRows = $rows[ 'scans' ];
-		$this->assertSame( [ 'hidden_plugins' ], \array_column( $scanRows, 'key' ) );
-		$this->assertSame( 'critical', $scanRows[ 0 ][ 'drill_bucket' ] );
-		$this->assertSame( 'good', $scanRows[ 0 ][ 'status' ] );
+		$this->assertSame( [ 'malware', 'hidden_plugins' ], \array_column( $scanRows, 'key' ) );
+		$this->assertSame( 'critical', $scanRows[ 1 ][ 'drill_bucket' ] );
+		$this->assertSame( 'good', $scanRows[ 1 ][ 'status' ] );
+	}
+
+	private function scanRow( string $key, string $state, string $text = '', string $severity = '' ) :array {
+		return [
+			'key'      => $key,
+			'zone'     => 'scans',
+			'label'    => $key,
+			'text'     => $text,
+			'count'    => $state === 'needs_attention' ? 1 : 0,
+			'severity' => $severity !== '' ? $severity : ( $state === 'needs_attention' ? 'critical' : 'good' ),
+			'state'    => $state,
+			'href'     => '',
+			'action'   => '',
+			'target'   => '',
+		];
 	}
 }
 
 class ActionsQueueLandingAssessmentBuilderTestDouble extends ActionsQueueLandingAssessmentBuilder {
 
-	private array $definitions;
-	private array $availableStrategies;
-	private array $components;
+	private array $scanRows;
 	private array $maintenanceStates;
 	private array $securityCheckRows;
 
-	public function __construct(
-		array $definitions,
-		array $availableStrategies,
-		array $components,
-		array $maintenanceStates = [],
-		array $securityCheckRows = []
-	) {
-		$this->definitions = $definitions;
-		$this->availableStrategies = $availableStrategies;
-		$this->components = $components;
+	public function __construct( array $scanRows, array $maintenanceStates = [], array $securityCheckRows = [] ) {
+		$this->scanRows = $scanRows;
 		$this->maintenanceStates = $maintenanceStates;
 		$this->securityCheckRows = $securityCheckRows;
 	}
 
-	protected function getDefinitions() :array {
-		return $this->definitions;
-	}
-
-	protected function isAvailableForStrategy( string $strategy ) :bool {
-		return (bool)( $this->availableStrategies[ $strategy ] ?? false );
-	}
-
-	protected function buildAssessmentComponent( string $componentClass ) :array {
-		return $this->components[ $componentClass ];
+	protected function buildScanState() :array {
+		return [ 'rows' => $this->scanRows ];
 	}
 
 	protected function buildSecurityCheckRows() :array {
 		return $this->securityCheckRows;
 	}
 
-	protected function buildMaintenanceIssueStateProvider() :UnitTestMaintenanceIssueStateProvider {
-		return new UnitTestMaintenanceIssueStateProvider(
+	protected function buildMaintenanceStates() :array {
+		return ( new UnitTestMaintenanceIssueStateProvider(
 			\array_map(
 				static fn( array $state, string $key ) :array => \array_merge(
 					[
@@ -378,6 +193,6 @@ class ActionsQueueLandingAssessmentBuilderTestDouble extends ActionsQueueLanding
 				$this->maintenanceStates,
 				\array_keys( $this->maintenanceStates )
 			)
-		);
+		) )->buildStates();
 	}
 }

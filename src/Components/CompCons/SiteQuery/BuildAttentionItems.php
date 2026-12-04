@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 	MaintenanceIssueStateProvider
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ActionsQueueSecurityCheckSource;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -52,6 +53,8 @@ use FernleafSystems\Wordpress\Services\Services;
  */
 class BuildAttentionItems {
 
+	use PluginControllerConsumer;
+
 	private const KEY_SORT = [
 		'malware',
 		'vulnerable_assets',
@@ -62,8 +65,11 @@ class BuildAttentionItems {
 		'file_locker_unlocked',
 		'abandoned',
 		'hidden_plugins',
+		'scans_blocked',
 		'report_email',
+		'configuration',
 		'default_admin_user',
+		'admin_two_factor',
 		'wp_updates',
 		'wp_plugins_updates',
 		'wp_themes_updates',
@@ -79,11 +85,17 @@ class BuildAttentionItems {
 	 * @return AttentionQuery
 	 */
 	public function build() :array {
-		$scanItems = $this->sortItems( \array_merge(
-			$this->buildScanItems(),
-			$this->buildSecurityCheckItems()
-		) );
-		$maintenanceItems = $this->buildMaintenanceItems();
+		if ( $this->isSiteQueryCurrent() ) {
+			$scanItems = $this->sortItems( \array_merge(
+				$this->buildScanItems(),
+				$this->buildSecurityCheckItems()
+			) );
+			$maintenanceItems = $this->buildMaintenanceItems();
+		}
+		else {
+			$scanItems = [];
+			$maintenanceItems = [];
+		}
 		$items = $this->sortItems( \array_merge( $scanItems, $maintenanceItems ) );
 
 		return [
@@ -94,6 +106,27 @@ class BuildAttentionItems {
 				'scans'       => $this->buildGroup( 'scans', $scanItems ),
 				'maintenance' => $this->buildGroup( 'maintenance', $maintenanceItems ),
 			],
+		];
+	}
+
+	/**
+	 * How many of these items need attention, as every counter of them splits it: critical issues, and everything
+	 * else, which are to-dos.
+	 * @param list<AttentionItem> $items
+	 * @return array{critical:int,todo:int}
+	 */
+	public static function countsOf( array $items ) :array {
+		$critical = 0;
+		$total = 0;
+		foreach ( $items as $item ) {
+			$total += $item[ 'count' ];
+			if ( $item[ 'severity' ] === 'critical' ) {
+				$critical += $item[ 'count' ];
+			}
+		}
+		return [
+			'critical' => $critical,
+			'todo'     => $total - $critical,
 		];
 	}
 
@@ -136,10 +169,20 @@ class BuildAttentionItems {
 	}
 
 	/**
+	 * Whether the SiteQueryCon running is this version's. During an in-place upgrade, a request that loaded an
+	 * earlier version's can go on to build this list from the new files. The items are worked out from what only this
+	 * version has, there and elsewhere, so that request gets an empty list instead. The earlier SiteQueryCon keeps it
+	 * for that request only, and the next request works it out in full.
+	 */
+	protected function isSiteQueryCurrent() :bool {
+		return \method_exists( self::con()->comps->site_query, 'maintenanceStates' );
+	}
+
+	/**
 	 * @return ActionsQueueScanState
 	 */
 	protected function buildScanState() :array {
-		return ( new ActionsQueueScanStateBuilder() )->build();
+		return self::con()->comps->site_query->scanState();
 	}
 
 	/**
@@ -167,7 +210,7 @@ class BuildAttentionItems {
 					'supports_sub_items' => $state[ 'supports_sub_items' ],
 				];
 			},
-			\array_values( ( new MaintenanceIssueStateProvider() )->buildStates() )
+			\array_values( self::con()->comps->site_query->maintenanceStates() )
 		) ) ) );
 	}
 

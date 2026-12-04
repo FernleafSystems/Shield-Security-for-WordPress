@@ -26,8 +26,6 @@
     "./assets/js/components/general/SilentCaptcha.js",
     "./assets/js/components/general/TrafficLiveLogs.js",
     "./assets/js/plugin-silentcaptcha.js",
-    "./assets/js/components/general/PluginOnboarding.js",
-    "./assets/js/plugin-onboarding.js",
     "./assets/js/components/ui/ShieldA11y.js",
     "./assets/js/components/tables/ActivityLogMetaPopover.js",
     "./assets/js/components/tables/ShieldTableBase.js",

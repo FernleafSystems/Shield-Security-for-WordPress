@@ -6,7 +6,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	ActionData,
 	Constants
 };
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\MerlinAction;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Merlin\Steps\ApplySecurityProfile;
+use FernleafSystems\Wordpress\Plugin\Shield\Profiles\ProtectionLevelPicker;
 
 class PageConfigureLanding extends PageDrillDownLandingBase {
 
@@ -24,7 +27,7 @@ class PageConfigureLanding extends PageDrillDownLandingBase {
 	}
 
 	protected function getLandingIcon() :string {
-		return 'gear';
+		return PluginNavs::modeIcon( PluginNavs::MODE_CONFIGURE );
 	}
 
 	protected function getLandingMode() :string {
@@ -49,7 +52,8 @@ class PageConfigureLanding extends PageDrillDownLandingBase {
 				],
 				'configure_focus_request_json'    => $this->buildRequestedConfigureFocusRequestJson(),
 				'configure_tabs'                  => $this->buildConfigureTabs(),
-				'configure_current_tab'           => $this->getValidRequestedConfigureZoneKey() ?: 'search',
+				'configure_current_tab'           => $this->getRequestedConfigureTab(),
+				'protection_level'                => $this->buildProtectionLevelPicker(),
 			]
 		);
 	}
@@ -65,7 +69,33 @@ class PageConfigureLanding extends PageDrillDownLandingBase {
 			'search_tab'          => __( 'Search', 'wp-simple-firewall' ),
 			'tabs_label'          => __( 'Configure', 'wp-simple-firewall' ),
 			'search_loading'      => __( 'Searching Configure...', 'wp-simple-firewall' ),
+			'protection_level'    => __( 'Protection level', 'wp-simple-firewall' ),
+			'protection_level_intro' => __( 'A level sets many options at once. Nothing changes until you apply it.', 'wp-simple-firewall' ),
 		];
+	}
+
+	/**
+	 * A goal asked for opens on its tab; otherwise the Protection level tab when that's asked for, or Search.
+	 */
+	private function getRequestedConfigureTab() :string {
+		$goal = $this->getValidRequestedConfigureZoneKey();
+		if ( $goal !== '' ) {
+			return $goal;
+		}
+		return sanitize_key( $this->getTextInputFromActionData( 'tab' ) ) === 'protection_level' ? 'protection_level' : 'search';
+	}
+
+	/**
+	 * The setup guide's own picker, with nothing chosen: Configure shows the site as it is. A level applied here is
+	 * the setup guide's step done too, and Configure opens again on this tab so everything shows the new settings.
+	 */
+	protected function buildProtectionLevelPicker() :array {
+		$picker = ( new ProtectionLevelPicker() )->build( ProtectionLevelPicker::PLACE_CONFIGURE );
+		$picker[ 'vars' ][ 'step_slug' ] = ApplySecurityProfile::SLUG;
+		$picker[ 'form_data' ] = [
+			'protection-levels-action' => ActionData::BuildJson( MerlinAction::class ),
+		];
+		return $picker;
 	}
 
 	protected function getOperatorRootStep() :array {

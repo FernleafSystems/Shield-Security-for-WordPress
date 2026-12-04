@@ -61,8 +61,6 @@ class PageOperatorModeLanding extends BaseRender {
 		'block_xml',
 	];
 
-	private ?array $attentionQueryCache = null;
-
 	protected function getRenderData() :array {
 		$queueCard = $this->buildActionsQueueCardData();
 		$dashboardActivityChartData = $this->buildDashboardActivityChartData();
@@ -76,16 +74,17 @@ class PageOperatorModeLanding extends BaseRender {
 				'dashboard_activity_charts_heading' => __( 'Last 7 days', 'wp-simple-firewall' ),
 				'dashboard_activity_charts_link'    => __( 'Open charts', 'wp-simple-firewall' ),
 				'dashboard_activity_charts_href'    => self::con()->plugin_urls->reportsHome( PluginNavs::SUBNAV_REPORTS_CHARTS ),
+				'dashboard_activity_charts_empty'   => __( 'No activity yet. Blocks and logins will be counted here as they happen.', 'wp-simple-firewall' ),
 				'dashboard_recent_events'           => $dashboardRecentEvents,
 				'dashboard_recent_events_heading'   => __( 'Recent events', 'wp-simple-firewall' ),
 				/* translators: %s: number of times the event happened this week */
 				'dashboard_recent_events_week_label' => __( '%s this week', 'wp-simple-firewall' ),
 				'dashboard_recent_events_link'      => __( 'Open activity log', 'wp-simple-firewall' ),
 				'dashboard_recent_events_href'      => self::con()->plugin_urls->adminTopNav( PluginNavs::NAV_ACTIVITY, PluginNavs::SUBNAV_LOGS ),
-				'dashboard_recent_events_unrecorded_label' => __( 'Not seen yet:', 'wp-simple-firewall' ),
+				'dashboard_recent_events_empty'     => __( 'Nothing to show yet. Security events will be listed here as they happen.', 'wp-simple-firewall' ),
 				'dashboard_launchpad_heading'       => __( 'Launchpad', 'wp-simple-firewall' ),
 				'dashboard_strip'                   => $queueCard[ 'dashboard_strip' ],
-				'launchpad'                         => $this->buildLaunchpadTopItems(),
+				'launchpad'                         => $queueCard[ 'launchpad' ],
 				'destination_cards'                 => $this->buildDestinationCards(),
 				'dashboard_task_guide'              => [ 'launcher' => $dashboardTaskGuideLauncher ],
 				'live_monitor'                      => $this->buildLiveMonitorVars(),
@@ -122,8 +121,8 @@ class PageOperatorModeLanding extends BaseRender {
 				$series = $seriesByKey[ $eventKey ];
 				$value = \array_sum( $series[ 'data' ] );
 				$change = $value - ( $previous[ $eventKey ] ?? 0 );
-				/* translators: %1$s: activity total, %2$s: activity label */
 				$accessibleLabel = \sprintf(
+					/* translators: %1$s: activity total, %2$s: activity label */
 					__( '%1$s %2$s in the last 7 days. View trend.', 'wp-simple-firewall' ),
 					$value,
 					$series[ 'label' ]
@@ -191,40 +190,10 @@ class PageOperatorModeLanding extends BaseRender {
 	}
 
 	/**
-	 * The most pressing queue groups, listed without links: the Launchpad has one way into the
-	 * Actions Queue, which lists every group with its own action.
-	 * @return array{items:list<array{label:string,count:int,severity:string}>,more:int,more_label:string,queue_href:string,queue_label:string,heading:string}
-	 */
-	private function buildLaunchpadTopItems() :array {
-		$items = \array_values( \array_filter(
-			$this->getAttentionQuery()[ 'items' ],
-			static fn( array $item ) :bool => $item[ 'count' ] > 0
-		) );
-		$top = \array_map(
-			static fn( array $item ) :array => [
-				'label'    => $item[ 'label' ],
-				'count'    => $item[ 'count' ],
-				'severity' => $item[ 'severity' ] === 'critical' ? 'critical' : 'warning',
-			],
-			\array_slice( $items, 0, 3 )
-		);
-
-		return [
-			'items'       => $top,
-			'more'        => \max( 0, \count( $items ) - \count( $top ) ),
-			/* translators: %s: number of further queue groups */
-			'more_label'  => __( 'and %s more', 'wp-simple-firewall' ),
-			'queue_href'  => self::con()->plugin_urls->actionsQueueScans(),
-			'queue_label' => __( 'Open Actions Queue', 'wp-simple-firewall' ),
-			'heading'     => __( 'Needs attention', 'wp-simple-firewall' ),
-		];
-	}
-
-	/**
 	 * @return ActionsQueueCardData
 	 */
 	protected function buildActionsQueueCardData() :array {
-		return ( new ActionsQueueCardDataBuilder() )->build( $this->getAttentionQuery() );
+		return ( new ActionsQueueCardDataBuilder() )->build( $this->buildAttentionQuery() );
 	}
 
 	/**
@@ -234,21 +203,18 @@ class PageOperatorModeLanding extends BaseRender {
 		return [
 			$this->buildDestinationCard(
 				PluginNavs::MODE_INVESTIGATE,
-				'search',
 				__( 'Investigate Site', 'wp-simple-firewall' ),
 				__( 'Users, activity, assets and IPs.', 'wp-simple-firewall' ),
 				__( 'Open Investigation', 'wp-simple-firewall' )
 			),
 			$this->buildDestinationCard(
 				PluginNavs::MODE_CONFIGURE,
-				'sliders',
 				__( 'Configure', 'wp-simple-firewall' ),
 				__( 'Set coverage and protection.', 'wp-simple-firewall' ),
 				__( 'Open Configure', 'wp-simple-firewall' )
 			),
 			$this->buildDestinationCard(
 				PluginNavs::MODE_REPORTS,
-				'bar-chart-line',
 				__( 'Reports', 'wp-simple-firewall' ),
 				__( 'Review security reports and trends.', 'wp-simple-firewall' ),
 				__( 'Open Reports', 'wp-simple-firewall' )
@@ -261,7 +227,6 @@ class PageOperatorModeLanding extends BaseRender {
 	 */
 	private function buildDestinationCard(
 		string $mode,
-		string $icon,
 		string $title,
 		string $description,
 		string $cta
@@ -270,7 +235,7 @@ class PageOperatorModeLanding extends BaseRender {
 			'mode'             => $mode,
 			'sidebar_label'    => PluginNavs::modeLabel( $mode ),
 			'href'             => $this->modeHref( $mode ),
-			'icon_class'       => self::con()->svgs->iconClass( $icon ),
+			'icon_class'       => self::con()->svgs->iconClass( PluginNavs::modeIcon( $mode ) ),
 			'accent'           => $mode,
 			'title'            => $title,
 			'description'      => $description,
@@ -301,14 +266,6 @@ class PageOperatorModeLanding extends BaseRender {
 	private function modeHref( string $mode ) :string {
 		$entry = PluginNavs::defaultEntryForMode( $mode );
 		return self::con()->plugin_urls->adminTopNav( $entry[ 'nav' ], $entry[ 'subnav' ] );
-	}
-
-	private function getAttentionQuery() :array {
-		if ( $this->attentionQueryCache === null ) {
-			$this->attentionQueryCache = $this->buildAttentionQuery();
-		}
-
-		return $this->attentionQueryCache;
 	}
 
 	protected function buildAttentionQuery() :array {

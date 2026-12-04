@@ -8,46 +8,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retri
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
-/**
- * @phpstan-type AdminBarExactScanCounts array{
- *   malware:int,
- *   wp_files:int,
- *   plugin_files:int,
- *   theme_files:int,
- *   abandoned:int,
- *   vulnerable_assets:int
- * }
- * @phpstan-type AdminBarExactScanSummary array{
- *   counts:AdminBarExactScanCounts,
- *   total:int,
- *   is_capped:false
- * }
- * @phpstan-type AdminBarBoundedScanSummary array{
- *   counts:array{},
- *   total:int,
- *   is_capped:bool
- * }
- * @phpstan-type AdminBarScanSummary AdminBarExactScanSummary|AdminBarBoundedScanSummary
- * @phpstan-type AdminBarScanSummaryShape array{
- *   counts:array<string,int>,
- *   total:int,
- *   is_capped:bool
- * }
- */
 class Counts {
 
 	use PluginControllerConsumer;
-
-	private const ADMIN_BAR_EXACT_COUNT_KEYS = [
-		'malware_files',
-		'wp_files',
-		'plugin_files',
-		'theme_files',
-		'abandoned',
-		'assets_vulnerable',
-	];
-
-	private const ADMIN_BAR_BOUNDED_LIMIT = 100;
 
 	private array $counts = [];
 
@@ -59,22 +22,14 @@ class Counts {
 		$this->context = $context;
 	}
 
-	public function all() :array {
-		\array_map( fn( string $type ) => $this->getCount( $type ), [
-			'malware_files',
-			'abandoned',
-			'plugin_files',
-			'theme_files',
-			'assets_vulnerable',
-			'wp_files',
-		] );
-		return $this->counts;
-	}
-
 	public function countMalware() :int {
 		return $this->getCount( 'malware_files' );
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Abandoned
+	 * results are counted per asset, with countDistinctAbandonedAssets().
+	 */
 	public function countAbandoned() :int {
 		return $this->getCount( 'abandoned' );
 	}
@@ -95,39 +50,6 @@ class Counts {
 		return $this->getCount( 'wp_files' );
 	}
 
-	/**
-	 * @return AdminBarScanSummary
-	 */
-	public function adminBarScanSummary( bool $forceExact = false ) :array {
-		if ( $forceExact || $this->hasWarmAdminBarExactCounts() ) {
-			$counts = $this->adminBarExactCounts();
-
-			return [
-				'counts'    => $counts,
-				'total'     => (int)\array_sum( $counts ),
-				'is_capped' => false,
-			];
-		}
-
-		$count = $this->adminBarBoundedActiveProblemCount( self::ADMIN_BAR_BOUNDED_LIMIT );
-
-		return [
-			'counts'    => [],
-			'total'     => \min( $count, self::ADMIN_BAR_BOUNDED_LIMIT - 1 ),
-			'is_capped' => $count >= self::ADMIN_BAR_BOUNDED_LIMIT,
-		];
-	}
-
-	private function hasWarmAdminBarExactCounts() :bool {
-		foreach ( self::ADMIN_BAR_EXACT_COUNT_KEYS as $key ) {
-			if ( !\array_key_exists( $key, $this->counts ) ) {
-				return false;
-			}
-		}
-
-		return true;
-	}
-
 	public function countDistinctVulnerableAssets() :int {
 		return $this->countDistinctItemIdsForScanMeta(
 			self::con()->comps->scans->WPV()->getSlug(),
@@ -142,17 +64,33 @@ class Counts {
 		);
 	}
 
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade. Its admin bar
+	 * shows no scan count until the next page load, which uses the Actions Queue's scan findings.
+	 * @return array{counts:array{},total:int,is_capped:bool}
+	 */
+	public function adminBarScanSummary( bool $forceExact = false ) :array {
+		return [
+			'counts'    => [],
+			'total'     => 0,
+			'is_capped' => false,
+		];
+	}
+
+	/**
+	 * @deprecated 22.5.0 For code from an earlier version still running during an in-place upgrade.
+	 */
 	public function countDistinctVulnerabilityReviewAssets() :int {
 		$cacheKey = 'count_distinct_vulnerability_review_assets';
 		if ( !isset( $this->counts[ $cacheKey ] ) ) {
 			$this->counts[ $cacheKey ] = $this->countDistinctItemIdsAcrossScanMetaFilters( [
 				[
 					'scan_slug' => self::con()->comps->scans->WPV()->getSlug(),
-					'meta_key'  => 'is_vulnerable',
+					'meta_key'  => 'is_vulnerable', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- A column of Shield's own scan result meta table, not a WordPress meta query.
 				],
 				[
 					'scan_slug' => self::con()->comps->scans->APC()->getSlug(),
-					'meta_key'  => 'is_abandoned',
+					'meta_key'  => 'is_abandoned', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- A column of Shield's own scan result meta table, not a WordPress meta query.
 				],
 			] );
 		}
@@ -194,65 +132,12 @@ class Counts {
 					break;
 
 				default:
-					die( __( 'Unsupported result type.', 'wp-simple-firewall' ) );
+					die( esc_html__( 'Unsupported result type.', 'wp-simple-firewall' ) );
 			}
 			$this->counts[ $resultType ] = $resultsCount->count( $this->context );
 		}
 
 		return $this->counts[ $resultType ];
-	}
-
-	/**
-	 * @return AdminBarExactScanCounts
-	 */
-	private function adminBarExactCounts() :array {
-		return [
-			'malware'           => $this->countMalware(),
-			'wp_files'          => $this->countWPFiles(),
-			'plugin_files'      => $this->countPluginFiles(),
-			'theme_files'       => $this->countThemeFiles(),
-			'abandoned'         => $this->countAbandoned(),
-			'vulnerable_assets' => $this->countVulnerableAssets(),
-		];
-	}
-
-	private function adminBarBoundedActiveProblemCount( int $limit ) :int {
-		$cacheKey = 'admin_bar_bounded_active_problem_count_'.$limit;
-		if ( !isset( $this->counts[ $cacheKey ] ) ) {
-			$scanWheres = [];
-			foreach ( self::con()->comps->scans->getAllScanCons() as $scanCon ) {
-				if ( !$scanCon->isEnabled() ) {
-					continue;
-				}
-
-				$scanWheres[] = '('.\implode( ' AND ', $this->getLatestScanWheresBuilder()->forContext( $scanCon->getSlug(), $this->context ) ).')';
-			}
-
-			$this->counts[ $cacheKey ] = empty( $scanWheres )
-				? 0
-				: $this->countBoundedActiveProblemRows( $scanWheres, $limit );
-		}
-
-		return (int)$this->counts[ $cacheKey ];
-	}
-
-	/**
-	 * @param list<string> $scanWheres
-	 */
-	private function countBoundedActiveProblemRows( array $scanWheres, int $limit ) :int {
-		$dbCon = self::con()->db_con;
-
-		return (int)Services::WpDb()->getVar( \sprintf(
-			"SELECT COUNT(*) FROM (
-				SELECT `ri`.`id`
-				FROM `%s` AS `ri`
-				WHERE (%s)
-				LIMIT %d
-			) AS `bounded_scan_results`",
-			$dbCon->scan_result_items->getTable(),
-			\implode( ' OR ', $scanWheres ),
-			\max( 1, $limit )
-		) );
 	}
 
 	/**

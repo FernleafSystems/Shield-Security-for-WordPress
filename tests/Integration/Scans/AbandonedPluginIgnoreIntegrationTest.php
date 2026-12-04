@@ -120,7 +120,6 @@ class AbandonedPluginIgnoreIntegrationTest extends ShieldIntegrationTestCase {
 		$apc = self::con()->comps->scans->APC();
 		$apc->resetResultsMemoization();
 		$this->assertSame( $expected, $apc->getResultsForDisplay()->countItems() );
-		$this->assertSame( $expected, ( new Counts() )->countAbandoned() );
 		$this->assertSame( $expected, ( new Counts() )->countDistinctAbandonedAssets() );
 	}
 

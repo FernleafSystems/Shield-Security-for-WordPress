@@ -35,8 +35,9 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			'service_request' => new UnitTestRequest( [], '127.0.0.1', self::NOW ),
 		] );
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
-		Functions\when( 'esc_html' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES, 'UTF-8' ) );
-		Functions\when( 'esc_attr' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES, 'UTF-8' ) );
+		// Like WordPress, these leave existing entities alone rather than encoding them again.
+		Functions\when( 'esc_html' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES, 'UTF-8', false ) );
+		Functions\when( 'esc_attr' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES, 'UTF-8', false ) );
 		Functions\when( 'wp_date' )->alias( static fn( string $format, int $timestamp ) :string => \gmdate( $format, $timestamp ) );
 	}
 
@@ -300,6 +301,26 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertNotSame( $presented[ 'next_check' ], $knownEligibility[ 'next_check' ] );
 	}
 
+	public function test_unanswered_notification_is_explained_differently_when_the_wait_ran_out() :void {
+		$presenter = new ObservationPresenter();
+		$notSent = $presenter->present( SyncObservation::create(
+			self::NOW,
+			SyncObservation::PHASE_NOTIFICATION,
+			SyncObservation::RESULT_NO_HTTP_RESPONSE,
+			SyncObservation::VERIFICATION_NOT_APPLICABLE
+		) );
+		$waitRanOut = $presenter->present( SyncObservation::create(
+			self::NOW,
+			SyncObservation::PHASE_NOTIFICATION,
+			SyncObservation::RESULT_NO_HTTP_RESPONSE,
+			SyncObservation::VERIFICATION_NOT_APPLICABLE,
+			[ 'error_category' => SyncObservation::ERROR_TIMEOUT ]
+		) );
+
+		$this->assertNotSame( '', $waitRanOut[ 'explanation' ] );
+		$this->assertNotSame( $notSent[ 'explanation' ], $waitRanOut[ 'explanation' ] );
+	}
+
 	public function test_remote_export_exception_has_distinct_bounded_guidance_and_manual_message() :void {
 		$presenter = new ObservationPresenter();
 		$remoteExport = SyncObservation::create(
@@ -401,11 +422,8 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			'actions',
 			'profile',
 			'queue_status',
-			'queue_status_key',
 			'rid',
 			'status',
-			'status_key',
-			'sync_state',
 			'sync_status',
 			'updated_at',
 			'url',
@@ -429,7 +447,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] as $removedKey ) {
 			$this->assertArrayNotHasKey( $removedKey, $row );
 		}
-		$this->assertSame( SiteSyncStatusBuilder::STATE_WORKING, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_WORKING, $row );
 		$this->assertSame( 'https://contract.example.com', $row[ 'url' ] );
 		$this->assertStringContainsString( 'https://contract.example.com', $row[ 'url_display' ] );
 		$this->assertStringContainsString( 'data-import-export-site-import-id="secret-import-id"', $row[ 'url_display' ] );
@@ -440,6 +458,23 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertStringNotContainsString( 'secret-import-id', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-shield-sync-details-trigger="1"', $row[ 'sync_status' ] );
 		$this->assertStringContainsString( 'secret-import-id', $row[ 'sync_status' ] );
+	}
+
+	public function test_sync_details_popover_keeps_stored_error_text_escaped() :void {
+		$markup = '<img src=x onerror=alert(1)>';
+		$rows = ( new BuildImportExportSitesTableData() )->exportBuildTableRowsFromRawRecords( [
+			$this->record( [
+				'id'              => 7,
+				'queue_status'    => SitesDB::QUEUE_QUEUED,
+				'last_ping_error' => $markup,
+			] ),
+		] );
+
+		$this->assertSame( 1, \preg_match( '#data-shield-sync-details="([^"]*)"#', $rows[ 0 ][ 'sync_status' ], $matches ) );
+		// The browser decodes the attribute once, and the popover inserts the result as HTML.
+		$popoverHtml = \html_entity_decode( $matches[ 1 ], \ENT_QUOTES, 'UTF-8' );
+		$this->assertStringNotContainsString( $markup, $popoverHtml );
+		$this->assertStringContainsString( \htmlspecialchars( $markup, \ENT_QUOTES, 'UTF-8' ), $popoverHtml );
 	}
 
 	public function test_problem_table_row_includes_repair_action() :void {
@@ -456,7 +491,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 		$row = $rows[ 0 ];
 
-		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_PROBLEM, $row );
 		$this->assertStringContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-rid="123"', $row[ 'actions' ] );
@@ -474,7 +509,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] );
 		$row = $rows[ 0 ];
 
-		$this->assertSame( $expectedState, $row[ 'sync_state' ] );
+		$this->assertRowSyncState( $expectedState, $row );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		if ( $expectRepairAction ) {
 			$this->assertStringContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
@@ -489,32 +524,36 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( [
 			'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
-			'status_key'       => [ SitesDB::STATUS_ACTIVE ],
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_PENDING_INVITE ],
 		], $builder->exportValidateSearchPanes( [
 			'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM, 'bad-state', [ 'nested-bad-state' ] ],
-			'status_key'       => [ SitesDB::STATUS_ACTIVE, 'bad-status', [ 'nested-bad-status' ] ],
 			'queue_status_key' => [ SitesDB::QUEUE_QUEUED, SitesDB::QUEUE_PENDING_INVITE, 'bad-queue', [ 'nested-bad-queue' ] ],
 			'unknown'          => [ 'anything' ],
 		] ) );
 	}
 
-	public function test_search_panes_build_state_registration_and_queue_wheres() :void {
+	public function test_search_panes_build_a_condition_for_each_filter_with_a_valid_selection() :void {
 		$builder = new BuildImportExportSitesTableData();
 		$builder->table_data = [
 			'searchPanes' => [
 				'sync_state'       => [ SiteSyncStatusBuilder::STATE_PROBLEM ],
-				'status_key'       => [ SitesDB::STATUS_ACTIVE ],
-				'queue_status_key' => [ SitesDB::QUEUE_QUEUED ],
+				'queue_status_key' => [ SitesDB::QUEUE_QUEUED, 'bad-queue' ],
+				'unknown'          => [ 'anything' ],
 			],
 		];
 
 		$wheres = $builder->exportBuildWheresFromSearchParams();
 
-		$this->assertCount( 3, $wheres );
+		$this->assertCount( 2, $wheres );
 		$this->assertStringContainsString( '`status`=', $wheres[ 0 ] );
-		$this->assertStringContainsString( '`status`=', $wheres[ 1 ] );
-		$this->assertStringContainsString( '`queue_status`=', $wheres[ 2 ] );
+		$this->assertSame( "`queue_status` IN ('".SitesDB::QUEUE_QUEUED."')", $wheres[ 1 ] );
+	}
+
+	/**
+	 * The row's sync state is carried on its sync status cell.
+	 */
+	private function assertRowSyncState( string $expectedState, array $row ) :void {
+		$this->assertStringContainsString( 'data-shield-sync-state="'.$expectedState.'"', $row[ 'sync_status' ] );
 	}
 
 	private function builder() :SiteSyncStatusBuilder {

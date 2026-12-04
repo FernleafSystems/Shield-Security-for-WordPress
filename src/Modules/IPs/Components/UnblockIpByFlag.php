@@ -27,14 +27,9 @@ class UnblockIpByFlag {
 			$content = $FS->getFileContent( $path );
 			if ( !empty( $content ) ) {
 				foreach ( \array_map( '\trim', \explode( "\n", $content ) ) as $ip ) {
-					if ( Services::IP()->isValidIp( $ip ) ) {
-						foreach ( ( new IpRuleStatus( $ip ) )->getRulesForBlock() as $record ) {
-							$removed = ( new DeleteRule() )->byRecord( $record );
-							if ( $removed ) {
-								$IPs[] = $ip;
-								self::con()->comps->events->fireEvent( 'ip_unblock_flag', [ 'audit_params' => [ 'ip' => $ip ] ] );
-							}
-						}
+					if ( Services::IP()->isValidIp( $ip ) && ( new DeleteRule() )->unblock( new IpRuleStatus( $ip ) ) ) {
+						$IPs[] = $ip;
+						self::con()->comps->events->fireEvent( 'ip_unblock_flag', [ 'audit_params' => [ 'ip' => $ip ] ] );
 					}
 				}
 			}

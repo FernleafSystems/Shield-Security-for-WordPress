@@ -12,6 +12,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\Plugin\Lib;
 
 use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\StaticToolDefinitions;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SelectSearchData;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
@@ -19,11 +20,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerI
 
 class SelectSearchDataToolsTest extends BaseUnitTest {
 
+	private object $pluginUrls;
+
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->alias(
 			fn( string $text ) :string => $text
 		);
+		$this->pluginUrls = $this->installControllerStubs();
 	}
 
 	protected function tearDown() :void {
@@ -31,41 +35,40 @@ class SelectSearchDataToolsTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_tools_search_uses_canonical_tool_routes() :void {
-		$pluginUrls = $this->installControllerStubs();
-
-		$searchData = new SelectSearchData();
-		$method = new \ReflectionMethod( $searchData, 'getToolsSearch' );
-		$method->setAccessible( true );
-		$groups = $method->invoke( $searchData );
-
-		$this->assertCount( 1, $groups );
-
-		$childrenById = [];
-		foreach ( $groups[ 0 ][ 'children' ] as $child ) {
-			$childrenById[ $child[ 'id' ] ] = $child;
+	public function test_every_searchable_page_links_to_its_own_page() :void {
+		$destinations = [];
+		foreach ( ( new SelectSearchData() )->pageDestinations() as $destination ) {
+			$destinations[ $destination[ 'id' ] ] = $destination;
 		}
 
-		$definitionsById = [];
-		foreach ( StaticToolDefinitions::forSearch() as $definition ) {
-			$definitionsById[ $definition[ 'id' ] ] = $definition;
-		}
-
-		$this->assertSame( \array_keys( $definitionsById ), \array_keys( $childrenById ) );
-
-		foreach ( $definitionsById as $toolId => $definition ) {
-			$this->assertArrayHasKey( $toolId, $definitionsById );
-			$this->assertArrayHasKey( $toolId, $childrenById );
-			// Guided Setup opens the setup guide rather than the old wizard.
+		$definitions = StaticToolDefinitions::forSearch();
+		$this->assertSame(
+			\array_map( fn( array $definition ) :string => 'page:'.$definition[ 'id' ], $definitions ),
+			\array_keys( $destinations )
+		);
+		foreach ( $definitions as $definition ) {
+			$destination = $destinations[ 'page:'.$definition[ 'id' ] ];
+			$this->assertSame( 'page', $destination[ 'kind' ] );
+			$this->assertNull( $destination[ 'configure' ] );
+			// The setup guide opens over Configure; every other page is its own.
 			$this->assertSame(
-				$toolId === 'tool_guidedsetup'
-					? $pluginUrls->setupGuide()
-					: $pluginUrls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
-				$childrenById[ $toolId ][ 'link' ][ 'href' ] ?? ''
+				$definition[ 'id' ] === 'tool_guidedsetup'
+					? $this->pluginUrls->setupGuide()
+					: $this->pluginUrls->adminTopNav( $definition[ 'nav' ], $definition[ 'subnav' ] ),
+				$destination[ 'link' ][ 'href' ]
 			);
-			$this->assertSame( (string)$definition[ 'search_tokens' ], $childrenById[ $toolId ][ 'tokens' ] ?? '' );
-			$this->assertSame( 'icon-'.$definition[ 'icon' ].'.svg', $childrenById[ $toolId ][ 'icon' ] ?? '' );
-			$this->assertNotSame( '', \trim( (string)( $childrenById[ $toolId ][ 'text' ] ?? '' ) ) );
+			$this->assertFalse( $destination[ 'link' ][ 'is_external' ] );
+		}
+	}
+
+	public function test_configure_search_finds_only_the_pages_listed_under_configure() :void {
+		$ids = \array_column( ( new SelectSearchData() )->pageDestinations( PluginNavs::MODE_CONFIGURE ), 'id' );
+
+		foreach ( [ 'page:tool_loginhide', 'page:tool_whitelabel', 'page:tool_lockdown', 'page:tool_rules_manage', 'page:tool_importexport' ] as $id ) {
+			$this->assertContains( $id, $ids );
+		}
+		foreach ( [ 'page:tool_activity_log', 'page:tool_ip_manager', 'page:tool_scan_run' ] as $id ) {
+			$this->assertNotContains( $id, $ids );
 		}
 	}
 
@@ -75,11 +78,6 @@ class SelectSearchDataToolsTest extends BaseUnitTest {
 		$controller->labels = (object)[
 			'Name' => 'Shield Security',
 		];
-		$controller->svgs = new class {
-			public function iconClass( string $slug ) :string {
-				return 'icon-'.$slug;
-			}
-		};
 		$pluginUrls = new class {
 			public function adminTopNav( string $nav, string $subnav = '' ) :string {
 				return '/admin/'.$nav.'/'.$subnav;
@@ -90,9 +88,7 @@ class SelectSearchDataToolsTest extends BaseUnitTest {
 			}
 		};
 		$controller->plugin_urls = $pluginUrls;
-
 		PluginControllerInstaller::install( $controller );
-
 		return $pluginUrls;
 	}
 }

@@ -14,6 +14,13 @@ class PwnedPasswords extends Base {
 		return __( 'Prevent use of Pwned Passwords.', 'wp-simple-firewall' );
 	}
 
+	public function attentionGuidance() :array {
+		return [
+			'action' => __( 'Refuse passwords known to have leaked', 'wp-simple-firewall' ),
+			'why'    => __( 'Passwords that have appeared in data breaches are the first ones attackers try. With this on, people can\'t choose a password that\'s known to have leaked.', 'wp-simple-firewall' ),
+		];
+	}
+
 	protected function configItem() :string {
 		return 'pass_prevent_pwned';
 	}
@@ -33,9 +40,9 @@ class PwnedPasswords extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
-			// Names policies being off as the cause, but stays on this setting: the warning on the
-			// policies switch itself is said once, by the Password Policies component.
+			// With policies off this only names them as the cause: raising it is said once, by the Password Policies
+			// component. With them on, this setting being off or weak is Important.
+			$status[ 'level' ] = $policiesOn ? EnumEnabledStatus::OKAY : EnumEnabledStatus::OFF;
 			if ( $policiesOn ) {
 				$exp = __( 'Users are allowed to re-use compromised passwords.', 'wp-simple-firewall' );
 			}

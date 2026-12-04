@@ -40,19 +40,9 @@ class AssetsCustomizer {
 	}
 
 	protected function run() {
-		add_filter( 'shield/custom_enqueue_assets', fn( $assets ) => $this->buildCustomEnqueueAssets( $assets ) );
-
 		add_filter( 'shield/custom_localisations', function ( $locals, $hook = '', $handles = [] ) {
 			return $this->buildCustomLocalisations( $locals, $hook, $handles );
 		}, 10, 3 );
-	}
-
-	private function buildCustomEnqueueAssets( $assets ) :array {
-		$assets = $this->normalizeStringList( $assets );
-		if ( $this->isPluginOnboardingRequired() && !\in_array( 'plugin_onboarding', $assets, true ) ) {
-			$assets[] = 'plugin_onboarding';
-		}
-		return $assets;
 	}
 
 	private function buildCustomLocalisations( $locals, $hook = '', $handles = [] ) :array {
@@ -78,6 +68,7 @@ class AssetsCustomizer {
 						'strings' => [
 							'are_you_sure'         => __( 'Are you sure?', 'wp-simple-firewall' ),
 							'absolutely_sure'      => __( 'Are you absolutely sure?', 'wp-simple-firewall' ),
+							'back'                 => __( 'Back', 'wp-simple-firewall' ),
 							'cancel'               => __( 'Cancel', 'wp-simple-firewall' ),
 							'close'                => __( 'Close', 'wp-simple-firewall' ),
 							'confirm'              => __( 'Confirm', 'wp-simple-firewall' ),
@@ -317,20 +308,6 @@ class AssetsCustomizer {
 					],
 				],
 			],
-			'merlin'           => [
-				'key'      => 'merlin',
-				'required' => PluginNavs::IsNavs( PluginNavs::NAV_WIZARD, PluginNavs::SUBNAV_WIZARD_WELCOME ),
-				'handles'  => [
-					'main',
-				],
-				'data'     => fn() => [
-					'ajax' => [
-						'action' => ActionData::Build( Actions\MerlinAction::class )
-					],
-					'vars' => [
-					]
-				],
-			],
 			'misc_hooks'       => [
 				'key'      => 'misc_hooks',
 				'required' => true,
@@ -477,6 +454,12 @@ class AssetsCustomizer {
 								'remove_selected_sites_confirm' => __( 'Remove selected sites from managed client sites? This affects this master site\'s authorization and records only; it does not change remote client configuration.', 'wp-simple-firewall' ),
 								'repair_site_confirm'          => __( 'Use this if this site is stuck failing to sync or has not updated after several tries. Shield will try again now.', 'wp-simple-firewall' ),
 								'retry_invitation_label'       => __( 'Retry invitation', 'wp-simple-firewall' ),
+								'select_all_label'             => __( 'Select all', 'wp-simple-firewall' ),
+								'deselect_all_label'           => __( 'Deselect all', 'wp-simple-firewall' ),
+								'filter_all'                   => __( 'All', 'wp-simple-firewall' ),
+								'filter_sync_label'            => __( 'Current Sync', 'wp-simple-firewall' ),
+								'filter_queue_label'           => __( 'Queue', 'wp-simple-firewall' ),
+								'filter_queue_any'             => __( 'Queue: any', 'wp-simple-firewall' ),
 							],
 							'vars' => [
 								'datatables_init' => ( new ForImportExportSites() )->buildRaw(),
@@ -552,24 +535,6 @@ class AssetsCustomizer {
 						'flags' => [
 							'can_run' => $run,
 						],
-					];
-				},
-			],
-			'plugin_onboarding' => [
-				'key'      => 'plugin_onboarding',
-				'required' => $this->isPluginOnboardingRequired(),
-				'handles'  => [
-					'plugin_onboarding',
-				],
-				'data'    => function () {
-					$tourManager = new TourManager();
-					return [
-						'ajax' => [
-							'finished' => ActionData::Build( Actions\PluginMarkTourFinished::class ),
-						],
-						'vars' => [
-							'tour' => $tourManager->getTour(),
-						]
 					];
 				},
 			],
@@ -683,10 +648,6 @@ class AssetsCustomizer {
 				 || ( self::con()->comps->opts_lookup->ipSource() === 'AUTO_DETECT_IP' && $since > \DAY_IN_SECONDS )
 				 || ( Services::WpUsers()->isUserAdmin() && !empty( $req->query( 'shield_check_ip_source' ) ) )
 		);
-	}
-
-	private function isPluginOnboardingRequired() :bool {
-		return ( ( new TourManager() )->getTour()[ 'is_available' ] ?? false ) === true;
 	}
 
 	/**

@@ -24,7 +24,7 @@ class CommentSpamBlockHuman extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::GOOD;
 		}
 		else {
-			$status[ 'level' ] = EnumEnabledStatus::BAD;
+			$status[ 'level' ] = EnumEnabledStatus::OFF;
 			$status[ 'exp' ][] = $this->explanationFixedBy(
 				__( "There is no protection against WP Comment SPAM posted by humans.", 'wp-simple-firewall' ),
 				'enable_comments_human_spam_filter'
@@ -32,9 +32,5 @@ class CommentSpamBlockHuman extends Base {
 		}
 
 		return $status;
-	}
-
-	protected function configureTreatsBadStatusAsWarning() :bool {
-		return true;
 	}
 }

@@ -1,43 +1,77 @@
-<div class="shield-dashboard-widget" data-shield-status="{{ vars.shield_status }}">
-	<div class="shield-dashboard-widget__card is-{{ vars.shield_status }}">
-		<div class="shield-dashboard-widget__accent"></div>
-		<div class="shield-dashboard-widget__body">
-			<div class="shield-dashboard-widget__header">
-				<div class="shield-dashboard-widget__orb" aria-hidden="true">
-					<span class="shield-dashboard-widget__status-mark"></span>
-				</div>
-				<div class="shield-dashboard-widget__copy">
-					<div class="shield-dashboard-widget__eyebrow status-{{ vars.shield_status }}">{{ strings.status_label }}</div>
-					<p class="shield-dashboard-widget__subtitle">{{ strings.subtitle }}</p>
-				</div>
-				{% if flags.show_issue_count and flags.has_items %}
-					<span class="shield-dashboard-widget__count is-{{ vars.shield_status }}">{{ vars.issue_count }}</span>
-				{% endif %}
-			</div>
-
-			{% if flags.show_issue_details and vars.rows is not empty %}
-				<div class="shield-dashboard-widget__list" aria-label="{{ strings.status_label }}">
-					{% for row in vars.rows %}
-						<div class="shield-dashboard-widget__row is-{{ row.severity }}">
-							<span class="shield-dashboard-widget__row-icon" aria-hidden="true"></span>
-							<span class="shield-dashboard-widget__row-label">{{ row.label }}</span>
-							<span class="shield-dashboard-widget__row-count is-{{ row.severity }}">{{ row.count }}</span>
-						</div>
-					{% endfor %}
-				</div>
-			{% elseif not flags.has_items %}
-				<div class="shield-dashboard-widget__all-clear">
-					<span class="shield-dashboard-widget__all-clear-icon" aria-hidden="true"></span>
-					<span>{{ strings.all_clear_message }}</span>
-				</div>
-			{% endif %}
-
-			<div class="shield-dashboard-widget__footer">
-				<a href="{{ hrefs.cta }}" class="shield-dashboard-widget__cta">
-					{{ strings.cta }}
-					<span class="shield-dashboard-widget__cta-arrow" aria-hidden="true"></span>
+{% set icon_template = '/wpadmin/components/widget/dashboard_widget_icon.twig' %}
+{% if vars.pointer is not null %}
+	{#
+		Without Security Admin access, a pointer only: whether anything is waiting for the Security Admin, with no
+		counts, names or warning colours, and the way into Shield, which asks for the PIN.
+	#}
+	{% set pointer = vars.pointer %}
+	<div class="shield-dashboard-widget" data-shield-status="pointer">
+		<div class="shield-dashboard-widget__pointer">
+			<span class="shield-dashboard-widget__tile" aria-hidden="true">
+				{% include icon_template with { icon: 'shield-lock' } only %}
+			</span>
+			<div class="shield-dashboard-widget__copy">
+				<p class="shield-dashboard-widget__title">{{ pointer.title }}</p>
+				<p class="shield-dashboard-widget__summary">{{ pointer.summary }}</p>
+				<a class="shield-dashboard-widget__link" href="{{ pointer.href }}">
+					{{ pointer.link_label }} {% include icon_template with { icon: 'arrow-right' } only %}
 				</a>
 			</div>
 		</div>
 	</div>
-</div>
+{% else %}
+	{# Shield's dashboard's Launchpad card, compact: the same headline, items and boxes, from the same data. #}
+	{% set overall = vars.card.dashboard_strip.overall %}
+	{% set launchpad = vars.card.launchpad %}
+	<div class="shield-dashboard-widget" data-shield-status="{{ overall.status }}">
+		<section class="shield-dashboard-widget__card" aria-label="{{ overall.accessible_label }}">
+			<div class="shield-dashboard-widget__overall">
+				<span class="shield-dashboard-widget__tile" aria-hidden="true">
+					{% include icon_template with { icon: overall.icon } only %}
+				</span>
+				<div class="shield-dashboard-widget__copy">
+					<p class="shield-dashboard-widget__title">{{ overall.title }}</p>
+					<p class="shield-dashboard-widget__summary">{{ overall.summary }}</p>
+					{% if overall.ignored_text is not empty %}
+						<a class="shield-dashboard-widget__ignored" href="{{ overall.ignored_href }}">
+							{% include icon_template with { icon: 'eye-slash-fill' } only %}{{ overall.ignored_text }}
+						</a>
+					{% endif %}
+					{% if launchpad.items is not empty %}
+						<ul class="shield-dashboard-widget__items" aria-label="{{ launchpad.heading }}">
+							{% for item in launchpad.items %}
+								<li class="status-{{ item.severity }}">
+									<span class="shield-dashboard-widget__dot" aria-hidden="true"></span>
+									{{ item.label }} <span class="shield-dashboard-widget__count">{{ item.count }}</span>
+								</li>
+							{% endfor %}
+							{% if launchpad.more > 0 %}
+								<li class="shield-dashboard-widget__more">{{ launchpad.more_label|format( launchpad.more ) }}</li>
+							{% endif %}
+						</ul>
+						<a class="shield-dashboard-widget__cta" href="{{ launchpad.queue_href }}">
+							{{ launchpad.queue_label }} {% include icon_template with { icon: 'arrow-right' } only %}
+						</a>
+					{% endif %}
+				</div>
+			</div>
+			<div class="shield-dashboard-widget__summaries">
+				{% for summary in vars.card.dashboard_strip.summaries %}
+					<a class="shield-dashboard-widget__summary-box status-{{ summary.status }}" href="{{ summary.href }}"
+					   aria-label="{{ summary.accessible_label }}">
+						<span class="shield-dashboard-widget__summary-label">{{ summary.label }}</span>
+						<span class="shield-dashboard-widget__summary-value">
+							{{ summary.value }} {% include icon_template with { icon: 'arrow-right' } only %}
+						</span>
+						<span class="shield-dashboard-widget__summary-text">{{ summary.summary }}</span>
+						{% if summary.ignored_text is not empty %}
+							<span class="shield-dashboard-widget__summary-ignored">
+								{% include icon_template with { icon: 'eye-slash-fill' } only %}{{ summary.ignored_text }}
+							</span>
+						{% endif %}
+					</a>
+				{% endfor %}
+			</div>
+		</section>
+	</div>
+{% endif %}

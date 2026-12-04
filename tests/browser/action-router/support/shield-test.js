@@ -64,15 +64,9 @@ async function loginAndWriteStorageState( browser, lane ) {
 	await context.close();
 }
 
-async function clearIntroJsLayers( page ) {
+async function clearOverlayLayers( page ) {
 	await page.evaluate( () => {
 		const selectors = [
-			'.introjs-overlay',
-			'.introjs-helperLayer',
-			'.introjs-tooltipReferenceLayer',
-			'.introjs-disableInteraction',
-			'.introjs-tooltip',
-			'.introjs-hints',
 			'.modal-backdrop',
 			'.modal.show',
 		];
@@ -93,8 +87,6 @@ async function dismissBlockingDialogs( page ) {
 	const closeButtons = [
 		'.modal.show .btn-close',
 		'.modal.show [data-bs-dismiss="modal"]',
-		'.introjs-skipbutton',
-		'.introjs-donebutton',
 	];
 
 	for ( const selector of closeButtons ) {
@@ -107,7 +99,6 @@ async function dismissBlockingDialogs( page ) {
 
 	const hasOverlay = (
 		( await page.$( '.modal.show' ) ) ||
-		( await page.$( '.introjs-overlay' ) ) ||
 		( await page.$( '.modal-backdrop' ) )
 	) !== null;
 	if ( hasOverlay ) {
@@ -115,7 +106,7 @@ async function dismissBlockingDialogs( page ) {
 		await page.waitForTimeout( 250 );
 	}
 
-	await clearIntroJsLayers( page );
+	await clearOverlayLayers( page );
 }
 
 async function loginIfNeeded( page ) {
@@ -243,16 +234,23 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 			renderScanProgressFixture: ( state ) => runFixture( 'scan-progress', 'render', [ state ] ),
 			async withActionsQueueFixture( scenario, runScenario ) {
 				let seeded = false;
+				let result;
+				let leftoverPaths = [];
 				try {
 					const contract = await runFixture( 'actions-queue', 'seed', [ scenario ] );
 					seeded = true;
-					return await runScenario( contract );
+					result = await runScenario( contract );
 				}
 				finally {
 					if ( seeded ) {
-						await runFixture( 'actions-queue', 'cleanup' );
+						leftoverPaths = ( await runFixture( 'actions-queue', 'cleanup' ) ).leftover_paths;
 					}
 				}
+				// Only reached when the scenario passed, so a leftover never hides the scenario's own failure.
+				if ( leftoverPaths.length > 0 ) {
+					throw new Error( `Actions Queue fixture cleanup couldn't remove: ${leftoverPaths.join( ', ' )}` );
+				}
+				return result;
 			},
 			async inspectDashboardDefaultsFixture() {
 				return runFixture( 'dashboard-defaults', 'inspect' );
@@ -265,6 +263,22 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 			},
 			async prepareDashboardMaintenanceWarningFixture() {
 				return runFixture( 'dashboard-defaults', 'prepare-maintenance-warning' );
+			},
+			/**
+			 * One offence recorded just now, so the dashboard has an activity stat to show.
+			 */
+			async withDashboardActivityFixture( runScenario ) {
+				let seeded = false;
+				try {
+					const contract = await runFixture( 'dashboard-activity', 'seed' );
+					seeded = true;
+					return await runScenario( contract );
+				}
+				finally {
+					if ( seeded ) {
+						await runFixture( 'dashboard-activity', 'cleanup' );
+					}
+				}
 			},
 			async withDashboardDefaultsFixture( runScenario ) {
 				let seeded = false;
@@ -427,16 +441,16 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					}
 				}
 			},
-			async withMerlinWelcomeFixture( runScenario ) {
+			async withUnlicensedFixture( runScenario ) {
 				let seeded = false;
 				try {
-					const contract = await runFixture( 'merlin-welcome', 'seed' );
+					const contract = await runFixture( 'unlicensed', 'seed' );
 					seeded = true;
 					return await runScenario( contract );
 				}
 				finally {
 					if ( seeded ) {
-						await runFixture( 'merlin-welcome', 'cleanup' );
+						await runFixture( 'unlicensed', 'cleanup' );
 					}
 				}
 			},
@@ -553,16 +567,20 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					}
 				}
 			},
-			async withSetupGuideDismissedFixture( runScenario ) {
+			/**
+			 * @param {'dismissed'|'first_run'|'protection_level'} scenario the guide closed for good, untouched on a site
+			 *   installed just now, or as it is with the settings a protection level sets kept aside to be put back
+			 */
+			async withSetupGuideStateFixture( scenario, runScenario ) {
 				let seeded = false;
 				try {
-					const contract = await runFixture( 'setup-guide-dismissed', 'seed' );
+					const contract = await runFixture( 'setup-guide-state', 'seed', [ scenario ] );
 					seeded = true;
 					return await runScenario( contract );
 				}
 				finally {
 					if ( seeded ) {
-						await runFixture( 'setup-guide-dismissed', 'cleanup' );
+						await runFixture( 'setup-guide-state', 'cleanup' );
 					}
 				}
 			},

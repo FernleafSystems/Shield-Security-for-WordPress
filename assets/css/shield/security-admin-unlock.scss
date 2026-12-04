@@ -44,6 +44,19 @@
 	border-color: #b32d2e;
 }
 
+.shield-secadmin-unlock__caps-lock {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin: 10px 0 0;
+	color: #996800;
+	font-weight: 600;
+
+	&[hidden] {
+		display: none;
+	}
+}
+
 .shield-secadmin-unlock__message:empty {
 	margin: 0;
 }

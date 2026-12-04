@@ -6,7 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRend
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 
 /**
- * Draws one wizard step from its own template. What is particular to a step comes from the step
+ * Draws one setup step from its own template. What is particular to a step comes from the step
  * (Merlin\Steps\Base::render()), so each step's text lives with the step; the few labels and links every page
  * shares come from the renderer's common data.
  */
@@ -23,7 +23,7 @@ class MerlinStep extends BaseRender {
 
 		$slug = $this->action_data[ 'vars' ][ 'step_slug' ] ?? null;
 		if ( !\preg_match( '#^[a-z0-9_]+$#', (string)$slug ) ) {
-			throw new ActionException( __( 'Invalid Step Slug', 'wp-simple-firewall' ) );
+			throw new ActionException( __( 'Invalid Step Slug', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Shown only through the action router's render(), which escapes exception messages when printing.
 		}
 	}
 

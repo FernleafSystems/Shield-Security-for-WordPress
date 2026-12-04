@@ -59,9 +59,22 @@ class BotSignalsRecord {
 	}
 
 	/**
+	 * The address's signals, as load() gives them, stored.
 	 * @throws \Exception
 	 */
 	public function retrieve() :BotSignalRecord {
+		$r = $this->load();
+		if ( !$this->store( $r ) ) {
+			throw new \Exception( 'Failed to store bot signals.' );
+		}
+		return $r;
+	}
+
+	/**
+	 * The address's signals brought up to date with its IP rules and logins, with signals older than a month cleared,
+	 * storing nothing: an address with no record gets a new one that isn't saved. For a screen that only looks.
+	 */
+	public function load() :BotSignalRecord {
 		$thisReq = self::con()->this_req;
 
 		if ( $thisReq->ip === $this->getIP() && !empty( $thisReq->botsignal_record ) ) {
@@ -95,11 +108,10 @@ class BotSignalsRecord {
 				$r->offense_at = $ruleStatus->getRuleForAutoBlock()->last_access_at;
 			}
 
-			/** @var false|IpRuleRecord $blockedRuleRecord */
-			$blockedRuleRecord = \current( $ruleStatus->getRulesForBlock() );
-			if ( !empty( $blockedRuleRecord ) ) {
-				$r->blocked_at = $blockedRuleRecord->blocked_at;
-				$r->unblocked_at = $blockedRuleRecord->unblocked_at;
+			$blockRule = $this->blockRuleForTimes( $ruleStatus );
+			if ( $blockRule !== null ) {
+				$r->blocked_at = $blockRule->blocked_at;
+				$r->unblocked_at = $blockRule->unblocked_at;
 			}
 		}
 
@@ -126,11 +138,28 @@ class BotSignalsRecord {
 			}
 		}
 
-		if ( !$this->store( $r ) ) {
-			throw new \Exception( 'Failed to store bot signals.' );
+		return $r;
+	}
+
+	/**
+	 * The block rule whose times the signals carry: while a block is in force, the rule that decides it; once it's
+	 * lifted, the block rule lifted most recently, auto-block or CrowdSec (a manual block is deleted when it's lifted).
+	 */
+	private function blockRuleForTimes( IpRuleStatus $ruleStatus ) :?IpRuleRecord {
+		// During an in-place update, a request may still hold the outgoing release's IpRuleStatus, without this method.
+		// @phpstan-ignore function.alreadyNarrowedType
+		$deciding = \method_exists( $ruleStatus, 'getRuleForBlock' ) ? $ruleStatus->getRuleForBlock() : null;
+		if ( $deciding !== null ) {
+			return $deciding;
 		}
 
-		return $r;
+		$lifted = null;
+		foreach ( $ruleStatus->getRulesForBlock() as $rule ) {
+			if ( $rule->unblocked_at > $rule->blocked_at && ( $lifted === null || $rule->unblocked_at > $lifted->unblocked_at ) ) {
+				$lifted = $rule;
+			}
+		}
+		return $lifted;
 	}
 
 	/**
@@ -187,7 +216,7 @@ class BotSignalsRecord {
 
 		foreach ( $fields as $field ) {
 			if ( !self::con()->db_con->bot_signals->getTableSchema()->hasColumn( $field ) ) {
-				throw new \LogicException( sprintf( '"%s" is not a valid column on Bot Signals', $field ) );
+				throw new \LogicException( sprintf( '"%s" is not a valid column on Bot Signals', $field ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught by BotEventListener and BaseAutoUnblock, which log it with ErrorLog::write(); never shown.
 			}
 		}
 

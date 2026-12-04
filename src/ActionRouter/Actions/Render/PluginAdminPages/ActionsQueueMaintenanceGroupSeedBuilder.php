@@ -10,7 +10,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
  * @phpstan-import-type CompactSummaryAction from ActionsQueueCompactSummaryRowBuilder
  * @phpstan-import-type CompactSummaryRow from ActionsQueueCompactSummaryRowBuilder
  * @phpstan-import-type MaintenanceExpansionRow from MaintenanceQueueItemDisplayNormalizer
- * @phpstan-import-type MaintenanceItemCta from MaintenanceQueueItemDisplayNormalizer
  * @phpstan-import-type MaintenanceQueueItem from MaintenanceQueueItemDisplayNormalizer
  */
 class ActionsQueueMaintenanceGroupSeedBuilder {
@@ -86,7 +85,9 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 			'narrative'           => $maintenanceItem[ 'description' ],
 			'detail_shell'        => 'maintenance',
 			'icon_class_override' => $maintenanceItem[ 'icon_class' ],
-			'management_link'     => $this->buildManagementLink( $maintenanceItem ),
+			'management_links'    => $this->buildManagementLinks( $maintenanceItem ),
+			// Its plugins or themes are listed one to a row, and all share the to-do's drawer: the heading opens it.
+			'heading_drawer_json' => empty( $this->extractRows( $maintenanceItem ) ) ? '' : $maintenanceItem[ 'drawer_json' ],
 			'attention_items'     => [],
 			'maintenance_rows'    => $maintenanceRows,
 			'summary_row'         => empty( $maintenanceRows )
@@ -116,7 +117,7 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 			'status'           => $this->aggregateStatus( $maintenanceItems ),
 			'narrative'        => $this->buildAggregateNarrative( $groupKey, $itemCount, $isHealthy ),
 			'detail_shell'     => 'maintenance',
-			'management_link'  => [],
+			'management_links' => [],
 			'attention_items'  => [],
 			'maintenance_rows' => $this->projectAggregateRows( $maintenanceItems ),
 			'summary_row'      => [],
@@ -160,12 +161,14 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 		switch ( $groupKey ) {
 			case 'maintenance_system':
 				$pattern = $isHealthy
+					/* translators: %s: number of system items */
 					? _n(
 						'%s system item is currently looking good.',
 						'%s system items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
+					/* translators: %s: number of system items */
 					: _n(
 						'%s system item needs review.',
 						'%s system items need review.',
@@ -176,12 +179,14 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 
 			case 'maintenance_wordpress':
 				$pattern = $isHealthy
+					/* translators: %s: number of WordPress items */
 					? _n(
 						'%s WordPress item is currently looking good.',
 						'%s WordPress items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
+					/* translators: %s: number of WordPress items */
 					: _n(
 						'%s WordPress item needs review.',
 						'%s WordPress items need review.',
@@ -192,15 +197,17 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 
 			default:
 				$pattern = $isHealthy
+					/* translators: %s: number of items */
 					? _n(
-						'%s maintenance item is currently looking good.',
-						'%s maintenance items are currently looking good.',
+						'%s item is currently looking good.',
+						'%s items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
+					/* translators: %s: number of to-do items */
 					: _n(
-						'%s maintenance item needs review.',
-						'%s maintenance items need review.',
+						'%s to-do needs review.',
+						'%s to-dos need review.',
 						$itemCount,
 						'wp-simple-firewall'
 					);
@@ -212,43 +219,23 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 
 	/**
 	 * @phpstan-param MaintenanceQueueItem $maintenanceItem
-	 * @return array{}|GroupManagementLink
+	 * @return list<GroupManagementLink>
 	 */
-	private function buildManagementLink( array $maintenanceItem ) :array {
-		$cta = $this->resolveCta( $maintenanceItem );
+	private function buildManagementLinks( array $maintenanceItem ) :array {
+		$cta = $maintenanceItem[ 'cta' ];
 		if ( empty( $cta ) ) {
 			return [];
 		}
 
 		return [
-			'label'      => $cta[ 'label' ],
-			'href'       => $cta[ 'href' ],
-			'target'     => $cta[ 'target' ],
-			'rel'        => $cta[ 'target' ] === '_blank' ? 'noopener noreferrer' : '',
-			'icon_class' => $cta[ 'target' ] === '_blank' ? 'bi-box-arrow-up-right' : 'bi-arrow-right',
-		];
-	}
-
-	/**
-	 * @phpstan-param MaintenanceQueueItem $maintenanceItem
-	 * @return array{}|array{label:string,href:string,target:string}
-	 */
-	private function resolveCta( array $maintenanceItem ) :array {
-		if ( empty( $maintenanceItem[ 'cta' ] ) ) {
-			return [];
-		}
-
-		$cta = $maintenanceItem[ 'cta' ];
-		$label = \trim( $cta[ 'label' ] );
-		$href = \trim( $cta[ 'href' ] );
-		if ( $label === '' || $href === '' ) {
-			return [];
-		}
-
-		return [
-			'label'  => $label,
-			'href'   => $href,
-			'target' => \trim( (string)( $cta[ 'target' ] ?? '' ) ),
+			[
+				'label'      => $cta[ 'label' ],
+				'href'       => $cta[ 'href' ],
+				'target'     => $cta[ 'target' ],
+				'rel'        => $cta[ 'target' ] === '_blank' ? 'noopener noreferrer' : '',
+				// Shown as a small icon of what it manages, plugins or themes, as the to-do's own icon is.
+				'icon_class' => $maintenanceItem[ 'icon_class' ],
+			],
 		];
 	}
 
@@ -263,6 +250,8 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 	}
 
 	/**
+	 * Each plugin or theme the to-do lists. They open no drawer of their own, as the to-do's drawer says nothing about
+	 * any one of them: the group's heading opens it.
 	 * @phpstan-param MaintenanceQueueItem $maintenanceItem
 	 * @return list<CompactSummaryRow>
 	 */
@@ -295,7 +284,9 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 				$maintenanceItem[ 'description' ],
 				$this->isIgnored( $maintenanceItem ) ? __( 'Currently ignored', 'wp-simple-firewall' ) : '',
 				$this->isIgnored( $maintenanceItem ),
-				$this->buildAggregateRowActions( $maintenanceItem )
+				$this->buildAggregateRowActions( $maintenanceItem ),
+				'',
+				$maintenanceItem[ 'drawer_json' ]
 			),
 			$maintenanceItems
 		) );
@@ -317,7 +308,9 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 			$maintenanceItem[ 'description' ],
 			$this->isIgnored( $maintenanceItem ) ? __( 'Currently ignored', 'wp-simple-firewall' ) : '',
 			$this->isIgnored( $maintenanceItem ),
-			empty( $toggleAction ) ? [] : [ $toggleAction ]
+			empty( $toggleAction ) ? [] : [ $toggleAction ],
+			'',
+			$maintenanceItem[ 'drawer_json' ]
 		);
 	}
 
@@ -339,45 +332,14 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 	}
 
 	/**
+	 * Only what's done to the to-do there and then, Ignore or Stop ignoring. Where it's put right is linked from its
+	 * drawer.
 	 * @phpstan-param MaintenanceQueueItem $maintenanceItem
 	 * @return list<CompactSummaryAction>
 	 */
 	private function buildAggregateRowActions( array $maintenanceItem ) :array {
-		$actions = [];
-		$navigationAction = $this->buildNavigationAction( $maintenanceItem );
-		if ( !empty( $navigationAction ) ) {
-			$actions[] = $navigationAction;
-		}
-
 		$toggleAction = $maintenanceItem[ 'toggle_action' ];
-		if ( !empty( $toggleAction ) ) {
-			$actions[] = $toggleAction;
-		}
-
-		return $actions;
-	}
-
-	/**
-	 * @phpstan-param MaintenanceQueueItem $maintenanceItem
-	 * @return array{}|CompactSummaryAction
-	 */
-	private function buildNavigationAction( array $maintenanceItem ) :array {
-		$cta = $this->resolveCta( $maintenanceItem );
-		if ( empty( $cta ) ) {
-			return [];
-		}
-
-		return [
-			'href'             => $cta[ 'href' ],
-			'is_action'        => false,
-			'label'            => $cta[ 'label' ],
-			'icon'             => $cta[ 'target' ] === '_blank' ? 'bi bi-box-arrow-up-right' : 'bi bi-arrow-right',
-			'tooltip'          => $cta[ 'label' ],
-			'target'           => $cta[ 'target' ],
-			'ajax_action_json' => '',
-			'kind'             => '',
-			'maintenance_key'  => '',
-		];
+		return empty( $toggleAction ) ? [] : [ $toggleAction ];
 	}
 
 	/**
