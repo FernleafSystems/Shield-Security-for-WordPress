@@ -174,12 +174,12 @@ class BotTrack404RuleBehaviorTest extends ShieldIntegrationTestCase {
 		int $expectedOffenseCount,
 		bool $expectedBlock
 	) :void {
-		$this->enablePremiumCapabilities();
+		$this->disablePremiumCapabilities();
 		$this->prepareAnonymous404Request( '/definitely/missing/for-offense.php', $mode );
 		$this->assertSame(
 			$expectedOffenseCount,
 			self::con()->comps->opts_lookup->getBotTrackOffenseCountFor( 'track_404' ),
-			'track_404 mode should map to the expected offense count in premium mode.'
+			'track_404 mode should map to the expected offense count on the free plan.'
 		);
 		$this->assertTrue( \is_404(), 'Request should be a 404 for this scenario.' );
 		$this->assertTrue( $this->evaluateFullRule(), 'Full BotTrack404 rule should match this request.' );
@@ -202,7 +202,7 @@ class BotTrack404RuleBehaviorTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_normal_404_rule_does_not_match_when_tracking_disabled() :void {
-		$this->enablePremiumCapabilities();
+		$this->disablePremiumCapabilities();
 		$this->prepareAnonymous404Request( '/definitely/missing/disabled.php', 'disabled' );
 
 		$this->assertTrue( \is_404(), 'Request should be a 404 for this scenario.' );

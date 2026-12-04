@@ -44,6 +44,10 @@ class ZoneReportComments extends BaseZoneReport {
 		];
 	}
 
+	protected function getItemMetaKey() :string {
+		return 'comment_id';
+	}
+
 	protected function getLinkForLog( LogRecord $log ) :array {
 		$comment = get_comment( $log->meta_data[ 'comment_id' ] );
 		if ( empty( $comment ) ) {

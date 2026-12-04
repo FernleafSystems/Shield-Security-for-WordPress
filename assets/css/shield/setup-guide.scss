@@ -1,6 +1,8 @@
 // Setup guide bar: fixed along the bottom of Shield admin pages, clear of the WordPress admin menu.
 // Follows the approved concept: one clear bar that opens upwards into a fixed-height panel of steps. Opened,
 // the panel takes most of the window and the page behind it is dimmed.
+@use "sass:color";
+
 $setup-guide-line: #dcdcde;
 $setup-guide-soft-line: #eef0f1;
 $setup-guide-muted: #646970;
@@ -193,7 +195,7 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 
 	&:hover,
 	&:focus {
-		background: darken($status-color-good, 6%);
+		background: color.adjust($status-color-good, $lightness: -6%);
 		color: #ffffff;
 	}
 
@@ -220,7 +222,7 @@ $setup-guide-sheet-clearance: calc(var(--wp-admin--admin-bar--height, 32px) + 10
 
 	&:hover,
 	&:focus {
-		color: darken($setup-guide-link, 12%);
+		color: color.adjust($setup-guide-link, $lightness: -12%);
 		text-decoration: underline;
 	}
 

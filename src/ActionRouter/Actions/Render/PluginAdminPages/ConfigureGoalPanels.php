@@ -365,7 +365,6 @@ class ConfigureGoalPanels {
 									[ 'key' => 'track_fakewebcrawler', 'control' => 'slider' ],
 									[ 'key' => 'track_linkcheese', 'control' => 'slider' ],
 									[ 'key' => 'track_invalidscript', 'control' => 'slider' ],
-									[ 'key' => 'track_useragent', 'control' => 'slider' ],
 								],
 							],
 						],

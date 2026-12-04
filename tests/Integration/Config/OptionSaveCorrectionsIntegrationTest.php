@@ -46,6 +46,7 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		'instant_alert_firewall_block',
 		'block_send_email',
 		'allow_backupcodes',
+		'track_404',
 		'display_plugin_badge',
 		'dashboard_display',
 		'enable_upgrade_admin_notice',
@@ -573,6 +574,26 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 'Y', $stored[ 'values' ][ OptsHandler::TYPE_FREE ][ 'allow_backupcodes' ] ?? null );
 		$this->assertArrayNotHasKey(
 			'allow_backupcodes',
+			$stored[ 'values' ][ OptsHandler::TYPE_PRO ] ?? []
+		);
+	}
+
+	public function test_legacy_bot_signal_pro_option_migrates_to_free_during_store_without_pro() :void {
+		$con = $this->requireController();
+		$this->disablePremiumCapabilities();
+
+		$this->replaceStoredOptionBuckets(
+			[ 'track_404' => 'log' ],
+			[ 'track_404' => 'block' ]
+		);
+
+		$con->opts->store();
+		$stored = $this->storedOptionsAll();
+
+		$this->assertSame( 'block', $con->opts->optGet( 'track_404' ) );
+		$this->assertSame( 'block', $stored[ 'values' ][ OptsHandler::TYPE_FREE ][ 'track_404' ] ?? null );
+		$this->assertArrayNotHasKey(
+			'track_404',
 			$stored[ 'values' ][ OptsHandler::TYPE_PRO ] ?? []
 		);
 	}

@@ -9,15 +9,18 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
 	IpRuleStatus,
 	UnblockConfirmation
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\{
+	IsHighReputationIP,
+	IsIpSeenOnSite
+};
 
 /**
  * What an IP address search finds, for the site search and Investigate alike. A whole address gets an answer to "is
  * this IP address blocked?": whether its IP rules block it, so an address inside a blocked range is blocked even with
  * no record of its own, and, as request handling decides it, whether a high reputation lets it in all the same. With
- * it, what decides that (the rule, and the range it covers), the address's offences, and when it has never been seen
- * on the site, that it hasn't. A blocked address also carries the action that unblocks it. Part of an address finds
- * the recorded addresses that contain it.
+ * it, what decides that (the rule, and the range it covers), the address's offences, and when there's no record of it
+ * on the site (IsIpSeenOnSite), that there isn't. A blocked address also carries the action that unblocks it. Part of
+ * an address finds the recorded addresses that contain it.
  *
  * Searching adds no record of the address: its bot signals are loaded, not retrieved, which would store them.
  *
@@ -68,8 +71,8 @@ class IpLookupAnswer {
 			/* translators: %s: number of offences */
 			$details[] = \sprintf( _n( '%s offence', '%s offences', $offences, 'wp-simple-firewall' ), $offences );
 		}
-		if ( !$signals->hasActivity() ) {
-			$details[] = __( 'Never seen on your site', 'wp-simple-firewall' );
+		if ( !( new IsIpSeenOnSite() )->setIP( $ip )->setSignals( $signals )->setRuleStatus( $status )->query() ) {
+			$details[] = __( 'No record on your site', 'wp-simple-firewall' );
 		}
 
 		if ( $isExempt ) {

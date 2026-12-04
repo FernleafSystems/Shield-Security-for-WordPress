@@ -15,7 +15,7 @@ class OptionsCorrections {
 	use PluginControllerConsumer;
 
 	public function run() :void {
-		$this->backupCodesFreeOption();
+		$this->proOptionsNowFree();
 		$this->requestLogging();
 		$this->alerts();
 		$this->comments();
@@ -36,7 +36,7 @@ class OptionsCorrections {
 	 *                                during an in-place upgrade, gives none, and then only version-gated steps are left out.
 	 */
 	public function runUpgradeMigrations( string $previousVersion = '' ) :void {
-		$this->backupCodesFreeOption();
+		$this->proOptionsNowFree();
 		$this->requestLogging();
 		$this->alerts();
 		$this->actionsQueueKinds( $previousVersion );
@@ -361,7 +361,12 @@ class OptionsCorrections {
 		return self::con()->opts->optIs( 'block_send_email', 'Y' );
 	}
 
-	private function backupCodesFreeOption() :void {
+	/**
+	 * A setting that was Pro-only keeps the value chosen on Pro in the Pro set, and the free set holds its default.
+	 * Once everyone has the setting, that value moves to the free set: it applies whatever the license, and it can't
+	 * come back over a value chosen later.
+	 */
+	private function proOptionsNowFree() :void {
 		$con = self::con();
 		$opts = $con->opts;
 		$all = $opts->mod_opts_all;
@@ -369,17 +374,24 @@ class OptionsCorrections {
 		$free = \is_array( $values[ OptsHandler::TYPE_FREE ] ?? null ) ? $values[ OptsHandler::TYPE_FREE ] : [];
 		$pro = \is_array( $values[ OptsHandler::TYPE_PRO ] ?? null ) ? $values[ OptsHandler::TYPE_PRO ] : [];
 
-		if ( !\array_key_exists( 'allow_backupcodes', $pro ) ) {
+		$moved = \array_intersect_key( $pro, \array_flip( [
+			'allow_backupcodes',
+			'track_404',
+			'track_fakewebcrawler',
+			'track_invalidscript',
+			'track_linkcheese',
+			'track_logininvalid',
+		] ) );
+		if ( empty( $moved ) ) {
 			return;
 		}
 
-		$free[ 'allow_backupcodes' ] = $pro[ 'allow_backupcodes' ];
-		unset( $pro[ 'allow_backupcodes' ] );
-
-		$all[ 'values' ][ OptsHandler::TYPE_FREE ] = $free;
-		$all[ 'values' ][ OptsHandler::TYPE_PRO ] = $pro;
+		$all[ 'values' ][ OptsHandler::TYPE_FREE ] = \array_merge( $free, $moved );
+		$all[ 'values' ][ OptsHandler::TYPE_PRO ] = \array_diff_key( $pro, $moved );
 		$opts->mod_opts_all = $all;
-		$opts->optSet( 'allow_backupcodes', $free[ 'allow_backupcodes' ] );
+		foreach ( $moved as $key => $value ) {
+			$opts->optSet( $key, $value );
+		}
 		Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
 	}
 
