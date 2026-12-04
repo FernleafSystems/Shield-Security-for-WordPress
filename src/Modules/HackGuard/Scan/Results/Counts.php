@@ -22,6 +22,21 @@ class Counts {
 		$this->context = $context;
 	}
 
+	/**
+	 * @deprecated 22.5.0 Released versions of the iControlWP plugin call this to export Shield's scan result counts.
+	 */
+	public function all() :array {
+		\array_map( fn( string $type ) => $this->getCount( $type ), [
+			'malware_files',
+			'abandoned',
+			'plugin_files',
+			'theme_files',
+			'assets_vulnerable',
+			'wp_files',
+		] );
+		return $this->counts;
+	}
+
 	public function countMalware() :int {
 		return $this->getCount( 'malware_files' );
 	}

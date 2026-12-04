@@ -144,6 +144,7 @@ class PluginPackager {
 
 			$this->postStraussCleanup->cleanPackageFiles( $targetDir, $this->straussForkRepo );
 			$this->postStraussCleanup->cleanAutoloadFiles( $targetDir );
+			$this->postStraussCleanup->makePrefixedAutoloadSafeForInPlaceUpgrade( $targetDir );
 		}
 		else {
 			$this->log( 'Skipping package dependency build (--skip-package-dependency-build enabled)' );

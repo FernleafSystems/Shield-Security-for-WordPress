@@ -213,7 +213,10 @@
       "FernleafSystems\\Wordpress\\Plugin\\Shield\\Tests\\Integration\\": "tests/Integration/",
       "FernleafSystems\\Wordpress\\Plugin\\Shield\\Tests\\Helpers\\":     "tests/Helpers/",
       "FernleafSystems\\Wordpress\\Plugin\\Shield\\Tests\\Fixtures\\":    "tests/fixtures/"
-    }
+    },
+    "exclude-from-classmap": [
+      "tests/fixtures/prefixed-autoload-upgrade/"
+    ]
   },
   "scripts":           {
     "post-install-cmd":     [
