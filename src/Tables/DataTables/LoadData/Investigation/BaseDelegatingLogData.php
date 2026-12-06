@@ -48,6 +48,14 @@ abstract class BaseDelegatingLogData extends BaseInvestigationData {
 		return $loader->countAll();
 	}
 
+	/**
+	 * The subject wheres are part of both counts, so the filtered count only differs from the total when
+	 * the table's own search or panes add wheres.
+	 */
+	protected function hasActiveFiltersForFilteredCount() :bool {
+		return !empty( \array_filter( $this->buildWheresFromInvestigationSearch() ) );
+	}
+
 	protected function countTotalRecordsFiltered() :int {
 		$loader = $this->getSource()->exportGetRecordsLoader();
 		$loader->wheres = \array_merge( $loader->wheres ?? [], $this->buildWheresFromSearchParams() );
