@@ -25,6 +25,7 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 		$this->requireDb( 'ips' );
 		$this->requireDb( 'ip_rules' );
 		$this->requireDb( 'bot_signals' );
+		$this->requireDb( 'req_logs' );
 		$this->loginAsSecurityAdmin();
 		$this->requireController()->this_req->wp_is_ajax = false;
 	}
@@ -45,6 +46,40 @@ class IpLookupAnswerIntegrationTest extends ShieldIntegrationTestCase {
 		$active = $this->answer( '203.0.113.75' );
 		$this->assertFalse( $active[ 'is_blocked' ] );
 		$this->assertSame( '', $active[ 'detail' ] );
+	}
+
+	/**
+	 * A request CrowdSec blocks is killed before any signal is recorded: its rule's last access records it, as the IP
+	 * Rules table's "Last Seen" shows. An address on the CrowdSec list that has never made a request hasn't been seen.
+	 */
+	public function test_a_crowdsec_blocked_address_that_has_made_a_request_has_been_seen() :void {
+		$now = Services::Request()->ts();
+
+		TestDataFactory::insertCrowdsecBlock( '198.51.100.81', [ 'last_access_at' => 0 ] );
+		$neverSeen = $this->answer( '198.51.100.81' );
+
+		TestDataFactory::insertCrowdsecBlock( '198.51.100.82', [ 'last_access_at' => 0 ] );
+		TestDataFactory::insertBotSignal( '198.51.100.82', [ 'frontpage_at' => $now - 60 ] );
+		$seen = $this->answer( '198.51.100.82' );
+		$this->assertNotSame( $neverSeen[ 'detail' ], $seen[ 'detail' ] );
+
+		TestDataFactory::insertCrowdsecBlock( '198.51.100.83', [ 'last_access_at' => $now - 60 ] );
+		$this->assertSame( $seen[ 'detail' ], $this->answer( '198.51.100.83' )[ 'detail' ] );
+	}
+
+	/**
+	 * Requests the request log holds are the address's own, whether or not they recorded a signal, and outlast its
+	 * signals, which are cleared after a month.
+	 */
+	public function test_an_address_in_the_request_log_has_been_seen_without_a_current_signal() :void {
+		$now = Services::Request()->ts();
+
+		TestDataFactory::insertRequestLog( '203.0.113.86', [ 'path' => '/wp-json/wp/v2/posts' ] );
+		$this->assertSame( '', $this->answer( '203.0.113.86' )[ 'detail' ] );
+
+		TestDataFactory::insertBotSignal( '203.0.113.87', [ 'frontpage_at' => $now - 40*\DAY_IN_SECONDS ] );
+		TestDataFactory::insertRequestLog( '203.0.113.87', [ 'created_at' => $now - 40*\DAY_IN_SECONDS ] );
+		$this->assertSame( '', $this->answer( '203.0.113.87' )[ 'detail' ] );
 	}
 
 	public function test_searching_an_address_adds_no_record_of_it() :void {

@@ -3,7 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results;
 
 /**
- * @deprecated 22.4.6 The admin bar reads the Actions Queue's scan findings, kept with the site's status
+ * @deprecated 22.5.0 The admin bar reads the Actions Queue's scan findings, kept with the site's status
  * (SiteQueryCon::scanState()). Kept, empty, for code from an earlier version still running during an in-place
  * upgrade: it keeps nothing and reports nothing kept, so that code works its counts out as it would without it.
  */

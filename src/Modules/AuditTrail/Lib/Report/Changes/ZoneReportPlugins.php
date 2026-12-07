@@ -20,6 +20,10 @@ class ZoneReportPlugins extends BaseZoneReportPluginsThemes {
 		];
 	}
 
+	protected function getItemMetaKey() :string {
+		return 'plugin';
+	}
+
 	protected function getLinkForLog( LogRecord $log ) :array {
 		return [
 			'href' => Services::WpGeneral()->getAdminUrl_Plugins(),

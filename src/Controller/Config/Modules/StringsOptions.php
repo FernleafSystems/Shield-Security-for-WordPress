@@ -530,7 +530,6 @@ class StringsOptions {
 						__( "404 errors generated for the following file types won't trigger an offense", 'wp-simple-firewall' ),
 						esc_html( \implode( ', ', $con->comps->bot_signals->getAllowableExt404s() ) )
 					),
-					$con->caps->canBotsAdvancedBlocking() ? '' : $this->getNoteForBots()
 				];
 				break;
 			case 'track_linkcheese':
@@ -549,7 +548,6 @@ class StringsOptions {
 					/* translators: %s: default WordPress username, wrapped in HTML markup */
 					sprintf( __( "This includes the WordPress default %s username, if you've removed that account.", 'wp-simple-firewall' ),
 						'<code>admin</code>' ),
-					$con->caps->canBotsAdvancedBlocking() ? '' : $this->getNoteForBots()
 				];
 				break;
 			case 'track_invalidscript':
@@ -566,7 +564,6 @@ class StringsOptions {
 						sprintf( '<ul><li><code>%s</code></li></ul>',
 							\implode( '</code></li><li><code>', \array_map( 'esc_html', $con->comps->bot_signals->getAllowableScripts() ) ) )
 					),
-					$con->caps->canBotsAdvancedBlocking() ? '' : $this->getNoteForBots()
 				];
 				break;
 			case 'track_fakewebcrawler':
@@ -576,18 +573,6 @@ class StringsOptions {
 					__( "Identify a visitor as a Bot when it presents as an official web crawler, but analysis shows it's fake.", 'wp-simple-firewall' ),
 					__( "Many bots pretend to be a Google Bot, or any other branded crawler.", 'wp-simple-firewall' )
 					.'<br/>'.__( "We will immediately know that a particular bot isn't here for anything good.", 'wp-simple-firewall' ),
-					$con->caps->canBotsAdvancedBlocking() ? '' : $this->getNoteForBots(),
-				];
-				break;
-			case 'track_useragent':
-				$name = __( 'Empty User Agents', 'wp-simple-firewall' );
-				$summary = __( 'Detect Requests With Empty User Agents', 'wp-simple-firewall' );
-				$desc = [
-					__( "Identify a bot when the user agent is not provided.", 'wp-simple-firewall' ),
-					sprintf( '%s:<br/><code>%s</code>',
-						__( 'For example, your browser user agent is', 'wp-simple-firewall' ),
-						esc_html( Services::Request()->getUserAgent() ) ),
-					$con->caps->canBotsAdvancedBlocking() ? '' : $this->getNoteForBots(),
 				];
 				break;
 
@@ -1527,10 +1512,5 @@ class StringsOptions {
 			'summary'     => $summary,
 			'description' => $desc,
 		];
-	}
-
-	private function getNoteForBots() :string {
-		return sprintf( '%s: %s', __( 'Note', 'wp-simple-firewall' ),
-			__( "You'll need to upgrade your plan to trigger offenses for these events.", 'wp-simple-firewall' ) );
 	}
 }

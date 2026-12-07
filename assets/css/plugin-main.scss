@@ -4,6 +4,16 @@ $info: #0ea8c7;
 $warning: #edb41d;
 $danger: #c62f3e;
 $code-color: $secondary;
+// Bootstrap's list plus "%", which must come first so it doesn't re-encode the others.
+// Sass writes tints of $primary as rgb(50%, ...), and an unencoded "%" breaks the SVG minifier.
+$escaped-characters: (
+	("%", "%25"),
+	("<", "%3c"),
+	(">", "%3e"),
+	("#", "%23"),
+	("(", "%28"),
+	(")", "%29"),
+);
 @import "~bootstrap/scss/bootstrap";
 @import '~bootstrap-icons/font/bootstrap-icons.css';
 @import '~datatables.net-bs5/css/dataTables.bootstrap5.min.css';

@@ -8,7 +8,7 @@ Requires at least: 5.7
 Requires PHP: 8.2
 Recommended PHP: 8.2
 Tested up to: 7.2
-Stable tag: 22.4.3
+Stable tag: 22.5.2
 Blocks bots and attacks automatically, finds what's wrong with your site, and shows you only what needs your attention.
 
 == Description ==

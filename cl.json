@@ -1,4 +1,93 @@
 {
+  "22.5": {
+    "version":     "22.5",
+    "released_at": 1796300000,
+    "hrefs":       {
+      "release": "https://clk.shldscrty.com/shieldrelease225",
+      "upgrade": "https://clk.shldscrty.com/shieldupgradeguide225"
+    },
+    "title":       "Bot Signals on the Free Version and a Fuller Setup Guide",
+    "description": [
+      "Choose how Shield responds to every bot signal on the free version, from logging it to blocking the IP address straight away.",
+      "The setup guide now covers two-factor login and leaked passwords, and every to-do explains what it checks and how to put it right."
+    ],
+    "items":       [
+      {
+        "type":        "new",
+        "title":       "Bot Signals on the Free Version",
+        "description": [
+          "Choose how Shield responds to every bot signal, including Invalid Usernames, Fake Web Crawler, 404 Detect, Link Cheese and Invalid Script Load: switch it off, log it, count it as an offense, or block the IP address straight away.",
+          "Some of these items were only available on Shield Pro. They are now available for all."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "A Fuller Setup Guide",
+        "description": [
+          "The setup guide now has steps for two-factor login and refusing leaked passwords, and ends with a summary of what each step means for your site."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Dashboard and Actions Queue",
+        "description": [
+          "The dashboard and the WordPress dashboard widget now show the same status, and ignored items no longer count as passing.",
+          "Every to-do opens a panel that explains what it checks and how to put it right.",
+          "Configure's warnings now appear as a to-do, and a to-do tells you when scans have stopped because your site can't connect to itself."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Configure",
+        "description": [
+          "A new Protection level tab, and warnings rated Critical or Important.",
+          "On the free version, Pro-only settings are faded rather than flagged as problems.",
+          "Saving keeps your place on the page, and search finds the right setting first."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "IP Lookup and Two-Factor Login",
+        "description": [
+          "Search and IP lookup tell you plainly whether an IP address is blocked, with an Unblock button beside it.",
+          "The two-factor section of the profile page walks through setup step by step, and a mistyped authenticator code can be retried."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Site-to-Site Sync",
+        "description": [
+          "Filter client sites by sync state, see why a sync ping failed, and settings fetches blocked by a firewall are retried."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Fewer Errors and General Improvements",
+        "description": [
+          "New installs are scanned within minutes.",
+          "SSL certificate warnings appear only in a certificate's last 3 days.",
+          "First-time default settings are no longer recorded as setting changes in the Activity Log.",
+          "Deleting Shield's data on deactivation now removes everything it stored.",
+          "Plus other smaller fixes and quality-of-life improvements."
+        ]
+      }
+    ],
+    "patches":     [
+      {
+        "version":     "2",
+        "released_at": 1796400000,
+        "items":       [
+          {
+            "type":        "fixed",
+            "title":       "Errors When Updating Through iControlWP",
+            "description": [
+              "Fixed PHP errors that could appear when Shield is updated and reactivated through the iControlWP dashboard."
+            ]
+          }
+        ]
+      }
+    ]
+  },
   "22.4": {
     "version":     "22.4",
     "released_at": 1795433000,

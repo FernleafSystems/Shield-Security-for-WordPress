@@ -35,7 +35,7 @@ class BotTrackRemainingActionsTest extends ShieldIntegrationTestCase {
 		$this->requestSnapshot = $this->snapshotCurrentRequestState();
 		$this->permalinkSnapshot = \get_option( 'permalink_structure' );
 		\update_option( 'permalink_structure', '' );
-		$this->enablePremiumCapabilities();
+		$this->disablePremiumCapabilities();
 	}
 
 	public function tear_down() {
@@ -44,6 +44,19 @@ class BotTrackRemainingActionsTest extends ShieldIntegrationTestCase {
 		$this->restoreSelectedOptions( $this->optionSnapshot );
 		\wp_set_current_user( 0 );
 		parent::tear_down();
+	}
+
+	public function test_free_plan_can_choose_every_response_for_every_bot_signal() :void {
+		$opts = $this->requireController()->opts;
+		$signals = self::con()->cfg->configuration->optsForSection( 'section_bot_behaviours' );
+		$this->assertNotEmpty( $signals );
+
+		foreach ( $signals as $key => $def ) {
+			$this->assertTrue( $opts->optHasAccess( $key ), $key );
+			foreach ( $def[ 'value_options' ] as $choice ) {
+				$this->assertTrue( $opts->optValueHasAccess( $key, $choice[ 'value_key' ] ), $key.': '.$choice[ 'value_key' ] );
+			}
+		}
 	}
 
 	#[\PHPUnit\Framework\Attributes\DataProvider( 'botTrackModeProvider' )]

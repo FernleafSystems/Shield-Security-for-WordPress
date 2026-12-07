@@ -70,6 +70,15 @@ class PluginNavs {
 	public const NAV_ZONE_COMPONENTS = 'zone_components';
 	public const SUBNAV_INDEX = 'index'; /* special case used only to indicate pick first in subnav list, for now */
 	public const SUBNAV_LOGS = 'logs';
+	/**
+	 * @deprecated 22.5.0 The wizard is gone and nothing routes to it. Kept for code from an earlier version still
+	 * running during an in-place upgrade: its asset customizer reads them on every page load.
+	 */
+	public const NAV_WIZARD = 'merlin';
+	/**
+	 * @deprecated 22.5.0 As NAV_WIZARD.
+	 */
+	public const SUBNAV_WIZARD_WELCOME = 'welcome';
 
 	public static function GetNav() :string {
 		return sanitize_key( (string)Services::Request()->query( self::FIELD_NAV ) );

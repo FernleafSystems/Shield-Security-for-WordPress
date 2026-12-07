@@ -1346,6 +1346,7 @@
             "bot_actions",
             "module_ips"
         ],
+        "cap": "bots_advanced_blocking",
         "default": "transgression-single",
         "type": "select",
         "value_options": [
@@ -1384,6 +1385,7 @@
             "bot_actions",
             "module_ips"
         ],
+        "cap": "bots_advanced_blocking",
         "default": "log",
         "type": "select",
         "value_options": [
@@ -1422,7 +1424,7 @@
             "bot_actions",
             "module_ips"
         ],
-        "premium": true,
+        "cap": "bots_advanced_blocking",
         "default": "log",
         "type": "select",
         "value_options": [
@@ -1436,18 +1438,15 @@
             },
             {
                 "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
+                "text": "Increment Offense Counter"
             },
             {
                 "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
+                "text": "Double-Increment Offense Counter"
             },
             {
                 "value_key": "block",
-                "text": "Immediate IP Block",
-                "premium": true
+                "text": "Immediate IP Block"
             }
         ],
         "link_info": "https://clk.shldscrty.com/fn",
@@ -1464,7 +1463,7 @@
             "bot_actions",
             "module_ips"
         ],
-        "premium": true,
+        "cap": "bots_advanced_blocking",
         "default": "log",
         "type": "select",
         "value_options": [
@@ -1478,18 +1477,15 @@
             },
             {
                 "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
+                "text": "Increment Offense Counter"
             },
             {
                 "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
+                "text": "Double-Increment Offense Counter"
             },
             {
                 "value_key": "block",
-                "text": "Immediate IP Block",
-                "premium": true
+                "text": "Immediate IP Block"
             }
         ],
         "link_info": "https://clk.shldscrty.com/f5",
@@ -1506,7 +1502,7 @@
             "bot_actions",
             "module_ips"
         ],
-        "premium": true,
+        "cap": "bots_advanced_blocking",
         "default": "log",
         "type": "select",
         "value_options": [
@@ -1520,18 +1516,15 @@
             },
             {
                 "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
+                "text": "Increment Offense Counter"
             },
             {
                 "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
+                "text": "Double-Increment Offense Counter"
             },
             {
                 "value_key": "block",
-                "text": "Immediate IP Block",
-                "premium": true
+                "text": "Immediate IP Block"
             }
         ],
         "link_info": "https://clk.shldscrty.com/fo",
@@ -1548,7 +1541,7 @@
             "bot_actions",
             "module_ips"
         ],
-        "premium": true,
+        "cap": "bots_advanced_blocking",
         "default": "disabled",
         "type": "select",
         "value_options": [
@@ -1562,18 +1555,15 @@
             },
             {
                 "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
+                "text": "Increment Offense Counter"
             },
             {
                 "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
+                "text": "Double-Increment Offense Counter"
             },
             {
                 "value_key": "block",
-                "text": "Immediate IP Block",
-                "premium": true
+                "text": "Immediate IP Block"
             }
         ],
         "link_info": "https://clk.shldscrty.com/fo",
@@ -1590,7 +1580,7 @@
             "bot_actions",
             "module_ips"
         ],
-        "premium": true,
+        "cap": "bots_advanced_blocking",
         "default": "log",
         "type": "select",
         "value_options": [
@@ -1604,18 +1594,15 @@
             },
             {
                 "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
+                "text": "Increment Offense Counter"
             },
             {
                 "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
+                "text": "Double-Increment Offense Counter"
             },
             {
                 "value_key": "block",
-                "text": "Immediate IP Block",
-                "premium": true
+                "text": "Immediate IP Block"
             }
         ],
         "link_info": "https://clk.shldscrty.com/fo",
@@ -1624,47 +1611,6 @@
         "name": "Invalid Script Load",
         "summary": "Identify A Bot Attempts To Load WordPress In A Non-Standard Way",
         "description": "WordPress should only be loaded in a limited number of ways."
-    },
-    {
-        "key": "track_useragent",
-        "section": "section_bot_behaviours",
-        "zone_comp_slugs": [
-            "bot_actions",
-            "module_ips"
-        ],
-        "premium": true,
-        "default": "log",
-        "type": "select",
-        "value_options": [
-            {
-                "value_key": "disabled",
-                "text": "Disabled"
-            },
-            {
-                "value_key": "log",
-                "text": "Activity Log Only"
-            },
-            {
-                "value_key": "transgression-single",
-                "text": "Increment Offense Counter",
-                "premium": true
-            },
-            {
-                "value_key": "transgression-double",
-                "text": "Double-Increment Offense Counter",
-                "premium": true
-            },
-            {
-                "value_key": "block",
-                "text": "Immediate IP Block"
-            }
-        ],
-        "link_info": "https://clk.shldscrty.com/fi",
-        "link_blog": "https://clk.shldscrty.com/f7",
-        "beacon_id": 124,
-        "name": "Empty User Agents",
-        "summary": "Detect Requests With Empty User Agents",
-        "description": "Identify a request as a bot if the user agent is not provided."
     },
     {
         "key": "crowdsec_cfg",

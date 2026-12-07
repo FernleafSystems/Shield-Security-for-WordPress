@@ -18,9 +18,10 @@ class IpGetIp extends IpBase {
 	}
 
 	/**
+	 * An address IP analysis doesn't rate has no score.
 	 * @return array{
-	 *   human_probability:int,
-	 *   score_local:int,
+	 *   human_probability:?int,
+	 *   score_local:?int,
 	 *   score_shieldnet:int|string,
 	 *   score_shieldnet_available:bool,
 	 *   score_shieldnet_value:?int,
@@ -30,10 +31,11 @@ class IpGetIp extends IpBase {
 	private function getNotBotInfo() :array {
 		$analysis = $this->buildIpAnalysisData();
 		$shieldNet = $analysis[ 'shieldnet_reputation' ];
+		$isRated = $analysis[ 'bot' ][ 'is_rated' ];
 
 		return [
-			'human_probability'         => $analysis[ 'bot' ][ 'human_probability' ],
-			'score_local'               => $analysis[ 'bot' ][ 'local_score' ],
+			'human_probability'         => $isRated ? $analysis[ 'bot' ][ 'human_probability' ] : null,
+			'score_local'               => $isRated ? $analysis[ 'bot' ][ 'local_score' ] : null,
 			'score_shieldnet'           => $shieldNet[ 'is_available' ] ? $shieldNet[ 'score' ] : '-',
 			'score_shieldnet_available' => $shieldNet[ 'is_available' ],
 			'score_shieldnet_value'     => $shieldNet[ 'score' ],

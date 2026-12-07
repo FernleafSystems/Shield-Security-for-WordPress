@@ -655,7 +655,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			'track_404'            => 'disabled',
 			'track_linkcheese'     => 'disabled',
 			'track_invalidscript'  => 'disabled',
-			'track_useragent'      => 'block',
 		] );
 
 		$component = new BotActions();
@@ -673,7 +672,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			'track_404'            => 'block',
 			'track_linkcheese'     => 'block',
 			'track_invalidscript'  => 'block',
-			'track_useragent'      => 'block',
 		] );
 		$this->assertSame( EnumEnabledStatus::OKAY, $this->firstConfigureRow( new BotActions() )[ 'enabled_status' ] );
 	}
@@ -687,7 +685,6 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			'track_404'            => 'block',
 			'track_linkcheese'     => 'block',
 			'track_invalidscript'  => 'block',
-			'track_useragent'      => 'block',
 		];
 		$this->installController( $signals );
 		$this->assertSame( EnumEnabledStatus::GOOD, $this->firstConfigureRow( new BotActions() )[ 'enabled_status' ] );
