@@ -159,6 +159,18 @@ class AssetsCustomizer {
 					],
 				],
 			],
+			'central_link'     => [
+				'key'      => 'central_link',
+				'required' => PluginNavs::IsNavs( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_CENTRAL ),
+				'handles'  => [
+					'main',
+				],
+				'data'     => fn() => [
+					'ajax' => [
+						Actions\ShieldCentralCreatePairingToken::SLUG => ActionData::Build( Actions\ShieldCentralCreatePairingToken::class ),
+					],
+				],
+			],
 			'debug_tools'      => [
 				'key'     => 'debug_tools',
 				'handles' => [

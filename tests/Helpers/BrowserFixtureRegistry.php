@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans\ScansProgress;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\ActionsQueueFixtureBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\CentralFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\DashboardDefaultsFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\DashboardActivityFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\ImportExportFileFixtureBuilder;
@@ -41,6 +42,8 @@ class BrowserFixtureRegistry {
 				return self::runAllFixtures( $action );
 			case 'actions-queue':
 				return self::runActionsQueueFixture( $action, $args );
+			case 'central':
+				return ( new CentralFixtureBuilder() )->run( $action );
 			case 'scan-progress':
 				return self::renderScanProgress( $action, $args );
 			case 'dashboard-activity':
@@ -101,6 +104,7 @@ class BrowserFixtureRegistry {
 		}
 
 		self::runActionsQueueFixture( 'cleanup', [] );
+		( new CentralFixtureBuilder() )->run( 'cleanup' );
 		self::runDashboardActivityFixture( 'cleanup' );
 		self::runDashboardDefaultsFixture( 'cleanup' );
 		self::runImportExportFileFixture( 'cleanup' );

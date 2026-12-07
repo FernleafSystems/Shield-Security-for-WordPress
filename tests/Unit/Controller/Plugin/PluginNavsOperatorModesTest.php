@@ -149,6 +149,7 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 				PluginNavs::SUBNAV_TOOLS_LOGINHIDE,
 				PluginNavs::SUBNAV_TOOLS_DEBUG,
 				PluginNavs::SUBNAV_TOOLS_IMPORT,
+				PluginNavs::SUBNAV_TOOLS_CENTRAL,
 			],
 			\array_keys( $toolsSubNavs )
 		);

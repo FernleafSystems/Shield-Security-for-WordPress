@@ -173,6 +173,18 @@ fieldset.shield-tool-box {
 	&.is-muted {
 		background: #fbfbfc;
 	}
+
+	&[hidden] {
+		display: none;
+	}
+}
+
+// A code shown for copying.
+.shield-tool-code {
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12.5px;
+	margin-top: 4px;
+	width: 100%;
 }
 
 .shield-tool-check {

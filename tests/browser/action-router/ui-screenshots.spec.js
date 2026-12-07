@@ -392,6 +392,13 @@ const SCREENS = [
 				await ui.open( { nav: 'tools', nav_sub: tool } );
 				await ui.shot( tool );
 			}
+			// Shield Central offers its code only where linking is switched on.
+			await ui.fixtureApi.withCentralFixture( async () => {
+				await ui.open( { nav: 'tools', nav_sub: 'central' } );
+				await ui.shot( 'central' );
+				await ui.click( ui.page.locator( '[data-central-code-button="1"]' ) );
+				await ui.shot( 'central-code' );
+			} );
 		},
 	},
 	{

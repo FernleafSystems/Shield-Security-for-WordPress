@@ -1,0 +1,78 @@
+{% extends '/wpadmin/plugin_pages/base_inner_page.twig' %}
+
+{#
+	Shield Central: whether the site is linked, then the two steps to link it and the button that makes the code.
+#}
+{% block inner_page_body %}
+	<div class="shield-tool-page" data-shield-central="1">
+		<p class="shield-tool-page__lede">{{ strings.lede }}</p>
+
+		{% if flags.state == 'linked' %}
+			<section class="shield-tool-status is-good" aria-labelledby="CentralStatusTitle">
+				<span class="shield-tool-status__badge"><i class="bi bi-link-45deg" aria-hidden="true"></i></span>
+				<div class="shield-tool-status__copy">
+					<h2 class="shield-tool-status__title" id="CentralStatusTitle">{{ strings.linked_title }}</h2>
+					<p class="shield-tool-status__desc">{{ strings.linked_desc|format( vars.linked_since ) }}</p>
+				</div>
+				<span class="shield-tool-status__pill">{{ strings.linked_pill }}</span>
+			</section>
+		{% elseif flags.state == 'unlinked' %}
+			<section class="shield-tool-status" aria-labelledby="CentralStatusTitle">
+				<span class="shield-tool-status__badge"><i class="bi bi-link-45deg" aria-hidden="true"></i></span>
+				<div class="shield-tool-status__copy">
+					<h2 class="shield-tool-status__title" id="CentralStatusTitle">{{ strings.unlinked_title }}</h2>
+					<p class="shield-tool-status__desc">{{ strings.unlinked_desc }}</p>
+				</div>
+				<span class="shield-tool-status__pill">{{ strings.unlinked_pill }}</span>
+			</section>
+		{% else %}
+			<section class="shield-tool-status" aria-labelledby="CentralStatusTitle">
+				<span class="shield-tool-status__badge"><i class="bi bi-slash-circle" aria-hidden="true"></i></span>
+				<div class="shield-tool-status__copy">
+					<h2 class="shield-tool-status__title" id="CentralStatusTitle">{{ strings.off_title }}</h2>
+					<p class="shield-tool-status__desc">{{ strings.off_desc }}</p>
+				</div>
+				<span class="shield-tool-status__pill">{{ strings.off_pill }}</span>
+			</section>
+		{% endif %}
+
+		{% if flags.state != 'off' %}
+			<section class="shield-tool-box" aria-labelledby="CentralCodeHeading">
+				<h3 class="shield-tool-box__head" id="CentralCodeHeading"><i class="bi bi-key" aria-hidden="true"></i>{{ strings.code_heading }}</h3>
+				<div class="shield-tool-row">
+					<span class="shield-tool-row__icon">1</span>
+					<div>
+						<div class="shield-tool-row__title">{{ strings.step_code_title }}</div>
+						<div class="shield-tool-row__desc">{{ strings.step_code_desc|format( vars.code_minutes ) }}</div>
+					</div>
+					<button type="button" class="shield-tool-btn shield-tool-btn--primary" data-central-code-button="1"
+							data-label-again="{{ strings.button_new_code|e('html_attr') }}">
+						<i class="bi bi-key" aria-hidden="true"></i><span data-central-code-button-label="1">{{ strings.button_code }}</span>
+					</button>
+				</div>
+				<div class="shield-tool-row" data-central-code-row="1" hidden>
+					<span class="shield-tool-row__icon is-good"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+					<div>
+						<label class="shield-tool-row__title" for="CentralLinkingCode">{{ strings.code_label }}</label>
+						<input type="text" class="shield-tool-code" id="CentralLinkingCode" readonly autocomplete="off" spellcheck="false"
+							   data-central-code="1" aria-describedby="CentralLinkingCodeExpires">
+						<div class="shield-tool-row__desc" id="CentralLinkingCodeExpires" data-central-code-expires="1"
+							 data-text="{{ strings.code_expires|e('html_attr') }}"></div>
+					</div>
+					<button type="button" class="shield-tool-btn" data-central-code-copy="1"
+							data-copied="{{ strings.copied|e('html_attr') }}">{{ strings.button_copy }}</button>
+				</div>
+				<div class="shield-tool-row">
+					<span class="shield-tool-row__icon">2</span>
+					<div>
+						<div class="shield-tool-row__title">{{ strings.step_enter_title }}</div>
+						<div class="shield-tool-row__desc">{{ strings.step_enter_desc|e|format( '<code>' ~ vars.site_address|e ~ '</code>' )|raw }}</div>
+					</div>
+					<span></span>
+				</div>
+			</section>
+			<p class="shield-tool-note" role="alert" data-central-code-message="1"
+			   data-failed="{{ strings.code_failed|e('html_attr') }}"></p>
+		{% endif %}
+	</div>
+{% endblock %}

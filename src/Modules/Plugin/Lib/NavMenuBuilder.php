@@ -264,7 +264,7 @@ class NavMenuBuilder {
 	 * @return list<string>
 	 */
 	private function configureToolOrder() :array {
-		return [
+		$order = [
 			'tool_rules_manage',
 			'tool_rules_build',
 			'tool_lockdown',
@@ -272,9 +272,12 @@ class NavMenuBuilder {
 			'tool_whitelabel',
 			'tool_loginhide',
 			'tool_integrations',
+			'tool_central',
 			'tool_guidedsetup',
 			'tool_debug',
 		];
+		// Shield Central is listed only where linking is switched on.
+		return self::con()->comps->central->isEnabled() ? $order : \array_values( \array_diff( $order, [ 'tool_central' ] ) );
 	}
 
 	/**

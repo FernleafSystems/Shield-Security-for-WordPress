@@ -115,6 +115,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 		ObservationPresenter,
 		SyncObservation
 	};
+	use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\PairingTokenStore;
 	use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 		PluginControllerInstaller,
 		ServicesState,
@@ -126,7 +127,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 		ConfigOptSet,
 		ConfigOptsList,
 		PluginReset,
-		ScansRun
+		ScansRun,
+		ShieldCentralPairingToken
 	};
 	use FernleafSystems\Wordpress\Services\Core\{
 		Fs,
@@ -144,6 +146,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 		private array $servicesSnapshot = [];
 
+		private bool $centralEnabled = true;
+
 		protected function setUp() :void {
 			parent::setUp();
 			\WP_CLI::reset();
@@ -151,6 +155,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			Functions\when( '__' )->returnArg();
 			Functions\when( 'wp_date' )->alias( static fn( string $format, int $timestamp ) :string => \gmdate( $format, $timestamp ) );
 			Functions\when( 'delete_transient' )->justReturn( true );
+			\Brain\Monkey\Filters\expectApplied( 'shield/central/enabled' )->andReturnUsing( fn() => $this->centralEnabled );
 			$this->servicesSnapshot = ServicesState::snapshot();
 		}
 
@@ -169,6 +174,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 				new ConfigOptSet(),
 				new PluginReset(),
 				new ScansRun(),
+				new ShieldCentralPairingToken(),
 			] as $command ) {
 				$command->execute();
 			}
@@ -195,6 +201,45 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 				'all',
 				\array_column( \WP_CLI::$commands[ 'shield scans run' ][ 'args' ][ 'synopsis' ], 'name' )
 			);
+			$this->assertArrayHasKey( 'shield shieldcentral pairing-token', \WP_CLI::$commands );
+		}
+
+		public function test_shieldcentral_pairing_token_command_issues_usable_token() :void {
+			$this->installController();
+
+			( new ShieldCentralPairingToken() )->execCmd( [], [] );
+
+			$this->assertArrayHasKey( 0, \WP_CLI\Utils\Recorder::$formattedItems );
+			$this->assertArrayHasKey( 0, \WP_CLI\Utils\Recorder::$formattedItems[ 0 ][ 'items' ] );
+
+			$item = \WP_CLI\Utils\Recorder::$formattedItems[ 0 ][ 'items' ][ 0 ];
+			$this->assertSame( 'json', \WP_CLI\Utils\Recorder::$formattedItems[ 0 ][ 'format' ] ?? null );
+			$this->assertArrayHasKey( 'pairing_token', $item );
+			$this->assertArrayHasKey( 'ttl_seconds', $item );
+			$this->assertArrayHasKey( 'expires_at', $item );
+			$this->assertMatchesRegularExpression( '/^[a-f0-9]{64}$/', $item[ 'pairing_token' ] );
+			$this->assertSame( 900, $item[ 'ttl_seconds' ] );
+			$this->assertNotEmpty( $item[ 'expires_at' ] );
+			$this->assertTrue( ( new PairingTokenStore() )->isValid( (string)$item[ 'pairing_token' ] ) );
+			$this->assertContains( 'success', \array_column( \WP_CLI::$events, 'type' ) );
+		}
+
+		public function test_central_disabled_rejects_direct_cli_and_keeps_capability_registration_gate() :void {
+			$state = $this->installController();
+			$this->centralEnabled = false;
+			( new ShieldCentralPairingToken() )->execute();
+			$this->assertArrayNotHasKey( 'shield shieldcentral pairing-token', \WP_CLI::$commands );
+			try {
+				( new ShieldCentralPairingToken() )->execCmd( [], [] );
+				$this->fail( 'Disabled CLI invocation issued a token.' );
+			}
+			catch ( \WP_CLI\ExitException $e ) {
+				$this->assertSame( [], \get_option( PairingTokenStore::OPTION_KEY, [] ) );
+			}
+			$this->centralEnabled = true;
+			$state->controller->caps->allowed = false;
+			( new ShieldCentralPairingToken() )->execute();
+			$this->assertArrayNotHasKey( 'shield shieldcentral pairing-token', \WP_CLI::$commands );
 		}
 
 		public function test_config_option_commands_read_list_and_write_option_state() :void {
@@ -411,8 +456,9 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			};
 			$controller = UnitTestControllerFactory::install( null, null, (object)[
 				'caps'       => new class {
+					public bool $allowed = true;
 					public function canWpcliLevel2() :bool {
-						return true;
+						return $this->allowed;
 					}
 				},
 				'cfg'        => (object)[
@@ -429,10 +475,15 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 						return $brand;
 					}
 				},
+				'this_req'   => (object)[ 'is_force_off' => false ],
 				'opts'       => $opts,
 				'comps'      => (object)[
 					'asset_coordinator' => $assetCoordinator,
+					'central'           => new \FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\CentralController(),
 					'opts_lookup'       => new class {
+						public function isPluginEnabled() :bool {
+							return true;
+						}
 					},
 					'scans'             => $scans,
 					// What's kept of the site's status between requests, which resetting clears.
@@ -494,7 +545,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 							unset( $event, $meta );
 						}
 					},
-					'opts_lookup' => new class {
+					'opts_lookup'       => new class {
 						public function getXferExcluded() :array {
 							return [];
 						}
