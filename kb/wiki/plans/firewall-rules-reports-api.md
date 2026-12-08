@@ -34,11 +34,16 @@ Both:
   (`ORIGIN_ALLOWED_IPS`), so that header is Cloudflare's. It's a web server's address, not a visitor's, and it's
   never stored in the clear: these routes are added to `tracking.exclude_paths`, so `rt_requests` doesn't keep it
   either.
+- **Keep to daily allowances, or answer `429`:** per UTC day of arrival, each sender network may store 250,000
+  day-report rows and 500 false positives, and all networks together 5,000,000 rows and 20,000 false positives. A
+  resend of a day doesn't count its own rows. The plugin retries a `429` hourly, so a real report is late,
+  not lost, unless the allowances stay full past its 7 days of day reports or 20 queued false positives.
 - **Answer `200 {"accepted": true}`** once stored.
 
-A Cloudflare rate-limiting rule on `/api/apto/v1/firewall-reports/` (60 requests a minute per IP) caps how much one
-sender can write. A real site sends at most 8 requests an hour. The rule goes in the deployment docs with the existing
-cache rules.
+The allowances bound what made-up installs can store: a real report is at most a few hundred rows, and the figures
+count networks anyway. A Cloudflare rate-limiting rule on `/api/apto/v1/firewall-reports/` (60 requests a minute per
+IP) also caps each sender's requests. A real site sends at most 8 requests an hour. The rule goes in the deployment
+docs with the existing cache rules.
 
 **Day report:** in one transaction, that install's rows for that date are replaced, and its receipt for that date is
 written. A resend gives the same rows.
