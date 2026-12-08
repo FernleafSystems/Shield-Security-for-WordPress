@@ -256,6 +256,7 @@ class RuntimeTestState {
 			'values'           => null,
 			'merged'           => false,
 			'startedAsPremium' => false,
+			'storeBlocked'     => false,
 		] as $propertyName => $value ) {
 			if ( !$reflection->hasProperty( $propertyName ) ) {
 				continue;
