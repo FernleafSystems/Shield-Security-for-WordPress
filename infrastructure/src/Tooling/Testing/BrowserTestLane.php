@@ -171,14 +171,31 @@ class BrowserTestLane {
 		}
 
 		$leases = [];
+		$refusals = [];
 		try {
 			while ( \count( $leases ) < $workerCount ) {
 				// An explicit worker count waits for every lane; otherwise take the free lanes beyond the first.
-				$lease = $leases === [] || $explicitWorkerCount !== null
-					? $this->lanePool->acquire( null, \array_keys( $leases ) )
-					: $this->lanePool->tryAcquire( \array_keys( $leases ) );
+				$mustHaveLane = $leases === [] || $explicitWorkerCount !== null;
+				$skipLanes = \array_merge( \array_keys( $leases ), \array_keys( $refusals ) );
+				if ( \count( $skipLanes ) >= $poolSize ) {
+					if ( $mustHaveLane ) {
+						throw new \RuntimeException( 'No browser test lane is usable. '.\implode( ' ', $refusals ) );
+					}
+					break;
+				}
+				$lease = $mustHaveLane
+					? $this->lanePool->acquire( null, $skipLanes )
+					: $this->lanePool->tryAcquire( $skipLanes );
 				if ( $lease === null ) {
 					break;
+				}
+				// A lane another run left its resources on is that run's to clear: take the next one.
+				$refusal = $this->resourceSweeper->laneRefusal( $rootDir, $lease->laneIndex() );
+				if ( $refusal !== null ) {
+					$lease->release();
+					$refusals[ $lease->laneIndex() ] = $refusal;
+					echo \sprintf( 'Browser lane: skipping lane %d: %s', $lease->laneIndex(), $refusal ).\PHP_EOL;
+					continue;
 				}
 				$leases[ $lease->laneIndex() ] = $lease;
 			}

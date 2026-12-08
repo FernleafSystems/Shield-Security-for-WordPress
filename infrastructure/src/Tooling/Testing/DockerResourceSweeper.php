@@ -387,6 +387,22 @@ class DockerResourceSweeper {
 	}
 
 	/**
+	 * Why a run that clears only its own resources cannot use this lane, or null when it can.
+	 */
+	public function laneRefusal( string $rootDir, int $laneIndex ) :?string {
+		if ( !$this->runOwnedCleanup ) {
+			return null;
+		}
+		try {
+			$this->assertLaneSlotsAvailable( $rootDir, $laneIndex );
+		}
+		catch ( \RuntimeException $refusal ) {
+			return $refusal->getMessage();
+		}
+		return null;
+	}
+
+	/**
 	 * The lane's own containers and volumes. The shared database and network outlive every run and belong to none.
 	 */
 	private function assertLaneSlotsAvailable( string $rootDir, int $laneIndex ) :void {

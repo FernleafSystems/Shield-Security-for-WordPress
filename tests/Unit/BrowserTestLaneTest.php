@@ -117,6 +117,73 @@ class BrowserTestLaneTest extends TestCase {
 		$this->assertSame( 4, $laneMap[ 0 ][ 'laneIndex' ] );
 	}
 
+	public function testRunSkipsALaneAnotherRunLeftItsResourcesOn() :void {
+		$this->clearBrowserEnvironment();
+		\putenv( 'SHIELD_BROWSER_LANE_POOL_SIZE=4' );
+		$projectRoot = $this->createTrackedTempDir( 'shield-browser-lane-skip-held-' );
+		$playwrightRunner = new RecordingProcessRunner( [ 0 ] );
+		$lanePool = $this->tempLanePool();
+		$resourceSweeper = new RecordingDockerResourceSweeper();
+		$resourceSweeper->laneRefusals = [ 1 => 'Docker container abc is left on the lane by another run.' ];
+
+		$exitCode = $this->runQuietly(
+			fn() :int => ( new BrowserTestLane( $playwrightRunner, $this->buildSiteManagerMock( 1, 'warm' ), $lanePool, new RecordingLocalSiteRuntimeHostManifestProvider(), new RecordingSourceGeneratedConfigReadiness(), new RecordingSourceAssetBuildReadiness(), $resourceSweeper ) )->run( $projectRoot, [ '--workers=1' ] )
+		);
+
+		$this->assertSame( 0, $exitCode );
+		$laneMap = $this->decodeLaneMap( $playwrightRunner );
+		$this->assertCount( 1, $laneMap );
+		$this->assertSame( 2, $laneMap[ 0 ][ 'laneIndex' ] );
+		$this->assertSame( 'lane-2', $resourceSweeper->labelEnvironmentCalls[ 0 ][ 'lane' ] );
+		// The skipped lane's lease was given back.
+		$lease = $lanePool->tryAcquire( [], static function () :void {} );
+		$this->assertNotNull( $lease );
+		$this->assertSame( 1, $lease->laneIndex() );
+		$lease->release();
+	}
+
+	public function testRunWithoutAWorkerCountUsesTheLanesThatAreNotHeld() :void {
+		$this->clearBrowserEnvironment();
+		\putenv( 'SHIELD_BROWSER_LANE_POOL_SIZE=4' );
+		$projectRoot = $this->createTrackedTempDir( 'shield-browser-lane-fewer-' );
+		$playwrightRunner = new RecordingProcessRunner( [ 0 ] );
+		$resourceSweeper = new RecordingDockerResourceSweeper();
+		$resourceSweeper->laneRefusals = [ 2 => 'Lane 2 is held.' ];
+
+		$exitCode = $this->runQuietly(
+			fn() :int => ( new BrowserTestLane( $playwrightRunner, $this->buildSiteManagerMock( 3, 'warm' ), $this->tempLanePool(), new RecordingLocalSiteRuntimeHostManifestProvider(), new RecordingSourceGeneratedConfigReadiness(), new RecordingSourceAssetBuildReadiness(), $resourceSweeper ) )->run( $projectRoot )
+		);
+
+		$this->assertSame( 0, $exitCode );
+		$this->assertSame( '--workers=3', $playwrightRunner->calls[ 0 ][ 'command' ][ 4 ] );
+		$this->assertSame( [ 1, 3, 4 ], \array_column( $this->decodeLaneMap( $playwrightRunner ), 'laneIndex' ) );
+	}
+
+	public function testRunFailsWithoutWaitingWhenEveryLaneHoldsAnotherRunsResources() :void {
+		$this->clearBrowserEnvironment();
+		\putenv( 'SHIELD_BROWSER_LANE_POOL_SIZE=2' );
+		$projectRoot = $this->createTrackedTempDir( 'shield-browser-lane-all-held-' );
+		$playwrightRunner = new RecordingProcessRunner( [ 0 ] );
+		$lanePool = $this->tempLanePool();
+		$resourceSweeper = new RecordingDockerResourceSweeper();
+		$resourceSweeper->laneRefusals = [ 1 => 'Lane 1 is held.', 2 => 'Lane 2 is held.' ];
+
+		$startedAt = \time();
+		$exitCode = $this->runQuietly(
+			fn() :int => ( new BrowserTestLane( $playwrightRunner, $this->buildSiteManagerMock( 0, 'warm' ), $lanePool, new RecordingLocalSiteRuntimeHostManifestProvider(), new RecordingSourceGeneratedConfigReadiness(), new RecordingSourceAssetBuildReadiness(), $resourceSweeper ) )->run( $projectRoot, [ '--workers=1' ] )
+		);
+
+		$this->assertSame( 1, $exitCode );
+		$this->assertLessThan( 30, \time() - $startedAt );
+		$this->assertSame( [], $playwrightRunner->calls );
+		$this->assertSame( [], $resourceSweeper->labelEnvironmentCalls );
+		foreach ( [ 1, 2 ] as $laneIndex ) {
+			$lease = $lanePool->tryAcquire( \array_diff( [ 1, 2 ], [ $laneIndex ] ), static function () :void {} );
+			$this->assertNotNull( $lease );
+			$lease->release();
+		}
+	}
+
 	public function testFullCleanupIsSkippedWhileAnotherRunHoldsALane() :void {
 		$this->clearBrowserEnvironment();
 		\putenv( 'CI=true' );
