@@ -411,6 +411,22 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					}
 				}
 			},
+			async withFirewallRulesFixture( runScenario ) {
+				let seeded = false;
+				try {
+					const contract = await runFixture( 'firewall-rules', 'seed' );
+					seeded = true;
+					return await runScenario( contract );
+				}
+				finally {
+					if ( seeded ) {
+						await runFixture( 'firewall-rules', 'cleanup' );
+					}
+				}
+			},
+			async inspectFirewallRulesFixture() {
+				return runFixture( 'firewall-rules', 'inspect' );
+			},
 			async withLiveTrafficToggleFixture( runScenario ) {
 				let seeded = false;
 				try {

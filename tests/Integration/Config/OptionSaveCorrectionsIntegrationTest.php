@@ -36,7 +36,6 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		'email_checks',
 		'xcsp_custom',
 		'enable_x_content_security_policy',
-		'page_params_whitelist',
 		'request_whitelist',
 		'scan_path_exclusions',
 		'file_locker',
@@ -222,7 +221,6 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 			->optSet( 'auto_idle_roles', [ ' Administrator ', 'bad<>role', 'editor' ] )
 			->optSet( 'email_checks', [ 'domain_registered', 'domain_registered' ] )
 			->optSet( 'xcsp_custom', [ 'default-src self;', '  img-src https://example.com  ', '' ] )
-			->optSet( 'page_params_whitelist', [ ' /index.php, Foo , foo, Bar ' ] )
 			->store();
 
 		$this->assertSame( [ 'secadmin_target' ], $con->opts->optGet( 'sec_admin_users' ) );
@@ -230,9 +228,6 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'administrator', 'badrole', 'editor' ], $con->opts->optGet( 'auto_idle_roles' ) );
 		$this->assertSame( [ 'domain_registered', 'syntax' ], \array_values( $con->opts->optGet( 'email_checks' ) ) );
 		$this->assertSame( [ 'default-src self;', 'img-src https://example.com;' ], $con->opts->optGet( 'xcsp_custom' ) );
-		$pageWhitelist = $con->comps->opts_lookup->getFirewallParametersWhitelist();
-		$this->assertArrayHasKey( '/index.php', $pageWhitelist );
-		$this->assertSame( [ 'foo', 'bar' ], \array_values( \array_unique( $pageWhitelist[ '/index.php' ] ) ) );
 	}
 
 	public function test_list_corrections_and_empty_csp_rules_are_applied_during_store() :void {

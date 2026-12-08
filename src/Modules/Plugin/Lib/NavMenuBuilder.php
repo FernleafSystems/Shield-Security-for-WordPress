@@ -265,6 +265,7 @@ class NavMenuBuilder {
 	 */
 	private function configureToolOrder() :array {
 		$order = [
+			'tool_firewall_rules',
 			'tool_rules_manage',
 			'tool_rules_build',
 			'tool_lockdown',

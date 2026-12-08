@@ -166,11 +166,7 @@ class ShieldBootstrapWriteSuppressionIntegrationTest extends ShieldIntegrationTe
 	private function primePlainFrontendDefaults() :void {
 		$opts = $this->requireController()->opts;
 		foreach ( [
-			'block_aggressive',
-			'block_dir_traversal',
-			'block_field_truncation',
-			'block_php_code',
-			'block_sql_queries',
+			'fw_rules_enabled',
 			'global_enable_plugin_features',
 			'last_known_cache_basedirs',
 			'limit_requests',

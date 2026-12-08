@@ -46,6 +46,7 @@ class PluginNavs {
 	public const SUBNAV_RULES_MANAGE = 'manage';
 	public const SUBNAV_RULES_BUILD = 'build';
 	public const SUBNAV_RULES_SUMMARY = 'summary';
+	public const SUBNAV_RULES_FIREWALL = 'firewall';
 	public const NAV_SCANS = 'scans';
 	public const SUBNAV_SCANS_OVERVIEW = 'overview';
 	/** @deprecated 22.0. legacy redirect target only */
@@ -795,6 +796,7 @@ class PluginNavs {
 				self::SUBNAV_RULES_MANAGE  => self::routeDefinition( PluginAdminPages\PageRulesManage::class ),
 				self::SUBNAV_RULES_BUILD   => self::routeDefinition( PluginAdminPages\PageRulesBuild::class ),
 				self::SUBNAV_RULES_SUMMARY => self::routeDefinition( PluginAdminPages\PageRulesSummary::class ),
+				self::SUBNAV_RULES_FIREWALL => self::routeDefinition( PluginAdminPages\PageFirewallRules::class ),
 			],
 		];
 	}

@@ -8,6 +8,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rules\{
 	Utility\PerformConditionMatch
 };
 
+/**
+ * @deprecated 22.6.0 replaced by RequestTriggersFirewallRules; kept for code from an older version still running mid-upgrade.
+ */
 class FirewallPatternFoundInRequest extends Base {
 
 	use Traits\TypeRequest;

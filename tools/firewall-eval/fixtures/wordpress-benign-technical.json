@@ -1,0 +1,25 @@
+{
+	"label": "benign",
+	"category": "technical",
+	"note": "Legitimate requests from technical sites: support forums, developer blogs, code snippets in contact forms. Harder than ordinary traffic; some blocking here may be acceptable, but it should be measured separately.",
+	"requests": [
+		{ "desc": "JavaScript snippet in a support post", "path": "/support/", "post": { "message": "My code is: document.querySelector('.menu').addEventListener('click', () => { toggle(); });" } },
+		{ "desc": "jQuery snippet", "path": "/support/", "post": { "message": "I tried $('#cart').html(response.fragments['div.widget_shopping_cart_content']); but it fails." } },
+		{ "desc": "PHP snippet", "path": "/support/", "post": { "message": "Add this to functions.php: add_filter( 'the_content', function ( $c ) { return $c . '<p>Thanks!</p>'; } );" } },
+		{ "desc": "CSS snippet", "path": "/support/", "post": { "message": ".site-header { background: url(\"/img/bg.png\") no-repeat; } @media (max-width: 600px) { .nav { display: none; } }" } },
+		{ "desc": "JSON pasted into a form", "path": "/support/", "post": { "message": "The API returns {\"status\":\"error\",\"code\":403,\"data\":[{\"id\":1}]} every time." } },
+		{ "desc": "SQL question in a forum", "path": "/support/", "post": { "message": "How do I write SELECT post_title FROM wp_posts WHERE post_status = 'publish' ORDER BY post_date DESC LIMIT 5?" } },
+		{ "desc": "Shell command in a tutorial comment", "path": "/support/", "post": { "message": "Run wp plugin list --status=active | grep shield and paste the output." } },
+		{ "desc": "Relative path in a question", "path": "/support/", "post": { "message": "My theme includes ../partials/header.php - is that safe?" } },
+		{ "desc": "Server path in an error report", "path": "/support/", "post": { "message": "PHP Fatal error: Uncaught Error in /var/www/vhosts/example.com/httpdocs/wp-content/plugins/foo/foo.php:12" } },
+		{ "desc": "Windows path in an error report", "path": "/support/", "post": { "message": "Installed to C:\\inetpub\\wwwroot\\wordpress but the uploads folder is missing." } },
+		{ "desc": "HTML snippet in a help request", "path": "/support/", "post": { "message": "Why does <a href=\"https://example.com\" target=\"_blank\">link</a> open in the same tab?" } },
+		{ "desc": "Template tags", "path": "/support/", "post": { "message": "In Twig I use {{ post.title }} and {% if user %} - how do I escape it?" } },
+		{ "desc": "Regex in a question", "path": "/support/", "post": { "message": "Is ^[a-z0-9_-]{3,16}$ a good username pattern?" } },
+		{ "desc": "Base64 discussion", "path": "/support/", "post": { "message": "Should I store the image with base64_encode() or as a file?" } },
+		{ "desc": "Nginx config snippet", "path": "/support/", "post": { "message": "location ~ \\.php$ { include fastcgi_params; fastcgi_pass 127.0.0.1:9000; }" } },
+		{ "desc": "Markdown code block", "path": "/support/", "post": { "message": "```bash\ncurl -X POST https://example.com/wp-json/wp/v2/posts?per_page=5\n```" } },
+		{ "desc": "Developer blog comment about eval", "path": "/wp-comments-post.php", "post": { "comment": "Never use eval() on user input - it's how most PHP backdoors work.", "author": "Dev", "email": "dev@example.com", "comment_post_ID": "7" } },
+		{ "desc": "Shortcode with attributes in a page builder field", "path": "/wp-admin/admin-ajax.php", "post": { "action": "builder_save", "content": "[row][column width=\"1/2\"][button url=\"https://example.com/?a=1&b=2\"]Go[/button][/column][/row]" } }
+	]
+}

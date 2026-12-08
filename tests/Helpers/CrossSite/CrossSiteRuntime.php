@@ -1081,8 +1081,6 @@ try {
 				case 'two_factor_auth_user_roles':
 				case 'auto_idle_roles':
 					return [ 'administrator', 'editor' ];
-				case 'page_params_whitelist':
-					return [ 'sample-page,param_one,param_two' ];
 				case 'scan_path_exclusions':
 					return [ 'wp-content/cache/cross-site/' ];
 				case 'request_whitelist':

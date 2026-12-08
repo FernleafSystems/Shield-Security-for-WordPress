@@ -327,16 +327,10 @@ class ConfigureGoalPanels {
 						'blocks' => [
 							[
 								'items' => [
-									[ 'key' => 'block_dir_traversal', 'control' => 'toggle' ],
-									[ 'key' => 'block_sql_queries', 'control' => 'toggle' ],
-									[ 'key' => 'block_field_truncation', 'control' => 'toggle' ],
-									[ 'key' => 'block_php_code', 'control' => 'toggle' ],
-									[ 'key' => 'block_aggressive', 'control' => 'toggle' ],
+									[ 'key' => 'fw_rules_enabled', 'control' => 'toggle' ],
+									[ 'key' => 'fw_rules_reports', 'control' => 'toggle' ],
 								],
 							],
-						],
-						'more'   => [
-							[ 'key' => 'page_params_whitelist', 'control' => 'field' ],
 						],
 					],
 					'ip_blocking'   => [

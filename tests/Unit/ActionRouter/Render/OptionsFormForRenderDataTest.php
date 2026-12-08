@@ -268,10 +268,6 @@ class OptionsFormForRenderDataTest extends BaseUnitTest {
 				}
 			},
 			'opts_lookup' => new class extends OptsLookup {
-				public function getFirewallParametersWhitelist() :array {
-					return [];
-				}
-
 				public function getXferExcluded() :array {
 					return [];
 				}

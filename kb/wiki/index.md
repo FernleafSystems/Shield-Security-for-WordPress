@@ -64,6 +64,13 @@ One entry per product or tool topic page.
 
 One entry per intended future work or execution design topic page.
 
+- [[firewall-rules-from-api]] - Replace Shield's firewall patterns with CRS rules delivered by the AptoWeb API, each with an ID, plan, action and audience; site overrides and allows; reports back under their own opt-in setting | topic | updated 2026-12-08
+- [[firewall-rules-hit-data]] - What the site records per firewall hit: per-rule counters in the event stats, Block and Offense events, and the rule-change event | topic | updated 2026-12-07
+- [[firewall-rules-page]] - The Firewall Rules page: every rule with its response and hits, blocked requests grouped for fixing, and allows | topic | updated 2026-12-08
+- [[firewall-rules-fix-from-log]] - The Fix button on firewall activity-log rows and its drawer: allow a parameter or every parameter at a place, Log only, Off, and a false-positive tick | topic | updated 2026-12-08
+- [[firewall-rules-reports-plugin]] - The daily firewall report from each site to the AptoWeb API, its opt-in setting and exact payload | topic | updated 2026-12-08
+- [[firewall-rules-reports-api]] - How the AptoWeb API receives, stores and rolls up firewall reports, and its read endpoints for Ops | topic | updated 2026-12-07
+- [[firewall-rules-ops-dashboard]] - The Firewall system in Fernleaf Ops: fleet health, rules needing a look, exclusion and promotion candidates | topic | updated 2026-12-07
 - [[first-install-report-email-hold]] - Hold scan-driven alert and report emails for 24 hours after install until a report email is chosen, prompted first in the setup guide and top of Review next | topic | updated 2026-11-11
 
 ---

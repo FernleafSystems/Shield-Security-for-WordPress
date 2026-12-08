@@ -46,6 +46,7 @@ class LocalSiteRuntimeHostManifestProvider {
 		'flags',
 		'tests/Helpers/RuntimeTestState.php',
 		'tests/Helpers/TestDataFactory.php',
+		'tests/Helpers/FirewallRulesFixture.php',
 		'tests/Helpers/BrowserFixtureRegistry.php',
 		'tests/Helpers/ActionRouter',
 		'tests/Helpers/CrossSite',

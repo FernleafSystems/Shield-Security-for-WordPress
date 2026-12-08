@@ -52,8 +52,9 @@
 .shield-section-datatable div.dt-container.shield-table-is-busy div.dt-processing {
 	z-index: 10;
 }
-/* A row answers the pointer with a faint shade, over its stripe, so you can follow it across the table. */
-.shield-section-datatable table.dataTable > tbody > tr:hover > * {
+/* A row answers the pointer with a faint shade, over its stripe, so you can follow it across the table. A selected row
+   keeps its own colours: the shade would replace a filter's selected background and leave its white text unreadable. */
+.shield-section-datatable table.dataTable > tbody > tr:not(.selected):hover > * {
 	box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, 0.035);
 }
 /** https://stackoverflow.com/questions/3215553/make-a-div-fill-an-entire-table-cell **/

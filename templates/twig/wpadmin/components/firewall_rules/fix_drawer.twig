@@ -1,0 +1,108 @@
+{#
+	Fixing one blocked request, laid out as the Actions Queue drawers are. Nothing is chosen for the admin: Apply stays
+	off until a choice is made, or "Leave the rule as it is" is chosen with the report ticked.
+#}
+{% set fix = vars.fix %}
+<div class="actions-queue-drawer">
+	{% if fix is empty %}
+		<p>{{ strings.gone }}</p>
+	{% else %}
+		<div class="actions-queue-box">
+			<div class="actions-queue-row actions-queue-row--item actions-queue-row--critical">
+				<span class="actions-queue-row__icon"><i class="bi bi-bricks" aria-hidden="true"></i></span>
+				<div class="actions-queue-row__copy">
+					<span class="actions-queue-row__title">{{ fix.title }}</span>
+					{# HTML, escaped where it's built, around the rule's ID, as are the other rules below. #}
+					<span class="actions-queue-row__desc">{{ fix.desc|raw }}</span>
+				</div>
+			</div>
+		</div>
+
+		<div class="actions-queue-box">
+			<div class="actions-queue-box__head">
+				<i class="bi bi-search" aria-hidden="true"></i>{{ strings.happened }}
+			</div>
+			<div class="actions-queue-drawer__body">
+				<dl class="fwr-facts">
+					<dt>{{ strings.sent_to }}</dt>
+					<dd>{{ fix.place.label }} <code>{{ fix.place.name }}</code></dd>
+					{% if fix.param is not empty %}
+						<dt>{{ fix.arg is empty ? strings.where : strings.parameter }}</dt>
+						<dd><code>{{ fix.param }}</code></dd>
+					{% endif %}
+					{% if fix.term is not empty %}
+						<dt>{{ strings.matched }}</dt>
+						<dd><code>{{ fix.term }}</code>{% if fix.value is not empty and fix.value != fix.term %} {{ strings.matched_in }} “{{ fix.value }}”{% endif %}</dd>
+					{% endif %}
+					<dt>{{ strings.visitor }}</dt>
+					<dd>{{ fix.visitor }}</dd>
+					<dt>{{ strings.when }}</dt>
+					<dd>{{ fix.when }}</dd>
+				</dl>
+				{% if fix.count is not empty %}
+					<p>{{ fix.count }}</p>
+				{% endif %}
+				{% if fix.others is not empty %}
+					<p class="actions-queue-drawer__note">{{ fix.others|raw }}</p>
+				{% endif %}
+			</div>
+		</div>
+
+		{% if fix.done is not empty %}
+			<div class="actions-queue-box">
+				<div class="actions-queue-row actions-queue-row--item actions-queue-row--good">
+					<span class="actions-queue-row__icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+					<div class="actions-queue-row__copy">
+						<span class="actions-queue-row__desc">{{ fix.done.text }}</span>
+					</div>
+					{% if fix.done.undo is not empty %}
+						<span class="actions-queue-row__links">
+							<button type="button" class="actions-queue-row__button action"
+									data-fwr-undo="{{ fix.done.undo|json_encode|e('html_attr') }}">
+								<i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> {{ strings.undo }}
+							</button>
+						</span>
+					{% endif %}
+				</div>
+			</div>
+		{% else %}
+			<form class="actions-queue-box fwr-fix-form" data-fwr-fix-form="{{ fix.log_id }}">
+				<div class="actions-queue-box__head">
+					<i class="bi bi-wrench-adjustable" aria-hidden="true"></i>{{ strings.what_to_do }}
+				</div>
+				<div class="actions-queue-drawer__body">
+					<fieldset>
+						<legend class="visually-hidden">{{ strings.what_to_do }}</legend>
+						{% for choice in fix.choices %}
+							<div class="form-check mb-2">
+								<input class="form-check-input" type="radio" name="fwr_fix" value="{{ choice.value }}"
+									   id="FwrFix-{{ choice.value }}">
+								{# The label and help are escaped where they're built, around the code they show. #}
+								<label class="form-check-label" for="FwrFix-{{ choice.value }}">{{ choice.label|raw }}
+									{% if choice.recommended %}<span class="actions-queue-pill">{{ strings.recommended }}</span>{% endif %}
+								</label>
+								{% if choice.help is not empty %}
+									<div class="form-text">{{ choice.help|raw }}</div>
+								{% endif %}
+							</div>
+						{% endfor %}
+					</fieldset>
+					<hr class="fwr-sep">
+					<div class="form-check mb-2">
+						<input class="form-check-input" type="checkbox" name="fwr_report" value="Y" id="FwrFixReport">
+						<label class="form-check-label" for="FwrFixReport">{{ strings.report }}</label>
+						<div class="form-text">{{ strings.report_help }}</div>
+					</div>
+					{% if flags.needs_pin %}
+						<p class="actions-queue-drawer__note">
+							<i class="bi bi-lock" aria-hidden="true"></i> {{ strings.needs_pin }}
+						</p>
+					{% endif %}
+					<div class="fwr-apply">
+						<button type="submit" class="btn btn-primary" data-fwr-apply="1" disabled>{{ strings.apply }}</button>
+					</div>
+				</div>
+			</form>
+		{% endif %}
+	{% endif %}
+</div>

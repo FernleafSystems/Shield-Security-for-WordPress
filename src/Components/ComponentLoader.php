@@ -58,6 +58,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\ShieldNetApiController;
  * @property EventsService                          $events
  * @property LoginSuccessRecorder                   $login_success
  * @property FileLockerController                   $file_locker
+ * @property CompCons\FirewallRulesCon              $firewall_rules
  * @property SpamController                         $forms_spam
  * @property UserFormsController                    $forms_users
  * @property CompCons\CloakedPluginsCon              $hidden_plugins
@@ -128,6 +129,7 @@ class ComponentLoader extends DynPropertiesClass {
 			'events'                => EventsService::class,
 			'login_success'         => LoginSuccessRecorder::class,
 			'file_locker'           => FileLockerController::class,
+			'firewall_rules'        => CompCons\FirewallRulesCon::class,
 			'forms_spam'            => SpamController::class,
 			'forms_users'           => UserFormsController::class,
 			'hidden_plugins'        => CompCons\CloakedPluginsCon::class,

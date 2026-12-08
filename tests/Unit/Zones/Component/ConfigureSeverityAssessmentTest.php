@@ -11,6 +11,7 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Zones\Component;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\FirewallRulesCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\BuildFileFromFileKey;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Utility\FileLockKeyApplicability;
@@ -477,65 +478,19 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$this->assertSame( [], $row[ 'explanations' ] );
 	}
 
-	public function test_waf_is_important_not_critical_even_with_primary_rules_absent() :void {
-		$this->installController( [
-			'block_dir_traversal'    => 'N',
-			'block_sql_queries'      => 'N',
-			'block_field_truncation' => 'Y',
-			'block_php_code'         => 'N',
-			'block_aggressive'       => 'Y',
-		] );
+	public function test_waf_switched_off_is_important_not_critical() :void {
+		$this->installController( [ 'fw_rules_enabled' => 'N' ] );
 
 		$row = $this->firstConfigureRow( new WebApplicationFirewall() );
 
 		$this->assertSame( EnumEnabledStatus::OKAY, $row[ 'enabled_status' ] ?? null );
-		$this->assertCount( 4, $row[ 'explanations' ] ?? [] );
-		// Each rule is its own setting, so its reason is shown there; only the summary is left for the panel's top.
-		$this->assertSame(
-			[ '', 'block_dir_traversal', 'block_sql_queries', 'block_php_code' ],
-			\array_map( fn( string $text ) :string => $this->fixedBy( $text ), $row[ 'explanations' ] )
-		);
-	}
-
-	/**
-	 * The recommended level leaves the rules only Strong turns on switched off, so they're said, never raised. Any
-	 * other rule switched off is Important.
-	 */
-	public function test_waf_rules_only_strong_turns_on_are_only_said_when_off() :void {
-		$allOn = [
-			'block_dir_traversal'    => 'Y',
-			'block_sql_queries'      => 'Y',
-			'block_field_truncation' => 'Y',
-			'block_php_code'         => 'Y',
-			'block_aggressive'       => 'Y',
-		];
-		foreach ( [
-			'block_php_code'         => EnumEnabledStatus::GOOD,
-			'block_aggressive'       => EnumEnabledStatus::GOOD,
-			'block_field_truncation' => EnumEnabledStatus::OKAY,
-		] as $ruleOff => $level ) {
-			$this->installController( \array_merge( $allOn, [ $ruleOff => 'N' ] ) );
-
-			$row = $this->firstConfigureRow( new WebApplicationFirewall() );
-
-			$this->assertSame( $level, $row[ 'enabled_status' ], $ruleOff );
-			$this->assertCount( 1, $row[ 'explanations' ], $ruleOff );
-			$this->assertSame( $ruleOff, $this->fixedBy( $row[ 'explanations' ][ 0 ] ), $ruleOff );
-			$this->assertSame(
-				$level === EnumEnabledStatus::GOOD ? 'info' : 'warning',
-				WebApplicationFirewall::explanationSeverity( $row[ 'explanations' ][ 0 ], $row[ 'enabled_status' ] ),
-				$ruleOff
-			);
-		}
+		$this->assertCount( 1, $row[ 'explanations' ] ?? [] );
+		$this->assertSame( 'fw_rules_enabled', $this->fixedBy( $row[ 'explanations' ][ 0 ] ) );
 	}
 
 	public function test_firewall_core_component_statuses_follow_options() :void {
 		$enabledOptions = [
-			'block_dir_traversal'    => 'Y',
-			'block_sql_queries'      => 'Y',
-			'block_field_truncation' => 'Y',
-			'block_php_code'         => 'Y',
-			'block_aggressive'       => 'Y',
+			'fw_rules_enabled'       => 'Y',
 			'disable_file_editing'   => 'Y',
 			'block_author_discovery' => 'Y',
 		];
@@ -548,11 +503,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$this->assertSame( EnumEnabledStatus::GOOD, ( new UsernameFishingBlock() )->enabledStatus() );
 
 		$disabledOptions = \array_merge( $enabledOptions, [
-			'block_dir_traversal'    => 'N',
-			'block_sql_queries'      => 'N',
-			'block_field_truncation' => 'N',
-			'block_php_code'         => 'N',
-			'block_aggressive'       => 'N',
+			'fw_rules_enabled'       => 'N',
 			'disable_file_editing'   => 'N',
 			'block_author_discovery' => 'N',
 		] );
@@ -1415,6 +1366,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 		$controller->comps = (object)\array_merge(
 			[
 				'scans'       => $this->buildScansComponent(),
+				'firewall_rules' => new FirewallRulesCon(),
 				'file_locker' => new class {
 					public function getFilesToLock() :array {
 						return [];

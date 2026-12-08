@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\SecurityAdmin\Lib\SecurityAdmin\SecurityAdminDisableActionBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Secadmin;
 
@@ -19,6 +20,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Zones\Zone\Secadmin;
  * @phpstan-import-type SecAdminGoalLink from SecurityAdminDisableActionBuilder
  */
 class ConfigureZoneDiagnosisBuilder {
+
+	use PluginControllerConsumer;
 
 	private const IMPACT_MAP = [
 		'control'  => 'Security Admin protects access to the plugin itself, so weak settings here can undermine every other control.',
@@ -113,10 +116,23 @@ class ConfigureZoneDiagnosisBuilder {
 	 * @return list<SecAdminGoalLink>
 	 */
 	private function buildGoalLinks( string $zoneKey ) :array {
+		$goals = PluginNavs::configureLegacyZoneGoals();
 		// Security Admin's settings live in the "Control who changes your site" goal.
-		return $zoneKey === PluginNavs::configureLegacyZoneGoals()[ Secadmin::Slug() ]
-			? $this->getSecurityAdminDisableActionBuilder()->buildConfigureGoalLinks()
-			: [];
+		if ( $zoneKey === $goals[ Secadmin::Slug() ] ) {
+			return $this->getSecurityAdminDisableActionBuilder()->buildConfigureGoalLinks();
+		}
+		// The firewall's settings live in the attacks goal; its rules have a page of their own.
+		if ( $zoneKey === $goals[ 'firewall' ] ) {
+			return [
+				[
+					'label'      => __( 'Manage firewall rules', 'wp-simple-firewall' ),
+					'href'       => self::con()->plugin_urls->firewallRules(),
+					'icon_class' => 'bi bi-bricks',
+					'confirm'    => '',
+				],
+			];
+		}
+		return [];
 	}
 
 	private function getSecurityAdminDisableActionBuilder() :SecurityAdminDisableActionBuilder {

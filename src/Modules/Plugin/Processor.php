@@ -53,6 +53,7 @@ class Processor {
 				$components->ips_con->execute();
 				$components->scans->execute();
 				$components->file_locker->execute();
+				$components->firewall_rules->execute();
 				$components->http_headers->execute();
 				$components->reports->execute();
 				$components->autoupdates->execute();

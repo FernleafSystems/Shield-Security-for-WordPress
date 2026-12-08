@@ -45,7 +45,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'importexport_secretkey',
 			'importexport_secretkey_expires_at',
 			'importexport_sites_migrated_at',
-			'page_params_whitelist',
+			'scan_path_exclusions',
 			'visitor_address_source',
 			'xfer_excluded',
 		] );
@@ -327,7 +327,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'bot_protection_locations',
 			'display_plugin_badge',
 			'enable_tracking',
-			'page_params_whitelist',
+			'scan_path_exclusions',
 		];
 		$this->assertSame(
 			[],
@@ -339,8 +339,10 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			->optSet( 'bot_protection_locations', [ 'password' ] )
 			->optSet( 'display_plugin_badge', 'light' )
 			->optSet( 'enable_tracking', 'Y' )
-			->optSet( 'page_params_whitelist', [ 'admin.php,existing_param' ] )
+			->optSet( 'scan_path_exclusions', [ 'wp-content/existing/' ] )
 			->store();
+		// Storing corrects this list, so the live value is read back as stored.
+		$liveExclusions = $con->opts->optGet( 'scan_path_exclusions' );
 
 		$repo = new ProfileRepository();
 		$profile = $repo->ensureDefaultProfile();
@@ -353,7 +355,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 				'admin_access_timeout'     => '45',
 				'bot_protection_locations' => [ 'login', 'register' ],
 				'display_plugin_badge'     => 'dark',
-				'page_params_whitelist'    => "alpha,beta\n\n gamma,delta \n",
+				'scan_path_exclusions'     => "alpha,beta\n\n gamma,delta \n",
 			] ) ),
 		] );
 		$this->assertTrue( (bool)( $payload[ 'success' ] ?? false ) );
@@ -365,13 +367,13 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( [ 'login', 'register' ], $config[ 'options' ][ 'bot_protection_locations' ] );
 		$this->assertSame( 'dark', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
-		$this->assertSame( [ 'alpha,beta', 'gamma,delta' ], $config[ 'options' ][ 'page_params_whitelist' ] );
+		$this->assertSame( [ 'alpha,beta', 'gamma,delta' ], $config[ 'options' ][ 'scan_path_exclusions' ] );
 
 		$this->assertSame( 30, $con->opts->optGet( 'admin_access_timeout' ) );
 		$this->assertSame( [ 'password' ], $con->opts->optGet( 'bot_protection_locations' ) );
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
-		$this->assertSame( [ 'admin.php,existing_param' ], $con->opts->optGet( 'page_params_whitelist' ) );
+		$this->assertSame( $liveExclusions, $con->opts->optGet( 'scan_path_exclusions' ) );
 	}
 
 	public function test_profile_catalog_excludes_sync_internal_state_and_hidden_options() :void {

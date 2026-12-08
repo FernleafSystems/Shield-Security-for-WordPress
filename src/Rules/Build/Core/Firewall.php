@@ -19,19 +19,8 @@ class Firewall extends BuildRuleCoreShieldBase {
 		return __( 'Firewall', 'wp-simple-firewall' );
 	}
 
-	protected function getCommonAuditParamsMapping() :array {
-		return \array_merge( parent::getCommonAuditParamsMapping(), [
-			'name'  => 'match_name',
-			'term'  => 'match_pattern',
-			'param' => 'match_request_param',
-			'value' => 'match_request_value',
-			'scan'  => 'match_category',
-			'type'  => 'match_type',
-		] );
-	}
-
 	protected function getDescription() :string {
-		return sprintf( __( 'Check request parameters that trigger firewall patterns.', 'wp-simple-firewall' ), $this->getName() );
+		return __( 'Check requests against the firewall rules.', 'wp-simple-firewall' );
 	}
 
 	protected function getConditions() :array {
@@ -43,17 +32,20 @@ class Firewall extends BuildRuleCoreShieldBase {
 					'logic'      => Enum\EnumLogic::LOGIC_INVERT
 				],
 				[
-					'conditions' => Conditions\RequestTriggersFirewall::class,
+					'conditions' => Conditions\RequestTriggersFirewallRules::class,
 				],
 			]
 		];
 	}
 
+	/**
+	 * One response acts on the outcome: it fires the event for the strongest action and shows the block page only
+	 * for Block.
+	 */
 	protected function getResponses() :array {
 		return [
-			self::eventResponseDefinition( $this->getCommonAuditParamsMapping() ),
 			[
-				'response' => Responses\FirewallBlock::class,
+				'response' => Responses\FirewallRulesResponse::class,
 				'params'   => [],
 			],
 		];

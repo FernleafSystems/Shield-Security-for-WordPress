@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "960b0ce40d8f34c98599daa17b187572",
+    "content-hash": "4094e273a672dd6a988ccc5905310731",
     "packages": [
         {
             "name": "brick/math",
@@ -753,6 +753,65 @@
                 "source": "https://github.com/FernleafSystems/zxcvbn-php/tree/1.1.1"
             },
             "time": "2023-07-06T10:12:42+00:00"
+        },
+        {
+            "name": "kanopi/crs-engine",
+            "version": "v1.2.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/kanopi/crs-engine.git",
+                "reference": "acbde55f94c09df922f93601e003a0271578327b"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/kanopi/crs-engine/zipball/acbde55f94c09df922f93601e003a0271578327b",
+                "reference": "acbde55f94c09df922f93601e003a0271578327b",
+                "shasum": ""
+            },
+            "require": {
+                "ext-json": "*",
+                "ext-mbstring": "*",
+                "ext-pcre": "*",
+                "php": ">=8.1"
+            },
+            "require-dev": {
+                "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+                "phpcompatibility/php-compatibility": "^9.3",
+                "phpstan/phpstan": "^2.1 <2.2.6",
+                "phpunit/phpunit": "^10.5 || ^11.5",
+                "rector/rector": "^2.0",
+                "squizlabs/php_codesniffer": "^3.13"
+            },
+            "bin": [
+                "bin/refresh-crs",
+                "bin/crs-explain"
+            ],
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Kanopi\\Crs\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Sean Dietrich",
+                    "email": "sean@kanopi.com"
+                },
+                {
+                    "name": "Kanopi Studios Engineers",
+                    "homepage": "https://kanopi.com/about-us/"
+                }
+            ],
+            "description": "Standalone PHP engine that parses the OWASP Core Rule Set (CRS) and evaluates HTTP requests against it.",
+            "support": {
+                "issues": "https://github.com/kanopi/crs-engine/issues",
+                "source": "https://github.com/kanopi/crs-engine/tree/v1.2.0"
+            },
+            "time": "2026-10-13T06:13:51+00:00"
         },
         {
             "name": "mlocati/ip-lib",

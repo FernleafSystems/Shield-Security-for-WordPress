@@ -108,29 +108,6 @@ class OptionsCorrections {
 	private function firewall() :void {
 		$opts = self::con()->opts;
 
-		if ( $opts->optChanged( 'page_params_whitelist' ) ) {
-			$parsed = [];
-			foreach ( $opts->optGet( 'page_params_whitelist' ) as $line ) {
-				$line = \str_replace( ' ', '', \trim( (string)$line ) );
-				if ( !empty( $line ) ) {
-					$parts = \explode( ',', $line );
-					if ( \count( $parts ) > 1 ) {
-						$page = \array_shift( $parts );
-						if ( !isset( $parsed[ $page ] ) ) {
-							$parsed[ $page ] = [];
-						}
-						$parsed[ $page ] = \array_map( '\\strtolower', \array_unique( \array_merge( $parsed[ $page ], $parts ) ) );
-					}
-				}
-			}
-			$final = [];
-			foreach ( $parsed as $page => $params ) {
-				\array_unshift( $params, $page );
-				$final[] = \implode( ',', $params );
-			}
-			$opts->optSet( 'page_params_whitelist', $final );
-		}
-
 		$exclusions = $opts->optGet( 'api_namespace_exclusions' );
 		if ( !\in_array( 'shield', $exclusions, true ) ) {
 			$exclusions[] = 'shield';

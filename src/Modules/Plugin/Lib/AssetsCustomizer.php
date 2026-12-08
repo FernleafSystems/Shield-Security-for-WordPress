@@ -8,13 +8,22 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Actions
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\InvestigateTabs;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
+	InvestigateTabs,
+	PageFirewallRules
+};
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\Admin\FixButton;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\{
 	EmailDeliveryVerificationDialog,
 	EmailDeliveryVerifiedDialog
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\FirewallRules\{
+	ForAllows,
+	ForBlocked,
+	ForRules
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\{
 	ForActivityLog,
 	ForImportExportSites,
@@ -294,6 +303,27 @@ class AssetsCustomizer {
 					],
 				],
 			],
+			'firewall_rules'   => [
+				'key'     => 'firewall_rules',
+				'handles' => [
+					'main',
+				],
+				// Also where the activity log is shown, as its firewall rows open the fix drawer.
+				'data'    => fn() => [
+					'ajax'    => [
+						'change'      => ActionData::Build( Actions\FirewallRuleChange::class ),
+						'render_rule' => ActionData::BuildAjaxRender( Components\OffCanvas\FirewallRuleDetails::class ),
+						'render_fix'  => ActionData::BuildAjaxRender( Components\OffCanvas\FirewallFixDetails::class ),
+					],
+					'strings' => [
+						'badges' => FixButton::badges(),
+					],
+					'vars'    => [
+						'open_rule' => PluginNavs::IsNavs( PluginNavs::NAV_RULES, PluginNavs::SUBNAV_RULES_FIREWALL )
+							? (int)Services::Request()->query( 'fw_rule', 0 ) : 0,
+					],
+				],
+			],
 			'ip_rules'         => [
 				'key'     => 'ip_rules',
 				'handles' => [
@@ -493,6 +523,26 @@ class AssetsCustomizer {
 							'vars'    => [
 								'datatables_init' => ( new ForSecurityRules() )->buildRaw(),
 							]
+						];
+					}
+					elseif ( PluginNavs::IsNavs( PluginNavs::NAV_RULES, PluginNavs::SUBNAV_RULES_FIREWALL ) ) {
+						$tab = PageFirewallRules::currentTab();
+						$builds = [
+							'rules'   => ForRules::class,
+							'blocked' => ForBlocked::class,
+							'allows'  => ForAllows::class,
+						];
+						$data[ 'firewall_rules' ] = [
+							'ajax'    => [
+								'table_action' => ActionData::Build( Actions\FirewallRulesTableAction::class ),
+							],
+							'strings' => [
+								'search' => $tab === 'rules' ? __( 'Search rules', 'wp-simple-firewall' ) : __( 'Search', 'wp-simple-firewall' ),
+							],
+							'vars'    => [
+								'sub_action'      => $tab,
+								'datatables_init' => ( new $builds[ $tab ]() )->buildRaw(),
+							],
 						];
 					}
 					elseif ( PluginNavs::IsNavs( PluginNavs::NAV_REPORTS, PluginNavs::SUBNAV_REPORTS_OVERVIEW ) ) {

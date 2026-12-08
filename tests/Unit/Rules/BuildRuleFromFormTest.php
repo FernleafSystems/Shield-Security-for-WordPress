@@ -298,11 +298,6 @@ class BuildRuleFromFormTest extends BaseUnitTest {
 					return [];
 				}
 			},
-			'opts_lookup' => new class() {
-				public function getFirewallParametersWhitelist() :array {
-					return [];
-				}
-			},
 		];
 
 		PluginControllerInstaller::install( $controller );

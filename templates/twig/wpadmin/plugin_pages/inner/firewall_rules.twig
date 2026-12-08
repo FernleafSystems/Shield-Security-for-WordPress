@@ -1,0 +1,42 @@
+{% extends '/wpadmin/plugin_pages/base_inner_page.twig' %}
+
+{#
+	Firewall Rules: where things stand and the last 7 days in one box, then a tab each for the rules, what they blocked,
+	and the allows. Each tab is its own address; its table loads from the server.
+#}
+{% block inner_page_body %}
+	<div class="shield-tool-page fwr-page">
+
+		<section class="shield-tool-status fwr-status {{ vars.state.status_class }}" aria-labelledby="FwrStatusTitle">
+			<span class="shield-tool-status__badge">
+				<i class="{{ vars.state.icon_class }}" aria-hidden="true"></i>
+			</span>
+			<div class="shield-tool-status__copy">
+				<h2 class="shield-tool-status__title" id="FwrStatusTitle">{{ vars.state.title }}</h2>
+				<p class="shield-tool-status__desc">{{ vars.status }}</p>
+			</div>
+			<span class="shield-tool-status__pill">{{ vars.state.pill }}</span>
+			<button type="button" class="shield-tool-btn shield-tool-btn--quiet zone_component_action"
+					{% for attr, value in vars.settings %}data-{{ attr }}="{{ value|e('html_attr') }}" {% endfor %}>
+				<i class="bi bi-gear" aria-hidden="true"></i>{{ strings.settings }}
+			</button>
+			<div class="fwr-stats" role="group" aria-labelledby="FwrStatsHeading">
+				<h3 class="fwr-stats__heading" id="FwrStatsHeading">{{ strings.last_7_days }}</h3>
+				{% for stat in vars.stats %}
+					<span class="fwr-stats__item{{ stat.value == 0 ? ' is-zero' : '' }}"><strong>{{ stat.value }}</strong> {{ stat.label }}</span>
+				{% endfor %}
+			</div>
+		</section>
+
+		{% include '/wpadmin/components/page/mode_tabs.twig' with { tabs: vars.tabs, key_attr: 'data-fwr-tab', mode: 'configure' } only %}
+
+		{% if not flags.has_set %}
+			<p>{{ strings.no_rule_set }}</p>
+		{% else %}
+			<div class="shield-section-datatable">
+				<table id="ShieldTable-FirewallRules" data-fwr-table="{{ vars.tab }}"
+					   class="table table-striped table-bordered" style="width: 100%;"></table>
+			</div>
+		{% endif %}
+	</div>
+{% endblock %}
