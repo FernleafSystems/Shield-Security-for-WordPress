@@ -16,7 +16,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Export;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
-use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\NotifyWhitelist;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\{
+	ProfileOptionsCatalog,
+	ProfileRepository
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\{
 	InvitationMetadata,
 	NotificationMetadata,
@@ -1015,70 +1019,6 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertNull( $repo->selectNextDueWork( $timedOut->next_ping_at - 1 ) );
 	}
 
-	public function test_export_success_retry_does_not_overwrite_newer_queue_operations() :void {
-		global $wpdb;
-		$base = 1712620800;
-		foreach ( [ 'manual-retry', 'replacement-wait', 'case-only-import-id' ] as $offset => $case ) {
-			$now = $base + $offset*7200;
-			$this->setRequestTimestamp( $now );
-			$repo = $this->repo();
-			$row = $repo->upsertActive( "https://export-success-stale-{$case}.example.com", SitesDB::SOURCE_MANUAL, 'original-id', true );
-			$this->assertTrue( $repo->startNotificationAttempt( $row, $now ) );
-			$started = $repo->findById( $row->id, true );
-			$this->assertSame( 1, $repo->recordNotifyDispatched( $started, 204, $now + QueueProcessor::EXPORT_GRACE ) );
-			$waiting = $repo->findById( $row->id, true );
-			$table = $this->requireController()->db_con->import_export_sites->getTable();
-			$attempts = 0;
-			$winner = null;
-			$interleaving = false;
-			$filter = function ( string $query ) use ( $case, $now, $repo, $waiting, $table, &$attempts, &$winner, &$interleaving ) :string {
-				if ( $interleaving || !$this->isExportSuccessUpdate( $query, $table ) ) {
-					return $query;
-				}
-				$attempts++;
-				if ( $attempts === 1 ) {
-					return 'UPDATE intentionally_invalid_export_success_sql';
-				}
-				$interleaving = true;
-				if ( $case === 'manual-retry' ) {
-					$this->setRequestTimestamp( $waiting->expected_export_by );
-					$this->assertSame( 1, $repo->recordExportTimeout( $waiting ) );
-					$this->assertSame( 1, $repo->queueSiteIds( [ $waiting->id ] ) );
-				}
-				elseif ( $case === 'replacement-wait' ) {
-					$this->setRequestTimestamp( $now + 60 );
-					$replacement = $repo->upsertActive( $waiting->url, SitesDB::SOURCE_EXPORT, 'replacement-id', true );
-					$this->assertInstanceOf( Record::class, $replacement );
-					$this->assertTrue( $repo->startNotificationAttempt( $replacement, $now + 60 ) );
-					$replacementStarted = $repo->findById( $waiting->id, true );
-					$this->assertSame( 1, $repo->recordNotifyDispatched( $replacementStarted, 204, $now + 660 ) );
-				}
-				else {
-					$this->requireController()->db_con->import_export_sites->getQueryUpdater()->updateById( $waiting->id, [
-						'import_id' => 'ORIGINAL-ID',
-					] );
-				}
-				$winner = $repo->findById( $waiting->id, true )->getRawData();
-				$interleaving = false;
-				return $query;
-			};
-			$previousSuppressErrors = $wpdb->suppress_errors( true );
-			\add_filter( 'query', $filter, 1000 );
-			try {
-				$result = $repo->recordExportSuccess( $waiting, SitesDB::EXPORT_RESULT_SUCCESS, 'original-id' );
-			}
-			finally {
-				\remove_filter( 'query', $filter, 1000 );
-				$wpdb->suppress_errors( $previousSuppressErrors );
-			}
-
-			$this->assertSame( 2, $attempts, $case );
-			$this->assertSame( 0, $result, $case );
-			$this->assertIsArray( $winner, $case );
-			$this->assertSame( $winner, $repo->findById( $waiting->id, true )->getRawData(), $case );
-		}
-	}
-
 	public function test_due_work_selection_returns_one_row_without_claiming_it() :void {
 		$repo = $this->repo();
 		ServicesState::mergeItems( [
@@ -1593,7 +1533,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		( new ImportExportQueueProcessorTestDouble( $sender, null, $repo ) )->runFromCron();
 
-		$this->assertSame( [ 'later' ], $sender->importIDs );
+		$this->assertSame( [ $later->url ], $sender->urls );
 		$this->assertSame( SitesDB::QUEUE_IDLE, $repo->findById( $stale->id, true )->queue_status );
 		$this->assertSame( 0, $repo->findById( $stale->id, true )->consecutive_failures );
 		$this->assertSame( SitesDB::QUEUE_WAITING_EXPORT, $repo->findById( $later->id, true )->queue_status );
@@ -1649,7 +1589,10 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 				?: $left[ 'due_at' ] <=> $right[ 'due_at' ]
 				?: $left[ 'id' ] <=> $right[ 'id' ];
 		} );
-		$expectedOrder = \array_merge( [ $interrupted->url ], \array_column( $rankedRows, 'url' ) );
+		$expectedOrder = \array_merge( [ $interrupted->url ], ...\array_map(
+			static fn( string $url ) :array => \str_contains( $url, 'mixed-invite-' ) ? [ $url, $url ] : [ $url ],
+			\array_column( $rankedRows, 'url' )
+		) );
 
 		$clock = (object)[
 			'now' => 100.0,
@@ -1905,70 +1848,10 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$row = $repo->findById( $row->id, true );
 		$invitation = ( new InvitationMetadata() )->normalize( $row->meta );
-		$this->assertSame( 1, $httpRequests );
+		$this->assertSame( 2, $httpRequests, 'The invitation, then a ping.' );
 		$this->assertSame( 2, $invitation[ 'attempts_started' ] );
 		$this->assertSame( $pausedCycleID, $invitation[ 'cycle_id' ] );
 		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $row->queue_status );
-	}
-
-	/**
-	 * @dataProvider provideCooldownMetadataWriters
-	 */
-	public function test_stale_cooldown_metadata_writer_preserves_final_attempt_and_prevents_fourth_send(
-		string $writer,
-		string $cooldownKey
-	) :void {
-		$this->setRequestTimestamp( 1712620800 );
-		$repo = $this->repo();
-		$row = $repo->upsertPendingClientSite( "https://invite-stale-{$writer}.example.com", SitesDB::SOURCE_MANUAL, true );
-		$this->requireController()->db_con->import_export_sites->getQueryUpdater()->updateById( $row->id, [
-			'meta' => $this->requireController()->db_con->import_export_sites->getRecord()->arrayDataWrap( [
-				'preserved' => true,
-			] ) ?? '',
-		] );
-		foreach ( [ 1, 2 ] as $attempt ) {
-			$claimed = $repo->selectNextDueWork();
-			$this->assertSame( 1, $repo->startInviteAttempt( $claimed, Services::Request()->ts() ) );
-			$started = $repo->findById( $row->id, true );
-			$this->assertSame( 1, $repo->recordInviteResult( $started, InvitationMetadata::RESULT_TRANSPORT_FAILURE ) );
-			$this->setRequestTimestamp( $started->next_ping_at );
-		}
-
-		$staleCooldownRow = $repo->findById( $row->id, true );
-		$settlementAt = Services::Request()->ts() + QueueProcessor::INVITE_PROCESSING_DEADLINE;
-		$claimed = $repo->selectNextDueWork();
-		$this->assertSame( 1, $repo->startInviteAttempt( $claimed, Services::Request()->ts() ) );
-		$thirdAttempt = $repo->findById( $row->id, true );
-		$thirdAttemptCycleID = ( new InvitationMetadata() )->normalize( $thirdAttempt->meta )[ 'cycle_id' ];
-		$cooldownTimestamp = Services::Request()->ts();
-
-		$repo->{$writer}( $staleCooldownRow );
-
-		$afterCooldown = $repo->findById( $row->id, true );
-		$afterCooldownInvitation = ( new InvitationMetadata() )->normalize( $afterCooldown->meta );
-		$this->assertSame( $cooldownTimestamp, $afterCooldown->meta[ $cooldownKey ] );
-		$this->assertTrue( $afterCooldown->meta[ 'preserved' ] );
-		$this->assertSame( $thirdAttemptCycleID, $afterCooldownInvitation[ 'cycle_id' ] );
-		$this->assertSame( 3, $afterCooldownInvitation[ 'attempts_started' ] );
-		$this->assertSame( 0, $repo->recordInviteResult( $thirdAttempt, InvitationMetadata::RESULT_TRANSPORT_FAILURE ) );
-		$this->setRequestTimestamp( $settlementAt );
-		$sender = new ImportExportInviteSenderTestDouble();
-		( new ImportExportQueueProcessorTestDouble(
-			new ImportExportPingSenderTestDouble( true, 204, '' ),
-			$sender
-		) )->runFromCron();
-
-		$settled = $repo->findById( $row->id, true );
-		$this->assertSame( [], $sender->urls );
-		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $settled->queue_status );
-		$this->assertSame( 3, ( new InvitationMetadata() )->normalize( $settled->meta )[ 'attempts_started' ] );
-	}
-
-	public function provideCooldownMetadataWriters() :array {
-		return [
-			'handshake attempt' => [ 'recordHandshakeAttempt', 'handshake_attempt_at' ],
-			'export served'     => [ 'recordExportServed', 'export_served_at' ],
-		];
 	}
 
 	public function test_superseded_attempt_cannot_consume_or_overwrite_manual_restart_cycle() :void {
@@ -2055,7 +1938,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		}
 
 		$this->assertSame( [], $inviteSender->urls );
-		$this->assertSame( [], $pingSender->importIDs );
+		$this->assertSame( [], $pingSender->urls );
 		$this->assertSame( SitesDB::QUEUE_QUEUED, $this->repo()->findById( $sync->id, true )->queue_status );
 	}
 
@@ -2173,21 +2056,19 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$row = $repo->upsertActive( 'https://diagnostic-stale-caller.example.com', SitesDB::SOURCE_MANUAL );
 		$this->assertInstanceOf( Record::class, $row );
 		$callerMeta = $row->meta;
-		$servedAt = Services::Request()->ts();
+		$now = Services::Request()->ts();
 		$persistedMeta = \is_array( $callerMeta ) ? $callerMeta : [];
-		$persistedMeta[ 'export_served_at' ] = $servedAt;
 		$persistedMeta[ 'newer_value' ] = 'preserved';
 		$this->requireController()->db_con->import_export_sites->getQueryUpdater()->updateById( $row->id, [
 			'meta' => $this->requireController()->db_con->import_export_sites->getRecord()->arrayDataWrap( $persistedMeta ) ?? '',
 		] );
-		$observation = SyncObservation::create( $servedAt, SyncObservation::PHASE_VERIFICATION,
+		$observation = SyncObservation::create( $now, SyncObservation::PHASE_VERIFICATION,
 			SyncObservation::RESULT_VERIFICATION_PASSED, SyncObservation::VERIFICATION_ESTABLISHED );
 
 		$this->assertTrue( $repo->saveObservation( $row, SyncObservation::PHASE_VERIFICATION, $observation ) );
 
 		$this->assertSame( $callerMeta, $row->meta );
 		$fresh = $repo->findById( $row->id, true );
-		$this->assertSame( $servedAt, $fresh->meta[ 'export_served_at' ] );
 		$this->assertSame( 'preserved', $fresh->meta[ 'newer_value' ] );
 		$this->assertSame( $observation, $repo->readObservation( $fresh, SyncObservation::PHASE_VERIFICATION ) );
 	}
@@ -2242,25 +2123,24 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertLessThanOrEqual( Services::Request()->ts(), $row->lock_until );
 	}
 
-	public function test_manual_queue_skips_both_pending_states_without_scheduling() :void {
+	public function test_manual_queue_invites_a_site_waiting_to_connect_again() :void {
+		$this->setRequestTimestamp( 1712620800 );
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
 		$repo = $this->repo();
 		$pendingInvite = $repo->upsertPendingClientSite( 'https://manual-invite.example.com', SitesDB::SOURCE_MANUAL, true );
 		$pendingConnection = $repo->upsertPendingClientSite( 'https://manual-connection.example.com', SitesDB::SOURCE_MANUAL, false );
-		$pendingInviteNextPing = $pendingInvite->next_ping_at;
+		$pendingInviteBefore = $pendingInvite->getRawData();
 		\wp_clear_scheduled_hook( ( new QueueScheduler() )->hook() );
 
 		$count = $this->requireController()->comps->import_export->queueSitesForSync( [ $pendingInvite->id, $pendingConnection->id ] );
 
-		$pendingInvite = $repo->findById( $pendingInvite->id, true );
 		$pendingConnection = $repo->findById( $pendingConnection->id, true );
-		$this->assertSame( 0, $count );
-		$this->assertSame( SitesDB::QUEUE_PENDING_INVITE, $pendingInvite->queue_status );
-		$this->assertSame( $pendingInviteNextPing, $pendingInvite->next_ping_at );
-		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $pendingConnection->queue_status );
-		$this->assertSame( 0, $pendingConnection->next_ping_at );
-		$this->assertFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
+		$this->assertSame( 1, $count );
+		$this->assertSame( $pendingInviteBefore, $repo->findById( $pendingInvite->id, true )->getRawData() );
+		$this->assertSame( SitesDB::QUEUE_PENDING_INVITE, $pendingConnection->queue_status );
+		$this->assertSame( 1712620800, $pendingConnection->next_ping_at );
+		$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 	}
 
 	public function test_failed_ping_records_ping_failure_without_export_success() :void {
@@ -2739,15 +2619,150 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		];
 	}
 
-	public function test_queue_processor_passes_stored_import_id_to_notify_sender() :void {
+	public function test_queue_processor_pings_the_site_with_the_notify_timeout() :void {
 		$repo = $this->repo();
-		$repo->upsertActive( 'https://notify-import-id.example.com', SitesDB::SOURCE_MANUAL, 'stored-import-id', true );
+		$repo->upsertActive( 'https://notify-timeout.example.com', SitesDB::SOURCE_MANUAL, 'stored-import-id', true );
 		$sender = new ImportExportPingSenderTestDouble( true, 200, '' );
 
 		( new ImportExportQueueProcessorTestDouble( $sender ) )->runFromCron();
 
-		$this->assertSame( [ 'stored-import-id' ], $sender->importIDs );
+		$this->assertSame( [ 'https://notify-timeout.example.com' ], $sender->urls );
 		$this->assertSame( [ 5 ], $sender->timeouts );
+	}
+
+	public function test_an_invitation_that_reached_the_site_is_followed_by_a_ping() :void {
+		$repo = $this->repo();
+		$row = $repo->upsertPendingClientSite( 'https://invite-reached.example.com', SitesDB::SOURCE_MANUAL, true );
+		$pingSender = new ImportExportPingSenderTestDouble( true, 204, '' );
+		$inviteSender = new ImportExportInviteSenderTestDouble( [ InvitationMetadata::RESULT_HTTP_RESPONSE ] );
+
+		( new ImportExportQueueProcessorTestDouble( $pingSender, $inviteSender ) )->runFromCron();
+
+		$this->assertSame( [ $row->url ], $inviteSender->urls );
+		$this->assertSame( [ $row->url ], $pingSender->urls );
+	}
+
+	public function test_an_invitation_that_never_reached_the_site_is_not_followed_by_a_ping() :void {
+		$repo = $this->repo();
+		$repo->upsertPendingClientSite( 'https://invite-unreached.example.com', SitesDB::SOURCE_MANUAL, true );
+		$pingSender = new ImportExportPingSenderTestDouble( true, 204, '' );
+		$inviteSender = new ImportExportInviteSenderTestDouble( [ InvitationMetadata::RESULT_TRANSPORT_FAILURE ], 0 );
+
+		( new ImportExportQueueProcessorTestDouble( $pingSender, $inviteSender ) )->runFromCron();
+
+		$this->assertCount( 1, $inviteSender->urls );
+		$this->assertSame( [], $pingSender->urls );
+	}
+
+	public function test_a_site_is_not_pinged_again_until_the_ping_spacing_has_passed() :void {
+		$now = 1712620800;
+		$this->setRequestTimestamp( $now );
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://ping-spacing.example.com', SitesDB::SOURCE_MANUAL, 'spacing-id', true );
+		$this->requireController()->db_con->import_export_sites->getQueryUpdater()->updateById( $row->id, [
+			'last_ping_success_at' => $now - SiteRepository::PING_SPACING + 1,
+		] );
+
+		$this->assertNull( $repo->selectNextDueWork( $now ) );
+		$this->assertSame( $row->id, $repo->selectNextDueWork( $now + 1 )->id ?? null );
+	}
+
+	public function test_a_site_is_found_and_renamed_by_the_address_it_reports() :void {
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'http://www.alias-site.example.com', SitesDB::SOURCE_MANUAL, 'alias-id' );
+
+		$found = $repo->findByUrlOrAlias( 'https://alias-site.example.com' );
+		$this->assertSame( $row->id, $found->id ?? null );
+		$repo->adoptUrl( $found, 'https://alias-site.example.com' );
+
+		$this->assertSame( 'https://alias-site.example.com', $repo->findById( $row->id, true )->url );
+		$this->assertSame( $row->id, $repo->findByUrl( 'https://alias-site.example.com' )->id ?? null );
+	}
+
+	public function test_a_site_on_https_keeps_https_when_it_reports_http() :void {
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://keep-https.example.com', SitesDB::SOURCE_MANUAL, 'keep-https-id' );
+
+		$found = $repo->findByUrlOrAlias( 'http://keep-https.example.com' );
+		$this->assertSame( $row->id, $found->id ?? null );
+		$repo->adoptUrl( $found, 'http://keep-https.example.com' );
+		$this->assertSame( 'https://keep-https.example.com', $repo->findById( $row->id, true )->url );
+
+		$repo->adoptUrl( $repo->findById( $row->id, true ), 'http://www.keep-https.example.com' );
+		$this->assertSame( 'https://www.keep-https.example.com', $repo->findById( $row->id, true )->url );
+	}
+
+	public function test_enrolling_a_site_already_on_file_keeps_its_address() :void {
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://enrol-keep.example.com', SitesDB::SOURCE_MANUAL, 'enrol-keep-id' );
+
+		$enrolled = $repo->upsertActive( 'http://www.enrol-keep.example.com', SitesDB::SOURCE_EXPORT, 'enrol-keep-id', true );
+
+		$this->assertSame( $row->id, $enrolled->id ?? null );
+		$this->assertSame( 'https://enrol-keep.example.com', $repo->findById( $row->id, true )->url );
+	}
+
+	public function test_an_address_two_sites_share_matches_neither_and_is_not_adopted() :void {
+		$repo = $this->repo();
+		$plain = $repo->upsertActive( 'https://shared-alias.example.com', SitesDB::SOURCE_MANUAL, 'plain-id' );
+		$www = $repo->upsertActive( 'https://other-host.example.com', SitesDB::SOURCE_MANUAL, 'www-id' );
+		// Rows from before alias matching can hold two addresses of one site.
+		$this->requireController()->db_con->import_export_sites->getQueryUpdater()->updateById( $www->id, [
+			'url'      => 'https://www.shared-alias.example.com',
+			'url_hash' => $repo->urlHash( 'https://www.shared-alias.example.com' ),
+		] );
+		$www = $repo->findById( $www->id, true );
+
+		$this->assertNull( $repo->findByUrlOrAlias( 'http://shared-alias.example.com' ) );
+		$this->assertSame( $plain->id, $repo->findByUrlOrAlias( 'https://shared-alias.example.com' )->id ?? null );
+		$repo->adoptUrl( $www, 'https://shared-alias.example.com' );
+		$this->assertSame( 'https://www.shared-alias.example.com', $repo->findById( $www->id, true )->url );
+	}
+
+	public function test_a_changed_sync_profile_queues_every_active_site() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://profile-change.example.com', SitesDB::SOURCE_MANUAL );
+		$profiles = new ProfileRepository();
+		$profile = $profiles->ensureDefaultProfile();
+		$optionKey = ( new ProfileOptionsCatalog() )->profileableKeys()[ 0 ];
+		$profiles->setOptionIncluded( $profile, $optionKey, true );
+		$repo->recordExportSuccess( $repo->findById( $row->id, true ), SitesDB::EXPORT_RESULT_SUCCESS );
+
+		$profiles->setOptionIncluded( $profile, $optionKey, true );
+		$this->assertSame( SitesDB::QUEUE_IDLE, $repo->findById( $row->id, true )->queue_status, 'An unchanged profile syncs nothing.' );
+
+		$this->assertTrue( $profiles->setOptionIncluded( $profile, $optionKey, false ) );
+		$this->assertSame( SitesDB::QUEUE_QUEUED, $repo->findById( $row->id, true )->queue_status );
+	}
+
+	public function test_saving_the_masters_own_settings_syncs_nothing() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
+		\wp_clear_scheduled_hook( ( new QueueScheduler() )->hook() );
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://master-save.example.com', SitesDB::SOURCE_MANUAL );
+		$repo->recordExportSuccess( $row, SitesDB::EXPORT_RESULT_SUCCESS );
+		( new NotifyWhitelist() )->execute();
+
+		\do_action( 'shield/after_form_submit_options_save', [ 'all_opts_keys' => 'display_plugin_badge' ] );
+
+		$this->assertSame( SitesDB::QUEUE_IDLE, $repo->findById( $row->id, true )->queue_status );
+		$this->assertFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
+	}
+
+	public function test_a_new_bypass_ip_queues_every_active_site() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
+		$repo = $this->repo();
+		$row = $repo->upsertActive( 'https://bypass-ip.example.com', SitesDB::SOURCE_MANUAL );
+		$repo->recordExportSuccess( $row, SitesDB::EXPORT_RESULT_SUCCESS );
+		( new NotifyWhitelist() )->execute();
+
+		$this->requireController()->comps->events->fireEvent( 'ip_bypass_add', [ 'audit_params' => [ 'ip' => '203.0.113.5' ] ] );
+
+		$this->assertSame( SitesDB::QUEUE_QUEUED, $repo->findById( $row->id, true )->queue_status );
 	}
 
 	public function test_missing_export_request_after_ping_records_export_timeout() :void {
@@ -2765,7 +2780,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 'export_not_requested_before_grace_window', $row->last_export_error );
 	}
 
-	public function test_waiting_export_expiry_rule_matches_selection_timeout_repair_cooldown_and_table_filter() :void {
+	public function test_waiting_export_expiry_rule_matches_selection_timeout_repair_and_table_filter() :void {
 		$now = 1712620800;
 		$this->setRequestTimestamp( $now );
 		$repo = $this->repo();
@@ -2782,16 +2797,12 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$snapshots = [];
 		foreach ( $cases as $key => [ $deadline, $pingSuccess, $exportSuccess, $expired ] ) {
 			$row = $repo->upsertActive( "https://expiry-matrix-{$key}.example.com", SitesDB::SOURCE_MANUAL, '', true );
-			$repo->recordExportServed( $row );
-			$row = $repo->findById( $row->id, true );
 			$row = $this->setWaitingExportState( $row, [
 				'expected_export_by'     => $deadline,
 				'last_ping_success_at'   => $pingSuccess,
 				'last_export_success_at' => $exportSuccess,
 			] );
 			$ids[ $key ] = $row->id;
-			$qualifyingSuccess = $exportSuccess > 0 && $exportSuccess >= $pingSuccess;
-			$this->assertSame( !( $deadline > $now && !$qualifyingSuccess ), $repo->exportCooldownActive( $row, \DAY_IN_SECONDS ), $key.' cooldown' );
 			$this->assertSame( $expired ? 1 : 0, $repo->repairConnectionsByIds( [ $row->id ] ), $key.' repair' );
 			if ( $expired ) {
 				$row = $this->setWaitingExportState( $repo->findById( $row->id, true ), [
@@ -3011,35 +3022,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertNotFalse( \wp_next_scheduled( ( new QueueScheduler() )->hook() ) );
 	}
 
-	public function test_manual_queue_pending_rows_only_returns_connection_guidance() :void {
-		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
-		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
-		$repo = $this->repo();
-		$pendingInvite = $repo->upsertPendingClientSite( 'https://manual-pending-invite.example.com', SitesDB::SOURCE_MANUAL, true );
-		$pendingConnection = $repo->upsertPendingClientSite( 'https://manual-pending-connection.example.com', SitesDB::SOURCE_MANUAL, false );
-
-		$action = new ImportExportSitesTableAction( [
-			'sub_action' => ImportExportSitesTableAction::SUB_ACTION_QUEUE_SYNC,
-			'rids'       => [ $pendingInvite->id, $pendingConnection->id ],
-		] );
-		$this->execTableAction( $action );
-
-		$payload = $action->response()->payload();
-		$ordinaryAction = new ImportExportSitesTableAction( [
-			'sub_action' => ImportExportSitesTableAction::SUB_ACTION_QUEUE_SYNC,
-			'rids'       => [ 9999999 ],
-		] );
-		$this->execTableAction( $ordinaryAction );
-		$ordinaryPayload = $ordinaryAction->response()->payload();
-
-		$this->assertTrue( $payload[ 'success' ] );
-		$this->assertNotSame( '', $payload[ 'message' ] );
-		$this->assertNotSame( $ordinaryPayload[ 'message' ], $payload[ 'message' ] );
-		$this->assertSame( SitesDB::QUEUE_PENDING_INVITE, $repo->findById( $pendingInvite->id, true )->queue_status );
-		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $repo->findById( $pendingConnection->id, true )->queue_status );
-	}
-
-	public function test_manual_queue_invalid_or_deleted_zero_result_keeps_ordinary_message() :void {
+	public function test_manual_queue_queues_no_invalid_or_deleted_site() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
 		$row = $this->repo()->upsertActive( 'https://manual-queue-deleted.example.com', SitesDB::SOURCE_MANUAL );
@@ -3063,16 +3046,14 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( $emptyPayload[ 'message' ], $payload[ 'message' ] );
 	}
 
-	public function test_manual_queue_mixed_pending_and_eligible_rows_keeps_success_message() :void {
+	public function test_manual_queue_mixed_pending_and_eligible_rows() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
 		$repo = $this->repo();
 		$pendingInvite = $repo->upsertPendingClientSite( 'https://manual-queue-pending-invite.example.com', SitesDB::SOURCE_MANUAL, true );
 		$pendingConnection = $repo->upsertPendingClientSite( 'https://manual-queue-pending-connection.example.com', SitesDB::SOURCE_MANUAL, false );
 		$eligible = $repo->upsertActive( 'https://manual-queue-eligible.example.com', SitesDB::SOURCE_MANUAL );
-		$control = $repo->upsertActive( 'https://manual-queue-control.example.com', SitesDB::SOURCE_MANUAL );
 		$repo->recordExportSuccess( $eligible, SitesDB::EXPORT_RESULT_SUCCESS );
-		$repo->recordExportSuccess( $control, SitesDB::EXPORT_RESULT_SUCCESS );
 
 		$action = new ImportExportSitesTableAction( [
 			'sub_action' => ImportExportSitesTableAction::SUB_ACTION_QUEUE_SYNC,
@@ -3080,20 +3061,10 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		] );
 		$this->execTableAction( $action );
 
-		$payload = $action->response()->payload();
-		$controlAction = new ImportExportSitesTableAction( [
-			'sub_action' => ImportExportSitesTableAction::SUB_ACTION_QUEUE_SYNC,
-			'rids'       => [ $control->id ],
-		] );
-		$this->execTableAction( $controlAction );
-		$controlPayload = $controlAction->response()->payload();
-
-		$this->assertTrue( $payload[ 'success' ] );
-		$this->assertSame( $controlPayload[ 'message' ], $payload[ 'message' ] );
+		$this->assertTrue( $action->response()->payload()[ 'success' ] );
 		$this->assertSame( SitesDB::QUEUE_PENDING_INVITE, $repo->findById( $pendingInvite->id, true )->queue_status );
-		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $repo->findById( $pendingConnection->id, true )->queue_status );
+		$this->assertSame( SitesDB::QUEUE_PENDING_INVITE, $repo->findById( $pendingConnection->id, true )->queue_status );
 		$this->assertSame( SitesDB::QUEUE_QUEUED, $repo->findById( $eligible->id )->queue_status );
-		$this->assertSame( SitesDB::QUEUE_QUEUED, $repo->findById( $control->id )->queue_status );
 	}
 
 	public function test_manual_repair_action_clears_stale_connection_state_and_queues_selected_site() :void {
@@ -3110,14 +3081,9 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$broken = $repo->upsertActive( $brokenUrl, SitesDB::SOURCE_MANUAL, 'stale-id', true );
 		$repo->recordExportSuccess( $working, SitesDB::EXPORT_RESULT_SUCCESS, 'working-id' );
 		$repo->recordExportSuccess( $broken, SitesDB::EXPORT_RESULT_SUCCESS, 'stale-id' );
-		$broken = $this->requireSite( $brokenUrl, true );
-		$repo->recordExportServed( $broken );
-		$repo->recordHandshakeAttempt( $broken );
 		$repo->recordExportFailure( $broken->url, SitesDB::EXPORT_RESULT_VERIFY_FAILED, 'verify failed' );
 		$broken = $this->requireSite( $brokenUrl, true );
 		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, ( new SiteSyncStatusBuilder( Services::Request()->ts() ) )->stateForRecord( $broken ) );
-		$this->assertTrue( $repo->exportCooldownActive( $broken, \DAY_IN_SECONDS ) );
-		$this->assertTrue( $repo->handshakeCooldownActive( $broken, \DAY_IN_SECONDS ) );
 
 		$action = new ImportExportSitesTableAction( [
 			'sub_action' => ImportExportSitesTableAction::SUB_ACTION_REPAIR_CONNECTION,
@@ -3140,8 +3106,6 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( '', $broken->last_ping_error );
 		$this->assertSame( '', $broken->last_export_error );
 		$this->assertSame( '', $broken->last_export_result_code );
-		$this->assertFalse( $repo->exportCooldownActive( $broken, \DAY_IN_SECONDS ) );
-		$this->assertFalse( $repo->handshakeCooldownActive( $broken, \DAY_IN_SECONDS ) );
 		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, ( new SiteSyncStatusBuilder( Services::Request()->ts() ) )->stateForRecord( $broken ) );
 		$this->assertArrayHasKey( 'success', $payload );
 		$this->assertTrue( $payload[ 'success' ] );
@@ -4161,7 +4125,6 @@ class ImportExportQueueProcessorTestDouble extends QueueProcessor {
 class ImportExportPingSenderTestDouble extends PingSender {
 
 	public array $urls = [];
-	public array $importIDs = [];
 	public array $timeouts = [];
 
 	private bool $success;
@@ -4184,9 +4147,8 @@ class ImportExportPingSenderTestDouble extends PingSender {
 		$this->resultProvider = $resultProvider;
 	}
 
-	public function send( string $url, int $timeout = 5, string $importID = '' ) :array {
+	public function send( string $url, int $timeout = 5 ) :array {
 		$this->urls[] = $url;
-		$this->importIDs[] = $importID;
 		$this->timeouts[] = $timeout;
 		if ( \is_callable( $this->afterSend ) ) {
 			( $this->afterSend )( \count( $this->urls ), $url );

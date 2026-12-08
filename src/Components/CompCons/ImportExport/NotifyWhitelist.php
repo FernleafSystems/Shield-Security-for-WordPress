@@ -18,11 +18,8 @@ class NotifyWhitelist {
 	protected function run() {
 		$legacyCronHook = self::con()->prefix( SiteRepository::OLD_NOTIFY_CRON );
 
-		add_action( 'shield/after_form_submit_options_save', function () {
-			// auto-import notify: ONLY when the options are being updated with a MANUAL save.
-			$this->queueActiveSitesForSync();
-		}, 10, 0 );
-
+		// Client sites receive the sync profile, not this site's own settings, so saving those settings syncs nothing.
+		// Bypass IPs are sent to client sites along with the profile, so a new one is synced.
 		add_action( 'shield/event', function ( string $event ) {
 			if ( $event === 'ip_bypass_add' ) {
 				$this->queueActiveSitesForSync();

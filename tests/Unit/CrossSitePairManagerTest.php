@@ -71,8 +71,6 @@ class CrossSitePairManagerTest extends TestCase {
 		$this->assertTrue( $evidence[ 'stored_import_id_present' ] );
 		$this->assertTrue( $evidence[ 'submitted_import_id_present' ] );
 		$this->assertTrue( $evidence[ 'id_agreement_established' ] );
-		$this->assertTrue( $evidence[ 'handshake_attempt_unchanged' ] );
-		$this->assertFalse( $evidence[ 'callback_branch_observed' ] );
 		$this->assertSame( [
 			'target_class' => 'client_handshake_confirm',
 			'positive_control_count' => 1,
@@ -82,25 +80,6 @@ class CrossSitePairManagerTest extends TestCase {
 			'after_count' => 0,
 			'observed_count' => 0,
 		], $evidence[ 'callback_observer' ] );
-	}
-
-	public function testB2StoredIdEvidenceRejectsARecordedCallbackAttempt() :void {
-		$manager = new CrossSitePairManager();
-		$before = $this->b2StoredIdSnapshots();
-		$after = $before;
-		$after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] = 101;
-		$after[ 'master' ][ 'row' ][ 'verification' ] = [ 'result' => 'verification_passed' ];
-		$after[ 'master' ][ 'row' ][ 'export' ] = [ 'result' => 'export_served' ];
-		$after[ 'client' ][ 'client_import' ] = [
-			'result' => 'network_import_completed',
-			'http_status' => 403,
-		];
-		$evidence = $this->invokePrivate( $manager, 'buildB2StoredIdEvidence', [ $before, $after ] );
-
-		$this->expectException( \RuntimeException::class );
-		$this->expectExceptionMessage( 'B2-02 matching stored-ID exchange did not satisfy the current contract.' );
-
-		$this->invokePrivate( $manager, 'assertB2StoredIdExchange', [ $evidence ] );
 	}
 
 	public function testB2StoredIdEvidenceRejectsAnObservedCallbackRequest() :void {
@@ -126,7 +105,6 @@ class CrossSitePairManagerTest extends TestCase {
 		$manager = new CrossSitePairManager();
 		$before = $this->b2ExpiredCallbackSnapshots();
 		$after = $before;
-		$after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] = 101;
 		$after[ 'master' ][ 'row' ][ 'verification' ] = [
 			'result' => 'callback_invalid_response',
 			'http_status' => 200,
@@ -149,7 +127,6 @@ class CrossSitePairManagerTest extends TestCase {
 		$manager = new CrossSitePairManager();
 		$before = $this->b2ExpiredCallbackSnapshots();
 		$after = $before;
-		$after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] = 101;
 		$after[ 'master' ][ 'row' ][ 'verification' ] = [
 			'result' => 'callback_invalid_response',
 			'http_status' => 200,
@@ -166,19 +143,13 @@ class CrossSitePairManagerTest extends TestCase {
 		$this->invokePrivate( $manager, 'assertB2ExpiredCallbackRejection', [ $evidence ] );
 	}
 
-	public function testB2RetryAfterCooldownEvidenceAcceptsSuccessfulSyncSettingsNowPull() :void {
+	public function testB2HistoricalNoIdEvidenceAcceptsAPullThatStoresTheImportId() :void {
 		$manager = new CrossSitePairManager();
 		$before = $this->b2ExpiredCallbackSnapshots();
-		$before[ 'master' ][ 'observed_at' ] = 400;
-		$before[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] = 100;
-		$before[ 'master' ][ 'row' ][ 'callback_eligible_at' ] = 400;
-		$before[ 'master' ][ 'row' ][ 'callback_cooldown_active' ] = false;
 		$after = $before;
-		$after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] = 401;
 		$after[ 'master' ][ 'row' ][ 'stored_import_id_present' ] = true;
 		$after[ 'master' ][ 'row' ][ 'verification' ] = [ 'result' => 'verification_passed' ];
 		$after[ 'master' ][ 'row' ][ 'export' ] = [ 'result' => 'export_served' ];
-		$after[ 'client' ][ 'callback_observer' ][ 'count' ] = 1;
 		$after[ 'client' ][ 'client_import' ] = [
 			'result' => 'network_import_completed',
 			'http_status' => 403,
@@ -189,18 +160,14 @@ class CrossSitePairManagerTest extends TestCase {
 		];
 
 		$evidence = $this->invokePrivate( $manager, 'buildB2Evidence', [ $before, $action, $after ] );
-		$evidence[ 'case' ] = 'B2-09';
-		$evidence[ 'retry_action' ] = 'Sync settings now';
-		$evidence[ 'callback_observer' ] = $this->invokePrivate(
-			$manager,
-			'buildB2CallbackObserverEvidence',
-			[ $before, $after ]
-		);
+		$this->invokePrivate( $manager, 'assertB2HistoricalNoId', [ $evidence ] );
+		$this->assertSame( 'B2-01', $evidence[ 'case' ] );
 
-		$this->invokePrivate( $manager, 'assertB2RetryAfterCooldown', [ $evidence ] );
-		$this->assertSame( 'B2-09', $evidence[ 'case' ] );
-		$this->assertSame( 'Sync settings now', $evidence[ 'retry_action' ] );
-		$this->assertSame( 1, $evidence[ 'callback_observer' ][ 'observed_count' ] );
+		$after[ 'master' ][ 'row' ][ 'stored_import_id_present' ] = false;
+		$evidence = $this->invokePrivate( $manager, 'buildB2Evidence', [ $before, $action, $after ] );
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'B2-01 historical no-ID exchange did not satisfy the current contract.' );
+		$this->invokePrivate( $manager, 'assertB2HistoricalNoId', [ $evidence ] );
 	}
 
 	public function testProvisionCommandUsesInternalMasterUrlAndExistingProvisionScript() :void {
@@ -400,7 +367,6 @@ class CrossSitePairManagerTest extends TestCase {
 		foreach ( \array_slice( $commands, 6 ) as $command ) {
 			$this->assertStringNotContainsString( 'eval-file /app/tests/Helpers/CrossSite/CrossSiteRuntime.php', $command );
 			$this->assertStringNotContainsString( 'enable-public-cli', $command );
-			$this->assertStringNotContainsString( 'run-notify-hook', $command );
 		}
 	}
 
@@ -935,7 +901,7 @@ class CrossSitePairManagerTest extends TestCase {
 		$root = $this->createTrackedTempDir( 'shield-cross-site-wait-scheduled-' );
 		$runner = new RecordingProcessRunner( [
 			$this->helperSuccessProcess( $this->waitingExportQueueState() ),
-			$this->helperSuccessProcess( $this->slaveCronState( true, true ) ),
+			$this->helperSuccessProcess( $this->slaveCronState( true ) ),
 			[ 'exit_code' => 0 ],
 			$this->helperSuccessProcess( $this->postExportQueueState() ),
 		] );
@@ -951,7 +917,7 @@ class CrossSitePairManagerTest extends TestCase {
 		$manager = new CrossSitePairManager(
 			new RecordingProcessRunner( [
 				$this->helperSuccessProcess( $this->waitingExportQueueState() ),
-				$this->helperSuccessProcess( $this->slaveCronState( false, true ) ),
+				$this->helperSuccessProcess( $this->slaveCronState( false ) ),
 			] )
 		);
 
@@ -1048,24 +1014,20 @@ class CrossSitePairManagerTest extends TestCase {
 		$this->assertPublicQueueTransitionRejected( $manager, $before, $after );
 	}
 
-	public function testPublicQueueTransitionRequiresValidExportServedMarker() :void {
+	public function testPublicQueueTransitionRequiresARecordedExportSuccess() :void {
 		$manager = new CrossSitePairManager();
 
 		foreach ( [
 			static function( array $before, array $after ) :array {
-				$before[ 'rows' ][ 0 ][ 'meta' ][ 'export_served_at' ] = 1;
+				$after[ 'rows' ][ 0 ][ 'last_export_success_at' ] = $before[ 'rows' ][ 0 ][ 'last_export_success_at' ];
 				return [ $before, $after ];
 			},
 			static function( array $before, array $after ) :array {
-				unset( $after[ 'rows' ][ 0 ][ 'meta' ][ 'export_served_at' ] );
+				unset( $after[ 'rows' ][ 0 ][ 'last_export_success_at' ] );
 				return [ $before, $after ];
 			},
 			static function( array $before, array $after ) :array {
-				$after[ 'rows' ][ 0 ][ 'meta' ][ 'export_served_at' ] = 0;
-				return [ $before, $after ];
-			},
-			static function( array $before, array $after ) :array {
-				$after[ 'rows' ][ 0 ][ 'meta' ][ 'export_served_at' ] = '30';
+				$after[ 'rows' ][ 0 ][ 'last_export_success_at' ] = '30';
 				return [ $before, $after ];
 			},
 		] as $mutate ) {
@@ -1125,7 +1087,7 @@ class CrossSitePairManagerTest extends TestCase {
 			\array_fill( 0, 27, [ 'exit_code' => 0 ] ),
 			[
 				$this->helperSuccessProcess( $this->waitingExportQueueState() ),
-				$this->helperSuccessProcess( $this->slaveCronState( true, true ) ),
+				$this->helperSuccessProcess( $this->slaveCronState( true ) ),
 				[ 'exit_code' => 0 ],
 				$this->helperSuccessProcess( $this->postExportQueueState() ),
 			]
@@ -1450,7 +1412,6 @@ class CrossSitePairManagerTest extends TestCase {
 			'picked_at' => 0,
 			'updated_at' => 30,
 		] );
-		$state[ 'rows' ][ 0 ][ 'meta' ][ 'export_served_at' ] = 30;
 
 		return $state;
 	}
@@ -1458,13 +1419,12 @@ class CrossSitePairManagerTest extends TestCase {
 	/**
 	 * @return array<string,mixed>
 	 */
-	private function slaveCronState( bool $importScheduled, bool $notifyCooldownActive ) :array {
+	private function slaveCronState( bool $importScheduled ) :array {
 		return [
 			'import_hook' => 'shield-plugin-importexport-update-notified',
 			'import_scheduled' => $importScheduled,
 			'notify_hook' => 'shield-plugin-importexport-notify',
 			'notify_scheduled' => false,
-			'notify_cooldown_active' => $notifyCooldownActive,
 			'queue_hook' => 'shield-plugin-importexport-sites-queue',
 			'queue_scheduled' => false,
 			'master_url' => self::MASTER_INTERNAL_URL,
@@ -1485,7 +1445,6 @@ class CrossSitePairManagerTest extends TestCase {
 					'not_deleted' => true,
 					'trusted_target' => true,
 					'stored_import_id_present' => true,
-					'handshake_attempt_at' => 100,
 					'verification' => [],
 					'export' => [],
 				],
