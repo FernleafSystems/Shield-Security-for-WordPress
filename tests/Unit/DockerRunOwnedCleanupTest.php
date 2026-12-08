@@ -270,6 +270,19 @@ class DockerRunOwnedCleanupTest extends TestCase {
 		$this->assertFalse( $runner->composeOccurred() );
 	}
 
+	public function testLaneRefusalNamesAnOccupiedLaneSoTheRunCanTakeAnother() :void {
+		$runner = new OwnedDockerProcessRunner();
+		$runner->add( 'container', LocalSiteDefinitions::browserLane( 1 )->composeProjectName().'-wordpress-1', $this->labels( 'other', 'transient' ) );
+		$sweeper = $this->bound( $runner );
+		$sweeper->startupSweep( $this->root );
+		$this->assertStringContainsString( 'left on the lane by another run', (string)$sweeper->laneRefusal( $this->root, 1 ) );
+		$this->assertNull( $sweeper->laneRefusal( $this->root, 2 ) );
+		// A run that sweeps the whole harness reuses whatever a lane holds.
+		$this->assertNull( ( new DockerResourceSweeper( $runner ) )->laneRefusal( $this->root, 1 ) );
+		$this->assertSame( [], $runner->removed );
+		$this->assertCount( 1, $runner->allResources() );
+	}
+
 	public function testAllocationAllowsSupportedReusableVolumesWithoutRelabelling() :void {
 		$runner = new OwnedDockerProcessRunner();
 		$id = $runner->add( 'volume', LocalSiteDefinitions::browserLane( 1 )->composeProjectName().'_site-wp', $this->labels( 'old-run', 'reusable' ) );

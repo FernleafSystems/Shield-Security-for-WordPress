@@ -16,6 +16,9 @@ class RecordingDockerResourceSweeper extends DockerResourceSweeper {
 	/** @var array<int,array{container_run_id:string,container_lifecycle:string,lane:string,container_expires_at:string,volume_run_id:string,volume_lifecycle:string,volume_expires_at:string}> */
 	public array $labelEnvironmentCalls = [];
 
+	/** @var array<int,string> Lane index to why it cannot be used. */
+	public array $laneRefusals = [];
+
 	/** @var string[] */
 	private array $cleanupFindings;
 
@@ -24,6 +27,10 @@ class RecordingDockerResourceSweeper extends DockerResourceSweeper {
 	 */
 	public function __construct( array $cleanupFindings = [] ) {
 		$this->cleanupFindings = $cleanupFindings;
+	}
+
+	public function laneRefusal( string $rootDir, int $laneIndex ) :?string {
+		return $this->laneRefusals[ $laneIndex ] ?? null;
 	}
 
 	public function startupSweep( string $rootDir ) :void {
