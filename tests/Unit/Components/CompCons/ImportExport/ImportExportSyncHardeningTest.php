@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	PluginImportExport_NetworkInviteRequest,
 	PluginImportExport_UpdateNotified
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\ConfigurationVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Import;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\ImportExportController;
@@ -1104,11 +1105,15 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			null,
 			(object)[
 				'cfg'  => (object)[
-					'rebuilt'    => false,
-					'properties' => [
+					'rebuilt'       => false,
+					'properties'    => [
 						'slug_parent' => 'icwp',
 						'slug_plugin' => 'wpsf',
 					],
+					// The only option the master's exports here carry.
+					'configuration' => ( new ConfigurationVO() )->applyFromArray( [
+						'options' => [ 'test_option' => [] ],
+					] ),
 				],
 				'opts' => $this->opts,
 				'db_con' => (object)[

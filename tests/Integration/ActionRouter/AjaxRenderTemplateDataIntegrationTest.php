@@ -12,6 +12,12 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Utility\AjaxRenderTargetPolicy,
 	Utility\ExternalEntryGuard
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\{
+	NetworkOption,
+	RuleSetStore,
+	Schema
+};
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\FirewallRulesFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
@@ -46,10 +52,16 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 		// Some panels look things up over the network. None of that is under test here.
 		$this->blockHttp = static fn() => new \WP_Error( 'no_network', 'No network in this test.' );
 		\add_filter( 'pre_http_request', $this->blockHttp, 1, 0 );
+		// The fixture rule set stands in for a downloaded one, for the firewall panels.
+		NetworkOption::set( $this->requireController()->prefix( RuleSetStore::OPTION ), [
+			'schema'  => Schema::VERSION,
+			'payload' => (string)\wp_json_encode( FirewallRulesFixture::payload() ),
+		] );
 	}
 
 	public function tear_down() {
 		\remove_filter( 'pre_http_request', $this->blockHttp, 1 );
+		( new RuleSetStore() )->clear();
 		if ( $this->lockContentCacheKey !== '' ) {
 			\wp_cache_delete( $this->lockContentCacheKey, $this->requireController()->prefix( 'filelocker' ) );
 			$this->requireController()->comps->file_locker->clearLocks();
@@ -191,6 +203,8 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 			Components\OffCanvas\SearchHelp::class                     => [],
 			Components\OffCanvas\ZoneComponentConfig::class            => [ 'zone_component_slug' => PluginGeneral::Slug(), 'configure_panel' => 'shield:general' ],
 			Components\OffCanvas\FormReportCreate::class               => [],
+			Components\OffCanvas\FirewallRuleDetails::class            => [ 'rule_id' => (string)FirewallRulesFixture::SQLI ],
+			Components\OffCanvas\FirewallFixDetails::class             => [ 'log_id' => (string)$this->firewallBlock() ],
 			Components\UserMfa\ConfigForm::class                       => [],
 			PluginAdminPages\ActionsQueueAssetFileStatusDetail::class  => $scanOptions->buildSubjectActionData( 'plugin', $pluginFile ),
 			Components\Scans\Results\Wordpress::class                  => $scanOptions->buildDisplayContextActionData(),
@@ -210,6 +224,31 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 			Components\Scans\ItemAnalysis\Diff::class                  => [ 'rid' => (string)$scanItem[ 'result_item_id' ] ],
 			Components\SetupGuideBar::class                            => [ 'with_every_form' => '1' ],
 		];
+	}
+
+	/**
+	 * A block by the fixture's SQLi rule, logged hours ago so the panels' "how long ago" text can't change between
+	 * renders.
+	 * @return int the activity log row's ID
+	 */
+	private function firewallBlock() :int {
+		$logId = TestDataFactory::insertActivityLog( 'firewall_block', self::IP );
+		$this->requireController()->db_con->activity_logs->getQueryUpdater()->updateById( $logId, [
+			'created_at' => \time() - 3*\HOUR_IN_SECONDS,
+		] );
+		foreach ( [
+			'rule_id'  => (string)FirewallRulesFixture::SQLI,
+			'action'   => 'block',
+			'path'     => '/search',
+			'param'    => 'q',
+			'arg'      => 'q',
+			'visitor'  => 'anon',
+			'captcha'  => 'none',
+			'standing' => 'normal',
+		] as $key => $value ) {
+			TestDataFactory::insertActivityLogMeta( $logId, $key, $value );
+		}
+		return $logId;
 	}
 
 	/**

@@ -344,9 +344,9 @@ Tests that deliberately execute persistent database operations such as real DDL,
 Run the compatibility and persistent-exception union through the serialized wrapper:
 
 ```bash
-php bin/shield test:integration-local --db-profile=mysql80 -- --group database-compat,database-transaction-exception
-php bin/shield test:integration-local --db-profile=mysql56 -- --group database-compat,database-transaction-exception
-php bin/shield test:integration-local --db-profile=mariadb106 -- --group database-compat,database-transaction-exception
+php bin/shield test:integration-local --db-profile=mysql80 -- --group database-compat --group database-transaction-exception
+php bin/shield test:integration-local --db-profile=mysql56 -- --group database-compat --group database-transaction-exception
+php bin/shield test:integration-local --db-profile=mariadb106 -- --group database-compat --group database-transaction-exception
 ```
 
 When a task explicitly calls for the final instrumented integration evidence, use one invocation with a frozen seed and JUnit destination:

@@ -9,6 +9,11 @@ class WordPressPhpUnitCompatibilityPatcher {
 	private const PATCH_MARKER = 'Shield PHPUnit 11 compatibility: WordPress-owned annotation reader.';
 
 	/**
+	 * PHPUnit 10 removed this, so a test base class still calling it can't run under PHPUnit 11.
+	 */
+	private const REMOVED_PHPUNIT_READER = 'PHPUnit\\Util\\Test::parseTestMethodAnnotations(';
+
+	/**
 	 * PHPUnit parses this prose on WordPress's deprecated checkRequirements() as group metadata and
 	 * reports a doc-comment metadata deprecation for every WordPress test class.
 	 */
@@ -35,8 +40,12 @@ class WordPressPhpUnitCompatibilityPatcher {
 		}
 	}
 
+	/**
+	 * WordPress 7.2 and later read their annotations themselves, without PHPUnit's removed reader, so need no patch.
+	 */
 	private function patchAnnotationReader( string $contents, string $path ) :string {
-		if ( \str_contains( $contents, self::PATCH_MARKER ) ) {
+		if ( \str_contains( $contents, self::PATCH_MARKER )
+			 || !\str_contains( $contents, self::REMOVED_PHPUNIT_READER ) ) {
 			return $contents;
 		}
 

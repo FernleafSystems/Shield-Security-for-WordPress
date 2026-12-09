@@ -108,6 +108,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 	use Brain\Monkey\Functions;
+	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\ConfigurationVO;
 	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\StartScansResult;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\ModCon;
@@ -533,10 +534,11 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			$opts = new WpCliImportOptions();
 			UnitTestControllerFactory::install( null, null, (object)[
 				'cfg'  => (object)[
-					'properties' => [
+					'properties'    => [
 						'slug_parent' => 'icwp',
 						'slug_plugin' => 'wpsf',
 					],
+					'configuration' => new ConfigurationVO(),
 				],
 				'opts' => $opts,
 				'comps' => (object)[
