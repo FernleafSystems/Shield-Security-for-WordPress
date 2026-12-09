@@ -21,7 +21,7 @@ class IsRequestToValidThemeAsset extends Base {
 			'params'     => [
 				'match_type' => EnumMatchTypes::MATCH_TYPE_REGEX,
 				'match_path' => sprintf( '#^%s/(%s)/#',
-					\rtrim( \dirname( wp_parse_url( get_stylesheet_directory_uri(), \PHP_URL_PATH ) ), '/' ),
+					\preg_quote( \rtrim( \dirname( (string)wp_parse_url( get_stylesheet_directory_uri(), \PHP_URL_PATH ) ), '/' ), '#' ),
 					\implode( '|', \array_filter( \array_map(
 						function ( $themeDir ) {
 							return \preg_quote( $themeDir, '#' );
