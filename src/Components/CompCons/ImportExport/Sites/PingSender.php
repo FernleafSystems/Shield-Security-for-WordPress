@@ -26,7 +26,7 @@ class PingSender {
 	 *
 	 * @return array{success:bool,http_code:int,error:string,observation:?array}
 	 */
-	public function send( string $url, int $timeout = 5 ) :array {
+	public function send( string $url, int $timeout = QueueProcessor::NOTIFY_TIMEOUT ) :array {
 		try {
 			$url = $this->urlValidator->validateTrustedSyncUrl( $url );
 		}

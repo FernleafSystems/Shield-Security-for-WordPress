@@ -372,6 +372,7 @@ class SiteSyncStatusBuilder {
 			return [];
 		}
 
+		// InvitationMetadata from before 22.5.3, still loaded while an update swaps the files, has no 'last_error'.
 		$invitation = ( new InvitationMetadata() )->normalize( $record->meta );
 		return [
 			$this->detailRow( __( 'Invitation state', 'wp-simple-firewall' ), $this->formatKey( $this->invitationStateForRecord( $record ) ) ),
@@ -379,6 +380,7 @@ class SiteSyncStatusBuilder {
 			$this->detailRow( __( 'Last invitation attempt', 'wp-simple-firewall' ), $this->formatTimestamp( $invitation[ 'last_attempt_started_at' ] ?? 0 ) ),
 			$this->detailRow( __( 'Invitation result', 'wp-simple-firewall' ), $invitation[ 'last_result' ] === null ? __( 'None recorded', 'wp-simple-firewall' ) : $this->formatKey( $invitation[ 'last_result' ] ) ),
 			$this->detailRow( __( 'Invitation HTTP result', 'wp-simple-firewall' ), $invitation[ 'last_http_status' ] === null ? __( 'None recorded', 'wp-simple-firewall' ) : (string)$invitation[ 'last_http_status' ] ),
+			$this->detailRow( __( 'Invitation details', 'wp-simple-firewall' ), $this->displayError( $invitation[ 'last_error' ] ?? '' ) ),
 		];
 	}
 

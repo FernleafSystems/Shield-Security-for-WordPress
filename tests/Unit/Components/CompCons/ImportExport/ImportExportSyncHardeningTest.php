@@ -416,7 +416,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		( new Import() )->fromSite( 'http://wordpress-master' );
 
 		$this->assertLegacyImportFilterEvents( $events );
-		$this->assertSame( [], $this->httpRequest->lastContentArgs() );
+		$this->assertSame( [ 'timeout' => Import::EXPORT_REQUEST_TIMEOUT ], $this->httpRequest->lastContentArgs() );
 	}
 
 	public function test_from_site_legacy_private_mode_removes_external_filter_when_export_request_fails() :void {
@@ -556,7 +556,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 
 		$this->assertSame( $expectedResult, $result[ 'result' ] );
 		$this->assertSame( $httpCode, $result[ 'http_status' ] );
-		$this->assertSame( [ 'result', 'http_status' ], \array_keys( $result ) );
+		$this->assertSame( [ 'result', 'http_status', 'error' ], \array_keys( $result ) );
 	}
 
 	public static function inviteSenderResultProvider() :array {
@@ -569,6 +569,20 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			'transport error' => [ 0, false, null, InvitationMetadata::RESULT_TRANSPORT_FAILURE ],
 			'sender exception' => [ 0, false, new \RuntimeException( 'secret diagnostic' ), InvitationMetadata::RESULT_SENDER_FAILURE ],
 		];
+	}
+
+	public function test_invite_sender_records_why_no_response_came_without_the_request_url() :void {
+		$this->wpGeneral->setHomeUrl( 'https://93.184.216.35' );
+		$this->httpRequest->setOnPost( function ( string $url ) :void {
+			$this->httpRequest->setPostOutcome( 0, false, null, 'cURL error 28: timed out requesting '.$url );
+		} );
+
+		$result = ( new SyncSiteInviteSender() )->send( 'https://93.184.216.36/client-site' );
+
+		$this->assertSame( InvitationMetadata::RESULT_TRANSPORT_FAILURE, $result[ 'result' ] );
+		$this->assertSame( 'cURL error 28: timed out requesting https://93.184.216.36/client-site', $result[ 'error' ] );
+		$this->assertSame( 10, $this->httpRequest->lastPostArgs()[ 'timeout' ] ?? null );
+		$this->assertArrayNotHasKey( 'redirection', $this->httpRequest->lastPostArgs() );
 	}
 
 	public function test_invite_sender_rejects_unsafe_url_without_http() :void {
@@ -946,7 +960,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		$this->assertScopedExternalHostFilterEvents( $events );
 		$this->assertStringContainsString( PluginImportExport_UpdateNotified::SLUG, $this->httpRequest->lastGetRequestedUrl() );
 		$args = $this->httpRequest->lastGetArgs();
-		$this->assertSame( 5, $args[ 'timeout' ] );
+		$this->assertSame( 10, $args[ 'timeout' ] );
 		$this->assertTrue( $args[ 'reject_unsafe_urls' ] );
 	}
 
@@ -1369,6 +1383,7 @@ class ImportExportHttpRequestStub extends HttpRequest {
 	private int $postResponseCode = 200;
 	private bool $postSuccess = true;
 	private ?\Throwable $postException = null;
+	private string $postError = '';
 
 	public function setResponseOptions( array $options ) :void {
 		$this->responseOptions = $options;
@@ -1429,10 +1444,11 @@ class ImportExportHttpRequestStub extends HttpRequest {
 		$this->onPost = $callback;
 	}
 
-	public function setPostOutcome( int $httpCode, bool $success, ?\Throwable $exception = null ) :void {
+	public function setPostOutcome( int $httpCode, bool $success, ?\Throwable $exception = null, string $error = '' ) :void {
 		$this->postResponseCode = $httpCode;
 		$this->postSuccess = $success;
 		$this->postException = $exception;
+		$this->postError = $error;
 	}
 
 	public function get( $url, $args = [] ) :bool {
@@ -1529,6 +1545,17 @@ class ImportExportHttpRequestStub extends HttpRequest {
 			'cookies'  => [],
 			'filename' => null,
 		] ) : null;
+		$this->lastError = $this->lastResponse !== null ? null : new class( $this->postError ) {
+			private string $message;
+
+			public function __construct( string $message ) {
+				$this->message = $message;
+			}
+
+			public function get_error_message() :string {
+				return $this->message;
+			}
+		};
 		return $this->postSuccess;
 	}
 

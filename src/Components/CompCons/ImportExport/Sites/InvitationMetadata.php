@@ -20,6 +20,7 @@ class InvitationMetadata {
 			'last_attempt_started_at' => null,
 			'last_result'             => null,
 			'last_http_status'        => null,
+			'last_error'              => '',
 		];
 	}
 
@@ -37,6 +38,7 @@ class InvitationMetadata {
 			'last_attempt_started_at' => (int)( $invitation[ 'last_attempt_started_at' ] ?? 0 ) ?: null,
 			'last_result'             => $result === '' ? null : $result,
 			'last_http_status'        => $status > 0 ? $status : null,
+			'last_error'              => \is_string( $invitation[ 'last_error' ] ?? null ) ? $invitation[ 'last_error' ] : '',
 		];
 	}
 
@@ -59,16 +61,21 @@ class InvitationMetadata {
 		$invitation[ 'last_attempt_started_at' ] = $startedAt;
 		$invitation[ 'last_result' ] = self::RESULT_STARTED;
 		$invitation[ 'last_http_status' ] = null;
+		$invitation[ 'last_error' ] = '';
 		return $this->replace( $meta, $invitation );
 	}
 
-	public function withResult( array $meta, string $result, int $httpStatus = 0 ) :array {
+	/**
+	 * @param string $error why no response came, in the transport's own words
+	 */
+	public function withResult( array $meta, string $result, int $httpStatus = 0, string $error = '' ) :array {
 		if ( !\in_array( $result, self::resultKeys(), true ) || $result === self::RESULT_STARTED ) {
 			$result = self::RESULT_SENDER_FAILURE;
 		}
 		$invitation = $this->normalize( $meta );
 		$invitation[ 'last_result' ] = $result;
 		$invitation[ 'last_http_status' ] = $httpStatus > 0 ? $httpStatus : null;
+		$invitation[ 'last_error' ] = \trim( $error );
 		return $this->replace( $meta, $invitation );
 	}
 

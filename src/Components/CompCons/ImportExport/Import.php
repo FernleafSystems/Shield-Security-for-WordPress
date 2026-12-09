@@ -20,6 +20,11 @@ class Import {
 	public const REQUEST_SAFETY_LEGACY_PRIVATE_ALLOWED = 'legacy_private_allowed';
 	public const REQUEST_SAFETY_PUBLIC_ONLY = 'public_only';
 	public const REQUEST_SAFETY_TRUSTED_SYNC = 'trusted_sync';
+	/**
+	 * The master may call this site back to confirm the pull before it builds the export, so it needs longer than
+	 * WordPress's default 5 seconds.
+	 */
+	public const EXPORT_REQUEST_TIMEOUT = 20;
 
 	private ?array $latestObservation = null;
 
@@ -427,6 +432,7 @@ class Import {
 
 	private function requestExport( string $targetExportURL, string $requestSafety, array $args = [] ) :HttpOutcome {
 		$http = Services::HttpRequest();
+		$args[ 'timeout' ] = self::EXPORT_REQUEST_TIMEOUT;
 		if ( $requestSafety === self::REQUEST_SAFETY_PUBLIC_ONLY ) {
 			$body = $http->getContent( $targetExportURL, \array_merge( $args, [
 				'reject_unsafe_urls' => true,

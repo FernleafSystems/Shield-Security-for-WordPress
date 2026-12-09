@@ -962,6 +962,62 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( self::SLAVE_IMPORT_ID, ( new SiteRepository() )->findById( $row->id, true )->import_id );
 	}
 
+	/**
+	 * What a pull that's cut off while the export is being built (the client gave up, so LiteSpeed stopped PHP) leaves
+	 * behind: the export is interrupted there, and the row is read at that moment.
+	 *
+	 * @dataProvider confirmedPullProvider
+	 */
+	public function test_export_json_keeps_import_id_confirmed_by_handshake_when_the_pull_is_cut_off(
+		array $extraParams,
+		string $expectedQueueStatus
+	) :void {
+		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
+		$row = ( new SiteRepository() )->upsertPendingClientSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, false );
+		$handshake = static fn( $preempt, array $args, string $url ) => \str_contains( $url, '93.184.216.71' ) ? [
+			'headers'  => [],
+			'body'     => \wp_json_encode( [ 'success' => true ] ),
+			'response' => [
+				'code'    => 200,
+				'message' => 'OK',
+			],
+			'cookies'  => [],
+			'filename' => null,
+		] : $preempt;
+		$atCutOff = null;
+		$cutOff = static function () use ( &$atCutOff, $row ) :bool {
+			$atCutOff = ( new SiteRepository() )->findById( $row->id, true );
+			throw new \RuntimeException( 'cut-off-sentinel' );
+		};
+		\add_filter( 'pre_http_request', $handshake, 10, 3 );
+		\add_filter( 'shield/export_include_ip_rules', $cutOff );
+
+		try {
+			$this->captureExportJson( \array_merge( [
+				'url' => self::MANUAL_PUBLIC_URL,
+				'id'  => self::SLAVE_IMPORT_ID,
+			], $extraParams ) );
+		}
+		finally {
+			\remove_filter( 'pre_http_request', $handshake, 10 );
+			\remove_filter( 'shield/export_include_ip_rules', $cutOff );
+		}
+
+		$this->assertInstanceOf( SiteRecord::class, $atCutOff );
+		$this->assertSame( 0, $atCutOff->last_export_success_at );
+		$this->assertSame( self::SLAVE_IMPORT_ID, $atCutOff->import_id );
+		$this->assertSame( $expectedQueueStatus, $atCutOff->queue_status );
+	}
+
+	public static function confirmedPullProvider() :array {
+		return [
+			// A linked site's background pull: it's pinged again in case the export didn't reach it.
+			'linked site pulling'           => [ [], SitesDB::QUEUE_QUEUED ],
+			// A site accepting an invitation isn't linked until the export reaches it, so it accepts again instead.
+			'site accepting an invitation' => [ [ 'network' => 'Y' ], SitesDB::QUEUE_PENDING_CONNECTION ],
+		];
+	}
+
 	public function test_export_json_no_id_export_source_scopes_callback_to_stored_trusted_target() :void {
 		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$repo = new SiteRepository();

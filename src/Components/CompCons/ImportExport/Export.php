@@ -27,6 +27,12 @@ class Export {
 
 	private const VERIFY_OK = 'ok';
 	private const VERIFY_FAILED = 'failed';
+	/**
+	 * Well within the time a pulling site on 22.5.3 or later waits for its export (Import::EXPORT_REQUEST_TIMEOUT).
+	 * Earlier versions wait WordPress's default 5 seconds; for them the import ID kept on confirmation lets the next
+	 * pull skip this callback.
+	 */
+	private const HANDSHAKE_TIMEOUT = 10;
 
 	/**
 	 * @param array{url?:string,id?:string,network?:string,secret?:string} $params the export request's data, already
@@ -65,7 +71,7 @@ class Export {
 		$url = ( new SyncSiteUrlValidator() )->canonicalize( $params[ 'url' ] ?? '' );
 		$id = $params[ 'id' ] ?? '';
 		$networkOpt = empty( $url ) ? '' : ( $params[ 'network' ] ?? '' );
-		$verification = $this->verifyUrl( $repo, $url, $id, $params[ 'secret' ] ?? '' );
+		$verification = $this->verifyUrl( $repo, $url, $id, $params[ 'secret' ] ?? '', $networkOpt === 'Y' );
 
 		if ( $verification[ 'status' ] !== self::VERIFY_OK ) {
 			return;
@@ -244,9 +250,11 @@ class Export {
 	 * or reset with Repair connection) proves itself by confirming, at the address it was added under, that it's
 	 * pulling right now with that ID, which is then stored.
 	 *
+	 * @param bool $enrolling the site is accepting an invitation, so it links to this master only once the export
+	 *                        reaches it
 	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool}
 	 */
-	private function verifyUrl( SiteRepository $repo, string $url, string $id, string $secret ) :array {
+	private function verifyUrl( SiteRepository $repo, string $url, string $id, string $secret, bool $enrolling ) :array {
 		if ( empty( $url ) ) {
 			$this->saveUnassociatedObservation( SyncObservation::RESULT_INVALID_CLAIMED_URL );
 			return $this->verifyResult( self::VERIFY_FAILED );
@@ -310,9 +318,12 @@ class Export {
 				: SyncObservation::VERIFICATION_FAILED,
 			$handshake[ 'fields' ]
 		);
-		return $handshake[ 'verified' ]
-			? $this->verifyResult( self::VERIFY_OK, $row )
-			: $this->verifyResult( self::VERIFY_FAILED, $row );
+		if ( !$handshake[ 'verified' ] ) {
+			return $this->verifyResult( self::VERIFY_FAILED, $row );
+		}
+		// A ping can't help a site whose acceptance didn't complete, as it isn't linked yet; it accepts again instead.
+		$repo->recordConfirmedImportId( $row, $id, !$enrolling );
+		return $this->verifyResult( self::VERIFY_OK, $row );
 	}
 
 	/**
@@ -349,7 +360,10 @@ class Export {
 		], true ) );
 		$request = static function () use ( $targetUrl ) :HttpOutcome {
 			$http = Services::HttpRequest();
-			$body = $http->getContent( $targetUrl, [ 'reject_unsafe_urls' => true ] );
+			$body = $http->getContent( $targetUrl, [
+				'timeout'            => self::HANDSHAKE_TIMEOUT,
+				'reject_unsafe_urls' => true,
+			] );
 			return HttpOutcome::fromRequest( $body, $http );
 		};
 		$outcome = ( new ScopedTargetHostRequest() )->run( $targetUrl, $request );

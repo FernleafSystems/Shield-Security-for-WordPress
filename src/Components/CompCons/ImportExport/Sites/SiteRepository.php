@@ -310,7 +310,7 @@ class SiteRepository {
 	/**
 	 * @return false|int
 	 */
-	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0 ) {
+	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0, string $error = '' ) {
 		$invitation = ( new InvitationMetadata() )->normalize( $row->meta );
 		if ( $invitation[ 'attempts_started' ] < 1 || $invitation[ 'last_result' ] !== InvitationMetadata::RESULT_STARTED ) {
 			return 0;
@@ -318,7 +318,7 @@ class SiteRepository {
 		$isComplete = $result === InvitationMetadata::RESULT_HTTP_RESPONSE
 					  || $invitation[ 'attempts_started' ] >= InvitationMetadata::MAX_ATTEMPTS;
 		$data = [
-			'meta'       => ( new InvitationMetadata() )->withResult( $row->meta, $result, $httpStatus ),
+			'meta'       => ( new InvitationMetadata() )->withResult( $row->meta, $result, $httpStatus, $error ),
 			'lock_until' => 0,
 			'picked_at'  => 0,
 		];
@@ -560,6 +560,35 @@ class SiteRepository {
 			$row->last_ping_success_at,
 			$row->last_export_success_at,
 		] );
+	}
+
+	/**
+	 * Stores the import ID a site has just proved through the handshake, before its export is built, so a pull the
+	 * site gives up on still leaves it connected and its next pull needs no handshake. With $pingAgain, a site that
+	 * was waiting to connect is queued for a ping, after the usual spacing, in case this export doesn't reach it.
+	 */
+	public function recordConfirmedImportId( Record $row, string $importID, bool $pingAgain ) :void {
+		$this->conditionalRowUpdate( [
+			'import_id' => $importID,
+		], '`id`=%d AND `status`=%s AND `deleted_at`=0 AND `import_id`=%s', [
+			$row->id,
+			SitesDB::STATUS_ACTIVE,
+			'',
+		] );
+		if ( !$pingAgain ) {
+			return;
+		}
+		$now = Services::Request()->ts();
+		$this->conditionalRowUpdate(
+			\array_merge( $this->buildQueueDueData( $now ), [ 'next_ping_at' => $now + self::PING_SPACING ] ),
+			'`id`=%d AND `status`=%s AND `deleted_at`=0 AND `queue_status`=%s AND `import_id`=%s',
+			[
+				$row->id,
+				SitesDB::STATUS_ACTIVE,
+				SitesDB::QUEUE_PENDING_CONNECTION,
+				$importID,
+			]
+		);
 	}
 
 	public function recordExportRequested( Record $row ) :void {
