@@ -21,6 +21,8 @@ class LocalSiteManager {
 	private const BROWSER_FIXTURE_CONTRACT = 'shield-browser-fixture-v1';
 	private const SHARED_DATABASE_RUN_ID = 'browser-shared-reusable';
 	private const SHARED_DATABASE_EXPIRES_AT = '2037-12-31T23:59:59+00:00';
+	private const WORDPRESS_IMAGES_CHECKED_FILE = 'wordpress-images-checked';
+	private const WORDPRESS_IMAGES_CHECK_INTERVAL_SECONDS = 24*60*60;
 
 	private ProcessRunner $processRunner;
 
@@ -184,9 +186,19 @@ class LocalSiteManager {
 		?array $hostManifest = null,
 		array $browserLabelEnv = []
 	) :int {
+		if ( $mode !== 'clean' && $mode !== 'warm' ) {
+			throw new \InvalidArgumentException( 'Browser lane mode must be "clean" or "warm".' );
+		}
+
 		$this->runPreflightChecks( $rootDir, $requirePlaywright );
 		if ( $this->definition->usesSharedDatabase() ) {
 			$this->ensureSharedDatabaseReady( $rootDir, $onOutput );
+		}
+		$this->updateWordPressImagesWhenDue( $rootDir, $browserLabelEnv, $onOutput );
+
+		if ( $mode === 'warm' && !$this->laneHasItsImageWordPress( $rootDir, $browserLabelEnv ) ) {
+			$this->writeProgress( 'Browser lane: '.$this->definition->label().' has an older WordPress than its image; rebuilding', $onOutput );
+			$mode = 'clean';
 		}
 
 		if ( $mode === 'clean' ) {
@@ -209,10 +221,6 @@ class LocalSiteManager {
 			}
 			$this->ensureReadyAfterPreflight( $rootDir, $onOutput, true, $fixtureToken, true, $hostManifest, $browserLabelEnv );
 			return 0;
-		}
-
-		if ( $mode !== 'warm' ) {
-			throw new \InvalidArgumentException( 'Browser lane mode must be "clean" or "warm".' );
 		}
 
 		if ( $this->definition->usesSharedDatabase() ) {
@@ -579,6 +587,67 @@ class LocalSiteManager {
 				$process->getErrorOutput()
 			) );
 		}
+	}
+
+	/**
+	 * The WordPress images are tags that move to each new WordPress release, but Docker fetches a tag only when
+	 * the machine has none. Checking for newer ones once a day keeps lanes on the WordPress that CI tests.
+	 * @param array<string,string|false> $browserLabelEnv
+	 */
+	private function updateWordPressImagesWhenDue( string $rootDir, array $browserLabelEnv, ?callable $onOutput ) :void {
+		$this->lanePool->withSharedServicesLock( function () use ( $rootDir, $browserLabelEnv, $onOutput ) :void {
+			// The images are tagged by PHP version, so each version's are checked on their own.
+			$checkedFile = Path::join(
+				$this->lanePool->lockDir(),
+				self::WORDPRESS_IMAGES_CHECKED_FILE.'-php'.$this->environmentResolver->resolvePhpVersion( $rootDir )
+			);
+			if ( \is_file( $checkedFile )
+				 && \time() - (int)\filemtime( $checkedFile ) < self::WORDPRESS_IMAGES_CHECK_INTERVAL_SECONDS ) {
+				return;
+			}
+
+			$exitCode = $this->dockerComposeExecutor->run(
+				$rootDir,
+				$this->buildComposeFiles(),
+				[ 'pull', '--quiet', self::WORDPRESS_SERVICE_NAME, self::WPCLI_SERVICE_NAME ],
+				$this->buildRuntimeEnvOverrides( $rootDir, $browserLabelEnv ),
+				$onOutput
+			);
+			if ( $exitCode === 0 ) {
+				\touch( $checkedFile );
+			}
+			else {
+				$this->writeProgress( 'Browser lane: could not check for newer WordPress images; using the ones on this machine', $onOutput );
+			}
+		} );
+	}
+
+	/**
+	 * A lane keeps its WordPress files in a volume, which the image fills only when it's new. So after the image
+	 * moves to a new WordPress release, an existing lane still has the old one until it's rebuilt. A lane that
+	 * doesn't exist yet has no WordPress, so it's built.
+	 * @param array<string,string|false> $browserLabelEnv
+	 */
+	private function laneHasItsImageWordPress( string $rootDir, array $browserLabelEnv ) :bool {
+		return $this->dockerComposeExecutor->run(
+			$rootDir,
+			$this->buildComposeFiles(),
+			[
+				'run',
+				'--rm',
+				'--no-deps',
+				'-T',
+				'--entrypoint',
+				'cmp',
+				self::WORDPRESS_SERVICE_NAME,
+				'-s',
+				'/usr/src/wordpress/wp-includes/version.php',
+				'/var/www/html/wp-includes/version.php',
+			],
+			$this->buildRuntimeEnvOverrides( $rootDir, $browserLabelEnv ),
+			static function () :void {},
+			false
+		) === 0;
 	}
 
 	/**
