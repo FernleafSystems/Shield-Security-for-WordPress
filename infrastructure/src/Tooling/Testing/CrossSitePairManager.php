@@ -67,7 +67,7 @@ class CrossSitePairManager {
 	private const EXPORT_RESULT_SUCCESS = 'success';
 	private const EXPORT_RESULT_TIMEOUT = 'export_timeout';
 	private const WP_CLI_INVALID_CRON_EVENT = 'Invalid cron event';
-	private const B2_CASES = [ 'B2-01', 'B2-02', 'B2-07', 'B2-09' ];
+	private const B2_CASES = [ 'B2-01', 'B2-02', 'B2-07' ];
 	private const E_CASES = [ 'E-01', 'E-02' ];
 
 	private ProcessRunner $processRunner;
@@ -379,11 +379,8 @@ class CrossSitePairManager {
 		elseif ( $case === 'B2-02' ) {
 			$this->runCurrentImportExportExchange( $rootDir );
 		}
-		elseif ( $case === 'B2-07' ) {
-			$this->runB2ExpiredCallbackCase( $rootDir );
-		}
 		else {
-			$this->runB2RetryAfterCooldownCase( $rootDir );
+			$this->runB2ExpiredCallbackCase( $rootDir );
 		}
 	}
 
@@ -441,12 +438,10 @@ class CrossSitePairManager {
 		$b2Before[ 'client' ][ 'callback_observer' ][ 'positive_control_count' ] =
 			(int)$observer[ 'positive_control_count' ];
 
+		// The corpus is copied into the sync profile, which queues the client site.
 		$this->stage( 'apply master option corpus' );
 		$corpus = $this->runHelper( $rootDir, self::MASTER, 'apply-corpus' );
 		$this->lastDiagnostics[ 'corpus' ] = $this->summariseCorpusDiagnostics( $corpus );
-
-		$this->stage( 'trigger master option-save notification' );
-		$this->lastDiagnostics[ 'legacy_notify' ] = $this->runHelper( $rootDir, self::MASTER, 'run-notify-hook' );
 
 		$this->stage( 'process master DB-backed site queue' );
 		$this->processMasterSitesQueue( $rootDir );
@@ -469,8 +464,7 @@ class CrossSitePairManager {
 		$corpus = $this->runHelper( $rootDir, self::MASTER, 'apply-corpus' );
 		$this->lastDiagnostics[ 'corpus' ] = $this->summariseCorpusDiagnostics( $corpus );
 
-		$this->stage( $case.' trigger master notification' );
-		$this->runHelper( $rootDir, self::MASTER, 'run-notify-hook' );
+		$this->stage( $case.' process master DB-backed site queue' );
 		$this->processMasterSitesQueue( $rootDir );
 
 		$failureCount = $case === 'E-01' ? 2 : 1;
@@ -579,27 +573,6 @@ class CrossSitePairManager {
 		return $observer;
 	}
 
-	private function runB2RetryAfterCooldownCase( string $rootDir ) :void {
-		$this->stage( 'B2-09 prepare cleared callback cooldown' );
-		$this->runHelper( $rootDir, self::MASTER, 'b2-prepare-retry-after-cooldown' );
-		$this->runHelper( $rootDir, self::SLAVE, 'b2-prepare-client' );
-
-		$this->stage( 'B2-09 reset callback observer' );
-		$observer = $this->resetB2CallbackObserver( $rootDir, 'B2-09' );
-		$before = $this->b2Snapshots( $rootDir );
-		$before[ 'client' ][ 'callback_observer' ][ 'positive_control_count' ] =
-			(int)$observer[ 'positive_control_count' ];
-
-		$this->stage( 'B2-09 run Sync settings now production pull' );
-		$action = $this->runHelper( $rootDir, self::SLAVE, 'b2-pull' );
-		$evidence = $this->buildB2Evidence( $before, $action, $this->b2Snapshots( $rootDir ) );
-		$evidence[ 'case' ] = 'B2-09';
-		$evidence[ 'retry_action' ] = 'Sync settings now';
-		$evidence[ 'callback_observer' ] = $this->buildB2CallbackObserverEvidence( $before, $evidence[ 'after' ] );
-		$this->lastDiagnostics[ 'b2_09' ] = $evidence;
-		$this->assertB2RetryAfterCooldown( $evidence );
-	}
-
 	/**
 	 * @return array{master:array<string,mixed>,client:array<string,mixed>}
 	 */
@@ -622,38 +595,31 @@ class CrossSitePairManager {
 	 * @return array<string,mixed>
 	 */
 	private function buildB2Evidence( array $before, array $action, array $after ) :array {
-		$beforeAttempt = (int)( $before[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] ?? 0 );
-		$afterAttempt = (int)( $after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] ?? 0 );
-		$verificationResult = (string)( $after[ 'master' ][ 'row' ][ 'verification' ][ 'result' ] ?? '' );
-		$callbackBranchObserved = $afterAttempt > $beforeAttempt && \in_array( $verificationResult, [
-			'verification_passed',
-			'callback_transport_failure',
-			'callback_invalid_response',
-			'callback_did_not_confirm',
-		], true );
-
 		return [
 			'case' => 'B2-01',
 			'before' => $before,
 			'action' => $action,
 			'after' => $after,
-			'callback_branch_observed' => $callbackBranchObserved,
 		];
 	}
 
-	/** @param array<string,mixed> $evidence */
-	private function assertB2HistoricalNoId( array $evidence, string $case = 'B2-01' ) :void {
+	/**
+	 * A row with no stored import ID only gets one when the client confirms the pull, so the stored ID shows the
+	 * handshake ran.
+	 *
+	 * @param array<string,mixed> $evidence
+	 */
+	private function assertB2HistoricalNoId( array $evidence ) :void {
 		$this->assertB2ActiveAssociatedPrecondition( $evidence );
 		if ( !empty( $evidence[ 'before' ][ 'master' ][ 'row' ][ 'stored_import_id_present' ] )
 			 || empty( $evidence[ 'action' ][ 'success' ] )
 			 || (int)( $evidence[ 'action' ][ 'duration_ms' ] ?? -1 ) < 0
-			 || empty( $evidence[ 'callback_branch_observed' ] )
 			 || empty( $evidence[ 'after' ][ 'master' ][ 'row' ][ 'stored_import_id_present' ] )
 			 || (string)( $evidence[ 'after' ][ 'master' ][ 'row' ][ 'verification' ][ 'result' ] ?? '' ) !== 'verification_passed'
 			 || (string)( $evidence[ 'after' ][ 'master' ][ 'row' ][ 'export' ][ 'result' ] ?? '' ) !== 'export_served'
 			 || (string)( $evidence[ 'after' ][ 'client' ][ 'client_import' ][ 'result' ] ?? '' ) !== 'network_import_completed'
 			 || (int)( $evidence[ 'after' ][ 'client' ][ 'client_import' ][ 'http_status' ] ?? 0 ) !== 403 ) {
-			throw new \RuntimeException( $case.' historical no-ID exchange did not satisfy the current contract.' );
+			throw new \RuntimeException( 'B2-01 historical no-ID exchange did not satisfy the current contract.' );
 		}
 	}
 
@@ -663,9 +629,6 @@ class CrossSitePairManager {
 	 * @return array<string,mixed>
 	 */
 	private function buildB2StoredIdEvidence( array $before, array $after ) :array {
-		$beforeAttempt = (int)( $before[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] ?? 0 );
-		$afterAttempt = (int)( $after[ 'master' ][ 'row' ][ 'handshake_attempt_at' ] ?? 0 );
-		$handshakeAttemptUnchanged = $afterAttempt === $beforeAttempt;
 		$verificationPassed = (string)( $after[ 'master' ][ 'row' ][ 'verification' ][ 'result' ] ?? '' )
 			=== 'verification_passed';
 		$beforeObserver = (array)( $before[ 'client' ][ 'callback_observer' ] ?? [] );
@@ -679,9 +642,8 @@ class CrossSitePairManager {
 			'after' => $after,
 			'stored_import_id_present' => !empty( $before[ 'master' ][ 'row' ][ 'stored_import_id_present' ] ),
 			'submitted_import_id_present' => !empty( $before[ 'client' ][ 'local_import_id_present' ] ),
-			'id_agreement_established' => $handshakeAttemptUnchanged && $verificationPassed,
-			'handshake_attempt_unchanged' => $handshakeAttemptUnchanged,
-			'callback_branch_observed' => $afterAttempt > $beforeAttempt,
+			// A matching stored ID is enough: the master doesn't ask the client to confirm the pull.
+			'id_agreement_established' => $verificationPassed && $afterCallbackCount === $beforeCallbackCount,
 			'callback_observer' => [
 				'target_class' => 'client_handshake_confirm',
 				'positive_control_count' => (int)( $beforeObserver[ 'positive_control_count' ] ?? 0 ),
@@ -719,8 +681,6 @@ class CrossSitePairManager {
 		if ( empty( $evidence[ 'stored_import_id_present' ] )
 			 || empty( $evidence[ 'submitted_import_id_present' ] )
 			 || empty( $evidence[ 'id_agreement_established' ] )
-			 || empty( $evidence[ 'handshake_attempt_unchanged' ] )
-			 || !empty( $evidence[ 'callback_branch_observed' ] )
 			 || empty( $observer[ 'active_before' ] )
 			 || empty( $observer[ 'active_after' ] )
 			 || (int)( $observer[ 'positive_control_count' ] ?? 0 ) !== 1
@@ -784,23 +744,6 @@ class CrossSitePairManager {
 			 || !empty( $evidence[ 'export_completed' ] )
 			 || !empty( $evidence[ 'client_import_completed' ] ) ) {
 			throw new \RuntimeException( 'B2-07 expired callback rejection did not satisfy the current contract.' );
-		}
-	}
-
-	/** @param array<string,mixed> $evidence */
-	private function assertB2RetryAfterCooldown( array $evidence ) :void {
-		$this->assertB2HistoricalNoId( $evidence, 'B2-09' );
-		$beforeRow = (array)( $evidence[ 'before' ][ 'master' ][ 'row' ] ?? [] );
-		$observer = (array)( $evidence[ 'callback_observer' ] ?? [] );
-		if ( (string)( $evidence[ 'retry_action' ] ?? '' ) !== 'Sync settings now'
-			 || !empty( $beforeRow[ 'callback_cooldown_active' ] )
-			 || (int)( $beforeRow[ 'handshake_attempt_at' ] ?? 0 ) <= 0
-			 || (int)( $beforeRow[ 'callback_eligible_at' ] ?? 0 ) > (int)( $evidence[ 'before' ][ 'master' ][ 'observed_at' ] ?? 0 )
-			 || empty( $observer[ 'active_before' ] )
-			 || empty( $observer[ 'active_after' ] )
-			 || (int)( $observer[ 'positive_control_count' ] ?? 0 ) !== 1
-			 || (int)( $observer[ 'observed_count' ] ?? 0 ) !== 1 ) {
-			throw new \RuntimeException( 'B2-09 retry after callback cooldown did not satisfy the current contract.' );
 		}
 	}
 
@@ -1316,21 +1259,11 @@ class CrossSitePairManager {
 		if ( !\is_array( $beforeMeta ) || !\is_array( $afterMeta ) ) {
 			throw new \RuntimeException( 'Public master queue transition did not preserve registry metadata.' );
 		}
-		if ( \array_key_exists( 'export_served_at', $beforeMeta )
-			&& ( !\is_int( $beforeMeta[ 'export_served_at' ] ) || $beforeMeta[ 'export_served_at' ] !== 0 ) ) {
-			throw new \RuntimeException( 'Public master queue transition began with an invalid export-served marker.' );
+		if ( !\is_int( $afterRow[ 'last_export_success_at' ] ?? null )
+			 || $afterRow[ 'last_export_success_at' ] <= (int)( $beforeRow[ 'last_export_success_at' ] ?? 0 ) ) {
+			throw new \RuntimeException( 'Public master queue transition did not record a successful export.' );
 		}
-		if ( !isset( $afterMeta[ 'export_served_at' ] )
-			 || !\is_int( $afterMeta[ 'export_served_at' ] )
-			 || $afterMeta[ 'export_served_at' ] <= 0 ) {
-			throw new \RuntimeException( 'Public master queue transition did not record a successful export-served marker.' );
-		}
-		unset(
-			$beforeMeta[ 'export_served_at' ],
-			$afterMeta[ 'export_served_at' ],
-			$beforeMeta[ 'sync_observations' ],
-			$afterMeta[ 'sync_observations' ]
-		);
+		unset( $beforeMeta[ 'sync_observations' ], $afterMeta[ 'sync_observations' ] );
 		$this->sortRecursive( $beforeMeta );
 		$this->sortRecursive( $afterMeta );
 		$beforeRow[ 'meta' ] = $beforeMeta;

@@ -78,8 +78,7 @@ class ImportExportSitesTableActionIntegrationTest extends ShieldIntegrationTestC
 				'last_result'             => InvitationMetadata::RESULT_TRANSPORT_FAILURE,
 				'last_http_status'        => null,
 			],
-			'export_served_at'       => 1712619000,
-			'handshake_attempt_at'   => 1712618000,
+			'unrelated_scalar'       => 1712619000,
 			'unrelated_nested_state' => [ 'keep' => 'exactly' ],
 		];
 		$this->assertTrue( $dbh->getQueryUpdater()->updateById( $eligible->id, [

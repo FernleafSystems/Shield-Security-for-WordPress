@@ -40,9 +40,9 @@ class ExternalEntryGuardTest extends BaseUnitTest {
 			Actions\LicenseHandshakeVerifyKeyless::class               => 'Licence server probe; answers whether its own handshake nonce is valid.',
 			Actions\ShieldNetHandshakeVerify::class                    => 'ShieldNET server probe; answers whether its own handshake nonce is valid.',
 			Actions\LicenseScheduleCheck::class                        => 'Licence server trigger; only schedules a licence check.',
-			Actions\PluginImportExport_HandshakeConfirm::class         => 'Cross-site probe; answers whether the export handshake window is open.',
+			Actions\PluginImportExport_HandshakeConfirm::class         => 'Cross-site probe; answers only while this site is pulling, otherwise the ordinary page.',
 			Actions\PluginImportExport_Export::class                   => 'Cross-site export; verifies the site secret inside the export.',
-			Actions\PluginImportExport_UpdateNotified::class           => 'Cross-site notification from the trusted master; schedules a pull from it.',
+			Actions\PluginImportExport_UpdateNotified::class           => 'Cross-site ping; a site linked to a master schedules a pull from it and answers, any other shows the ordinary page.',
 			Actions\PluginImportExport_NetworkInviteRequest::class     => 'Cross-site invitation; stored as pending until an admin accepts it.',
 		],
 		ExternalEntryGuard::ENTRY_AJAX     => [

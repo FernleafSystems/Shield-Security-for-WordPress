@@ -353,14 +353,14 @@ class SiteSyncStatusBuilder {
 			case self::INVITATION_STATE_FINAL_SETTLEMENT:
 				return __( 'The final invitation attempt started with no recorded outcome. No further invitation will be sent; pending work will close the cycle.', 'wp-simple-firewall' );
 			case self::INVITATION_STATE_RESPONSE_UNCONFIRMED:
-				return __( 'The invitation received a response, but the connection is unconfirmed. Check the client for the invitation or an existing master connection. If it is already linked to this master, use Sync settings now on the client.', 'wp-simple-firewall' );
+				return __( 'The invitation received a response, but the connection is unconfirmed. Check the client for the invitation or an existing master connection. If it is already linked to this master, use Queue Sync.', 'wp-simple-firewall' );
 			case self::INVITATION_STATE_EXHAUSTED_FAILURE:
 				return __( 'Automatic invitation attempts are exhausted after a failure. Inspect and correct the failure before using Retry invitation to start a new cycle.', 'wp-simple-firewall' );
 			case self::INVITATION_STATE_EXHAUSTED_UNKNOWN:
-				return __( 'The final invitation outcome is unknown and no further invitation will be sent. Check the client for an invitation or existing master connection before using Retry invitation. If it is already linked to this master, use Sync settings now on the client.', 'wp-simple-firewall' );
+				return __( 'The final invitation outcome is unknown and no further invitation will be sent. Check the client for an invitation or existing master connection before using Retry invitation. If it is already linked to this master, use Queue Sync.', 'wp-simple-firewall' );
 			case self::INVITATION_STATE_PASSIVE:
 			default:
-				return __( 'Waiting for this client to connect. No invitation result is recorded; use Retry invitation or connect from the client. If it is already linked to this master, use Sync settings now on the client.', 'wp-simple-firewall' );
+				return __( 'Waiting for this client to connect. No invitation result is recorded; use Retry invitation or connect from the client. If it is already linked to this master, use Queue Sync.', 'wp-simple-firewall' );
 		}
 	}
 

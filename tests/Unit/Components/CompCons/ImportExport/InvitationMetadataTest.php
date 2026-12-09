@@ -38,11 +38,11 @@ class InvitationMetadataTest extends BaseUnitTest {
 	public function test_new_cycle_and_updates_preserve_unrelated_metadata() :void {
 		Functions\expect( 'wp_generate_uuid4' )->once()->andReturn( 'unique-cycle' );
 		$metadata = new InvitationMetadata();
-		$meta = $metadata->replace( [ 'export_served_at' => 100 ], $metadata->newCycle() );
+		$meta = $metadata->replace( [ 'unrelated_key' => 100 ], $metadata->newCycle() );
 		$meta = $metadata->startAttempt( $meta, 200 );
 		$meta = $metadata->withResult( $meta, InvitationMetadata::RESULT_HTTP_FAILURE, 503 );
 
-		$this->assertSame( 100, $meta[ 'export_served_at' ] );
+		$this->assertSame( 100, $meta[ 'unrelated_key' ] );
 		$this->assertSame( [
 			'cycle_id'               => 'unique-cycle',
 			'attempts_started'        => 1,

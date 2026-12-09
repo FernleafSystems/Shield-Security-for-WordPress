@@ -200,6 +200,8 @@ class ProfileRepository {
 	}
 
 	/**
+	 * Client sites receive the sync profile, so a change to it is synced to every active client site.
+	 *
 	 * @param array{schema_version:int,options:array<string,mixed>,excluded:string[]} $config
 	 */
 	public function saveConfig( ProfileRecord $profile, array $config ) :bool {
@@ -209,6 +211,7 @@ class ProfileRepository {
 		}
 
 		$encoded = $this->encodeConfig( $this->normaliseConfig( $config ) );
+		$changed = $encoded !== $profile->config;
 		$updatedAt = Services::Request()->ts();
 		$success = $dbh->getQueryUpdater()->updateById( $profile->id, [
 			'config'     => $encoded,
@@ -217,6 +220,13 @@ class ProfileRepository {
 		if ( $success ) {
 			$profile->config = $encoded;
 			$profile->updated_at = $updatedAt;
+			if ( $changed ) {
+				try {
+					self::con()->comps->import_export->queueAllActiveSitesForSync();
+				}
+				catch ( \Throwable $e ) {
+				}
+			}
 		}
 		return $success;
 	}

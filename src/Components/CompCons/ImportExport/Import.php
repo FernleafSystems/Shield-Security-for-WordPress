@@ -202,6 +202,10 @@ class Import {
 				$this->recordObservation( SyncObservation::RESULT_TRANSPORT_FAILURE, $canonicalMasterURL );
 				throw $e;
 			}
+			finally {
+				// The master asks this site to confirm the pull while it's in progress, and not after.
+				$optsCon->optSet( 'importexport_handshake_expires_at', 0 )->store();
+			}
 
 			if ( !$outcome->hasResponse() ) {
 				$this->recordObservation( SyncObservation::RESULT_TRANSPORT_FAILURE, $canonicalMasterURL, $outcome );
