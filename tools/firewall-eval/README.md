@@ -92,3 +92,24 @@ resulting error pages otherwise trip the response rules.
 
 Only query and form parameters are compared, because those are all Shield's patterns look at. CRS
 regression tests with payloads in headers, cookies, the URL path, or JSON, XML or multipart bodies are left out.
+
+## Analysis and timing
+
+Each script's header gives its usage. They read the results in `tmp/firewall-eval/`.
+
+| Script | What it does |
+|---|---|
+| `analysis/agreement.php` | Where two engines' verdicts differ, and the rules behind it |
+| `analysis/openappsec-breakdown.php` | open-appsec false positives split into the recorded sites' own hosts and third-party traffic |
+| `analysis/openappsec-www.php` | Blocks on each recorded site's main web host, with sample values |
+| `analysis/tune-crs.php` | Re-scores recorded CRS rule hits offline to try dropped rules, exclusions and thresholds |
+| `analysis/safe-subset.php` | The rules that fired on few or no legitimate requests, and what blocking with only those does |
+| `bench-kanopi.php`, `bench-subset-load.php`, `bench-rule-first-use.php` | kanopi/crs-engine build, load and first-use timings |
+
+The findings are in the wiki's `analyses/firewall-rule-evaluation-2026-12.md`. Everything under `tmp/` (the corpus,
+results, `report.md` and the WordPress plugin lab in `tmp/plugin-lab/` that recorded the WordPress traffic) is
+ignored by git and exists only where it was last run: `D:/Work/Dev/Temp/shield-firewall-rules`.
+
+The new firewall rules aren't run here: `run-shield.php` runs only the old `firewall_patterns`. The AptoWeb API's
+publish checks run the shipped rule set against this corpus (`firewall-rules:publish`, see its
+`docs/firewall-rules.md`).

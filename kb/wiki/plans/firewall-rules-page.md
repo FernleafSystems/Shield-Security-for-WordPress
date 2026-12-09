@@ -2,7 +2,7 @@
 title: Firewall Rules - The Firewall Rules Page
 type: topic
 created: 2026-12-07
-updated: 2026-12-08
+updated: 2026-12-09
 sources: []
 tags: [firewall, waf, crs, ui, plans]
 category: plans
@@ -10,11 +10,11 @@ category: plans
 
 # Firewall Rules: The Firewall Rules Page
 
-Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 3). It replaces that plan's "Firewall Rules
-Section (UI)". Data comes from [Hit Data on the Site](firewall-rules-hit-data.md). Fixing a single block is
+Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 3). Data comes from
+[Hit Data on the Site](firewall-rules-hit-data.md). Fixing a single block is
 [Fix From the Activity Log](firewall-rules-fix-from-log.md), and this page opens the same drawer.
 
-The look is designed as a concept and approved by Paul before it's built.
+Built to the concept Paul approved on 8 December 2026.
 
 ## What a site owner must be able to do
 
@@ -28,9 +28,8 @@ The look is designed as a concept and approved by Paul before it's built.
 
 - A page of its own in the Configure area, registered in `PluginNavs` like Rules Manager's page
   (`PageFirewallRules`, route `rules/firewall`).
-- The Configure Firewall panel keeps the master switch (`fw_rules_enabled`) and gains a "Manage firewall rules" link,
-  through `ConfigureGoalPanels::ownPageOptions()` / `goal_links`, as the hide-login and white-label pages are linked.
-- The Web Application Firewall zone's status links to it too.
+- The Configure Firewall panel keeps the master switch (`fw_rules_enabled`) and gains a "Manage firewall rules" link
+  (`ConfigureZoneDiagnosisBuilder::buildGoalLinks()`). The switch's own description links to the page too.
 
 ## The page
 
@@ -40,7 +39,7 @@ One compact status card: a title, one line of status, a Settings button, and a r
 
 - **Status:** "Firewall rules are on", or off; when the rules were published and last checked for updates; and only
   when true:
-  - "Rule updates can't be checked on this host" (self-test failed), with the reason;
+  - "Rule updates can't be checked on this host" (self-test failed);
   - "Blocking is paused by Shield's team" (kill switch on);
   - "Using the built-in rules" when no download has verified yet.
 - **Reports:** whether reports to the Shield team are on, and that false positives you report are sent either way.
@@ -92,7 +91,7 @@ The triage view. Block and Offense events for the last 30 days, grouped by rule,
 | What | Rule name and ID |
 | Where | The place, named as the fix drawer names it, and the parameter: `wpforms_submit`, with "AJAX action · wpforms" underneath. A page shows only its parameter underneath |
 | Who | Requests by visitor level (12 anonymous, 2 author) and how many had passed silentCAPTCHA |
-| Count | Requests in the period, and last seen |
+| Requests (30 days) | Requests in the period, and last seen |
 | | A "Fix" button that opens the fix drawer for that group |
 
 Sorted with groups that include logged-in or silentCAPTCHA-passing visitors first, then by count. Those are the ones
@@ -152,8 +151,9 @@ telemetry doesn't send them.
   tab, not on the row.
 - "Review this rule" on the block page shows for anyone with Shield's base permission. On multisite, that can include
   a subsite administrator who can't open the network admin page.
-- With no rule set at all, the header still follows the switch, and the page says no rule set is available. Shield
-  always ships a built-in set, so this happens only when that set can't be read.
+- With no rule set at all, the header still follows the switch, and the page says no rule set is available. Once
+  Shield ships its built-in set, this happens only when that set can't be read. Until then it is every site's
+  state (see Status in [Firewall Rules From the API](firewall-rules-from-api.md)).
 
 ## Not included
 
@@ -163,8 +163,14 @@ telemetry doesn't send them.
 
 ## Tests
 
-- Unit: the rules table rows reflect overrides, Pro gating, the master switch and the kill switch.
-- Unit: the blocked-requests grouping and sort order.
-- Integration: changing an action through `FirewallRuleChange` writes the option, the event and a recompiled set,
-  and the next request gets the new action.
-- Browser (`test:browser`): the page loads, the select saves, the rule drawer opens.
+- Unit (`RuleRowsTest`): the rules table rows reflect overrides, Pro gating, the master switch and the kill switch.
+- Unit (`BlockedGroupsTest`): the blocked-requests grouping and sort order.
+- Integration (`FirewallRuleChangeIntegrationTest`): a change through `RuleChange`, which the `FirewallRuleChange`
+  action calls, writes the option, the event and a recompiled set, and the next request gets the new action.
+- Browser (`firewall-rules.spec.js`, `test:browser`): the page loads, the select saves, the rule drawer opens.
+
+## Related Pages
+
+- [[firewall-rules-from-api]]
+- [[firewall-rules-hit-data]]
+- [[firewall-rules-fix-from-log]]

@@ -2,17 +2,17 @@
 title: Firewall Rules - Reports From the Plugin
 type: topic
 created: 2026-12-07
-updated: 2026-12-08
+updated: 2026-12-09
 sources: []
-tags: [firewall, waf, crs, telemetry, plans]
+tags: [firewall, waf, crs, reports, plans]
 category: plans
 ---
 
 # Firewall Rules: Reports From the Plugin
 
-Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 4). It replaces that plan's "Reports to
-ShieldNET": reports go to the AptoWeb API at `api.orlesecurity.com`, the same API the rule set comes from. What the
-API does with them is [Reports on the API](firewall-rules-reports-api.md).
+Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 4). Reports go to the AptoWeb API at
+`api.orlesecurity.com`, the same API the rule set comes from. What the API does with them is
+[Reports on the API](firewall-rules-reports-api.md).
 
 ## What the reports are for
 
@@ -56,8 +56,8 @@ a false-positive report must never be lost or replaced.
   - `200`: `reports_sent_to` moves to that day.
   - `400` or `413`: the API refused the report. That won't change by retrying, so `reports_sent_to` moves on. The API
     counts refusals; the site keeps no record of them.
-  - anything else, or a database read that failed: stop, and try from that day on the next hourly run. A day is never
-    sent from part of its rows.
+  - anything else, such as the API's `429` once its daily allowance is used up, or a database read that failed:
+    stop, and try from that day on the next hourly run. A day is never sent from part of its rows.
 - Without consent, `reports_sent_to` moves to today without sending. A site that opts in part way through a day never
   sends that day; its first report is the next whole day. Switching Firewall Rule Reports on also sets
   `reports_sent_to` to today, in the same save, so this holds even when no cron ran between midnight and the switch.
@@ -95,11 +95,11 @@ seconds, no redirects.
 |---|---|---|
 | `install` | `InstallationID` | Shield's random per-install UUID. A cloned site gets a new one |
 | `date` | the day reported | |
-| `site` | the firewall state at send time | The API treats it as "seen on the day it arrived" |
+| `site` | the firewall state at send time | The API counts its rule set on the UTC day the report arrived, so a new set shows from the day sites had it, and the rest on `date` |
 | `rules` | the `fwr:` event counters for that day | every rule, action and visitor level with hits. Counts rule hits, not requests |
 | `places` | `firewall_block` and `firewall_offense` rows for that day, grouped by rule, action, reduced path and parameter | `requests`: rows. `trusted`: rows from trusted visitors. `attack`: rows from anonymous visitors whose IP already had offenses. These are the strongest rule of each blocked request, as logged |
 | `placesTruncated` | | true when places were left out (below) |
-| `changes` | `firewall_rule_changed` rows for that day, except `none` | `id` is the activity-log row ID. `change` is `allow_param`, `allow_page`, `allow_removed`, `action` or `action_reset`; `action` is the new action for `action`, else null. `path` and `param` are where the change was made from, whatever its scope. Whether it was ticked as a false positive isn't repeated here: that's the false-positive report's job |
+| `changes` | `firewall_rule_changed` rows for that day, except `none` and legacy allows (rule 0) | `id` is the activity-log row ID. `change` is `allow_param`, `allow_page`, `allow_removed`, `action` or `action_reset`; `action` is the new action for `action`, else null. `path` and `param` are where the change was made from, whatever its scope. Whether it was ticked as a false positive isn't repeated here: that's the false-positive report's job |
 
 `trusted` and `attack` are worked out on the site, where each row's visitor level, silentCAPTCHA state and IP standing
 are still together. The API never needs the separate parts.
@@ -108,7 +108,9 @@ are still together. The API never needs the separate parts.
 requests, at most 200. A scanner hitting thousands of paths can't push out the one place where a real user was
 blocked.
 
-**Limits** the plugin keeps to, and the API enforces: 3,000 rule rows, 200 places, 100 changes, 256 KB.
+**Limits** the plugin keeps to, and the API enforces: 3,000 rule rows, 200 places, 100 changes. The API also refuses
+a body over 256 KB. The plugin doesn't measure it: a real report is far smaller, but one at every limit with long
+names can pass it, and is then refused with a `413` and that day skipped.
 
 ### What's sent of paths and parameter names
 
@@ -116,7 +118,7 @@ Paths can hold usernames, tokens, order keys and page slugs, so only WordPress's
 
 | Request | Sent as |
 |---|---|
-| `wp-login.php`, `xmlrpc.php`, `wp-comments-post.php`, `wp-cron.php`, and any `/wp-admin/<script>.php` | the path |
+| `wp-login.php`, `xmlrpc.php`, `wp-comments-post.php`, `wp-cron.php`, and any `/wp-admin/<script>.php`, `/wp-admin/network/<script>.php` or `/wp-admin/user/<script>.php` | the path |
 | `admin-ajax.php` and `admin-post.php` | the path with `?action=<action>`, the action reduced as a name below |
 | REST, WordPress's own namespaces (exactly `wp/v2` and `oembed/1.0`) | the namespace, the resource reduced as a name, and each later segment as `{n}` when it's a normalised number, else `{x}`: `/wp-json/wp/v2/posts/{n}`, `/wp-json/wp/v2/users/{x}` |
 | REST, any other namespace | `/wp-json/<first segment>/{route}`, such as `/wp-json/wc/{route}` for `/wp-json/wc/store/v1/cart`. Where a namespace ends and a route begins isn't in the path, so only the first segment is sent |
@@ -134,14 +136,15 @@ A place on `{page}` still says which rule and parameter trouble real users, whic
 path needs (WooCommerce's password fields are one).
 
 **Never sent:** parameter values, matched text, visitor IPs, user names or IDs, the site's URL, page slugs, cookies or
-headers.
+headers. A parameter name a visitor chose can still survive reduction (see Known and accepted).
 
 ### Reading the data
 
 All on the cron, once a day per site, never on a visitor's request.
 - Counters: one grouped query on `events` for the day.
-- Places: one query over `at_logs` (`event_slug` in the two events, `created_at` in the day) joined to `at_meta` for
-  `rule_id`, `action`, `path`, `arg`, `visitor`, `captcha` and `standing`. It uses 22.5.2's log indexes. If a day has
+- Places: `LogRows::read()` takes the row IDs from `at_logs` (`event_slug` in the two events, `created_at` in the
+  day), then their `at_meta` (`rule_id`, `action`, `path`, `arg`, `visitor`, `captcha` and `standing`) in batches of
+  1,000. A failed query stops the day's send. It uses 22.5.2's log indexes. If a day has
   over 50,000 such rows, only the newest 50,000 are read and `placesTruncated` is set. The rows are reduced and
   grouped in PHP.
 - Changes: `firewall_rule_changed` rows for the day.
@@ -189,8 +192,8 @@ count it as a change from there, and as a false positive from here.
 The Firewall Rule Reports setting says what's sent: a daily summary of the rules that matched, how often, and the
 page and parameter names they matched on; never the matched text, nor anything about visitors. Its "see the exact
 data" link is the usage-data setting's (`PluginDumpTelemetry`), with `report=firewall_rules`, and shows yesterday's
-day report. The readme has no section on external services yet (none for ShieldNET either); that belongs with the
-WordPress.org listing refresh.
+day report. The readme has no section on external services yet (none for ShieldNET either). It needs one before
+release, covering these reports and the rule download, which is on by default.
 
 ## Known and accepted
 
@@ -215,12 +218,21 @@ WordPress.org listing refresh.
 
 ## Tests
 
-- Unit: reduction: entry points kept; front-end paths become `{page}`; other REST namespaces become `{route}`; tokens,
-  emails and hex runs in actions and parameter names become `{x}`.
-- Unit: place selection keeps one trusted place over thousands of anonymous ones; places that reduce to the same key
-  are merged before the limit.
-- Unit: day selection: first run, a 10-day gap, a `400`, a `503`, and no consent.
-- Unit: false-positive reports survive a failed send and are removed on `200` or `400`; the 21st drops the oldest.
-- Unit: neither `PluginTelemetry` payload part contains firewall state, settings or `fwr:` keys.
-- Integration: a day with a block, a Log hit and a change produces the expected payload against a mocked
-  `wp_remote_post`.
+- Unit (`ReportsTest`): reduction: entry points kept; front-end paths become `{page}`; other REST namespaces
+  become `{route}`; tokens, emails and hex runs in actions and parameter names become `{x}`.
+- Unit (`ReportsTest`): place selection keeps one trusted place over many anonymous ones; places that reduce to the
+  same key are merged before the limit.
+- Unit (`ReportsTest`): day selection: first run, a gap of over a week, a refused day, a failed day, no consent, and
+  the day of opting in.
+- Unit (`ReportsTest`): false-positive reports stay queued until the API accepts or refuses them; the 21st drops the
+  oldest.
+- Integration (`PluginTelemetryIntegrationTest`): neither telemetry payload part contains firewall state, settings or
+  `fwr:` keys.
+- Integration (`FirewallRulesDayReportIntegrationTest`): a day with a block, a Log hit and a change builds the
+  expected payload (`DayReport::build()`; nothing is posted).
+
+## Related Pages
+
+- [[firewall-rules-from-api]]
+- [[firewall-rules-reports-api]]
+- [[firewall-rules-hit-data]]

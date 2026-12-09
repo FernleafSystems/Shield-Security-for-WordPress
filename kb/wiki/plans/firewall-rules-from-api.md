@@ -2,9 +2,9 @@
 title: Firewall Rules From the API
 type: topic
 created: 2026-12-04
-updated: 2026-12-08
+updated: 2026-12-09
 sources: []
-tags: [firewall, waf, crs, shieldnet, telemetry, performance, plans]
+tags: [firewall, waf, crs, aptoweb, reports, performance, plans]
 category: plans
 ---
 
@@ -15,10 +15,47 @@ carries its own ID, plan (free or Pro), action and audience. Site owners can swi
 positives. Sites that switch on firewall rule reports send hits and allows back to us daily, so we can fix noisy
 rules for everyone.
 
+## Status (9 December 2026)
+
+Built and merged to each repo's `develop`; not released or deployed:
+
+| Part | Where | Documented in |
+|---|---|---|
+| Plugin, slices 1 to 4 | Shield `develop`, from `feature/firewall-rule-evaluation` | This page and the pages it links |
+| API, slice 5: publishing, reports, figures for Ops | `AptoWeb-Api` `develop`, from `feature/firewall-rules` | That repo's `docs/firewall-rules.md`, which is the authority for the server |
+| Ops dashboard | `Fernleaf-Ops` `develop`, from `feature/firewall-rules-ops` (Ops deploys only from `main`) | That repo's `docs/firewall.md` |
+
+The plugin's code is in `src/Components/CompCons/FirewallRulesCon.php`, `src/Components/CompCons/Firewall/Rules/`
+(compile, inspect, store, download, self-test, reports, page data) and the signed-file verifier in
+`src/Utilities/SignedFiles/`. The evaluation behind it is [[firewall-rule-evaluation-2026-12]].
+
+Before release:
+
+- **No production key and no bundled set.** `Schema::PRODUCTION_KEYS` is empty and
+  `assets/firewall/rules-schema-1.json` doesn't exist. Until both are in place a site inspects nothing, while the
+  page and the zone status say the rules are on. The steps are in the API's `docs/firewall-rules.md` ("Keys").
+- **The readme** has no external-services section. It needs one for the rule download, which is on by default,
+  and for the reports.
+- **Cloudflare** for the API's firewall routes (challenge exemption, `PURGE` in the cache rule, the per-IP rate
+  limit on reports) is unconfirmed.
+- **Slice 1's gates not met:** WordPress exploits are 21 of 28 against a target of 22, and the timing through a
+  real PHP-FPM site with event logging on hasn't been measured.
+- **Tests the design lists that don't exist yet:** the cron's download, verify and compile path against a stubbed
+  response; verification with `sodium_compat` alone; a REST JSON write and an Application Password request through
+  the real engine; an old schema's stored set discarded after an upgrade; a failed self-test; the block event and
+  block page on a Block. The linked pages list their own gaps under Tests.
+- **No release check of the bundled set in this repo.** The publish checks run on the API; nothing here runs the
+  compiled rules against the corpus. `tools/firewall-eval/run-shield.php` runs only the old patterns, and breaks
+  once `firewall_patterns` leaves `37_defs.json`.
+- **The plugin-lab traffic isn't in the publish checks.** The API's WordPress check covers the corpus's WordPress
+  requests and fixtures. The recordings of 56 plugins and two page builders behind Shipped exclusions, with their
+  crawl, replay and fuzz scripts, are only in the git-ignored `tmp/plugin-lab/` of the worktree
+  `D:/Work/Dev/Temp/shield-firewall-rules`. Replay them against a changed rule set by hand, or add them to the
+  corpus.
+
 ## Why
 
-The December 2026 evaluation (471,310 requests, `tmp/firewall-eval/findings.md` on
-`feature/firewall-rule-evaluation`) found:
+The December 2026 evaluation ([[firewall-rule-evaluation-2026-12]]) found:
 
 - Shield's default patterns block 12% of the MGM attack set and 6 of 28 WordPress exploits.
 - A quiet core of 73 CRS rules blocks 90% of MGM attacks and 22 of 28 WordPress exploits, while blocking 0.02% of
@@ -80,7 +117,7 @@ mean:
   - If we change a rule's meaning, we give it a new ID from our own range. Allows that point at the old ID then no
     longer apply, which is the right outcome.
 - `family`: groups rules in the UI (`sqli`, `xss`, `php`, `rce`, `lfi`, `rfi`, `protocol`, `scanner`, `session`,
-  `java`, `nodejs`, `generic`).
+  `java`, `nodejs`, `generic`, `other`).
 - `plan`: either `free` or `pro`.
 - `action`: our default, one of `off`, `log`, `offense` or `block`.
 - `audience`: the visitor levels the action applies to. Outside them, a hit is only logged. The levels are taken
@@ -179,13 +216,13 @@ Rules for the entries:
 
 Each plugin version reads exactly one schema version, and only ever downloads and uses rule sets of that version.
 
-- **In the plugin.** One constant states the schema version the plugin reads, for example
-  `FirewallRules::SCHEMA = 1`. The bundled file is built for that schema.
+- **In the plugin.** One constant states the schema version the plugin reads, `Schema::VERSION = 1`. The bundled
+  file is built for that schema.
 - **Download.**
-  - The plugin asks only for its own schema: `GET /v2/firewall/rules/1`.
+  - The plugin asks only for its own schema: `GET /api/apto/v1/firewall-rules/1` on `api.orlesecurity.com`.
   - The schema is in the URL path, so Cloudflare caches each schema separately and never mixes them.
-- **Inside the signed payload.** The payload states its own `format`, and the plugin refuses a set whose `format`
-  doesn't equal its constant. Because `format` is covered by the signature, a set for one schema can't be served
+- **Inside the signed payload.** The payload states its `schema`, and the plugin refuses a set whose `schema`
+  doesn't equal its constant. Because the payload is covered by the signature, a set for one schema can't be served
   under another schema's URL.
 - **What changes the schema.** Anything an older plugin couldn't read or run correctly:
   - a new field the plugin must act on;
@@ -208,17 +245,13 @@ Each plugin version reads exactly one schema version, and only ever downloads an
 
 ## Engine
 
-Vendor kanopi/crs-engine (MIT; requires PHP 8.1 or later, and develop's floor is 8.2) through Composer, prefixed by
-Strauss like Shield's other libraries.
+kanopi/crs-engine 1.2.0 (MIT; requires PHP 8.1 or later, and develop's floor is 8.2) comes through Composer,
+unchanged, prefixed by Strauss like Shield's other libraries. Each detection rule's `logdata` is
+`%{MATCHED_VAR_NAME}`, so each hit names the parameter it matched, which allows and reports need.
 
-Changes we make in the vendored copy, and offer upstream:
-
-1. Add the matched variable name (`ARGS:foo[bar]`) to each matched rule. The engine already has it internally
-   (`OperatorMatch::$matchedName`); we need it for allows and reports.
-2. Don't ship argument-length rules 920360 and 920370. They were the engine's main source of extra false positives
-   in the evaluation.
-3. Before any of the four rules it missed on CRS regression tests (932140, 944120, 942360, 933150) ships as Block,
-   fix that rule or ship it as Log.
+The rule set leaves out argument-length rules 920360 and 920370, the engine's main source of extra false positives
+in the evaluation. The four rules the engine missed on CRS regression tests (932140, 944120, 942360, 933150) are
+fixed or shipped as Log before any ships as Block. Both are decisions in the API's rule metadata.
 
 Shield runs the engine in monitor mode and reads `matchedRules`. Shield's own code then works out the action for
 each hit.
@@ -228,7 +261,7 @@ The engine gets:
 - the method and URI;
 - query and form arguments, including nested arrays, which the engine flattens;
 - JSON bodies;
-- `Host`, `User-Agent`, `Content-Type` and `Referer`;
+- the 16 standard request headers in `FirewallRulesCon::HEADERS`, the ones the publish checks send;
 - no cookies.
 
 The engine applies each rule's CRS transformations (URL decoding, HTML entity decoding and so on). That fixes the
@@ -238,8 +271,8 @@ The engine applies each rule's CRS transformations (URL decoding, HTML entity de
 
 The firewall rule in Shield's rules engine keeps these gates, checked in this order before anything is loaded:
 
-- the master switch `fw_rules_enabled`;
 - `RequestBypassesAllRestrictions` (whitelisted IPs and the like);
+- inside `RequestTriggersFirewallRules`, the master switch `fw_rules_enabled`;
 - something to inspect: query parameters, form fields, or a JSON body (`Content-Type` contains `json` and the body
   isn't empty).
 
@@ -316,9 +349,9 @@ What a request with parameters costs:
 - loading the compiled set: nothing with OPcache, about 0.8 ms without (see Caching);
 - one engine build and evaluation;
 - reading the user only once a hit needs its audience (cheap at `init`);
-- at most one activity-log event per request, as today for blocks.
-
-Nothing else touches the database.
+- at most one activity-log event per request, as today for blocks;
+- for a request with hits, its per-rule counters (see [Hit Data on the Site](firewall-rules-hit-data.md)), and for
+  a Block or Offense, a read of the IP's bot signals.
 
 ### Path normalisation
 
@@ -437,7 +470,7 @@ Three layers, following the hourly-rebuild pattern `RulesController` already use
 
 1. **The downloaded set.**
    - The hourly cron fetches the set from the API every run. Cloudflare answers from its cache, so this is cheap for
-     us. A changed `version` replaces the stored set.
+     us. A higher `sequence` replaces the stored set.
    - The request is the same URL for every site, free or Pro.
      - The client (`RuleSetClient`, a plain `wp_remote_get`) sends no site parameters at all: no URL, install ID or
        nonce.
@@ -495,7 +528,7 @@ only the small firewall rule wrapper, as it does today.
 
 ### Signed rule sets
 
-The API checks the rules (see Publishing on the API). The plugin's only job is to prove that a set came from us,
+The API checks the rules (see API Server). The plugin's only job is to prove that a set came from us,
 unchanged.
 
 **Signature scheme.**
@@ -511,8 +544,9 @@ unchanged.
 verifies it before it decodes the payload.
 
 **Public keys.**
-- The plugin ships two public keys as constants: the current one and the next one, so a key can be rotated
-  without a plugin release in between.
+- The plugin ships its trusted keys in `Schema::PRODUCTION_KEYS`, each `{keyId, epoch, publicKey}`, with an epoch
+  never reused. It can list the next key beside the current one, so a key can be rotated without a plugin release
+  in between. The list is empty until the production key is made.
 - `keyId` says which key signed the set. A set signed by an unknown key is refused.
 
 **Where the private key lives.**
@@ -520,8 +554,9 @@ verifies it before it decodes the payload.
 - The private key is used only to sign a set that has passed every check.
 
 **When the plugin verifies.**
-- Only on the hourly cron, when a new `version` arrives. `sodium_compat` is slow (pure PHP), but it never runs on
-  a visitor's request.
+- Every download, on the hourly cron. The bundled file is verified each time it's read, which happens only while no
+  download is stored: on a compile, which a visitor's request runs only when the compiled file is missing, and on
+  the Firewall Rules page. `sodium_compat` is slow (pure PHP), so a visitor rarely pays for it.
 - Only a verified payload is stored in `fw_rules_download`. The request path and the compile step trust that
   option, as they trust Shield's other stored data.
 - The bundled file is the same signed envelope, made by the same publish step, and goes through the same check.
@@ -532,26 +567,28 @@ verifies it before it decodes the payload.
 ### Checking the site can verify, before the firewall uses downloads
 
 Before the firewall uses any downloaded set, the plugin runs a self-test.
-- It verifies a short test message against a test signature shipped with the plugin, using the same keys and code
-  path.
-- It runs on upgrade, when the firewall is switched on, and once a day on the cron. The result is stored.
+- It verifies a short test message against a test signature shipped with the plugin (`SelfTest`), with a key used
+  for nothing else, through the same code path.
+- The result is stored and run again when it's over a day old or from another Shield version, whenever the hourly
+  cron (while the rules are on), the Firewall Rules page or the day report asks for it.
 - **If the self-test passes:** downloads are used.
 - **If it fails** (no sodium extension and no `sodium_compat`, which is very unlikely on WordPress 5.2 or later):
   - no new download is used. A set already stored stays in use: it was verified when it was stored, and the bundled
     file needs the same check, which this host has just failed;
-  - the Firewall Rules section says that rule updates can't be checked on this host, and why.
+  - the Firewall Rules page says that rule updates can't be checked on this host.
 
 ## Settings and Storage
 
-New options in `plugin-spec/34_options.json` (section `section_firewall_rules`, zone component
-`web_application_firewall`):
+New options in `plugin-spec/34_options.json`. The two switches are in `section_firewall_rules` (zone component
+`web_application_firewall`); the rest are in `section_hidden`:
 
 | Key | Type | Default | Purpose |
 |---|---|---|---|
 | `fw_rules_enabled` | checkbox | `Y` | Master switch for the firewall rules |
+| `fw_rules_reports` | checkbox | `N` | Firewall Rule Reports, the daily reports' own opt-in (see [Reports From the Plugin](firewall-rules-reports-plugin.md)) |
 | `fw_rule_overrides` | array, hidden | `[]` | Map from rule ID to the site owner's action (`off`, `log`, `offense`, `block`) |
-| `fw_rule_allows` | array, hidden | `[]` | List of `{rule, path, param, at, by}`: "rule X doesn't apply to param P on path Y", or `{rule, path, page: true, at, by}`: "rule X doesn't run on path Y". `rule` 0 means every rule (legacy allows only) |
-| `fw_rules_state` | array, hidden | `[]` | Internal: the compiled file's path and token, the self-test result, the last download, the migration marker |
+| `fw_rule_allows` | array, hidden | `[]` | List of `{rule, path, param, at, by}`: "rule X doesn't apply to param P on path Y", or `{rule, path, page: true, at, by}`: "rule X doesn't run on path Y". `rule` 0 with `legacy: true` means every rule (legacy allows only) |
+| `fw_rules_state` | array, hidden | `[]` | Internal: the compiled file's path and token, the self-test result, the last download, the migration marker, the last day reported and the queued false positives |
 
 All are small and live in Shield's options store, like `page_params_whitelist` today. Overrides and allows are
 hidden from the options form (the firewall pages edit them) but are transferable, so import/export carries them. The
@@ -603,68 +640,26 @@ Designed in their own pages (December 2026):
 
 ## API Server (AptoWeb, outside this repo)
 
-Most of the work is here. Sites only verify and run what the API has already checked and signed.
+Sites only verify and run what the API has already checked and signed. The API repo's `docs/firewall-rules.md`
+documents what is built there: the rule metadata (`data/firewall-rules/schema-1/rules.json`), the publish command
+and its checks, signing and keys, the kill switch, serving the set, and receiving reports. The design points:
 
-### Publishing on the API
-
-A rule set reaches sites only through one publish step. The step runs every check below with the same engine
-version the plugin uses for that `format`. If anything fails, the set isn't signed or published:
-
-1. **Structure:**
-   - the `format` is valid;
-   - the set is under 3 MB, with between 1 and 2,000 rules;
-   - no rule ID appears twice;
-   - each wrapper ID matches its engine rule's ID;
-   - every operator and transformation is one the engine supports (the engine silently skips unknown ones);
-   - every regex compiles;
-   - rules are in CRS order.
-2. **Nothing blocks everything:**
-   - **Common requests never blocked.** Requests every WordPress site serves must never be blocked or reach
-     Offense: `?p=1`, `?s=garden+chairs`, paging, the login form, the comment form, `wp-cron.php`, an empty POST,
-     common `utm_` links, a block-editor save, WooCommerce add-to-cart.
-   - **Low block rate on real traffic.** The legitimate corpus (open-appsec browsing traffic plus recorded
-     WordPress traffic) must stay at 0.05% blocked or less overall, and at zero on the recorded WordPress flows.
-   - **No single rule goes wild.** No rule with action Block or Offense may hit more than 0.01% of the legitimate
-     corpus.
-3. **Still detects:** the attack corpus stays at or above its last published level; for MGM, at least 88%.
-4. **No slow rules:**
-   - each regex is timed against long and adversarial inputs (repeated characters, deep nesting), with a hard
-     limit per regex;
-   - the whole set is timed on the corpus, with a limit on the slowest 1% of requests.
-5. **Sign and publish:**
-   - sign with the private key;
-   - store the envelope;
-   - purge Cloudflare.
-
-The kill switch goes through the same step, but switching it on republishes the rules already live, unchanged, and
-checks only their structure. No behaviour check can refuse it, it never ships unpublished rule changes, and it can be
-signed and live within minutes. The switch is read from the published set itself. Switching it off builds and checks
-the rules in full.
-
-Shield passes the rules a fixed list of standard request headers, the ones the publish checks send. Headers a proxy
-or host adds, such as one repeating the URL, are left out, as are cookies and credentials.
-
-The checks are the evaluation harness (`tools/firewall-eval/`), turned into the publish step's test suite. The
-plugin repo runs the same suite against the bundled set before each release.
-
-### Endpoints and analysis
-
-- `GET /api/apto/v1/firewall-rules/{schema}`: public and the same for every site. It serves the signed envelope as
-  stored. Cloudflare caches it for 6 hours, and publishing purges it.
-- `POST /api/apto/v1/firewall-reports` and the analysis: see [Reports on the API](firewall-rules-reports-api.md).
-  Changes a person can make from the analysis:
-  - add a shipped exclude;
-  - narrow a rule's audience;
-  - change its default action;
-  - promote a Log rule that has stayed quiet;
-  - set the kill switch.
+- A rule set reaches sites only through one publish step, which checks it with the engine version the plugin uses
+  for that schema: structure, common WordPress requests never blocked, the block rate on the legitimate corpus
+  (0.05% overall; no one rule acting on more than 0.01%), MGM detection of at least 88%, and regex and corpus
+  timing. If anything fails, nothing is signed or published.
+- The kill switch republishes the live rules unchanged and checks only their structure, so no behaviour check can
+  refuse it and it never ships unchecked rule changes. With no set published yet, it builds from the metadata and
+  runs the full checks instead.
+- People make every rule change from the reports, in the rule metadata: a shipped exclude, a narrower audience, a
+  new default action, promoting a quiet Log rule, or the kill switch.
 
 ## Delivery Slices
 
 Each slice can be shipped and checked on its own.
 
 1. **Engine and bundled rules.**
-   - Vendor and prefix the engine, with the matched-variable change.
+   - Vendor and prefix the engine.
    - Build the first bundled set:
      - Block: the core rules of critical severity. The 73-rule figures came from CRS's threshold of 5, where only
        a critical rule blocks on its own.
@@ -685,7 +680,8 @@ Each slice can be shipped and checked on its own.
 
        This set is new: the evaluation had only 715 WordPress-shaped requests;
 
-       Measured (2026-12-06, the API's publish checks on the full 471,310-request corpus, the shipped set): every
+       Measured (2026-12-06, the API's publish checks on the full 471,310-request corpus, the API's current rule
+       metadata, the release candidate): every
        publish check passes. Legitimate requests blocked 0.0174% (75 of 432,017; top rule 920250 at 0.0035%),
        MGM 89.82%, no recorded WordPress request blocked, p99 12.1 ms. WordPress exploits are 21 of 28, one short
        of the target above: the misses are the boolean and comment-obfuscated SQL injections (no libinjection),
@@ -694,17 +690,11 @@ Each slice can be shipped and checked on its own.
      - a no-OPcache benchmark of the shipped set, with event logging on, shows a median of about 5 ms or less per
        request with parameters.
 
-       First measurement (2026-12-04, Docker `php:8.2-cli`, the 160-rule evaluation set, a fresh process per
-       request, code copied into the container): about 14 ms per request with parameters. Of that:
-       - about 8.4 ms is PCRE compiling the 135 `rx` patterns. OPcache doesn't help, but PHP keeps compiled
-         patterns for the life of the process, so a PHP-FPM or mod_php worker pays it once, not per request;
-       - about 3.5 ms is compiling the engine's PHP files, which OPcache removes;
-       - 1.4 ms is reading the 450 KB compiled JSON. Writing the compiled set as a PHP file instead would let
-         OPcache keep it in shared memory;
-       - about 1.1 ms is the engine's own work.
-
-       So: FPM with OPcache about 2.5 ms; FPM without OPcache about 6 ms; one process per request (CGI) about
-       14 ms. The gate still needs a measurement through a real FPM site with event logging on.
+       Not yet measured through a real PHP-FPM site. In a fresh process per request (Docker `php:8.2-cli`, the
+       160-rule evaluation set, 2026-12-04) it was about 14 ms, of which about 8.4 ms was PCRE compiling the
+       patterns, which an FPM or mod_php worker pays once, not per request. Loading the compiled set is now as in
+       Caching, above. In a warm process (2026-12-07, 23,500 corpus requests with parameters) the median is about
+       1.9 ms and p99 about 12 ms, against about 10 µs for the old firewall's bare pattern loop.
 2. **Signed rules from the API.**
    - The download client on the hourly cron; Ed25519 verification with the shipped public keys and the
      `sodium_compat` fallback; the site self-test; the kill switch; the `firewall_rules_pro` capability.
@@ -717,7 +707,7 @@ Each slice can be shipped and checked on its own.
      - verification passes both with the sodium extension and with `sodium_compat` alone;
      - after an upgrade to a new schema, the stored set of the old schema is discarded, and the bundled file is used
        until the next download;
-     - a failed self-test leaves the site on the bundled set;
+     - a failed self-test stops new downloads being used, and the site keeps the set it has;
      - the kill switch turns every Block into Log.
 3. **Firewall Rules page and fixes.** [Hit data](firewall-rules-hit-data.md), [the page](firewall-rules-page.md) and
    [fixes from the activity log](firewall-rules-fix-from-log.md), built to the approved concept.
@@ -755,11 +745,14 @@ and allows) and our kill switch. Slice 4 can follow in the next release.
   - a request with parameters through the real rules engine: allowed, logged, offense and blocked;
   - a REST JSON write with no query string;
   - a REST request authenticated by Application Password, which must count at the user's real level.
-- **Can't take a site down:** the publish step's suite (see Publishing on the API) runs before every rule set is
-  signed, and in the plugin repo against the bundled set before every release. It covers common requests that must
-  never be blocked, the legitimate-traffic block rate, a hit-rate ceiling per rule, attack detection, and regex
-  timing.
+- **Can't take a site down:** the publish step's suite (see API Server) runs before every rule set is signed. It
+  covers common requests that must never be blocked, the legitimate-traffic block rate, a hit-rate ceiling per rule,
+  attack detection, and regex timing. Running it here against the bundled set before every release isn't built.
 - **No tests on wording.**
+
+The unit tests are in `tests/Unit/Components/CompCons/Firewall/Rules/` and
+`tests/Unit/Utilities/SignedFiles/`, with fixtures from `tests/Helpers/FirewallRulesFixture.php`; the request path
+is in `tests/Integration/Rules/FirewallRuleBehaviorTest.php`. Status lists the integration tests not yet written.
 
 ## Open Questions
 
@@ -788,13 +781,15 @@ and allows) and our kill switch. Slice 4 can follow in the next release.
 
     So they stay out. The gap is better closed by a narrow rule of our own for the high-signal shapes (`$(` or a
     backtick followed by a downloader or shell), built to run in linear time and checked on the corpus.
-- Seen in the slice 1 review and left for now, as rare:
-  - a host that loses both sodium and `sodium_compat` after a download keeps running the downloaded set;
-  - a carried-over whitelist entry whose path has digit-only segments no longer matches, because paths are matched
-    after normalising (`/{n}`);
-  - imports apply every option the import data names, not only transferable ones. Export sends only transferable
-    options, so this needs a hand-made file or a compromised master site.
+- Seen in the slice 1 review and left for now, as rare: a host that loses both sodium and `sodium_compat` after a
+  download keeps running the downloaded set.
 
 ## Related Pages
 
-- [[first-install-report-email-hold]]
+- [[firewall-rule-evaluation-2026-12]]
+- [[firewall-rules-hit-data]]
+- [[firewall-rules-page]]
+- [[firewall-rules-fix-from-log]]
+- [[firewall-rules-reports-plugin]]
+- [[firewall-rules-reports-api]]
+- [[firewall-rules-ops-dashboard]]

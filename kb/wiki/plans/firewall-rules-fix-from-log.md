@@ -2,7 +2,7 @@
 title: Firewall Rules - Fix From the Activity Log
 type: topic
 created: 2026-12-07
-updated: 2026-12-08
+updated: 2026-12-09
 sources: []
 tags: [firewall, waf, crs, ui, activity-log, plans]
 category: plans
@@ -13,8 +13,7 @@ category: plans
 Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 3). It must take one click from "something
 was blocked" to "here's why, and here's the fix".
 
-The look is designed as a concept and approved by Paul before it's built, together with
-[the Firewall Rules page](firewall-rules-page.md).
+Built with [the Firewall Rules page](firewall-rules-page.md), to the concept Paul approved on 8 December 2026.
 
 ## Where the fix starts
 
@@ -75,8 +74,9 @@ matched this request. If it's blocked again after this fix, that block will have
 3. writes `firewall_rule_changed`, with the row's path and parameter and `false_positive`;
 4. when ticked, adds the report to the false-positive queue (see
    [Reports From the Plugin](firewall-rules-reports-plugin.md));
-5. answers with a toast, "Rule updated", or "Reported to the Shield team" for a report alone, and redraws the row,
-   which now shows "Whitelisted" or "Reported" instead of "Fix".
+5. answers with a toast, "Rule updated", or "Reported to the Shield team" for a report alone, and redraws the row.
+   A fixed row shows "Whitelisted", "Set to Log" or "Turned off" instead of "Fix"; after a report alone it keeps
+   its Fix button.
 
 The set is recompiled inside the option save, so the next request already runs with the change.
 
@@ -125,11 +125,23 @@ button is shown to anyone who can see the activity log; the drawer explains when
 
 ## Tests
 
-- Unit: the drawer's choices for a match in an argument, a nested argument, a header, and an already-allowed place.
-- Unit: a `page` allow drops the rule on that path only, and a header match on that path no longer hits.
-- Unit: a UI allow for a parameter named `/x/` matches only that exact name.
-- Integration: `FirewallRuleChange` refuses a non-firewall row and an unknown rule; saves each kind; writes the event;
-  queues a ticked report; and the next request on that path and parameter passes while the same parameter on another
-  path still hits.
-- Integration: the block page shows "Review this rule" only to a user who can manage Shield.
-- Browser: Fix on an activity-log row opens the drawer and Apply turns the row to "Whitelisted".
+Written:
+- Unit (`PlaceStateTest`): an already-allowed place, and one set to Log or Off.
+- Unit (`FirewallRulesTest`): a `page` allow drops the rule on that path only; a UI allow for a parameter named
+  `/x/` matches only that exact name.
+- Integration (`FirewallRuleChangeIntegrationTest`): a change refuses a non-firewall row and an unknown rule; saves
+  each kind; writes the event; queues a ticked report; and the next request on that path and parameter passes while
+  the same parameter on another path still hits.
+- Browser (`firewall-rules.spec.js`): Fix on an activity-log row opens the drawer and Apply turns the row to
+  "Whitelisted".
+
+Not yet written:
+- the drawer's choices for a match in an argument, a nested argument and a header;
+- a header match on a page-allowed path no longer hitting;
+- the block page showing "Review this rule" only to a user who can manage Shield.
+
+## Related Pages
+
+- [[firewall-rules-from-api]]
+- [[firewall-rules-page]]
+- [[firewall-rules-reports-plugin]]

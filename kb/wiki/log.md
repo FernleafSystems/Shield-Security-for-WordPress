@@ -86,3 +86,15 @@ Key notes: After the UI review, firewall reports have their own opt-in setting (
 Pages created: none
 Pages updated: `wiki/plans/firewall-rules-from-api.md`, `wiki/plans/firewall-rules-page.md`, `wiki/plans/firewall-rules-fix-from-log.md`, `wiki/log.md`
 Key notes: The old firewall's category settings no longer carry over as family overrides: every rule starts with our action, and only the old whitelist carries over. A drawer opened from another now lies in the same place, with the one beneath showing to its left as a darkened copy that goes back when clicked. Selected filter rows keep their colours under the pointer. Rule IDs read "Rule ID" in code markup, and the UI says "whitelist" for allows.
+
+## [2026-12-08] update | Firewall report allowances
+
+Pages created: none
+Pages updated: `wiki/plans/firewall-rules-reports-api.md`
+Key notes: The API caps what anonymous reports can store per UTC day, per sender network and overall, and answers `429` past either; the plugin retries hourly.
+
+## [2026-12-09] update | Firewall rules docs checked against the code
+
+Pages created: `wiki/analyses/firewall-rule-evaluation-2026-12.md`
+Pages updated: `wiki/plans/firewall-rules-from-api.md`, `wiki/plans/firewall-rules-hit-data.md`, `wiki/plans/firewall-rules-page.md`, `wiki/plans/firewall-rules-fix-from-log.md`, `wiki/plans/firewall-rules-reports-plugin.md`, `wiki/plans/firewall-rules-reports-api.md`, `wiki/plans/firewall-rules-ops-dashboard.md`, `wiki/index.md`, `wiki/log.md`
+Key notes: The main plan has a Status section: what's built in which repo, the release blockers (no production key or bundled set, the readme's external services, unconfirmed Cloudflare setup) and the tests not yet written. The evaluation's findings, which were only in a git-ignored file, are filed as an analysis. Claims that no longer matched the code were corrected, the API Server section now points to the API's own docs, and each plan lists which of its tests exist.

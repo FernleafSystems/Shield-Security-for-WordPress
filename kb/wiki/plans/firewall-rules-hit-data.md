@@ -2,7 +2,7 @@
 title: Firewall Rules - Hit Data on the Site
 type: topic
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-09
 sources: []
 tags: [firewall, waf, crs, activity-log, stats, plans]
 category: plans
@@ -16,7 +16,7 @@ other designs never record or count the same thing twice.
 
 ## The problem
 
-Today a hit is recorded only as an activity-log event:
+Before this design, a hit was recorded only as an activity-log event:
 
 | Event | Level | Written to the database? |
 |---|---|---|
@@ -41,16 +41,16 @@ Every rule that hits a request is counted in Shield's existing event-stats table
 `count`, `created_at`, indexed on `created_at, event`). That table is already written at the end of requests that fire
 events, is compacted into daily rows by `ConsolidateAllEvents`, and is read by time range by the reports and charts.
 
-- **Key:** `fwr:<rule id>:<action taken>:<visitor level>`, such as `fwr:942100:block:anon`. At most 23 characters.
+- **Key:** `fwr:<rule id>:<action taken>:<visitor level>`, such as `fwr:942100:block:anon`. At most 25 characters.
   - `action taken` is the action after audience and kill switch: `block`, `offense` or `log`.
   - `visitor level` is the level the request was judged at (`Outcome::$level`). It's only worked out when there are
     hits, as now.
 - **What's counted:** every rule in `Outcome::$hits`, not just the strongest, at most 10 rules a request (the
   strongest first). A request adds one to each key once. These are rule hits, not requests: a request that hits three
   rules adds three.
-- **When:** at the end of the request, with the other event stats. `FirewallRulesCon` hands its keys to `StatsWriter`
-  through a small public method (`addCounts(array $keys)`), so they share its shutdown commit and its guards (plugin
-  deleting, upgrading, table not ready).
+- **When:** at the end of the request, with the other event stats. `FirewallRulesCon` fires
+  `StatsWriter::ACTION_ADD` (`shield/event_stats`) with its keys, which `StatsWriter` hooks to `addCounts()`, so they
+  share its shutdown commit and its guards (plugin deleting, upgrading, table not ready).
 - **Cost:** only requests with a hit pay anything: one multi-row insert for all their keys. `commitEvents()` inserts
   one row per event today, so it gains a multi-row insert, which the other stats then use too.
 - **Kept out of ShieldNET telemetry:** `PluginTelemetry` sends `sumAllEvents()`, which would now include hundreds of
@@ -99,7 +99,7 @@ disagree.
 | Requests blocked, given an offense, or logged, over a period | event stats | `firewall_block`, `firewall_offense`, `firewall_hit` sums, the existing reporting query |
 | Hits per rule, by action and level, over a period | counters | `SUM(count)` from `events` where `event LIKE 'fwr:%'` and `created_at` in range, grouped by `event`. Uses the `created_at, event` index |
 | Hits per rule per day | counters | the same, grouped by day as well |
-| Blocks and offenses by rule, path and parameter | activity log | `at_logs` filtered on `event_slug` and `created_at`, joined to `at_meta` on `(log_ref, meta_key)`. Both indexes come with 22.5.2's log indexes (`ApplyDeclaredTableIndices`) |
+| Blocks and offenses by rule, path and parameter | activity log | `LogRows::read()`: the row IDs from `at_logs` filtered on `event_slug` and `created_at`, then their `at_meta` by `(log_ref, meta_key)` in batches of 1,000. Both indexes come with 22.5.2's log indexes (`ApplyDeclaredTableIndices`) |
 | Admin changes | activity log | `firewall_rule_changed` rows, by `created_at` |
 
 Every read happens on an admin page or the cron, never on a visitor's request.
@@ -115,10 +115,22 @@ Every read happens on an admin page or the cron, never on a visitor's request.
 
 ## Tests
 
-- Unit: the counter keys for an outcome with several hits, including one moved to Log by audience and one by the
-  kill switch.
-- Unit: `arg` is empty, and `param` holds the variable, when the match is in a header.
-- Unit: `PluginTelemetry` leaves out `fwr:` keys, and the firewall options (marked `tracking_exclude`).
-- Unit: a request hitting 12 rules writes 10 keys in one insert.
-- Integration: a blocked request writes its counters and one `firewall_block` row; a Log-only request writes only
-  counters.
+Written:
+- Unit (`FirewallRulesTest`): the counter keys for an outcome with several hits, including one moved to Log by
+  audience.
+- Unit (`StatsWriterTest`): added keys are committed with the request's stat events.
+- Integration (`PluginTelemetryIntegrationTest`): telemetry leaves out `fwr:` keys and the firewall options (marked
+  `tracking_exclude`).
+
+Not yet written:
+- a counter key moved to Log by the kill switch;
+- `arg` empty, and `param` holding the variable, when the match is in a header;
+- a request hitting 12 rules writing 10 keys;
+- an integration test that a blocked request writes its counters and one `firewall_block` row, and a Log-only
+  request writes only counters.
+
+## Related Pages
+
+- [[firewall-rules-from-api]]
+- [[firewall-rules-page]]
+- [[firewall-rules-reports-plugin]]

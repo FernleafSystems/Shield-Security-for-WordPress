@@ -2,9 +2,9 @@
 title: Firewall Rules - Reports on the API
 type: topic
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-09
 sources: []
-tags: [firewall, waf, crs, telemetry, aptoweb, plans]
+tags: [firewall, waf, crs, reports, aptoweb, plans]
 category: plans
 ---
 
@@ -13,9 +13,10 @@ category: plans
 Part of [Firewall Rules From the API](firewall-rules-from-api.md) (slice 5). The AptoWeb API (Slim 4, PHP 8.4,
 Doctrine DBAL on MySQL, jobs through `jobby:run`) receives [the plugin's reports](firewall-rules-reports-plugin.md),
 keeps them, works out the figures once a day, and serves them to [the Ops dashboard](firewall-rules-ops-dashboard.md).
-Built in the AptoWeb-Api repo; this page is the design.
+Built in the AptoWeb-Api repo; this page is the design. That repo's `docs/firewall-rules.md` ("Reports") is the
+authority for the routes, tables and limits as built. The exact answers to Ops are defined here, under Answers.
 
-The processing is part of the design: every stored field feeds a figure, and every figure supports a decision.
+Every figure supports a decision.
 
 ## Receiving
 
@@ -28,7 +29,8 @@ Both:
   reports will be fake; the figures are built to resist that (below).
 - **Refuse oversized bodies before parsing:** over 256 KB is a `413`.
 - **Validate strictly, or answer `400`:** the exact format 1 shapes from the plugin design, the enums (actions, levels,
-  change kinds), the row limits, and a `date` no older than 8 days and no later than tomorrow (site time zones).
+  change kinds), the row limits, a `date` from 8 days ago to tomorrow (UTC, which covers sites' time zones), and a
+  false positive's `at` from 31 days ago to a day ahead and its `id` of 16 to 32 lowercase hex characters.
 - **Record the sender's network,** `network`: an HMAC-SHA256, keyed by a server secret (`FIREWALL_REPORTS_SALT`), of
   the `CF-Connecting-IP` address's /24 (IPv4) or /48 (IPv6). Only Cloudflare can reach the app
   (`ORIGIN_ALLOWED_IPS`), so that header is Cloudflare's. It's a web server's address, not a visitor's, and it's
@@ -41,9 +43,9 @@ Both:
 - **Answer `200 {"accepted": true}`** once stored.
 
 The allowances bound what made-up installs can store: a real report is at most a few hundred rows, and the figures
-count networks anyway. A Cloudflare rate-limiting rule on `/api/apto/v1/firewall-reports/` (60 requests a minute per
-IP) also caps each sender's requests. A real site sends at most 8 requests an hour. The rule goes in the deployment
-docs with the existing cache rules.
+count networks anyway. A Cloudflare rate-limiting rule (required, not yet confirmed as set up) on `/api/apto/v1/firewall-reports/` and its
+`/api/v1/firewall-reports/` alias (60 requests a minute per IP) also caps each sender's requests. A real site sends at
+most 27 requests an hour: 7 day reports and 20 queued false positives.
 
 **Day report:** in one transaction, that install's rows for that date are replaced, and its receipt for that date is
 written. A resend gives the same rows.
@@ -56,13 +58,15 @@ Doctrine migrations, additive, prefix `fw_`.
 
 | Table | Key | Columns | Kept |
 |---|---|---|---|
-| `fw_receipts` | install, date | network, received_at, plugin, php, wp, enabled, schema, sequence, source, self_test, kill_switch, places_truncated | 35 days |
+| `fw_receipts` | install, date | network, received_at, stored_rows, plugin, php, wp, enabled, rule_schema, sequence, source, self_test, kill_switch, places_truncated | 35 days |
 | `fw_rule_days` | install, date, rule, action, level | hits | 35 days |
 | `fw_place_days` | install, date, rule, action, place_hash | path, param, requests, trusted, attack | 35 days |
-| `fw_changes` | install, id | date, network, rule, change, action, path, param | 2 years |
-| `fw_false_positives` | install, id | at, network, plugin, sequence, rule, change, action, path, param, requests30d, trusted30d | 2 years |
+| `fw_changes` | install, id | date, network, rule, change_kind, action, path, param | 2 years |
+| `fw_false_positives` | install, id | at, network, received_at, plugin, sequence, rule, change_kind, action, path, param, requests30d, trusted30d | 2 years |
 
-`place_hash` is the SHA-1 of `path` and `param`. Cleanup runs in the existing `app-cleanup` job.
+`place_hash` is the SHA-1 of `path` and `param`. `change` and `schema` are reserved words in MySQL, hence
+`change_kind` and `rule_schema`. `stored_rows` and the false positives' `received_at` count the daily allowances.
+Cleanup runs in the existing `app-cleanup` job.
 
 ## Processing
 
@@ -80,7 +84,8 @@ distinct networks is worked out over the whole 30 days from the raw tables, neve
 ### `fw_fleet_days`: per date
 
 installs and networks that reported; installs by plugin version, by `schema:sequence`, bundled, self-test failed,
-firewall off and kill switch on; hits by action. All as observed by the sites when they sent.
+firewall off and kill switch on; hits by action. All by the date reported, except `schema:sequence`, which is by the
+UTC date the report arrived, so a new rule set shows from the day sites had it.
 
 ### `fw_rule_days_total`: per date and rule
 
@@ -97,7 +102,7 @@ hits by action, Log hits from author and above, and place requests, trusted and 
 | networks_attack | where it blocked attacks (place `attack`) |
 | networks_relaxing | where an admin allowed it somewhere, or moved it to Log or Off |
 | networks_fp | where an admin reported it as a false positive |
-| networks_pushback | the union of the two above, counted once |
+| networks_pushback | where it acted and an admin relaxed or reported it, counted once |
 | hits_block, hits_offense, hits_log, hits_trusted | totals |
 
 ### `fw_places_30d`: per rule, path and parameter
@@ -127,7 +132,8 @@ Install counts and hit totals are what sites say about themselves. Ops labels th
 
 - Every figure a decision rests on counts **networks**, so one server inventing a thousand installs counts once.
 - Places on a single network never reach `fw_places_30d`.
-- The rate limit and body limit cap what one sender can write.
+- The daily allowances bound what all senders together can store; the rate limit and body limit cap each request
+  and sender.
 - A person reviews every candidate, and the publish checks still run.
 
 ## Read endpoints for Ops
@@ -140,7 +146,7 @@ bounded.
 |---|---|
 | `GET /summary?days=90` | `fw_fleet_days` rows (at most 365), and each `schema:sequence` with the first date sites reported it, which marks when a publish arrived |
 | `GET /rules` | one row per rule in the current set that sites reported: `fw_rule_30d`, plus its name, family and default action |
-| `GET /rules/{id}?days=90` | that rule's `fw_rule_days_total` rows, its 100 places with most networks, and its latest 100 changes and false positives |
+| `GET /rules/{id}?days=90` | that rule's `fw_rule_30d` row, its `fw_rule_days_total` rows, its 100 places with most networks, and its latest 100 changes and false positives; `404` for a rule neither in the current set nor reported in those days |
 | `GET /places?page=1` | `fw_places_30d` by networks, 100 a page |
 | `GET /false-positives?days=30` | newest first, at most 500 |
 
@@ -202,3 +208,11 @@ are ISO 8601 UTC. On `GET /rules/{id}`, a rule no longer in the current set has 
 - Retention: the cleanup removes only expired rows.
 - Route matrix (`tests/fixtures/route-behaviour-matrix.php`) gains the new routes; the ops routes refuse a missing or
   wrong token.
+
+These are built; the API's `docs/firewall-rules.md` lists the test files.
+
+## Related Pages
+
+- [[firewall-rules-from-api]]
+- [[firewall-rules-reports-plugin]]
+- [[firewall-rules-ops-dashboard]]
