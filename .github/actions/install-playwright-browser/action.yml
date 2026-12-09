@@ -7,12 +7,8 @@ description: >-
 
 inputs:
   browser:
-    description: 'The browser to install: chromium, firefox or webkit.'
+    description: 'The browser to install: firefox or webkit.'
     required: true
-  only-shell:
-    description: 'For chromium, install only the headless shell.'
-    required: false
-    default: 'false'
 
 runs:
   using: composite
@@ -22,17 +18,12 @@ runs:
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
-        ONLY_SHELL: ${{ inputs.only-shell }}
       run: |
         version="$(node -p "require('@playwright/test/package.json').version")"
-        target="${BROWSER}"
-        if [ "${ONLY_SHELL}" = 'true' ]; then
-          target="${BROWSER}-shell"
-        fi
         os="${ImageOS:-$(. /etc/os-release && echo "${ID}${VERSION_ID}")}"
         {
-          echo "browser=playwright-browser-${RUNNER_OS}-${RUNNER_ARCH}-${version}-${target}"
-          echo "apt-prefix=playwright-apt-${os}-${RUNNER_ARCH}-${target}-"
+          echo "browser=playwright-browser-${RUNNER_OS}-${RUNNER_ARCH}-${version}-${BROWSER}"
+          echo "apt-prefix=playwright-apt-${os}-${RUNNER_ARCH}-${BROWSER}-"
         } >> "$GITHUB_OUTPUT"
 
     - name: Restore cached browser
@@ -64,13 +55,7 @@ runs:
       shell: bash
       env:
         BROWSER: ${{ inputs.browser }}
-        ONLY_SHELL: ${{ inputs.only-shell }}
-      run: |
-        args=( --with-deps "${BROWSER}" )
-        if [ "${ONLY_SHELL}" = 'true' ]; then
-          args+=( --only-shell )
-        fi
-        php bin/run-node-tool.php playwright install "${args[@]}"
+      run: php bin/run-node-tool.php playwright install --with-deps "${BROWSER}"
 
     # Saved straight away, so a later test failure doesn't lose them.
     - name: Cache browser
