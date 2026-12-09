@@ -703,7 +703,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$priorObservation = SyncObservation::create(
 			Services::Request()->ts() - 1,
 			SyncObservation::PHASE_EXPORT,
-			SyncObservation::RESULT_EXPORT_COOLDOWN,
+			SyncObservation::RESULT_EXPORT_EXCEPTION,
 			SyncObservation::VERIFICATION_ESTABLISHED
 		);
 		$this->assertTrue( $repo->saveObservation( $row, SyncObservation::PHASE_EXPORT, $priorObservation ) );
@@ -1122,7 +1122,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$priorExport = SyncObservation::create(
 			Services::Request()->ts() - 1,
 			SyncObservation::PHASE_EXPORT,
-			SyncObservation::RESULT_EXPORT_COOLDOWN,
+			SyncObservation::RESULT_EXPORT_EXCEPTION,
 			SyncObservation::VERIFICATION_ESTABLISHED
 		);
 		$this->assertTrue( $repo->saveObservation( $row, SyncObservation::PHASE_EXPORT, $priorExport ) );

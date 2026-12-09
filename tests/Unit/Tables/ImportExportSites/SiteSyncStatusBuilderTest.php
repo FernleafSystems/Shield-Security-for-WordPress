@@ -275,30 +275,44 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertSame( 403, $status[ 'diagnostics' ][ 'export' ][ 'http_status' ] );
 	}
 
-	public function test_remote_import_cooldown_does_not_claim_unknown_eligibility_time() :void {
-		$presented = ( new ObservationPresenter() )->present( SyncObservation::create(
+	public function test_a_master_asking_this_site_to_wait_has_its_own_guidance() :void {
+		$presenter = new ObservationPresenter();
+		$rejection = fn( array $optional ) :array => $presenter->present( SyncObservation::create(
 			self::NOW,
 			SyncObservation::PHASE_CLIENT_IMPORT,
 			SyncObservation::RESULT_PARSED_REJECTION,
 			SyncObservation::VERIFICATION_FAILED,
-			[ 'error_category' => SyncObservation::ERROR_REMOTE_COOLDOWN ]
+			$optional
 		) );
 
-		$this->assertNull( $presented[ 'eligible_at' ] );
-		$this->assertNull( $presented[ 'eligible_at_display' ] );
-		$this->assertNotSame( '', $presented[ 'next_check' ] );
+		// A master before 22.5.3 still answers a pull with its cooldown.
+		$cooldown = $rejection( [ 'error_category' => SyncObservation::ERROR_REMOTE_COOLDOWN ] );
+		$this->assertNotSame( '', $cooldown[ 'next_check' ] );
+		$this->assertNotSame( $rejection( [] )[ 'next_check' ], $cooldown[ 'next_check' ] );
+	}
 
-		$knownEligibility = ( new ObservationPresenter() )->present( SyncObservation::create(
-			self::NOW,
-			SyncObservation::PHASE_EXPORT,
-			SyncObservation::RESULT_EXPORT_COOLDOWN,
-			SyncObservation::VERIFICATION_ESTABLISHED,
-			[ 'eligible_at' => self::NOW + 60 ]
-		) );
-		$this->assertSame( self::NOW + 60, $knownEligibility[ 'eligible_at' ] );
-		$this->assertNotNull( $knownEligibility[ 'eligible_at_display' ] );
-		$this->assertNotSame( '', $knownEligibility[ 'next_check' ] );
-		$this->assertNotSame( $presented[ 'next_check' ], $knownEligibility[ 'next_check' ] );
+	public function test_a_cooldown_recorded_before_the_update_reads_as_no_result() :void {
+		$status = $this->builder()->build( $this->record( [
+			'meta' => [ 'sync_observations' => [
+				'export'       => [
+					'observed_at'  => self::NOW - 60,
+					'phase'        => SyncObservation::PHASE_EXPORT,
+					'result'       => SyncObservation::RESULT_EXPORT_COOLDOWN,
+					'verification' => SyncObservation::VERIFICATION_ESTABLISHED,
+					'eligible_at'  => self::NOW + 60,
+				],
+				'verification' => [
+					'observed_at'  => self::NOW - 60,
+					'phase'        => SyncObservation::PHASE_VERIFICATION,
+					'result'       => SyncObservation::RESULT_CALLBACK_COOLDOWN,
+					'verification' => SyncObservation::VERIFICATION_FAILED,
+					'eligible_at'  => self::NOW + 60,
+				],
+			] ],
+		] ) );
+
+		$this->assertFalse( $status[ 'diagnostics' ][ 'export' ][ 'has_result' ] );
+		$this->assertFalse( $status[ 'diagnostics' ][ 'verification' ][ 'has_result' ] );
 	}
 
 	public function test_unanswered_notification_is_explained_differently_when_the_wait_ran_out() :void {

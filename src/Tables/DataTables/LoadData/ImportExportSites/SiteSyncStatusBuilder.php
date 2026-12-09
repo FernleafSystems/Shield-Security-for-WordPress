@@ -474,9 +474,6 @@ class SiteSyncStatusBuilder {
 			if ( $diagnostic[ 'http_status' ] !== null ) {
 				$parts[] = \sprintf( '%s: %d', __( 'HTTP status', 'wp-simple-firewall' ), $diagnostic[ 'http_status' ] );
 			}
-			if ( $diagnostic[ 'eligible_at_display' ] !== null ) {
-				$parts[] = \sprintf( '%s: %s', __( 'Eligible at', 'wp-simple-firewall' ), $diagnostic[ 'eligible_at_display' ] );
-			}
 			if ( !empty( $diagnostic[ 'qualification' ] ) ) {
 				$parts[] = (string)$diagnostic[ 'qualification' ];
 			}
