@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
@@ -36,8 +36,7 @@ test( 'a kind left out of Review next goes once confirmed, and the setting besid
 		await expect( alertSwitch ).toBeChecked();
 		const countWithKind = await reviewCount( page );
 
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		// Declining leaves everything as it was. The switch works from the keyboard as it does by clicking.
 		await alertSwitch.focus();
@@ -66,7 +65,7 @@ test( 'a kind left out of Review next goes once confirmed, and the setting besid
 		await offcanvas.locator( 'form button[type="submit"]' ).click();
 		await expect( kindBox( page ) ).toHaveCount( 1, { timeout: 30_000 } );
 		expect( await reviewCount( page ) ).toBe( countWithKind );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 	} );
 } );
 
