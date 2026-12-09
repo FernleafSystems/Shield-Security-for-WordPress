@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Config;
 use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\PreStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\StoredOption;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
@@ -27,6 +28,11 @@ class OptsHandler extends DynPropertiesClass {
 	private bool $merged = false;
 
 	private bool $startedAsPremium = false;
+
+	/**
+	 * The stored settings couldn't be read. Writing what's in memory would replace them with defaults.
+	 */
+	private bool $storeBlocked = false;
 
 	public function __get( string $key ) {
 		$val = parent::__get( $key );
@@ -71,12 +77,20 @@ class OptsHandler extends DynPropertiesClass {
 		if ( $this->values === null ) {
 
 			$all = $this->mod_opts_all;
-			if ( empty( $all ) || empty( $all[ 'values' ][ self::TYPE_FREE ] ) || !\is_array( $all[ 'values' ][ self::TYPE_PRO ] ) ) {
+			if ( !$this->isUsableStore( $all ) && !self::con()->plugin_reset ) {
+				// A cache can say the settings don't exist when they do, so the database decides.
+				$all = $this->readStoreUncached();
+				if ( $all === null ) {
+					$this->storeBlocked = true;
+					$all = $this->defaultAllStorageStruct();
+				}
+			}
+			if ( !$this->isUsableStore( $all ) && !$this->storeBlocked ) {
 				$all = $this->flatten();
 			}
 
 			$this->mod_opts_all = $all;
-			$this->values = $all[ 'values' ][ self::TYPE_FREE ] ?? [];
+			$this->values = $all[ 'values' ][ self::TYPE_FREE ];
 		}
 
 		if ( !$this->merged ) {
@@ -107,9 +121,23 @@ class OptsHandler extends DynPropertiesClass {
 		}
 	}
 
+	/**
+	 * Shield stored its settings in these until 19.1 (2024). Once the settings are stored in one place, nothing should
+	 * read them, and they would bring back settings and client sites from then if a settings read ever fell back to
+	 * them.
+	 */
+	public function deleteLegacyStorage() :void {
+		if ( $this->isUsableStore( $this->readStoreUncached() ) ) {
+			foreach ( [ self::TYPE_FREE, self::TYPE_PRO ] as $type ) {
+				Services::WpGeneral()->deleteOption( $this->key( $type ) );
+			}
+		}
+	}
+
 	public function store() {
 		$con = self::con();
-		if ( !$con->plugin_deleting ) {
+		$this->values(); // only a read of the stored settings can tell whether they may be overwritten
+		if ( !$con->plugin_deleting && !$this->storeBlocked ) {
 			add_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true', 1000 );
 			$this->preStore();
 
@@ -438,6 +466,27 @@ class OptsHandler extends DynPropertiesClass {
 				break;
 		}
 		return $valid;
+	}
+
+	private function isUsableStore( $all ) :bool {
+		return \is_array( $all[ 'values' ][ self::TYPE_FREE ] ?? null )
+			   && !empty( $all[ 'values' ][ self::TYPE_FREE ] )
+			   && \is_array( $all[ 'values' ][ self::TYPE_PRO ] ?? null );
+	}
+
+	/**
+	 * @return array|null the stored settings as the database holds them, [] when there are none, or null when the
+	 *                    database can't be read
+	 */
+	private function readStoreUncached() :?array {
+		try {
+			$raw = ( new StoredOption() )->read( $this->key( self::TYPE_ALL ) );
+		}
+		catch ( \RuntimeException $e ) {
+			return null;
+		}
+		$value = $raw === null ? null : \maybe_unserialize( $raw );
+		return \is_array( $value ) ? $value : [];
 	}
 
 	private function defaultAllStorageStruct() :array {

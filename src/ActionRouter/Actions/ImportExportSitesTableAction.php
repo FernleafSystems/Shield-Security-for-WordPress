@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Handler as SitesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\ImportExportSites\BuildImportExportSitesTableData;
 
@@ -50,31 +49,12 @@ class ImportExportSitesTableAction extends TableActionBase {
 	}
 
 	protected function queueSync() :array {
-		$rids = $this->ridsFromActionData();
-		$count = self::con()->comps->import_export->queueSitesForSync( $rids );
-		$pendingOnly = false;
-		if ( $count === 0 ) {
-			$ids = \array_values( \array_unique( $rids ) );
-			$pendingOnly = !empty( $ids );
-			$repo = new SiteRepository();
-			foreach ( $ids as $id ) {
-				$row = $repo->findById( $id );
-				if ( $row === null
-					 || $row->status !== SitesDB::STATUS_ACTIVE
-					 || !\in_array( $row->queue_status, [ SitesDB::QUEUE_PENDING_INVITE, SitesDB::QUEUE_PENDING_CONNECTION ], true ) ) {
-					$pendingOnly = false;
-					break;
-				}
-			}
-		}
-
+		$count = self::con()->comps->import_export->queueSitesForSync( $this->ridsFromActionData() );
 		return [
 			'success'      => true,
 			'table_reload' => true,
-			'message'      => $pendingOnly
-				? __( 'Selected sites are already in the invitation or connection flow. Use Retry invitation for sites waiting on a connection.', 'wp-simple-firewall' )
-				/* translators: %s: number of sites */
-				: sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count ),
+			/* translators: %s: number of sites */
+			'message'      => sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count ),
 		];
 	}
 

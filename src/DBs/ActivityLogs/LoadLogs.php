@@ -65,10 +65,15 @@ class LoadLogs extends DynPropertiesClass {
 	 * https://stackoverflow.com/questions/55347251/cannot-select-where-ip-inet-ptonip
 	 * We use MySQL built-in IP conversion, not PHPs, as it wasn't working as expected and return 0 results.
 	 * Note: reverse is INET6_ATON
+	 *
+	 * The page of log IDs is chosen first, from the log table alone unless a filter needs the request or IP, and only
+	 * those rows are then joined for their request and IP. With every join in one query, MySQL can pick a join order
+	 * that walks the IP table for each candidate log, which gets very slow on large logs.
 	 * @return array[]
 	 */
 	private function selectRaw() :array {
 		$con = self::con();
+		$where = $this->buildWhere();
 
 		$selectFields = [
 			'log.id',
@@ -80,55 +85,69 @@ class LoadLogs extends DynPropertiesClass {
 			'req.req_id as rid',
 		];
 
-		return Services::WpDb()->selectCustom(
-			\sprintf( $this->getRawQuery(),
-				\implode( ', ', $selectFields ),
-				$con->db_con->activity_logs->getTableSchema()->table,
-				$con->db_con->req_logs->getTableSchema()->table,
-				$con->db_con->ips->getTableSchema()->table,
-				empty( $this->getIP() ) ? '' : \sprintf( 'AND %s', IpAddressSql::equality( 'ips.ip', $this->getIP() ) ),
-				empty( $this->wheres ) ? '' : 'WHERE '.\implode( ' AND ', $this->wheres ),
-				$this->buildOrderBy(),
-				isset( $this->limit ) ? \sprintf( 'LIMIT %s', $this->limit ) : '',
-				isset( $this->offset ) ? \sprintf( 'OFFSET %s', $this->offset ) : ''
-			)
-		);
+		return Services::WpDb()->selectCustom( \sprintf(
+			'SELECT %s FROM (SELECT log.id FROM `%s` as log%s %s %s %s %s) as `page`
+				INNER JOIN `%s` as log ON log.id = `page`.id%s
+				%s',
+			\implode( ', ', $selectFields ),
+			$con->db_con->activity_logs->getTable(),
+			$this->buildJoins( ...$this->joinsNeededFor( $where ) ),
+			$where,
+			$this->buildOrderBy(),
+			isset( $this->limit ) ? \sprintf( 'LIMIT %s', $this->limit ) : '',
+			isset( $this->offset ) ? \sprintf( 'OFFSET %s', $this->offset ) : '',
+			$con->db_con->activity_logs->getTable(),
+			$this->buildJoins( true, true ),
+			$this->buildOrderBy()
+		) );
 	}
 
 	private function buildOrderBy() :string {
-		return \sprintf( 'ORDER BY `log`.`updated_at` %s', $this->order_dir ?? 'DESC' );
+		// The ID tie-break keeps paging stable when logs share a timestamp.
+		$dir = $this->order_dir ?? 'DESC';
+		return \sprintf( 'ORDER BY `log`.`updated_at` %s, `log`.`id` %s', $dir, $dir );
 	}
 
 	public function countAll() :int {
-		$con = self::con();
-		return (int)Services::WpDb()->getVar(
-			\sprintf( $this->getRawQuery(),
-				'COUNT(*)',
-				$con->db_con->activity_logs->getTable(),
-				$con->db_con->req_logs->getTable(),
-				$con->db_con->ips->getTable(),
-				empty( $this->getIP() ) ? '' : \sprintf( 'AND %s', IpAddressSql::equality( 'ips.ip', $this->getIP() ) ),
-				empty( $this->wheres ) ? '' : 'WHERE '.\implode( ' AND ', $this->wheres ),
-				'',
-				'',
-				''
-			)
-		);
+		$where = $this->buildWhere();
+		return (int)Services::WpDb()->getVar( \sprintf( 'SELECT COUNT(*) FROM `%s` as log%s %s',
+			self::con()->db_con->activity_logs->getTable(),
+			$this->buildJoins( ...$this->joinsNeededFor( $where ) ),
+			$where
+		) );
 	}
 
-	private function getRawQuery() :string {
-		return 'SELECT %s
-					FROM `%s` as log
-					INNER JOIN `%s` as `req`
-						ON log.req_ref = `req`.id
-					INNER JOIN `%s` as `ips`
-						ON `ips`.id = `req`.ip_ref
-						%s
-					%s
-					%s
-					%s
-					%s
-				';
+	private function buildWhere() :string {
+		return empty( $this->wheres ) ? '' : 'WHERE '.\implode( ' AND ', $this->wheres );
+	}
+
+	/**
+	 * Every log has its request, and every request its IP (NOT NULL foreign keys that cascade on delete), so leaving
+	 * out a join no filter uses never changes which logs match.
+	 * @return array{0:bool, 1:bool} [join requests, join IPs]
+	 */
+	private function joinsNeededFor( string $where ) :array {
+		$joinIps = !empty( $this->getIP() ) || $this->whereUsesAlias( $where, 'ips' );
+		return [ $joinIps || $this->whereUsesAlias( $where, 'req' ), $joinIps ];
+	}
+
+	private function buildJoins( bool $joinReq, bool $joinIps ) :string {
+		$con = self::con();
+		$joins = '';
+		if ( $joinReq || $joinIps ) {
+			$joins .= \sprintf( ' INNER JOIN `%s` as `req` ON log.req_ref = `req`.id', $con->db_con->req_logs->getTable() );
+		}
+		if ( $joinIps ) {
+			$joins .= \sprintf( ' INNER JOIN `%s` as `ips` ON `ips`.id = `req`.ip_ref%s',
+				$con->db_con->ips->getTable(),
+				empty( $this->getIP() ) ? '' : \sprintf( ' AND %s', IpAddressSql::equality( 'ips.ip', $this->getIP() ) )
+			);
+		}
+		return $joins;
+	}
+
+	private function whereUsesAlias( string $where, string $alias ) :bool {
+		return \preg_match( \sprintf( '#(?<![\w`])`?%s`?\.#', $alias ), $where ) === 1;
 	}
 
 	private function attachMetaToRecords( array $records ) :void {

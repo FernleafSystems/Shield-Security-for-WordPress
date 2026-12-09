@@ -204,7 +204,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$url = 'https://93.184.216.82/disabled-import-id';
 		$repo = new SiteRepository();
 		$row = $this->seedActiveSyncSite( $url, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
-		$repo->recordExportServed( $row );
 		$before = $repo->findById( $row->id, true )->getRawData();
 		$this->requireController()->opts->optSet( 'importexport_enable', 'N' )->store();
 
@@ -721,7 +720,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			$repo->readObservation( $fresh, SyncObservation::PHASE_EXPORT ) );
 		$this->assertGreaterThan( 0, $fresh->last_export_success_at );
 		$this->assertSame( SitesDB::EXPORT_RESULT_SUCCESS, $fresh->last_export_result_code );
-		$this->assertGreaterThan( 0, (int)( $fresh->meta[ 'export_served_at' ] ?? 0 ) );
 	}
 
 	public function test_secret_only_export_without_existing_row_remains_rowless() :void {
@@ -789,7 +787,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertExportJsonPayload( $payload );
 		$this->assertSame( 2, $attempts );
 		$fresh = ( new SiteRepository() )->findById( $row->id, true );
-		$this->assertGreaterThan( 0, (int)( $fresh->meta[ 'export_served_at' ] ?? 0 ) );
 		if ( $failures === 1 ) {
 			$this->assertGreaterThan( 0, $fresh->last_export_success_at );
 		}
@@ -803,73 +800,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			'transient failure'  => [ 1 ],
 			'persistent failure' => [ 2 ],
 		];
-	}
-
-	public function test_stale_export_success_follow_on_metadata_preserves_replacement_wait() :void {
-		global $wpdb;
-		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
-		$repo = new SiteRepository();
-		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
-		$table = $this->requireController()->db_con->import_export_sites->getTable();
-		$attempts = 0;
-		$interleaving = false;
-		$winner = null;
-		$filter = function ( string $query ) use ( $repo, $row, $table, &$attempts, &$interleaving, &$winner ) :string {
-			if ( $interleaving || !$this->isExportSuccessUpdate( $query, $table ) ) {
-				return $query;
-			}
-			$attempts++;
-			if ( $attempts === 1 ) {
-				return 'UPDATE intentionally_invalid_export_success_sql';
-			}
-
-			$interleaving = true;
-			$replacement = $repo->upsertActive( $row->url, SitesDB::SOURCE_EXPORT, 'replacement-id', true );
-			$this->assertInstanceOf( SiteRecord::class, $replacement );
-			$this->assertTrue( $repo->startNotificationAttempt( $replacement, Services::Request()->ts(), true ) );
-			$started = $repo->findById( $row->id, true );
-			$this->assertSame( 1, $repo->recordNotifyDispatched( $started, 204, Services::Request()->ts() + 600 ) );
-			$winner = $repo->findById( $row->id, true );
-			$interleaving = false;
-			return $query;
-		};
-		$previousSuppressErrors = $wpdb->suppress_errors( true );
-		\add_filter( 'query', $filter, 1000 );
-		try {
-			$payload = $this->captureExportJson( [
-				'url' => self::MANUAL_PUBLIC_URL,
-				'id'  => self::SLAVE_IMPORT_ID,
-			] );
-		}
-		finally {
-			\remove_filter( 'query', $filter, 1000 );
-			$wpdb->suppress_errors( $previousSuppressErrors );
-		}
-
-		$this->assertExportJsonPayload( $payload );
-		$this->assertSame( 2, $attempts );
-		$this->assertInstanceOf( SiteRecord::class, $winner );
-		$fresh = $repo->findById( $row->id, true );
-		foreach ( [
-			'status', 'deleted_at', 'queue_status', 'queued_at', 'picked_at', 'lock_until', 'next_ping_at',
-			'expected_export_by', 'last_ping_attempt_at', 'last_ping_success_at', 'ping_attempts_total',
-			'consecutive_failures', 'last_export_success_at', 'import_id', 'last_export_result_code', 'last_export_error',
-		] as $field ) {
-			$this->assertSame( $winner->{$field}, $fresh->{$field}, $field );
-		}
-		$this->assertSame( 'replacement-id', $fresh->import_id );
-		$this->assertSame( SitesDB::QUEUE_WAITING_EXPORT, $fresh->queue_status );
-		$this->assertGreaterThan( 0, (int)( $fresh->meta[ 'export_served_at' ] ?? 0 ) );
-		$this->assertSame( SyncObservation::RESULT_EXPORT_SERVED,
-			$repo->readObservation( $fresh, SyncObservation::PHASE_EXPORT )[ 'result' ] ?? null );
-
-		$winnerMeta = $winner->meta;
-		$freshMeta = $fresh->meta;
-		unset( $winnerMeta[ 'export_served_at' ], $freshMeta[ 'export_served_at' ] );
-		unset( $winnerMeta[ 'sync_observations' ][ SyncObservation::PHASE_EXPORT ],
-			$freshMeta[ 'sync_observations' ][ SyncObservation::PHASE_EXPORT ] );
-		$this->assertSame( $winnerMeta, $freshMeta );
-		$this->assertGreaterThanOrEqual( $winner->updated_at, $fresh->updated_at );
 	}
 
 	public function test_export_json_succeeds_through_active_sync_site_import_id_without_secret() :void {
@@ -1116,7 +1046,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, $callbackRequests );
 		$fresh = $repo->findById( $row->id, true );
 		$this->assertSame( '', $fresh->import_id );
-		$this->assertSame( 0, (int)( $fresh->meta[ 'handshake_attempt_at' ] ?? 0 ) );
 		$this->assertSame( SyncObservation::RESULT_TRUSTED_TARGET_VALIDATION_FAILED,
 			$repo->readObservation( $fresh, SyncObservation::PHASE_VERIFICATION )[ 'result' ] ?? null );
 		$this->assertNull( $repo->readObservation( $fresh, SyncObservation::PHASE_EXPORT ) );
@@ -1333,11 +1262,39 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [], $payload );
 	}
 
-	public function test_export_json_no_id_handshake_is_cooldown_limited() :void {
+	public function test_export_json_no_id_row_refuses_a_request_without_an_id_before_any_handshake() :void {
 		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL );
 		$repo = new SiteRepository();
 		$before = $repo->findById( $row->id, true );
+		$handshakeRequests = 0;
+		$filter = static function ( $preempt, array $args, string $url ) use ( &$handshakeRequests ) {
+			if ( \str_contains( $url, '93.184.216.71' ) ) {
+				$handshakeRequests++;
+			}
+			return $preempt;
+		};
+		\add_filter( 'pre_http_request', $filter, 10, 3 );
+
+		try {
+			$this->assertExportSilentRejection( [
+				'url' => self::MANUAL_PUBLIC_URL,
+			] );
+		}
+		finally {
+			\remove_filter( 'pre_http_request', $filter, 10 );
+		}
+
+		$this->assertSame( 0, $handshakeRequests );
+		$fresh = $repo->findById( $row->id, true );
+		$this->assertSame( '', $fresh->import_id );
+		$this->assertExportFailureStateUnchanged( $before, $fresh );
+	}
+
+	public function test_export_json_no_id_row_asks_the_site_on_every_request() :void {
+		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
+		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL );
+		$repo = new SiteRepository();
 		$handshakeRequests = 0;
 		$filter = static function ( $preempt, array $args, string $url ) use ( &$handshakeRequests ) {
 			if ( \str_contains( $url, '93.184.216.71' ) ) {
@@ -1358,92 +1315,34 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		\add_filter( 'pre_http_request', $filter, 10, 3 );
 
 		try {
-			$this->assertExportSilentRejection( [
-				'url' => self::MANUAL_PUBLIC_URL,
-			] );
-			$this->assertExportSilentRejection( [
-				'url' => self::MANUAL_PUBLIC_URL,
-			] );
-		}
-		finally {
-			\remove_filter( 'pre_http_request', $filter, 10 );
-		}
-
-		$this->assertSame( 1, $handshakeRequests );
-		$fresh = $repo->findById( $row->id, true );
-		$this->assertExportFailureStateUnchanged( $before, $fresh );
-		$observation = $repo->readObservation( $fresh, SyncObservation::PHASE_VERIFICATION );
-		$this->assertSame( SyncObservation::RESULT_CALLBACK_COOLDOWN, $observation[ 'result' ] );
-		$this->assertSame(
-			$fresh->meta[ 'handshake_attempt_at' ] + 300,
-			$observation[ 'eligible_at' ]
-		);
-	}
-
-	public function test_export_json_repeated_valid_export_inside_cooldown_is_cheap_rejected() :void {
-		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
-		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
-
-		$first = $this->captureExportJson( [
-			'url' => self::MANUAL_PUBLIC_URL,
-			'id'  => self::SLAVE_IMPORT_ID,
-		] );
-		$rowAfterFirst = ( new SiteRepository() )->findById( $row->id, true );
-		$second = $this->captureExportJson( [
-			'url' => self::MANUAL_PUBLIC_URL,
-			'id'  => self::SLAVE_IMPORT_ID,
-		] );
-		$rowAfterSecond = ( new SiteRepository() )->findById( $row->id, true );
-		$this->assertInstanceOf( SiteRecord::class, $rowAfterSecond );
-		$this->backdateExportServedAt( $rowAfterSecond, 60 );
-		$third = $this->captureExportJson( [
-			'url' => self::MANUAL_PUBLIC_URL,
-			'id'  => self::SLAVE_IMPORT_ID,
-		] );
-
-		$this->assertExportJsonPayload( $first );
-		$this->assertExportJsonCooldownPayload( $second );
-		$this->assertExportFailureStateUnchanged( $rowAfterFirst, $rowAfterSecond );
-		$this->assertExportJsonPayload( $third );
-	}
-
-	public function test_export_json_legacy_no_id_verified_export_uses_legacy_cooldown() :void {
-		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
-		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL );
-		$this->backdateExportServedAt( $row, 60 );
-		$handshakeRequests = 0;
-		$filter = static function ( $preempt, array $args, string $url ) use ( &$handshakeRequests ) {
-			if ( \str_contains( $url, '93.184.216.71' ) ) {
-				$handshakeRequests++;
-				return [
-					'headers'  => [],
-					'body'     => \wp_json_encode( [ 'success' => true ] ),
-					'response' => [
-						'code'    => 200,
-						'message' => 'OK',
-					],
-					'cookies'  => [],
-					'filename' => null,
-				];
+			foreach ( [ 1, 2 ] as $attempt ) {
+				$this->assertExportSilentRejection( [
+					'url' => self::MANUAL_PUBLIC_URL,
+					'id'  => self::SLAVE_IMPORT_ID,
+				] );
 			}
-			return $preempt;
-		};
-		\add_filter( 'pre_http_request', $filter, 10, 3 );
-
-		try {
-			$payload = $this->captureExportJson( [
-				'url' => self::MANUAL_PUBLIC_URL,
-			] );
 		}
 		finally {
 			\remove_filter( 'pre_http_request', $filter, 10 );
 		}
 
-		$this->assertExportJsonCooldownPayload( $payload );
-		$this->assertSame( 1, $handshakeRequests );
+		$this->assertSame( 2, $handshakeRequests );
+		$this->assertSame( '', $repo->findById( $row->id, true )->import_id );
 	}
 
-	public function test_export_json_expected_export_is_not_blocked_by_previous_export_cooldown() :void {
+	public function test_export_json_repeated_valid_export_is_served_each_time() :void {
+		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
+		$this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
+
+		foreach ( [ 1, 2 ] as $attempt ) {
+			$this->assertExportJsonPayload( $this->captureExportJson( [
+				'url' => self::MANUAL_PUBLIC_URL,
+				'id'  => self::SLAVE_IMPORT_ID,
+			] ) );
+		}
+	}
+
+	public function test_export_json_is_served_while_the_site_waits_for_it() :void {
 		$repo = new SiteRepository();
 		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
@@ -1491,6 +1390,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		try {
 			$payload = $this->captureExportJson( [
 				'url' => self::MANUAL_PUBLIC_URL,
+				'id'  => self::SLAVE_IMPORT_ID,
 			] );
 		}
 		finally {
@@ -1680,15 +1580,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			   && $successColumn < $where;
 	}
 
-	private function assertExportJsonCooldownPayload( array $payload ) :void {
-		$this->assertArrayHasKey( 'success', $payload );
-		$this->assertArrayHasKey( 'code', $payload );
-		$this->assertArrayHasKey( 'message', $payload );
-		$this->assertFalse( (bool)$payload[ 'success' ] );
-		$this->assertSame( 3, $payload[ 'code' ] );
-		$this->assertSame( 'Please wait a few minutes before trying that again.', $payload[ 'message' ] );
-	}
-
 	private function assertExportSilentRejection( array $query ) :void {
 		$attempt = $this->captureExportAttempt( $query );
 
@@ -1715,15 +1606,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		else {
 			$this->assertSame( 403, $attempt[ 'status' ] );
 		}
-	}
-
-	private function backdateExportServedAt( SiteRecord $row, int $seconds ) :void {
-		$dbh = $this->requireController()->db_con->import_export_sites;
-		$meta = \is_array( $row->meta ) ? $row->meta : [];
-		$meta[ 'export_served_at' ] = Services::Request()->ts() - $seconds;
-		$dbh->getQueryUpdater()->updateById( $row->id, [
-			'meta' => $dbh->getRecord()->arrayDataWrap( $meta ) ?? '',
-		] );
 	}
 
 	private function seedActiveSyncSite( string $url, string $source, string $importID = '' ) :SiteRecord {

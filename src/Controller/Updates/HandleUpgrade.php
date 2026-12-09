@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Updates;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\OptionsCorrections;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\ApplyDeclaredTableIndices;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalaiEarlyRecheck;
@@ -89,6 +90,9 @@ class HandleUpgrade {
 				ErrorLog::write( $message );
 			}
 		}
+
+		// Last: building an index on a large log table can take tens of seconds.
+		$this->runUpgradeSideEffect( 'declared table indices', fn() => ( new ApplyDeclaredTableIndices() )->all() );
 	}
 
 	private function alignMalaiStatusColumnWidth() :void {
