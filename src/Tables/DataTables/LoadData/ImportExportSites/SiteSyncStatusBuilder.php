@@ -72,14 +72,15 @@ class SiteSyncStatusBuilder {
 	 */
 	public function build( Record $record ) :array {
 		$state = $this->stateForRecord( $record );
-		$diagnostics = $this->diagnosticsForRecord( $record );
-		$details = $this->buildDetailsHtml( $record, $state, $diagnostics );
+		$observations = $this->observationsForRecord( $record );
+		$diagnostics = \array_map( [ new ObservationPresenter(), 'present' ], $observations );
+		$details = $this->buildDetailsHtml( $record, $state, $diagnostics, $observations[ 'verification' ] );
 
 		return [
 			'state_key'    => $state,
 			'label'        => $this->stateLabel( $state ),
 			'badge_tone'   => $this->stateBadgeTone( $state ),
-			'summary_html' => $this->buildSummaryHtml( $record, $state, $details ),
+			'summary_html' => $this->buildSummaryHtml( $record, $state, $details, $observations[ 'verification' ] ),
 			'details_html' => $details,
 			'diagnostics'  => $diagnostics,
 		];
@@ -246,8 +247,8 @@ class SiteSyncStatusBuilder {
 			   ][ $state ] ?? $this->formatKey( $state );
 	}
 
-	private function buildSummaryHtml( Record $record, string $state, string $detailsHtml ) :string {
-		$reason = $this->summaryReason( $record, $state );
+	private function buildSummaryHtml( Record $record, string $state, string $detailsHtml, ?array $verification ) :string {
+		$reason = $this->summaryReason( $record, $state, $verification );
 		$lastRequest = $this->lastExportRequestSummary( $record );
 		$lastExport = $this->lastExportSummary( $record );
 
@@ -266,7 +267,7 @@ class SiteSyncStatusBuilder {
 		);
 	}
 
-	private function buildDetailsHtml( Record $record, string $state, array $diagnostics ) :string {
+	private function buildDetailsHtml( Record $record, string $state, array $diagnostics, ?array $verification ) :string {
 		$rows = [
 			$this->detailRow( __( 'Current state', 'wp-simple-firewall' ), $this->stateLabel( $state ) ),
 			$this->detailRow( __( 'Import ID', 'wp-simple-firewall' ), $this->importIDPresenter()->displayValue( $record->import_id ) ),
@@ -279,7 +280,7 @@ class SiteSyncStatusBuilder {
 			$this->detailRow( __( 'Last export served', 'wp-simple-firewall' ), $this->formatTimestamp( $record->last_export_success_at ) ),
 			$this->detailRow( __( 'Last export failure', 'wp-simple-firewall' ), $this->formatTimestamp( $record->last_export_failure_at ) ),
 			$this->detailRow( __( 'Last export result', 'wp-simple-firewall' ), $this->exportResultLabel( $record->last_export_result_code, $record->last_export_error ) ),
-			$this->detailRow( __( 'Last export details', 'wp-simple-firewall' ), $this->displayExportError( $record ) ),
+			$this->detailRow( __( 'Last export details', 'wp-simple-firewall' ), $this->displayExportError( $record, $verification ) ),
 			$this->detailRow( __( 'Expected export by', 'wp-simple-firewall' ), $this->formatTimestamp( $record->expected_export_by ) ),
 			$this->detailRow( __( 'Next ping due', 'wp-simple-firewall' ), $this->formatTimestamp( $record->next_ping_at ) ),
 		];
@@ -295,17 +296,16 @@ class SiteSyncStatusBuilder {
 		return \sprintf( '<div class="import-export-sync-details"><dl class="mb-0">%s</dl></div>', \implode( '', $rows ) );
 	}
 
-	private function summaryReason( Record $record, string $state ) :string {
+	private function summaryReason( Record $record, string $state, ?array $verification ) :string {
 		switch ( $state ) {
 			case self::STATE_INACTIVE:
 				return __( 'This site is no longer active for sync.', 'wp-simple-firewall' );
 			case self::STATE_PROBLEM:
-				if ( $this->isExpiredWaitingExportProblem( $record ) ) {
-					return __( 'No qualifying successful export was recorded within the existing grace period.', 'wp-simple-firewall' );
-				}
-				return $this->shortText( $this->currentFailureReason( $record ) );
+				return $this->shortText( $this->isExpiredWaitingExportProblem( $record )
+					? $this->exportNotServedReason( $record, $verification )
+					: $this->currentFailureReason( $record, $verification ) );
 			case self::STATE_PENDING:
-				return $this->pendingReason( $record );
+				return $this->pendingReason( $record, $verification );
 			case self::STATE_WORKING:
 				return __( 'The master served a settings export. Client application is unconfirmed.', 'wp-simple-firewall' );
 			case self::STATE_NEVER_SYNCED:
@@ -314,7 +314,7 @@ class SiteSyncStatusBuilder {
 		}
 	}
 
-	private function pendingReason( Record $record ) :string {
+	private function pendingReason( Record $record, ?array $verification ) :string {
 		switch ( $record->queue_status ) {
 			case SitesDB::QUEUE_PROCESSING:
 				return __( 'A sync ping is currently being processed.', 'wp-simple-firewall' );
@@ -322,7 +322,7 @@ class SiteSyncStatusBuilder {
 				return __( 'Update notification sent; waiting for the client to request and download its settings.', 'wp-simple-firewall' );
 			case SitesDB::QUEUE_PENDING_INVITE:
 			case SitesDB::QUEUE_PENDING_CONNECTION:
-				return $this->invitationReason( $record );
+				return $this->invitationReason( $record, $verification );
 			case SitesDB::QUEUE_QUEUED:
 				return __( 'This site is queued for its next sync ping.', 'wp-simple-firewall' );
 			default:
@@ -330,8 +330,14 @@ class SiteSyncStatusBuilder {
 		}
 	}
 
-	private function invitationReason( Record $record ) :string {
+	private function invitationReason( Record $record, ?array $verification ) :string {
 		$invitation = ( new InvitationMetadata() )->normalize( $record->meta );
+		// A site already linked to this master pulls when pinged after an invitation, and may be refused. Before the
+		// cycle's first attempt, only a refusal since the site was added or its invitation restarted counts.
+		$refused = $this->refusedPullReason( $verification, $invitation[ 'last_attempt_started_at' ] ?? $record->queued_at );
+		if ( $refused !== '' ) {
+			return $refused;
+		}
 		$attempts = $invitation[ 'attempts_started' ];
 		switch ( $this->invitationStateForRecord( $record ) ) {
 			case self::INVITATION_STATE_QUEUED:
@@ -384,10 +390,10 @@ class SiteSyncStatusBuilder {
 		];
 	}
 
-	private function currentFailureReason( Record $record ) :string {
+	private function currentFailureReason( Record $record, ?array $verification ) :string {
 		$latestFailure = $this->latestFailureType( $record );
 		if ( $latestFailure === 'export' ) {
-			return $this->displayExportError( $record );
+			return $this->displayExportError( $record, $verification );
 		}
 		if ( $latestFailure === 'ping' ) {
 			return $this->displayError( $record->last_ping_error );
@@ -482,14 +488,15 @@ class SiteSyncStatusBuilder {
 		return $this->detailRow( $label, $value );
 	}
 
-	private function diagnosticsForRecord( Record $record ) :array {
-		$presenter = new ObservationPresenter();
+	/**
+	 * @return array{notification:?array,verification:?array,export:?array}
+	 */
+	private function observationsForRecord( Record $record ) :array {
 		$repo = new SiteRepository();
-
 		return [
-			'notification' => $presenter->present( $repo->readObservation( $record, SyncObservation::PHASE_NOTIFICATION ) ),
-			'verification' => $presenter->present( $repo->readObservation( $record, SyncObservation::PHASE_VERIFICATION ) ),
-			'export'       => $presenter->present( $repo->readObservation( $record, SyncObservation::PHASE_EXPORT ) ),
+			'notification' => $repo->readObservation( $record, SyncObservation::PHASE_NOTIFICATION ),
+			'verification' => $repo->readObservation( $record, SyncObservation::PHASE_VERIFICATION ),
+			'export'       => $repo->readObservation( $record, SyncObservation::PHASE_EXPORT ),
 		];
 	}
 
@@ -498,12 +505,41 @@ class SiteSyncStatusBuilder {
 		return empty( $error ) ? __( 'None recorded', 'wp-simple-firewall' ) : $error;
 	}
 
-	private function displayExportError( Record $record ) :string {
+	private function displayExportError( Record $record, ?array $verification ) :string {
 		if ( $record->last_export_result_code === SitesDB::EXPORT_RESULT_TIMEOUT
 			 || $record->last_export_error === 'export_not_requested_before_grace_window' ) {
-			return __( 'No qualifying successful export was recorded within the existing grace period.', 'wp-simple-firewall' );
+			return $this->exportNotServedReason( $record, $verification );
 		}
 		return $this->displayError( $record->last_export_error );
+	}
+
+	/**
+	 * Why a pinged site hasn't been served its export, from what was recorded since the ping began. A site can pull
+	 * before it has finished answering the ping, so the ping's success is recorded too late to compare against.
+	 */
+	private function exportNotServedReason( Record $record, ?array $verification ) :string {
+		$refused = $this->refusedPullReason( $verification, $record->last_ping_attempt_at );
+		if ( $refused !== '' ) {
+			return $refused;
+		}
+		if ( $record->last_export_request_at >= $record->last_ping_attempt_at ) {
+			return __( 'The site asked for its settings, but the export didn\'t finish. It may have stopped waiting for it.', 'wp-simple-firewall' );
+		}
+		if ( $record->last_ping_http_code === 0 ) {
+			return __( 'The site didn\'t answer the sync ping in time, so it may not have received it.', 'wp-simple-firewall' );
+		}
+		return __( 'The site answered the sync ping but hasn\'t asked for its settings. Check that it pulls from this site and that its scheduled tasks (WP-Cron) run.', 'wp-simple-firewall' );
+	}
+
+	/**
+	 * Why this site refused the client's latest pull, if it refused one at or after $since; empty otherwise.
+	 */
+	private function refusedPullReason( ?array $verification, int $since ) :string {
+		return $verification !== null
+			   && $verification[ 'verification' ] === SyncObservation::VERIFICATION_FAILED
+			   && $verification[ 'observed_at' ] >= $since
+			? ( new ObservationPresenter() )->failureMessage( $verification, '' )
+			: '';
 	}
 
 	private function exportResultLabel( string $resultCode, string $error ) :string {

@@ -564,10 +564,9 @@ class SiteRepository {
 
 	/**
 	 * Stores the import ID a site has just proved through the handshake, before its export is built, so a pull the
-	 * site gives up on still leaves it connected and its next pull needs no handshake. With $pingAgain, a site that
-	 * was waiting to connect is queued for a ping, after the usual spacing, in case this export doesn't reach it.
+	 * site gives up on still leaves it connected and its next pull needs no handshake.
 	 */
-	public function recordConfirmedImportId( Record $row, string $importID, bool $pingAgain ) :void {
+	public function recordConfirmedImportId( Record $row, string $importID ) :void {
 		$this->conditionalRowUpdate( [
 			'import_id' => $importID,
 		], '`id`=%d AND `status`=%s AND `deleted_at`=0 AND `import_id`=%s', [
@@ -575,20 +574,6 @@ class SiteRepository {
 			SitesDB::STATUS_ACTIVE,
 			'',
 		] );
-		if ( !$pingAgain ) {
-			return;
-		}
-		$now = Services::Request()->ts();
-		$this->conditionalRowUpdate(
-			\array_merge( $this->buildQueueDueData( $now ), [ 'next_ping_at' => $now + self::PING_SPACING ] ),
-			'`id`=%d AND `status`=%s AND `deleted_at`=0 AND `queue_status`=%s AND `import_id`=%s',
-			[
-				$row->id,
-				SitesDB::STATUS_ACTIVE,
-				SitesDB::QUEUE_PENDING_CONNECTION,
-				$importID,
-			]
-		);
 	}
 
 	public function recordExportRequested( Record $row ) :void {

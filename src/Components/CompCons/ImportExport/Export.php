@@ -71,7 +71,7 @@ class Export {
 		$url = ( new SyncSiteUrlValidator() )->canonicalize( $params[ 'url' ] ?? '' );
 		$id = $params[ 'id' ] ?? '';
 		$networkOpt = empty( $url ) ? '' : ( $params[ 'network' ] ?? '' );
-		$verification = $this->verifyUrl( $repo, $url, $id, $params[ 'secret' ] ?? '', $networkOpt === 'Y' );
+		$verification = $this->verifyUrl( $repo, $url, $id, $params[ 'secret' ] ?? '' );
 
 		if ( $verification[ 'status' ] !== self::VERIFY_OK ) {
 			return;
@@ -81,14 +81,15 @@ class Export {
 		$operationRow = $row;
 		if ( $verification[ 'secret' ] && !$operationRow instanceof ImportExportSiteRecord ) {
 			$operationRow = $repo->findByUrlOrAlias( $url );
+			// verifyUrl records the request of a pull it checks; a pull with the secret key isn't checked there.
+			if ( $operationRow instanceof ImportExportSiteRecord ) {
+				$repo->recordExportRequested( $operationRow );
+			}
 		}
 		$diagnosticRow = $row;
 
 		try {
 			$code = 0;
-			if ( $operationRow instanceof ImportExportSiteRecord ) {
-				$repo->recordExportRequested( $operationRow );
-			}
 			$data = $this->shouldUseProfileExport( $row, $networkOpt )
 				? $this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $row ) )
 				: $this->getExportData();
@@ -250,11 +251,9 @@ class Export {
 	 * or reset with Repair connection) proves itself by confirming, at the address it was added under, that it's
 	 * pulling right now with that ID, which is then stored.
 	 *
-	 * @param bool $enrolling the site is accepting an invitation, so it links to this master only once the export
-	 *                        reaches it
 	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool}
 	 */
-	private function verifyUrl( SiteRepository $repo, string $url, string $id, string $secret, bool $enrolling ) :array {
+	private function verifyUrl( SiteRepository $repo, string $url, string $id, string $secret ) :array {
 		if ( empty( $url ) ) {
 			$this->saveUnassociatedObservation( SyncObservation::RESULT_INVALID_CLAIMED_URL );
 			return $this->verifyResult( self::VERIFY_FAILED );
@@ -269,6 +268,8 @@ class Export {
 			$this->saveUnassociatedObservation( SyncObservation::RESULT_NO_AUTHORIZED_ROW );
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
 		}
+		// Recorded on arrival, so a pull that's refused, or cut off during the handshake, still shows it was made.
+		$repo->recordExportRequested( $row );
 		if ( !$this->syncSiteRowAllowsExportTrust( $row, $url ) ) {
 			$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
 				SyncObservation::RESULT_TRUSTED_TARGET_VALIDATION_FAILED,
@@ -321,8 +322,7 @@ class Export {
 		if ( !$handshake[ 'verified' ] ) {
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
 		}
-		// A ping can't help a site whose acceptance didn't complete, as it isn't linked yet; it accepts again instead.
-		$repo->recordConfirmedImportId( $row, $id, !$enrolling );
+		$repo->recordConfirmedImportId( $row, $id );
 		return $this->verifyResult( self::VERIFY_OK, $row );
 	}
 

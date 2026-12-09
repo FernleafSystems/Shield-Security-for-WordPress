@@ -963,27 +963,29 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	/**
-	 * What a pull that's cut off while the export is being built (the client gave up, so LiteSpeed stopped PHP) leaves
-	 * behind: the export is interrupted there, and the row is read at that moment.
-	 *
-	 * @dataProvider confirmedPullProvider
+	 * What a pull that's cut off (the client gave up, so LiteSpeed stopped PHP) leaves behind, read at the moment the
+	 * master calls the client back and at the moment the export is being built, where it's interrupted.
 	 */
-	public function test_export_json_keeps_import_id_confirmed_by_handshake_when_the_pull_is_cut_off(
-		array $extraParams,
-		string $expectedQueueStatus
-	) :void {
+	public function test_export_json_keeps_import_id_confirmed_by_handshake_when_the_pull_is_cut_off() :void {
 		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$row = ( new SiteRepository() )->upsertPendingClientSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, false );
-		$handshake = static fn( $preempt, array $args, string $url ) => \str_contains( $url, '93.184.216.71' ) ? [
-			'headers'  => [],
-			'body'     => \wp_json_encode( [ 'success' => true ] ),
-			'response' => [
-				'code'    => 200,
-				'message' => 'OK',
-			],
-			'cookies'  => [],
-			'filename' => null,
-		] : $preempt;
+		$atHandshake = null;
+		$handshake = static function ( $preempt, array $args, string $url ) use ( &$atHandshake, $row ) {
+			if ( !\str_contains( $url, '93.184.216.71' ) ) {
+				return $preempt;
+			}
+			$atHandshake = ( new SiteRepository() )->findById( $row->id, true );
+			return [
+				'headers'  => [],
+				'body'     => \wp_json_encode( [ 'success' => true ] ),
+				'response' => [
+					'code'    => 200,
+					'message' => 'OK',
+				],
+				'cookies'  => [],
+				'filename' => null,
+			];
+		};
 		$atCutOff = null;
 		$cutOff = static function () use ( &$atCutOff, $row ) :bool {
 			$atCutOff = ( new SiteRepository() )->findById( $row->id, true );
@@ -993,29 +995,23 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		\add_filter( 'shield/export_include_ip_rules', $cutOff );
 
 		try {
-			$this->captureExportJson( \array_merge( [
+			$this->captureExportJson( [
 				'url' => self::MANUAL_PUBLIC_URL,
 				'id'  => self::SLAVE_IMPORT_ID,
-			], $extraParams ) );
+			] );
 		}
 		finally {
 			\remove_filter( 'pre_http_request', $handshake, 10 );
 			\remove_filter( 'shield/export_include_ip_rules', $cutOff );
 		}
 
+		// The pull already shows as made, should the call back be where it's cut off.
+		$this->assertInstanceOf( SiteRecord::class, $atHandshake );
+		$this->assertGreaterThan( 0, $atHandshake->last_export_request_at );
 		$this->assertInstanceOf( SiteRecord::class, $atCutOff );
 		$this->assertSame( 0, $atCutOff->last_export_success_at );
 		$this->assertSame( self::SLAVE_IMPORT_ID, $atCutOff->import_id );
-		$this->assertSame( $expectedQueueStatus, $atCutOff->queue_status );
-	}
-
-	public static function confirmedPullProvider() :array {
-		return [
-			// A linked site's background pull: it's pinged again in case the export didn't reach it.
-			'linked site pulling'           => [ [], SitesDB::QUEUE_QUEUED ],
-			// A site accepting an invitation isn't linked until the export reaches it, so it accepts again instead.
-			'site accepting an invitation' => [ [ 'network' => 'Y' ], SitesDB::QUEUE_PENDING_CONNECTION ],
-		];
+		$this->assertSame( $row->queue_status, $atCutOff->queue_status );
 	}
 
 	public function test_export_json_no_id_export_source_scopes_callback_to_stored_trusted_target() :void {
@@ -1224,7 +1220,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 
 		$this->assertSame( 0, $handshakeRequests );
-		$this->assertExportFailureStateUnchanged( $before, $repo->findById( $row->id, true ) );
+		$this->assertRefusedPullRecordedWithoutFailure( $before, $repo->findById( $row->id, true ) );
 		$this->assertSame( SyncObservation::RESULT_MISSING_ID,
 			$repo->readObservation( $repo->findById( $row->id, true ), SyncObservation::PHASE_VERIFICATION )[ 'result' ] );
 	}
@@ -1254,7 +1250,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 
 		$this->assertSame( 0, $handshakeRequests );
-		$this->assertExportFailureStateUnchanged( $before, $repo->findById( $row->id, true ) );
+		$this->assertRefusedPullRecordedWithoutFailure( $before, $repo->findById( $row->id, true ) );
 		$this->assertSame( SyncObservation::RESULT_MISMATCHED_ID,
 			$repo->readObservation( $repo->findById( $row->id, true ), SyncObservation::PHASE_VERIFICATION )[ 'result' ] );
 	}
@@ -1344,7 +1340,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, $handshakeRequests );
 		$fresh = $repo->findById( $row->id, true );
 		$this->assertSame( '', $fresh->import_id );
-		$this->assertExportFailureStateUnchanged( $before, $fresh );
+		$this->assertRefusedPullRecordedWithoutFailure( $before, $fresh );
 	}
 
 	public function test_export_json_no_id_row_asks_the_site_on_every_request() :void {
@@ -1645,10 +1641,12 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertNull( $attempt[ 'status' ] );
 	}
 
-	private function assertExportFailureStateUnchanged( ?SiteRecord $before, ?SiteRecord $after ) :void {
+	private function assertRefusedPullRecordedWithoutFailure( ?SiteRecord $before, ?SiteRecord $after ) :void {
 		$this->assertInstanceOf( SiteRecord::class, $before );
 		$this->assertInstanceOf( SiteRecord::class, $after );
-		$this->assertSame( $before->last_export_request_at, $after->last_export_request_at );
+		// The pull shows as made, so the site's status can say it was refused rather than never asked.
+		$this->assertSame( 0, $before->last_export_request_at );
+		$this->assertGreaterThan( 0, $after->last_export_request_at );
 		$this->assertSame( $before->last_export_failure_at, $after->last_export_failure_at );
 		$this->assertSame( $before->last_export_result_code, $after->last_export_result_code );
 		$this->assertSame( $before->last_export_error, $after->last_export_error );

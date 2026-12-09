@@ -1004,15 +1004,19 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 
 		$result = $this->buildPingSender()->send( 'https://client.example.com', 5 );
 
-		// A notification that wasn't sent carries the transport's own reason.
+		$answered = $httpCode > 0;
 		$this->assertPingResult(
 			$expectedSent,
 			$httpCode,
-			$expectedSent ? '' : $transportError,
+			// A refused notification names the status it got; one that got no answer carries the transport's reason.
+			$expectedSent ? '' : ( $answered ? $result[ 'error' ] : $transportError ),
 			$expectedResult,
-			$httpCode > 0 ? $httpCode : null,
+			$answered ? $httpCode : null,
 			$result
 		);
+		if ( !$expectedSent && $answered ) {
+			$this->assertStringContainsString( (string)$httpCode, $result[ 'error' ] );
+		}
 		$this->assertSame( $expectedErrorCategory, $result[ 'observation' ][ 'error_category' ] ?? null );
 		$this->assertNotSame( '', $this->httpRequest->lastGetRequestedUrl() );
 	}
@@ -1022,8 +1026,10 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		$unanswered = SyncObservation::RESULT_NO_HTTP_RESPONSE;
 		return [
 			'http 200'                    => [ 200, '', true, $answered, null ],
-			'http 403'                    => [ 403, '', true, $answered, null ],
-			'http 500'                    => [ 500, '', true, $answered, null ],
+			'http 204'                    => [ 204, '', true, $answered, null ],
+			'http 403'                    => [ 403, '', false, $answered, null ],
+			'http 404'                    => [ 404, '', false, $answered, null ],
+			'http 500'                    => [ 500, '', false, $answered, null ],
 			'curl: no answer in time'     => [ 0, 'cURL error 28: Operation timed out after 5001 milliseconds with 0 bytes received', true, $unanswered, SyncObservation::ERROR_TIMEOUT ],
 			'streams: no answer in time'  => [ 0, 'fsocket timed out', true, $unanswered, SyncObservation::ERROR_TIMEOUT ],
 			'connection timed out'        => [ 0, 'cURL error 28: Connection timed out after 5001 milliseconds', false, $unanswered, null ],

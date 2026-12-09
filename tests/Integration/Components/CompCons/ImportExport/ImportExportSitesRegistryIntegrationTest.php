@@ -2678,25 +2678,10 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$repo = $this->repo();
 		$row = $repo->upsertPendingClientSite( 'https://confirmed-id.example.com', SitesDB::SOURCE_MANUAL, false );
 
-		$repo->recordConfirmedImportId( $row, 'confirmed-id', true );
-		$repo->recordConfirmedImportId( $row, 'other-id', true );
+		$repo->recordConfirmedImportId( $row, 'confirmed-id' );
+		$repo->recordConfirmedImportId( $row, 'other-id' );
 
-		$fresh = $repo->findById( $row->id, true );
-		$this->assertSame( 'confirmed-id', $fresh->import_id );
-		// The site was waiting to connect, so it's pinged again in case the export that followed didn't reach it.
-		$this->assertSame( SitesDB::QUEUE_QUEUED, $fresh->queue_status );
-		$this->assertSame( Services::Request()->ts() + SiteRepository::PING_SPACING, $fresh->next_ping_at );
-	}
-
-	public function test_a_site_accepting_an_invitation_keeps_waiting_to_connect_once_confirmed() :void {
-		$repo = $this->repo();
-		$row = $repo->upsertPendingClientSite( 'https://confirmed-enrol.example.com', SitesDB::SOURCE_MANUAL, false );
-
-		$repo->recordConfirmedImportId( $row, 'confirmed-id', false );
-
-		$fresh = $repo->findById( $row->id, true );
-		$this->assertSame( 'confirmed-id', $fresh->import_id );
-		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $fresh->queue_status );
+		$this->assertSame( 'confirmed-id', $repo->findById( $row->id, true )->import_id );
 	}
 
 	public static function invitationOutcomeProvider() :array {
