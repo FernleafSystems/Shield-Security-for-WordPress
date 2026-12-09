@@ -197,6 +197,22 @@ else
 	set -e
 fi
 
+# The cached install and test library are kept between runs, so a request for "latest" would otherwise stay on
+# whatever WordPress was latest when they were first installed. Where the request names one release, an install
+# of any other is replaced, test library and all.
+remove_install_of_another_release() {
+	local version_file="$WP_CORE_DIR/wp-includes/version.php"
+	local wanted installed
+
+	[[ $WP_TESTS_TAG == tags/* ]] && [ -f "$version_file" ] || return 0
+	wanted=${WP_TESTS_TAG#tags/}
+	installed=$(wp_version_from < "$version_file")
+	[ "$installed" = "$wanted" ] && return 0
+
+	echo "Replacing the cached WordPress ${installed:-(unknown)} test install with WordPress $wanted."
+	rm -rf "$WP_CORE_DIR" "$WP_TESTS_DIR" "$WP_CORE_ARCHIVE"
+}
+
 install_wp() {
 
 	# An install that can be checked against its archive first has its missing files put back.
@@ -221,7 +237,8 @@ install_wp() {
 		mv $TMPDIR/wordpress-nightly/wordpress/* $WP_CORE_DIR
 	else
 		if [ $WP_VERSION == 'latest' ]; then
-			local ARCHIVE_NAME='latest'
+			# The release the test library comes from: "latest" itself can move on between the two downloads.
+			local ARCHIVE_NAME="wordpress-$LATEST_VERSION"
 		elif [[ $WP_VERSION =~ [0-9]+\.[0-9]+ ]]; then
 			# https serves multiple offers, whereas http serves single.
 			download https://api.wordpress.org/core/version-check/1.7/ $TMPDIR/wp-latest.json
@@ -379,6 +396,7 @@ install_db() {
 	fi
 }
 
+remove_install_of_another_release
 install_wp
 install_test_suite
 install_db
