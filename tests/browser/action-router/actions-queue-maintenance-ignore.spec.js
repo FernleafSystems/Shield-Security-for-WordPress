@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
 
@@ -36,8 +36,7 @@ test( 'ignoring an item refreshes the queue in place and keeps Review next open'
 		const before = await ignores.count();
 		test.skip( before === 0, 'This site has no maintenance items to ignore.' );
 
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		const ignore = ignores.first();
 		await expect( ignore ).toHaveAccessibleName( /\S/ );
@@ -48,7 +47,7 @@ test( 'ignoring an item refreshes the queue in place and keeps Review next open'
 		await expect( section( page, 'review' ).locator(
 			'[data-actions-queue-box-toggle]:not([data-actions-queue-box-toggle^="ignored:"])[aria-expanded="false"]'
 		) ).toHaveCount( 0 );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 	} );
 } );
 
