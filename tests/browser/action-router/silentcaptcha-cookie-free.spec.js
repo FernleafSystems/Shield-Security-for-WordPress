@@ -1073,10 +1073,11 @@ for ( const contextKind of [ 'form', 'parser-late-form', 'native-login', 'rename
 				const form = '<form method="get"><input name="log"><input name="pwd" type="password"></form>';
 				let body = await response.text();
 				if ( contextKind === 'parser-late-form' ) {
+					// Count only forms SilentCaptcha counts: themes may print a search form before its script.
 					const script = /<script\b[^>]*src=['"][^'"]*silentcaptcha[^'"]*['"][^>]*><\/script>/;
 					expect( body ).toMatch( script );
 					body = body.replace( script, tag => tag.replace( /\s(?:defer|async)(?:=['"][^'"]*['"])?/g, '' )
-						+ '<script>window.beforeLateForm = {forms: document.forms.length, requests: window.basicStarted};</script>' + form );
+						+ '<script>window.beforeLateForm = {forms: Array.from( document.forms ).filter( f => !f.matches( \'[role="search"]\' ) && f.querySelector( \'input[name="s"]\' ) === null ).length, requests: window.basicStarted};</script>' + form );
 				}
 				else body = body.replace( /(<body[^>]*>)/, '$1' + form );
 				await route.fulfill( { response, body } );
