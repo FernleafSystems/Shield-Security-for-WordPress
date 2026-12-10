@@ -88,8 +88,7 @@ class LocalDbWriter extends AbstractProcessingHandler {
 		$recordData[ 'ip_ref' ] = $ipRecord->id;
 		$recordData[ 'meta' ] = \base64_encode( \wp_json_encode( \array_diff_key( $meta, $recordData ) ) );
 		$recordData[ 'transient' ] = ( new RequestLogRetentionPolicy() )->shouldMarkAsTransient( [
-			'has_params' => !empty( $meta[ 'has_params' ] ),
-			'offense'    => !empty( $meta[ 'offense' ] ),
+			'offense' => !empty( $meta[ 'offense' ] ),
 		] );
 
 		if ( !$this->isDependentLog() ) {

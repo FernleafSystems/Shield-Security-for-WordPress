@@ -189,6 +189,7 @@ class DbCon extends DynPropertiesClass {
 
 	public function runHourlyCron() {
 		( new CleanIpRules() )->cleanAutoBlocks();
+		( new CleanDatabases() )->cleanRequestLogs();
 	}
 
 	/**

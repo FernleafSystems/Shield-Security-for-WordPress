@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin;
 
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanDatabases;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
@@ -42,6 +43,7 @@ class PluginDelete {
 			Services::WpGeneral()->deleteOption( $opt );
 		}
 		\delete_option( self::con()->prefix( ConsolidateAllEvents::CURSOR_OPTION ) );
+		\delete_option( self::con()->prefix( CleanDatabases::LOGS_CLEANED_AT_OPTION ) );
 		\delete_transient( self::con()->prefix( ConsolidateAllEvents::GUARD_TRANSIENT ) );
 		\delete_transient( self::con()->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ) );
 

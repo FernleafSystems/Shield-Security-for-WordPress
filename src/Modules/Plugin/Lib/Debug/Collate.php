@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Debug;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Utility\DbDescribeTable;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Diagnostics\TestNotBotLoading;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanDatabases;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Adhoc\WorldTimeApi;
 use FernleafSystems\Wordpress\Services\Services;
@@ -196,6 +197,10 @@ class Collate {
 				] )
 			);
 		}
+		$cleanedAt = ( new CleanDatabases() )->logsCleanedAt();
+		$DBs[ __( 'Expired logs last cleared', 'wp-simple-firewall' ) ] = $cleanedAt > 0 ?
+			Services::Request()->carbon( true )->setTimestamp( $cleanedAt )->diffForHumans()
+			: __( 'Never', 'wp-simple-firewall' );
 		return $DBs;
 	}
 
