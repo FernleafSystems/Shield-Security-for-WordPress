@@ -298,7 +298,7 @@ class Controller extends DynPropertiesClass {
 			}
 
 			$wp = $this->cfg->requirements[ 'wordpress' ];
-			if ( !empty( $wp ) && \version_compare( Services::WpGeneral()->getVersion( true ), $wp, '<' ) ) {
+			if ( !empty( $wp ) && \version_compare( Services::WpGeneral()->getVersion(), $wp, '<' ) ) {
 				/* translators: %s: required WordPress version */
 				$reqsMsg[] = sprintf( __( 'WordPress does not meet minimum version. Required version: %s.', 'wp-simple-firewall' ), $wp );
 			}

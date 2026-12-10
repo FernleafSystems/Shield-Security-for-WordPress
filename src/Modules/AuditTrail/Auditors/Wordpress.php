@@ -61,16 +61,13 @@ class Wordpress extends Base {
 				'from' => Services::WpGeneral()->getVersion(),
 				'to'   => $newVersion,
 			] );
-			if ( !Services::WpGeneral()->isClassicPress() ) {
-				$this->storeUpdatedCoreVersion( (string)$newVersion );
-			}
+			$this->storeUpdatedCoreVersion( (string)$newVersion );
 		}
 	}
 
 	/**
 	 * This request still reports the version it started with, so the snapshot rebuilt for the update event holds the
 	 * old version. The new one is stored so that the next snapshot discovery doesn't log the update again.
-	 * Not on ClassicPress, whose snapshot holds its own version while this hook passes the WordPress version.
 	 */
 	private function storeUpdatedCoreVersion( string $newVersion ) :void {
 		try {

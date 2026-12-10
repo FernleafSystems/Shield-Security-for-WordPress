@@ -320,13 +320,13 @@ class Collate {
 		$data = [
 			__( 'URL - Home', 'wp-simple-firewall' ) => $WP->getHomeUrl(),
 			__( 'URL - Site', 'wp-simple-firewall' ) => $WP->getWpUrl(),
-			__( 'WP', 'wp-simple-firewall' )         => $WP->getVersion( true ),
+			__( 'WP', 'wp-simple-firewall' )         => $WP->getVersion(),
 		];
 
 		return \array_merge( $data, [
 			__( 'URL - Home', 'wp-simple-firewall' )  => $WP->getHomeUrl(),
 			__( 'URL - Site', 'wp-simple-firewall' )  => $WP->getWpUrl(),
-			__( 'WP', 'wp-simple-firewall' )          => $WP->getVersion( true ),
+			__( 'WP', 'wp-simple-firewall' )          => $WP->getVersion(),
 			__( 'Locale', 'wp-simple-firewall' )      => $WP->getLocale(),
 			__( 'Multisite', 'wp-simple-firewall' )   => $this->yesNo( $WP->isMultisite() ),
 			__( 'ABSPATH', 'wp-simple-firewall' )     => ABSPATH,
