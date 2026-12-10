@@ -278,9 +278,7 @@ class DbCon extends DynPropertiesClass {
 			/** @var class-string<Handler> $dbhClass */
 			$dbh = new $dbhClass( $dbDef );
 			$dbh->use_table_ready_cache = !$con->plugin_reset
-										  && $con->comps->opts_lookup->getActivatedPeriod() > Common\TableReadyCache::READY_LIFETIME
-										  && ( Services::Request()->ts()
-											   - $con->plugin->getTracking()->last_upgrade_at > 10 );
+										  && $con->comps->opts_lookup->getActivatedPeriod() > Common\TableReadyCache::READY_LIFETIME;
 			$dbh->execute();
 
 			$this->dbHandlers[ $dbKey ][ 'handler' ] = $dbh;

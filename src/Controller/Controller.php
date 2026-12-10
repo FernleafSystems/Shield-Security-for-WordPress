@@ -388,6 +388,7 @@ class Controller extends DynPropertiesClass {
 			$configuration = $this->cfg->configuration;
 			if ( empty( $configuration ) || $this->cfg->rebuilt ) {
 				$this->cfg->configuration = ( new Config\Modules\LoadModuleConfigs() )->run();
+				$this->cfg->persist_required = true;
 			}
 
 			// Extensions jump in here to augment options/sections

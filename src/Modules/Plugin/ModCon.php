@@ -57,10 +57,6 @@ class ModCon {
 	}
 
 	public function onWpInit() {
-		if ( self::con()->cfg->previous_version !== self::con()->cfg->version() ) {
-			$this->getTracking()->last_upgrade_at = Services::Request()->ts();
-			self::con()->opts->optSet( 'transient_tracking', $this->getTracking()->getRawData() );
-		}
 		self::con()->comps->assets_customizer->execute();
 	}
 
@@ -195,6 +191,9 @@ class ModCon {
 		}, 100, 0 );
 	}
 
+	/**
+	 * @deprecated 22.5.3 Its only value, last_upgrade_at, was never recorded and is no longer read.
+	 */
 	public function getTracking(): Lib\TrackingVO {
 		return $this->tracking ??= ( new Lib\TrackingVO() )->applyFromArray( self::con()->opts->optGet( 'transient_tracking' ) );
 	}
