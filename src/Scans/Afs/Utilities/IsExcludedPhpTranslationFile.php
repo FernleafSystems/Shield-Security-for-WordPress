@@ -2,9 +2,12 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Utilities;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
 class IsExcludedPhpTranslationFile {
+
+	use PluginControllerConsumer;
 
 	public function check( string $path ) :bool {
 		$isExcluded = false;
@@ -68,7 +71,7 @@ class IsExcludedPhpTranslationFile {
 
 	/**
 	 * WordPress' canonical language location is WP_LANG_DIR.
-	 * We also include common standard roots for compatibility.
+	 * We also include common standard roots for compatibility, and the folder of translations Shield downloads.
 	 */
 	protected function isWithinWordpressLangDir( string $path ) :bool {
 		foreach ( $this->possibleLanguageRoots() as $langDir ) {
@@ -361,6 +364,10 @@ class IsExcludedPhpTranslationFile {
 		if ( \defined( 'ABSPATH' ) ) {
 			$roots[] = path_join( ABSPATH, 'wp-content/languages' );
 			$roots[] = path_join( ABSPATH, 'wp-includes/languages' );
+		}
+		$shieldCacheDir = self::con()->cache_dir_handler->dir();
+		if ( !empty( $shieldCacheDir ) ) {
+			$roots[] = path_join( $shieldCacheDir, 'languages' );
 		}
 
 		return \array_values( \array_filter( \array_unique( \array_map(

@@ -62,6 +62,48 @@ class TranslationDownloadController {
 
 	public function runDailyCron() {
 		$this->queueStaleCachedLocalesForDownload();
+		$this->writeMissingPhpTranslations();
+	}
+
+	/**
+	 * Translations downloaded before Shield wrote .l10n.php files get theirs here.
+	 */
+	private function writeMissingPhpTranslations() :void {
+		foreach ( \array_keys( $this->getCachedLocales() ) as $locale ) {
+			$moPath = $this->getLocaleMoFilePath( $locale );
+			if ( $moPath !== null && !Services::WpFs()->isAccessibleFile( $this->buildPhpFilePath( $moPath ) ) ) {
+				$this->writePhpTranslation( $moPath );
+			}
+		}
+	}
+
+	/**
+	 * WordPress 6.5+ loads the .l10n.php file beside a .mo in its place. The opcode cache keeps that file
+	 * compiled, so loading it on each request costs a fraction of parsing the .mo.
+	 */
+	private function writePhpTranslation( string $moPath ) :void {
+		$FS = Services::WpFs();
+		$phpPath = $this->buildPhpFilePath( $moPath );
+		$php = \class_exists( '\WP_Translation_File' ) ? \WP_Translation_File::transform( $moPath, 'php' ) : false;
+
+		// WordPress includes this file, so it's written in full under another name first and then moved into place.
+		$tmpPath = $phpPath.'.tmp';
+		if ( \is_string( $php )
+			 && $FS->putFileContent( $tmpPath, $php )
+			 && $FS->getFileSize( $tmpPath ) === \strlen( $php )
+			 && $FS->move( $tmpPath, $phpPath ) ) {
+			// The opcode cache may not check file times, and would keep serving the previous translations.
+			wp_opcache_invalidate( $phpPath, true );
+		}
+		else {
+			$FS->deleteFile( $tmpPath );
+			// WordPress would load a .l10n.php left from the previous .mo in place of the new .mo.
+			$FS->deleteFile( $phpPath );
+		}
+	}
+
+	private function buildPhpFilePath( string $moPath ) :string {
+		return \substr_replace( $moPath, '.l10n.php', -\strlen( '.mo' ) );
 	}
 
 	public function queueStaleCachedLocalesForDownload() :void {
@@ -205,6 +247,7 @@ class TranslationDownloadController {
 		if ( !Services::WpFs()->putFileContent( $path, $content ) ) {
 			throw new AcquireMoWriteFailedException();
 		}
+		$this->writePhpTranslation( $path );
 
 		self::con()->comps->events->fireEvent( 'translation_downloaded', [
 			'audit_params' => [ 'locale' => $locale, ],
