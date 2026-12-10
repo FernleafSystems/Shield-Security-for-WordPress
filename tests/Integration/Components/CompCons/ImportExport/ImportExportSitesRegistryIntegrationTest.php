@@ -1039,6 +1039,39 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 0, $selected->lock_until );
 	}
 
+	public function test_controller_does_not_load_sites_table_once_legacy_import_is_done() :void {
+		$con = $this->requireController();
+		$this->enableImportExportSyncPremium();
+		$con->opts
+			->optSet( 'importexport_enable', 'N' )
+			->optSet( 'importexport_sites_migrated_at', Services::Request()->ts() )
+			->optSet( 'importexport_whitelist', [] )
+			->optSet( 'import_url_ids', [] )
+			->store();
+		$con->db_con->reset();
+		$this->assertTrue( $con->comps->import_export->isSyncAvailable() );
+
+		$this->runConfigRebuildImport();
+
+		$this->assertFalse( $this->isDbHandlerLoaded( SitesDB::DB_KEY ) );
+	}
+
+	public function test_controller_empties_legacy_site_list_left_after_migration() :void {
+		$con = $this->requireController();
+		$this->enableImportExportSyncPremium();
+		$url = 'https://left-after-migration.example.com';
+		$con->opts
+			->optSet( 'importexport_enable', 'N' )
+			->optSet( 'importexport_sites_migrated_at', Services::Request()->ts() )
+			->optSet( 'importexport_whitelist', [ $url ] )
+			->store();
+
+		$this->runConfigRebuildImport();
+
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+		$this->assertNull( $this->repo()->findByUrl( $url, true ) );
+	}
+
 	public function test_legacy_import_does_not_repeat_after_migrated_at_even_when_legacy_inputs_change() :void {
 		$con = $this->requireController();
 		$first = 'https://same-request-import-one.example.com';
@@ -4077,6 +4110,12 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 	private function runConfigRebuildImport() :void {
 		$this->requireController()->comps->import_export->resetExecution()->execute();
+	}
+
+	private function isDbHandlerLoaded( string $dbKey ) :bool {
+		$prop = ( new \ReflectionObject( $this->requireController()->db_con ) )->getProperty( 'dbHandlers' );
+		$prop->setAccessible( true );
+		return !empty( $prop->getValue( $this->requireController()->db_con )[ $dbKey ][ 'handler' ] );
 	}
 
 	private function enableImportExportSyncPremium() :void {

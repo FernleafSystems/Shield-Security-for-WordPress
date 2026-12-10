@@ -35,6 +35,13 @@ class SiteRepository {
 	private const SQL_BATCH_SIZE = 20;
 	private ?int $defaultProfileRef = null;
 
+	/**
+	 * Whether the import still has work: the old site list isn't yet in the table, or hasn't yet been emptied.
+	 */
+	public function hasLegacyImportWork() :bool {
+		return (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) <= 0 || $this->hasLegacySiteList();
+	}
+
 	public function ensureLegacyImported( bool $includeOldQueueState = true ) :bool {
 		$dbh = $this->dbOrNull();
 		if ( !( $dbh instanceof SitesDB ) || !$dbh->isReady() ) {
@@ -914,12 +921,17 @@ class SiteRepository {
 	 * from the table whenever the import ran again.
 	 */
 	private function clearLegacySiteList() :void {
-		$opts = self::con()->opts;
-		if ( !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) ) ) {
-			$opts->optSet( 'importexport_whitelist', [] )
-				 ->optSet( 'import_url_ids', [] )
-				 ->store();
+		if ( $this->hasLegacySiteList() ) {
+			self::con()->opts
+				->optSet( 'importexport_whitelist', [] )
+				->optSet( 'import_url_ids', [] )
+				->store();
 		}
+	}
+
+	private function hasLegacySiteList() :bool {
+		$opts = self::con()->opts;
+		return !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) );
 	}
 
 	private function clearOldQueueState() :void {
