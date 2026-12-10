@@ -493,7 +493,7 @@ class IpRuleStatusTest extends ShieldIntegrationTestCase {
 	}
 
 	private function resetDnsMemo() :void {
-		foreach ( [ 'Reverse', 'Forward' ] as $direction ) {
+		foreach ( [ 'Reverse', 'Forward', 'ForwardAll' ] as $direction ) {
 			$prop = ( new \ReflectionClass( DNS::class ) )->getProperty( $direction );
 			$prop->setAccessible( true );
 			$prop->setValue( null, [] );

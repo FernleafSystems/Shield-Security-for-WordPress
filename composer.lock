@@ -574,16 +574,16 @@
         },
         {
             "name": "fernleafsystems/wordpress-services",
-            "version": "3.17.4",
+            "version": "3.17.5",
             "source": {
                 "type": "git",
                 "url": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services.git",
-                "reference": "82512a3b3eac9aac470a8e43bd7916c678315e40"
+                "reference": "f75b74204e479313b0fd8db624c34489bbb92017"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-services/repository/archive.zip?sha=82512a3b3eac9aac470a8e43bd7916c678315e40",
-                "reference": "82512a3b3eac9aac470a8e43bd7916c678315e40",
+                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-services/repository/archive.zip?sha=f75b74204e479313b0fd8db624c34489bbb92017",
+                "reference": "f75b74204e479313b0fd8db624c34489bbb92017",
                 "shasum": ""
             },
             "require": {
@@ -621,9 +621,10 @@
             "description": "Base WordPress Services provider for all AptoWeb WordPress plugins",
             "support": {
                 "issues": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/issues",
-                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/tree/3.17.4"
+                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/tree/3.17.5"
             },
-            "time": "2026-12-10T11:49:14+00:00"
+            "time": "2026-12-10T19:03:59+00:00",
+            "published-time": "2026-12-10T19:04:13+00:00"
         },
         {
             "name": "fernleafsystems/worpdrive-client",
@@ -6766,5 +6767,5 @@
     "platform-overrides": {
         "php": "7.4"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
