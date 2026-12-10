@@ -45,11 +45,15 @@ class AuditCon {
 		// Realtime Snapshotting
 		if ( self::con()->db_con->activity_snapshots->isReady()
 		     && ( self::con()->this_req->wp_is_admin || self::con()->this_req->wp_is_cron ) ) {
-			// @phpstan-ignore return.void
-			add_action( 'wp_loaded', fn() => \array_map(
-				fn( $auditor ) => $auditor->canSnapRealtime() ? $this->runSnapshotDiscovery( $auditor ) : null,
-				$this->getAuditors()
-			) );
+			// Changes made through WordPress are logged by their hooks. This finds changes made outside it, such as
+			// plugins uploaded by FTP, and AJAX requests leave that to the next admin page load or cron run.
+			if ( !self::con()->this_req->wp_is_ajax ) {
+				// @phpstan-ignore return.void
+				add_action( 'wp_loaded', fn() => \array_map(
+					fn( $auditor ) => $auditor->canSnapRealtime() ? $this->runSnapshotDiscovery( $auditor ) : null,
+					$this->getAuditors()
+				) );
+			}
 
 			$this->primeSnapshots();
 
@@ -136,10 +140,7 @@ class AuditCon {
 					fn( $method ) => $auditor->{$method->name}( $diff ),
 					\array_filter(
 						( new \ReflectionClass( $auditor ) )->getMethods(),
-						fn( $method ) => \strpos(
-							(string)$method->getDocComment(),
-							Services::WpGeneral()->isCron() ? '* @snapshotDiffCron' : '* @snapshotDiff'
-						)
+						fn( $method ) => \strpos( (string)$method->getDocComment(), '* @snapshotDiff' )
 					)
 				);
 			}

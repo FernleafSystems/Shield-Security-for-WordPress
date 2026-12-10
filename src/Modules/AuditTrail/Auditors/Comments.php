@@ -66,7 +66,7 @@ class Comments extends Base {
 	}
 
 	/**
-	 * @snapshotDiffCron
+	 * @snapshotDiff
 	 */
 	public function snapshotDiffForComments( DiffVO $diff ) {
 

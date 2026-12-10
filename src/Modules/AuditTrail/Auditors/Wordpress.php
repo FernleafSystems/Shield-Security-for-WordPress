@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Auditors;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Report\Changes\ZoneReportWordpress;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\DiffVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Ops\Build;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Snapper\SnapWordpress;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -60,6 +61,26 @@ class Wordpress extends Base {
 				'from' => Services::WpGeneral()->getVersion(),
 				'to'   => $newVersion,
 			] );
+			if ( !Services::WpGeneral()->isClassicPress() ) {
+				$this->storeUpdatedCoreVersion( (string)$newVersion );
+			}
+		}
+	}
+
+	/**
+	 * This request still reports the version it started with, so the snapshot rebuilt for the update event holds the
+	 * old version. The new one is stored so that the next snapshot discovery doesn't log the update again.
+	 * Not on ClassicPress, whose snapshot holds its own version while this hook passes the WordPress version.
+	 */
+	private function storeUpdatedCoreVersion( string $newVersion ) :void {
+		try {
+			$snapshot = ( new Build() )->run( self::Slug() );
+			$data = $snapshot->data;
+			$data[ 'core' ][ 'version' ] = $newVersion;
+			$snapshot->data = $data;
+			self::con()->comps->activity_log->updateStoredSnapshot( $this, $snapshot );
+		}
+		catch ( \Exception $e ) {
 		}
 	}
 
