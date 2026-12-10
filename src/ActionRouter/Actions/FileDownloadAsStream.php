@@ -89,19 +89,26 @@ class FileDownloadAsStream extends BaseAction {
 		} while ( true );
 	}
 
+	/**
+	 * Each batch continues below the last ID sent. Paging by offset made every batch re-read all the requests
+	 * before it, so a large log took hours to download.
+	 */
 	private function downloadTrafficLogs() :\Generator {
-		$page = 0;
 		$length = 200;
+		$belowID = 0;
 		do {
 			$logLoader = new LoadRequestLogs();
 			$logLoader->limit = $length;
-			$logLoader->offset = $length*( $page++ );
 			$logLoader->order_by = 'id';
 			$logLoader->order_dir = 'DESC';
+			if ( $belowID > 0 ) {
+				$logLoader->wheres = [ \sprintf( '`req`.`id`<%d', $belowID ) ];
+			}
 			$results = $logLoader->select();
 			if ( empty( $results ) ) {
 				break;
 			}
+			$belowID = (int)\min( \array_keys( $results ) );
 			yield \implode( "\n", ( new ConvertLogsToFlatText() )->convert( $results ) );
 		} while ( true );
 	}

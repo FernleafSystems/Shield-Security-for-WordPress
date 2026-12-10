@@ -951,6 +951,15 @@
                     "columns": [
                         "created_at"
                     ]
+                },
+                {
+                    "key_name": "type_code_offense_created_at",
+                    "columns": [
+                        "type",
+                        "code",
+                        "offense",
+                        "created_at"
+                    ]
                 }
             ]
         },
