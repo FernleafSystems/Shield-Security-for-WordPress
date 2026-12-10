@@ -139,10 +139,13 @@ class IpRuleStatus {
 		$rules = $this->getRules( [ IpRulesDB\Handler::T_AUTO_BLOCK ] );
 
 		// Just in case we've previously blocked a Search Provider - perhaps a failed rDNS at the time.
+		// No DNS here: a crawler's own visits are verified by DNS when the request identifies its visitor, and
+		// remembered, so a blocked crawler is still found while other IPs aren't looked up on every request.
 		if ( !empty( $rules ) ) {
 			try {
 				[ $ipKey, ] = ( new IpID( $this->getIP() ) )
 					->setIgnoreUserAgent()
+					->setVerifyDNS( false )
 					->run();
 				if ( \in_array( $ipKey, Services::ServiceProviders()->getSearchProviders() ) ) {
 					foreach ( $rules as $rule ) {

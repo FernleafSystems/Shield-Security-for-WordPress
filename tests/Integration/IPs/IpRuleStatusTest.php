@@ -11,12 +11,21 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\{
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Net\DNS;
+use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 
 /**
  * IpRuleStatus is the single point where "is this IP blocked?" gets answered.
  * Every boolean security decision path needs coverage.
  */
 class IpRuleStatusTest extends ShieldIntegrationTestCase {
+
+	public function tear_down() {
+		Transient::Delete( 'apto_provider_ips' );
+		Transient::Delete( 'apto_crawlerips' );
+		$this->resetServiceProvidersMemo();
+		parent::tear_down();
+	}
 
 	private function makeStatus( string $ip ) :IpRuleStatus {
 		$this->resetIpCaches();
@@ -422,5 +431,72 @@ class IpRuleStatusTest extends ShieldIntegrationTestCase {
 		$this->assertFalse( $this->makeStatus( '10.0.13.7' )->hasRules() );
 		$this->assertTrue( $this->makeStatus( '10.0.13.6' )->isBypass() );
 		$this->assertFalse( ( new DeleteRule() )->unblock( $this->makeStatus( '10.0.13.5' ) ) );
+	}
+
+	// ── Auto-blocked search crawlers ──────────────────────────────
+
+	public function test_auto_block_check_does_no_reverse_dns() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+		$ip = '45.95.147.236';
+		$this->seedGoogleCrawlerProvider();
+		$this->resetDnsMemo();
+		TestDataFactory::insertAutoBlock( $ip, [ 'offenses' => 1 ] );
+
+		$this->assertTrue( $this->makeStatus( $ip )->isAutoBlacklisted() );
+		$this->assertArrayNotHasKey( $ip, $this->dnsMemo( 'Reverse' ) );
+	}
+
+	public function test_auto_block_is_removed_for_a_verified_search_crawler() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+		$ip = '66.249.66.1';
+		$this->seedGoogleCrawlerProvider();
+		Transient::Set( 'apto_crawlerips', [ 'google' => [ $ip => Services::Request()->ts() ] ], \DAY_IN_SECONDS );
+		TestDataFactory::insertAutoBlock( $ip );
+
+		$this->assertFalse( $this->makeStatus( $ip )->isAutoBlacklisted() );
+		$this->assertSame( [], $this->loadRulesForIpByType( $ip, IpRulesHandler::T_AUTO_BLOCK ) );
+	}
+
+	private function seedGoogleCrawlerProvider() :void {
+		Transient::Set( 'apto_provider_ips', [
+			'services' => [
+				'duckduckgo' => [
+					'name' => 'DuckDuckGo',
+					'ips'  => [ 4 => [ '20.191.45.212' ] ],
+					'type' => [ 'search' ],
+				],
+			],
+			'crawlers' => [
+				'google' => [
+					'name'         => 'Google',
+					'host_pattern' => '#.+\\.google(bot)?\\.com\\.?$#i',
+					'agents'       => [ 'Googlebot' ],
+					'type'         => [ 'search' ],
+				],
+			],
+		], \DAY_IN_SECONDS );
+		$this->resetServiceProvidersMemo();
+	}
+
+	private function resetServiceProvidersMemo() :void {
+		$prop = ( new \ReflectionObject( Services::ServiceProviders() ) )->getProperty( 'providers' );
+		$prop->setAccessible( true );
+		$prop->setValue( Services::ServiceProviders(), null );
+	}
+
+	private function dnsMemo( string $direction ) :array {
+		$prop = ( new \ReflectionClass( DNS::class ) )->getProperty( $direction );
+		$prop->setAccessible( true );
+		return $prop->getValue();
+	}
+
+	private function resetDnsMemo() :void {
+		foreach ( [ 'Reverse', 'Forward' ] as $direction ) {
+			$prop = ( new \ReflectionClass( DNS::class ) )->getProperty( $direction );
+			$prop->setAccessible( true );
+			$prop->setValue( null, [] );
+		}
 	}
 }
