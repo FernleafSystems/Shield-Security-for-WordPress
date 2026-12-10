@@ -372,6 +372,44 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( $profile->id, $siteRepo->findById( $row->id, true )->profile_ref );
 	}
 
+	public function test_file_import_and_export_need_the_file_capability() :void {
+		$con = $this->requireController();
+		$con->opts->optSet( 'display_plugin_badge', 'light' )->store();
+		$file = $this->writeTempFile( \implode( "\n", ( new Export() )->toStandardArray() ) );
+		$con->opts->optSet( 'display_plugin_badge', 'disabled' )->store();
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+
+		$this->assertThrows( fn() => ( new Export() )->toStandardArray() );
+		$this->assertThrows( fn() => ( new Import() )->fromFile( $file, true ) );
+		$this->assertFileExists( $file );
+		$this->assertSame( 'disabled', $con->opts->optGet( 'display_plugin_badge' ) );
+	}
+
+	public function test_import_from_site_needs_the_sync_capability() :void {
+		$con = $this->requireController();
+		$con->opts
+			->optSet( 'importexport_enable', 'N' )
+			->optSet( 'importexport_masterurl', '' )
+			->store();
+		$this->enablePremiumCapabilities( [ 'import_export_level_1' ] );
+		$requests = 0;
+		$countRequests = static function () use ( &$requests ) {
+			$requests++;
+			return new \WP_Error( 'test_no_network' );
+		};
+		\add_filter( 'pre_http_request', $countRequests );
+
+		try {
+			$this->assertThrows( fn() => ( new Import() )->fromSite( 'https://93.184.216.80/master', \str_repeat( 'a', 40 ), true ) );
+		}
+		finally {
+			\remove_filter( 'pre_http_request', $countRequests );
+		}
+
+		$this->assertSame( 0, $requests );
+		$this->assertSame( '', $con->opts->optGet( 'importexport_masterurl' ) );
+	}
+
 	public function test_standard_file_import_applies_transferable_options_respects_exclusions_and_deletes_file() :void {
 		$con = $this->requireController();
 		$con->opts
@@ -1592,6 +1630,17 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			'url' => self::SLAVE_URL,
 			'id'  => self::SLAVE_IMPORT_ID,
 		] );
+	}
+
+	private function assertThrows( callable $call ) :void {
+		$thrown = false;
+		try {
+			$call();
+		}
+		catch ( \Exception $e ) {
+			$thrown = true;
+		}
+		$this->assertTrue( $thrown );
 	}
 
 	private function assertFileImportFailsWithoutOptionChanges( string $path ) :void {

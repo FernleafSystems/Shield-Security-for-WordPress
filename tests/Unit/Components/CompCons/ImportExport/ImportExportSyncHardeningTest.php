@@ -1151,8 +1151,10 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 					}
 				},
 				'comps' => (object)[
-					'events'      => $this->events,
-					'opts_lookup' => new class {
+					'events'        => $this->events,
+					// The real controller, so its sync availability follows the capabilities above.
+					'import_export' => new ImportExportController(),
+					'opts_lookup'   => new class {
 						public function getXferExcluded() :array {
 							return [];
 						}

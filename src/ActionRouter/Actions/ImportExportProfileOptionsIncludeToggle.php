@@ -22,6 +22,7 @@ class ImportExportProfileOptionsIncludeToggle extends BaseAction {
 		$success = false;
 
 		if ( self::con()->isPluginAdmin()
+			 && self::con()->comps->import_export->isSyncAvailable()
 			 && \in_array( $status, [ 'include', 'exclude' ], true ) ) {
 			$repo = new ProfileRepository();
 			$profile = $repo->defaultProfile();

@@ -36,6 +36,9 @@ class Import {
 	 * @throws \Exception
 	 */
 	public function fromFile( string $path, bool $delete = true ) {
+		if ( !self::con()->caps->canImportExportFile() ) {
+			throw new \Exception( __( 'Import/export by file is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX action and WP-CLI; the flag-file import ignores it.
+		}
 		$FS = Services::WpFs();
 
 		if ( !$FS->isAccessibleFile( $path ) ) {
@@ -129,6 +132,9 @@ class Import {
 	) :void {
 		$this->latestObservation = null;
 		$con = self::con();
+		if ( !$con->comps->import_export->isSyncAvailable() ) {
+			throw new \Exception( __( 'Import/export sync is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX actions and WP-CLI; the daily auto-import ignores it.
+		}
 		$optsCon = $con->opts;
 		$originalImportExportEnabled = (string)$optsCon->optGet( 'importexport_enable' );
 		$originalMasterSiteURL = (string)$optsCon->optGet( 'importexport_masterurl' );

@@ -160,8 +160,12 @@ class Export {
 
 	/**
 	 * @return string[]
+	 * @throws \Exception
 	 */
 	public function toStandardArray() :array {
+		if ( !self::con()->caps->canImportExportFile() ) {
+			throw new \Exception( __( 'Import/export by file is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: the file download action returns it as JSON text.
+		}
 		$export = \wp_json_encode( $this->getExportData() );
 		return [
 			'# Site URL: '.Services::WpGeneral()->getHomeUrl(),
@@ -171,6 +175,9 @@ class Export {
 		];
 	}
 
+	/**
+	 * @throws \Exception
+	 */
 	public function toFile() :array {
 		return [
 			'name'    => sprintf( 'shieldexport-%s-%s.json',

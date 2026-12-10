@@ -28,6 +28,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 
 	public function set_up() {
 		parent::set_up();
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->loginAsSecurityAdmin();
 		$this->requireDb( ProfilesDB::DB_KEY );
 		$this->optionsSnapshot = $this->snapshotSelectedOptions( [
@@ -279,6 +280,41 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$config = $repo->configForProfile( $profile );
 		$this->assertNotContains( 'display_plugin_badge', $config[ 'excluded' ] );
 		$this->assertNotContains( 'enable_tracking', $config[ 'excluded' ] );
+	}
+
+	public function test_profile_actions_change_nothing_without_the_sync_capability() :void {
+		$this->requireController()->opts->optSet( 'enable_tracking', 'Y' )->store();
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$this->assertNotEmpty( $profile );
+		// Differs from the live site, so a copy from it would show.
+		$this->assertTrue( $repo->saveOptionValues( $profile, [ 'enable_tracking' => 'N' ] ) );
+		$before = $repo->configForProfile( $repo->findById( $profile->id ) );
+		$this->enablePremiumCapabilities( [ 'import_export_level_1' ] );
+
+		$payloads = [
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionsSave::SLUG, [
+				'form_enc'    => [ FormParams::ENC_BASE64, FormParams::ENC_JSON ],
+				'form_params' => \base64_encode( \wp_json_encode( [
+					'all_opts_keys'   => 'enable_tracking',
+					'enable_tracking' => $before[ 'options' ][ 'enable_tracking' ] === 'Y' ? 'N' : 'Y',
+				] ) ),
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionIncludeToggle::SLUG, [
+				'key'    => 'enable_tracking',
+				'status' => 'exclude',
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionsIncludeToggle::SLUG, [
+				'keys'   => 'display_plugin_badge',
+				'status' => 'exclude',
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileCopyFromMaster::SLUG ),
+		];
+
+		foreach ( $payloads as $payload ) {
+			$this->assertFalse( (bool)( $payload[ 'success' ] ?? false ) );
+		}
+		$this->assertSame( $before, $repo->configForProfile( $repo->findById( $profile->id ) ) );
 	}
 
 	public function test_copy_from_master_updates_profile_values_and_preserves_profile_exclusions() :void {
