@@ -33,8 +33,7 @@ class LoadConfig {
 	 * @throws \Exception
 	 */
 	public function run() :ConfigVO {
-		$WPP = Services::WpPlugins();
-		$pluginVersion = $WPP->getPluginAsVo( self::con()->base_file )->Version;
+		$pluginVersion = $this->readInstalledVersion();
 
 		$def = $this->parseDef();
 		$rebuild = empty( $def ) || ( empty( $def[ 'config_spec' ] ) && empty( $def[ 'configuration' ] ) );
@@ -69,6 +68,14 @@ class LoadConfig {
 		}
 
 		return $cfg;
+	}
+
+	/**
+	 * The Version header of Shield's main file, read the same way get_plugins() reads it, but without
+	 * reading the header of every other installed plugin on every request.
+	 */
+	private function readInstalledVersion() :string {
+		return get_file_data( self::con()->getRootFile(), [ 'Version' => 'Version' ], 'plugin' )[ 'Version' ];
 	}
 
 	private function buildFileSignature() :string {
