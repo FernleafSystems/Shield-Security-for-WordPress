@@ -39,7 +39,7 @@ class SiteRepository {
 	 * Whether the import still has work: the old site list isn't yet in the table, or hasn't yet been emptied.
 	 */
 	public function hasLegacyImportWork() :bool {
-		return (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) <= 0 || $this->hasLegacySiteList();
+		return !$this->isLegacyImported() || $this->hasLegacySiteList();
 	}
 
 	public function ensureLegacyImported( bool $includeOldQueueState = true ) :bool {
@@ -50,7 +50,7 @@ class SiteRepository {
 		if ( !$this->hasConfigHandler() ) {
 			return true;
 		}
-		if ( (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0 ) {
+		if ( $this->isLegacyImported() ) {
 			$this->clearLegacySiteList();
 			return true;
 		}
@@ -927,6 +927,10 @@ class SiteRepository {
 				->optSet( 'import_url_ids', [] )
 				->store();
 		}
+	}
+
+	private function isLegacyImported() :bool {
+		return (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0;
 	}
 
 	private function hasLegacySiteList() :bool {
