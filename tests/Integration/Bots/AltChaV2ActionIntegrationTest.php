@@ -14,7 +14,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Si
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Signals\NotBotHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\SilentCaptchaComplexity;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Services\Services;
@@ -271,18 +270,15 @@ class AltChaV2ActionIntegrationTest extends ShieldIntegrationTestCase {
 			$this->requireController()->opts->optSet( 'silentcaptcha_complexity', SilentCaptchaComplexity::NONE );
 			$this->assertSame( [], ( new NotBotHandler() )->getRequiredSignals() );
 			$this->requireController()->opts->optSet( 'silentcaptcha_complexity', SilentCaptchaComplexity::LOW );
-			// Substitute only the external identity boundary; required-state logic and SQL remain real.
-			$services = ServicesState::snapshot();
-			$detector = $this->createMock( \FernleafSystems\Wordpress\Services\Utilities\Net\VisitorIpDetection::class );
-			$detector->method( 'getIPIdentity' )->willReturn( 'googlebot' );
-			$ipService = $this->createPartialMock( \FernleafSystems\Wordpress\Services\Utilities\IpUtils::class, [ 'getIpDetector' ] );
-			$ipService->method( 'getIpDetector' )->willReturn( $detector );
+			// Substitute only the request's IP identity; required-state logic and SQL remain real.
+			$thisReq = $this->requireController()->this_req;
+			$ipId = $thisReq->ip_id;
 			try {
-				ServicesState::mergeItems( [ 'service_ip' => $ipService ] );
+				$thisReq->ip_id = 'googlebot';
 				$this->assertSame( [], ( new NotBotHandler() )->getRequiredSignals() );
 			}
 			finally {
-				ServicesState::restore( $services );
+				$thisReq->ip_id = $ipId;
 			}
 		} );
 		$con->opts->optSet( 'silentcaptcha_complexity', SilentCaptchaComplexity::LOW );
