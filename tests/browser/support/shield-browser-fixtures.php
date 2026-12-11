@@ -48,6 +48,12 @@ function shield_browser_fixture_display_block_page() :void {
 }
 
 \add_filter( 'pre_http_request', 'shield_browser_fixture_filelocker_api_response', 10, 3 );
+// A browser test site never calls the live services: any request to them that no fixture answered fails at once.
+\add_filter( 'pre_http_request', static function ( $pre, $args, $url ) {
+	return $pre === false && \preg_match( '#^https?://([^/:]+\.)?(getshieldsecurity\.com|aptoweb\.com|orlesecurity\.com|wphashes\.com|icontrolwp\.com)(:\d+)?(/|$)#i', (string)$url ) === 1
+		? new \WP_Error( 'shield_browser_fixture', 'No live services from a browser test site.' )
+		: $pre;
+}, 100, 3 );
 \add_filter( 'pre_wp_mail', 'shield_browser_fixture_login_guard_mail_capture', 10, 2 );
 \add_action( 'shield/event', 'shield_browser_fixture_login_guard_event_capture', 10, 3 );
 \add_action( 'after_setup_theme', 'shield_browser_fixture_force_restrictions', \PHP_INT_MIN );
