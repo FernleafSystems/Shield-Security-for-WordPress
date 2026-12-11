@@ -119,16 +119,22 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertStringContainsString( 'shield/v1/shield-central', $finalize[ 'trusted_endpoint_url' ] );
 		$this->assertNotEmpty( $finalize[ 'connection_material' ][ 'shared_secret' ] );
 
-		$sendingTheSecret = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
+		// the plain secret is no longer a parameter the route takes
+		$this->assertSame( 400, $this->dispatchPostRoute(
 			'/shield/v1/shield-central/sync/collect',
 			[
 				'site_uuid'           => $siteUuid,
 				'connection_material' => $finalize[ 'connection_material' ],
 			]
+		)->get_status() );
+
+		$unsigned = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
+			'/shield/v1/shield-central/sync/collect',
+			[ 'site_uuid' => $siteUuid ]
 		) );
 
-		$this->assertFalse( $sendingTheSecret[ 'success' ] );
-		$this->assertSame( 'invalid_signature', $sendingTheSecret[ 'diagnostic_code' ] );
+		$this->assertFalse( $unsigned[ 'success' ] );
+		$this->assertSame( 'invalid_signature', $unsigned[ 'diagnostic_code' ] );
 
 		$sync = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $finalize[ 'connection_material' ][ 'shared_secret' ] ) );
 
