@@ -26,6 +26,7 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 		$this->addCfg( $controller, 'locales', [] );
 		$this->addCfg( $controller, 'last_fetch_at', 0 );
 		$this->addCfg( $controller, 'last_download_at', 0 );
+		$this->addCfg( $controller, 'last_download_failed', false );
 	}
 
 	private function controller() :TranslationDownloadController {
@@ -377,6 +378,56 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertCount( 0, $downloaded );
 		$this->assertCount( 1, $failed );
 		$this->assertSame( 'invalid_file', $failed[ 0 ][ 'meta' ][ 'audit_params' ][ 'reason' ] ?? '' );
+	}
+
+	public function testFailedDownloadWaitsSixHoursBeforeNextAttempt() :void {
+		$controller = $this->controller();
+		$locale = 'es_ES';
+
+		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
+		$this->clearLocaleMoFile( $path );
+
+		$moContent = $this->buildValidMoContent( 'after-backoff' );
+		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), \time() );
+
+		$downloadCalls = 0;
+		$serveValid = false;
+		$httpStub = function ( $pre, $args, $url ) use ( &$downloadCalls, &$serveValid, $moContent ) {
+			if ( \str_contains( $url, '/translations/download' ) ) {
+				$downloadCalls++;
+				return $this->httpResponse( $serveValid ? $moContent : 'invalid-not-mo-content' );
+			}
+			return $pre;
+		};
+
+		add_filter( 'pre_http_request', $httpStub, 10, 3 );
+		try {
+			$controller->processQueue();
+			$this->assertSame( 1, $downloadCalls );
+			$this->assertSame( [ $locale ], $controller->getQueue(), 'A failed locale stays queued.' );
+
+			// Past the normal 10-minute cooldown, but a failure holds the next attempt back for 6 hours.
+			$this->addCfg( $controller, 'last_download_at', \time() - 601 );
+			$controller->processQueue();
+			$this->assertSame( 1, $downloadCalls, 'No retry 10 minutes after a failure.' );
+
+			$serveValid = true;
+			$this->addCfg( $controller, 'last_download_at', \time() - 6*3600 );
+			$controller->processQueue();
+			$this->assertSame( 2, $downloadCalls, 'Retried once 6 hours have passed.' );
+			$this->assertSame( [], $controller->getQueue() );
+
+			// After a success the normal 10-minute cooldown applies again.
+			$this->clearLocaleMoFile( $path );
+			$this->addCfg( $controller, 'queue', [ $locale ] );
+			$this->addCfg( $controller, 'last_download_at', \time() - 601 );
+			$controller->processQueue();
+			$this->assertSame( 3, $downloadCalls, 'A success restores the 10-minute cooldown.' );
+		}
+		finally {
+			remove_filter( 'pre_http_request', $httpStub, 10 );
+			$this->clearLocaleMoFile( $path );
+		}
 	}
 
 	public function testLittleEndianMoFileIsAcceptedByDownloadFlow() :void {

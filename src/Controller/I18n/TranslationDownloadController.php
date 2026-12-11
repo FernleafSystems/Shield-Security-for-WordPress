@@ -26,6 +26,11 @@ class TranslationDownloadController {
 
 	private const OPT_KEY = 'translation_config';
 	private const DOWNLOAD_COOLDOWN = 600;
+	/**
+	 * After a failed download the next attempt waits this long instead, so a ShieldNET outage isn't met by every site
+	 * retrying every 10 minutes.
+	 */
+	private const FAILED_DOWNLOAD_COOLDOWN = 6*3600;
 
 	private static bool $fetching = false;
 
@@ -54,7 +59,7 @@ class TranslationDownloadController {
 			add_action( $localesDownload, fn() => $this->processQueue() );
 			if ( !Services::WpGeneral()->isCron() && !wp_next_scheduled( $localesDownload ) ) {
 				// schedule the next download to align with the end of the cooldown window.
-				$timeTilNextDownload = \max( 0, self::DOWNLOAD_COOLDOWN - ( $now - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) );
+				$timeTilNextDownload = \max( 0, $this->downloadCooldown() - ( $now - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) );
 				wp_schedule_single_event( $now + $timeTilNextDownload + 10, $localesDownload );
 			}
 		}
@@ -132,6 +137,7 @@ class TranslationDownloadController {
 			$this->addCfg( 'last_download_at', Services::Request()->ts() );
 
 			$processed = [];
+			$failed = false;
 			$available = $this->getAvailableLocales();
 
 			foreach ( $this->getQueue() as $locale ) {
@@ -145,11 +151,13 @@ class TranslationDownloadController {
 					if ( !\hash_equals( $localHash, $remoteHash )
 						 && !$this->acquireMoWithSingleRefreshRetry( $locale, $remoteHash, $hashType ) ) {
 						\array_pop( $processed );
+						$failed = true;
 					}
 				}
 			}
 
 			$this->saveQueue( \array_diff( $this->getQueue(), $processed ) );
+			$this->addCfg( 'last_download_failed', $failed );
 		}
 	}
 
@@ -282,7 +290,11 @@ class TranslationDownloadController {
 	}
 
 	private function canAttemptDownload() :bool {
-		return ( Services::Request()->ts() - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) >= self::DOWNLOAD_COOLDOWN;
+		return ( Services::Request()->ts() - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) >= $this->downloadCooldown();
+	}
+
+	private function downloadCooldown() :int {
+		return empty( $this->cfg()[ 'last_download_failed' ] ) ? self::DOWNLOAD_COOLDOWN : self::FAILED_DOWNLOAD_COOLDOWN;
 	}
 
 	private function canForceRefreshLocalesAfterHashMismatch() :bool {
@@ -303,7 +315,7 @@ class TranslationDownloadController {
 		$cfg[ $key ] = $value;
 		self::con()->opts->optSet(
 			self::OPT_KEY,
-			\array_intersect_key( $cfg, \array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at' ] ) )
+			\array_intersect_key( $cfg, \array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at', 'last_download_failed' ] ) )
 		)->store();
 	}
 
