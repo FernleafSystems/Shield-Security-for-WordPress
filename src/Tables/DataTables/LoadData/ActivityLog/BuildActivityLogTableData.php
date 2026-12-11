@@ -2,6 +2,11 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\ActivityLog;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\Admin\{
+	FixButton,
+	PageData as FirewallPageData
+};
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\LogRows as FirewallLogRows;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ActivityLogs\{
 	LoadLogs,
 	LogRecord
@@ -20,6 +25,8 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 	 * @var LogRecord
 	 */
 	private $log;
+
+	private ?FirewallPageData $firewallData = null;
 
 	private bool $eventTextSearchComputed = false;
 
@@ -362,10 +369,29 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 
 	private function getColumnContent_Message() :string {
 		$msg = ActivityLogMessageBuilder::BuildHtmlLinesFromLogRecord( $this->log );
-		return sprintf( '<span class="message-header">%s</span><p class="m-0">%s</p>',
+		return sprintf( '<span class="message-header">%s</span><p class="m-0">%s</p>%s',
 			esc_html( self::con()->comps->events->getEventName( $this->log->event_slug ) ),
-			\implode( '<br/>', $msg )
+			\implode( '<br/>', $msg ),
+			$this->getFirewallFix()
 		);
+	}
+
+	/**
+	 * A firewall rule's block or offense can be fixed from its row. Rows from before the firewall rules have no rule ID,
+	 * and rules no longer in the rule set can't be changed, so neither has a Fix button.
+	 */
+	private function getFirewallFix() :string {
+		$meta = $this->log->meta_data;
+		$rule = (string)( $meta[ 'rule_id' ] ?? '' );
+		if ( !\in_array( $this->log->event_slug, FirewallLogRows::BLOCKS, true ) || !\ctype_digit( $rule ) ) {
+			return '';
+		}
+		$this->firewallData ??= new FirewallPageData();
+		if ( $this->firewallData->rule( (int)$rule ) === null ) {
+			return '';
+		}
+		$state = $this->firewallData->placeState( (int)$rule, (string)( $meta[ 'path' ] ?? '' ), (string)( $meta[ 'arg' ] ?? '' ) );
+		return sprintf( '<div class="fwr-log-fix">%s</div>', FixButton::forPlace( $state[ 'state' ], (int)$this->log->id ) );
 	}
 
 	private function getColumnContent_Meta() :string {

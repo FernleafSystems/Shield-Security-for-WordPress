@@ -68,7 +68,8 @@ class ConfigureGoalPanelsCoverageTest extends TestCase {
 		$visible = [];
 		foreach ( $config[ 'config_spec' ][ 'options' ] ?? [] as $option ) {
 			$section = (string)( $option[ 'section' ] ?? '' );
-			if ( isset( $option[ 'key' ] ) && $section !== '' && $section !== 'section_hidden' ) {
+			// Hidden and deprecated options are never shown, as in ConfigureSearchResultsBuilder and ConfigureZoneTilesBuilder.
+			if ( isset( $option[ 'key' ] ) && !\in_array( $section, [ '', 'section_hidden', 'section_deprecated' ], true ) ) {
 				$visible[ $option[ 'key' ] ] = $option;
 			}
 		}

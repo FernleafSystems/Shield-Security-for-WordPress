@@ -145,6 +145,14 @@ class QueueProcessor extends BackgroundProcess {
 			];
 		}
 		$result = $repo->recordInviteResult( $row, $outcome[ 'result' ], $outcome[ 'http_status' ] );
+		if ( \in_array( $outcome[ 'result' ], [ InvitationMetadata::RESULT_HTTP_RESPONSE, InvitationMetadata::RESULT_HTTP_FAILURE ], true ) ) {
+			// A site already linked to this master ignores invitations, but a ping makes it pull, which connects it.
+			try {
+				$this->pingSender()->send( $row->url, self::NOTIFY_TIMEOUT );
+			}
+			catch ( \Throwable $e ) {
+			}
+		}
 		return $result === false ? false : ( $result === 1 ? true : null );
 	}
 
@@ -162,7 +170,7 @@ class QueueProcessor extends BackgroundProcess {
 		}
 
 		try {
-			$result = $this->pingSender()->send( $row->url, self::NOTIFY_TIMEOUT, $row->import_id );
+			$result = $this->pingSender()->send( $row->url, self::NOTIFY_TIMEOUT );
 		}
 		catch ( \Throwable $e ) {
 			$transition = $repo->recordPingFailure( $row, 0, 'Notification sender failed.' );

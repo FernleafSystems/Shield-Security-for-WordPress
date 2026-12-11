@@ -20,8 +20,11 @@ class SiteRepository {
 	public const MIGRATED_AT_OPTION = 'importexport_sites_migrated_at';
 	public const OLD_NOTIFY_CRON = 'importexport_notify';
 	public const OLD_QUEUE_ACTION = 'whitelist_notify_urls';
-	private const META_EXPORT_SERVED_AT = 'export_served_at';
-	private const META_HANDSHAKE_ATTEMPT_AT = 'handshake_attempt_at';
+	/**
+	 * Clients before 22.5.3 ignore a second ping within 300 seconds of the one before. The extra minute covers the
+	 * time a ping takes to arrive after the master records it.
+	 */
+	public const PING_SPACING = 360;
 	private const META_SYNC_OBSERVATIONS = 'sync_observations';
 	private const OBSERVATION_SLOTS = [
 		SyncObservation::PHASE_NOTIFICATION,
@@ -111,7 +114,7 @@ class SiteRepository {
 		}
 
 		$now = Services::Request()->ts();
-		$row = $this->findByUrl( $url, true );
+		$row = $this->findByUrlOrAlias( $url, true );
 		$data = $this->buildActiveUpsertData( $row, $url, $source, $importID, $markDue, $now );
 
 		if ( $row instanceof Record ) {
@@ -137,7 +140,7 @@ class SiteRepository {
 		}
 
 		$now = Services::Request()->ts();
-		$row = $this->findByUrl( $url, true );
+		$row = $this->findByUrlOrAlias( $url, true );
 		if ( $row instanceof Record && $row->status === SitesDB::STATUS_ACTIVE && $row->deleted_at === 0 ) {
 			return $row;
 		}
@@ -159,7 +162,7 @@ class SiteRepository {
 	}
 
 	public function softDeleteUrl( string $url ) :void {
-		$row = $this->findByUrl( $url, true );
+		$row = $this->findByUrlOrAlias( $url, true );
 		if ( $row instanceof Record ) {
 			$now = Services::Request()->ts();
 			$this->updateById( $row->id, [
@@ -192,7 +195,7 @@ class SiteRepository {
 
 			if ( $this->updateById( $row->id, \array_merge(
 				$this->buildQueueDueData( $now ),
-				$this->buildConnectionResetData( $row )
+				$this->buildConnectionResetData()
 			) ) ) {
 				$count++;
 			}
@@ -420,15 +423,17 @@ class SiteRepository {
 		} );
 	}
 
+	/**
+	 * @deprecated 22.5.3 - exports have no cooldown; kept for code loaded before an in-place update.
+	 */
 	public function exportCooldownActive( Record $row, int $cooldown ) :bool {
-		if ( ExportWaitState::isCooldownBypassed( $row, Services::Request()->ts() ) ) {
-			return false;
-		}
-		return $this->metaTimestampWithinCooldown( $row, self::META_EXPORT_SERVED_AT, $cooldown );
+		return false;
 	}
 
+	/**
+	 * @deprecated 22.5.3 - exports have no cooldown; kept for code loaded before an in-place update.
+	 */
 	public function recordExportServed( Record $row ) :void {
-		$this->setMetaTimestamp( $row, self::META_EXPORT_SERVED_AT );
 	}
 
 	public function readObservation( Record $row, string $slot ) :?array {
@@ -478,12 +483,17 @@ class SiteRepository {
 		return false;
 	}
 
+	/**
+	 * @deprecated 22.5.3 - handshakes have no cooldown; kept for code loaded before an in-place update.
+	 */
 	public function handshakeCooldownActive( Record $row, int $cooldown ) :bool {
-		return $this->metaTimestampWithinCooldown( $row, self::META_HANDSHAKE_ATTEMPT_AT, $cooldown );
+		return false;
 	}
 
+	/**
+	 * @deprecated 22.5.3 - handshakes have no cooldown; kept for code loaded before an in-place update.
+	 */
 	public function recordHandshakeAttempt( Record $row ) :void {
-		$this->setMetaTimestamp( $row, self::META_HANDSHAKE_ATTEMPT_AT );
 	}
 
 	/**
@@ -562,6 +572,9 @@ class SiteRepository {
 	}
 
 	/**
+	 * A served export always settles the site, whatever it was waiting on, because it carries the settings the master
+	 * has now.
+	 *
 	 * @return false|int
 	 */
 	public function recordExportSuccess( Record $row, string $resultCode, string $importID = '' ) {
@@ -583,29 +596,8 @@ class SiteRepository {
 			$data[ 'import_id' ] = $importID;
 		}
 
-		$where = '`id`=%d AND `status`=%s AND `deleted_at`=0'
-			 .' AND `queue_status`=%s AND `queued_at`=%d AND `picked_at`=%d AND `lock_until`=%d'
-			 .' AND `next_ping_at`=%d AND `expected_export_by`=%d'
-			 .' AND `last_ping_attempt_at`=%d AND `last_ping_success_at`=%d'
-			 .' AND `ping_attempts_total`=%d AND `consecutive_failures`=%d'
-			 .' AND `last_export_success_at`=%d AND BINARY `import_id`=BINARY %s';
-		$whereValues = [
-			$row->id,
-			SitesDB::STATUS_ACTIVE,
-			$row->queue_status,
-			$row->queued_at,
-			$row->picked_at,
-			$row->lock_until,
-			$row->next_ping_at,
-			$row->expected_export_by,
-			$row->last_ping_attempt_at,
-			$row->last_ping_success_at,
-			$row->ping_attempts_total,
-			$row->consecutive_failures,
-			$row->last_export_success_at,
-			$row->import_id,
-		];
-
+		$where = '`id`=%d AND `status`=%s AND `deleted_at`=0';
+		$whereValues = [ $row->id, SitesDB::STATUS_ACTIVE ];
 		$result = $this->conditionalRowUpdate( $data, $where, $whereValues );
 		return $result === false
 			? $this->conditionalRowUpdate( $data, $where, $whereValues )
@@ -613,7 +605,7 @@ class SiteRepository {
 	}
 
 	public function recordExportFailure( string $url, string $resultCode, string $error ) :void {
-		$row = $this->findByUrl( $url );
+		$row = $this->findByUrlOrAlias( $url );
 		if ( !$row instanceof Record ) {
 			return;
 		}
@@ -733,6 +725,52 @@ class SiteRepository {
 	}
 
 	/**
+	 * The site's row by its exact address or, failing that, by the same address over http or https, with or without
+	 * "www.". An address shared that way by more than one row matches none of them.
+	 */
+	public function findByUrlOrAlias( string $url, bool $includeDeleted = false ) :?Record {
+		$row = $this->findByUrl( $url, $includeDeleted );
+		$key = $this->normaliseUrlForLookup( $this->canonicalizeUrl( $url ) );
+		$dbh = $this->dbOrNull();
+		if ( $row instanceof Record || $key === '' || !( $dbh instanceof SitesDB ) || !$dbh->isReady() ) {
+			return $row;
+		}
+
+		$rows = $this->selectRowsWithSql( $this->prepareSql(
+			\sprintf( 'SELECT * FROM `%s` WHERE %s=%%s%s LIMIT 10',
+				$dbh->getTable(),
+				$this->normalisedUrlSqlExpression(),
+				$includeDeleted ? '' : ' AND `deleted_at`=0'
+			),
+			[ $key ]
+		) );
+		$active = \array_values( \array_filter( $rows, fn( Record $row ) :bool => $row->deleted_at === 0 ) );
+		$candidates = empty( $active ) ? $rows : $active;
+		return \count( $candidates ) === 1 ? $candidates[ 0 ] : null;
+	}
+
+	/**
+	 * A site that reports a different address from the one it was added under (http or https, "www.") is known by
+	 * the address it reports from then on, so the master's pings go where the site is. A site on file over https
+	 * stays on https.
+	 */
+	public function adoptUrl( Record $row, string $url ) :void {
+		$url = $this->canonicalizeUrl( $url );
+		if ( \str_starts_with( $row->url, 'https://' ) && \str_starts_with( $url, 'http://' ) ) {
+			$url = 'https://'.\substr( $url, \strlen( 'http://' ) );
+		}
+		if ( $url !== '' && $url !== $row->url
+			 && $this->normaliseUrlForLookup( $url ) === $this->normaliseUrlForLookup( $row->url )
+			 && !$this->findByUrl( $url, true ) instanceof Record ) {
+			$this->updateById( $row->id, [
+				'url'        => $url,
+				'url_hash'   => $this->urlHash( $url ),
+				'updated_at' => Services::Request()->ts(),
+			] );
+		}
+	}
+
+	/**
 	 * @return array<string,Record>
 	 */
 	public function findByUrls( array $urls, bool $includeDeleted = false ) :array {
@@ -798,13 +836,7 @@ class SiteRepository {
 		return \array_values( \array_unique( \array_filter( \array_map( '\intval', $ids ), static fn( int $id ) :bool => $id > 0 ) ) );
 	}
 
-	private function metaWithoutRepairCooldowns( Record $row ) :array {
-		$meta = \is_array( $row->meta ) ? $row->meta : [];
-		unset( $meta[ self::META_EXPORT_SERVED_AT ], $meta[ self::META_HANDSHAKE_ATTEMPT_AT ] );
-		return $meta;
-	}
-
-	private function buildConnectionResetData( Record $row ) :array {
+	private function buildConnectionResetData() :array {
 		return [
 			'import_id'               => '',
 			'last_ping_failure_at'    => 0,
@@ -814,7 +846,6 @@ class SiteRepository {
 			'last_export_result_code' => '',
 			'last_export_error'       => '',
 			'consecutive_failures'    => 0,
-			'meta'                    => $this->metaWithoutRepairCooldowns( $row ),
 		];
 	}
 
@@ -910,12 +941,13 @@ class SiteRepository {
 		bool $markDue,
 		int $now
 	) :array {
-		$data = [
-			'url'        => $url,
-			'url_hash'   => $this->urlHash( $url ),
-			'status'     => SitesDB::STATUS_ACTIVE,
-			'deleted_at' => 0,
+		// A site already on file keeps its address here; adoptUrl() alone decides when it changes.
+		$data = $row instanceof Record ? [] : [
+			'url'      => $url,
+			'url_hash' => $this->urlHash( $url ),
 		];
+		$data[ 'status' ] = SitesDB::STATUS_ACTIVE;
+		$data[ 'deleted_at' ] = 0;
 
 		$profileRef = $this->profileRefForRow( $row );
 		if ( !$row instanceof Record || $row->profile_ref !== $profileRef ) {
@@ -958,11 +990,9 @@ class SiteRepository {
 			'consecutive_failures' => 0,
 		];
 		if ( $row instanceof Record && $row->status === SitesDB::STATUS_DELETED && $row->deleted_at > 0 ) {
-			$data = \array_merge( $data, $this->buildConnectionResetData( $row ) );
+			$data = \array_merge( $data, $this->buildConnectionResetData() );
 		}
-		$meta = \is_array( $data[ 'meta' ] ?? null )
-			? $data[ 'meta' ]
-			: ( $row instanceof Record && \is_array( $row->meta ) ? $row->meta : [] );
+		$meta = $row instanceof Record && \is_array( $row->meta ) ? $row->meta : [];
 		$data[ 'meta' ] = $sendInvite
 			? ( new InvitationMetadata() )->replace( $meta, ( new InvitationMetadata() )->newCycle() )
 			: ( new InvitationMetadata() )->remove( $meta );
@@ -1199,6 +1229,9 @@ class SiteRepository {
 	}
 
 	/**
+	 * A site isn't pinged again until PING_SPACING after its last ping, so the ping isn't ignored and the site left
+	 * waiting for an export that never comes.
+	 *
 	 * @return Record[]
 	 */
 	private function selectDueWork( int $now, int $limit ) :array {
@@ -1208,7 +1241,7 @@ class SiteRepository {
 				 WHERE `deleted_at`=0
 				   AND `status`=%%s
 				   AND (
-				     (`queue_status` IN (%%s,%%s) AND `next_ping_at`<=%%d)
+				     (`queue_status` IN (%%s,%%s) AND `next_ping_at`<=%%d AND `last_ping_success_at`<=%%d)
 				     OR
 				     (`queue_status`=%%s AND `next_ping_at`>0 AND `next_ping_at`<=%%d)
 				   )
@@ -1222,6 +1255,7 @@ class SiteRepository {
 				SitesDB::QUEUE_IDLE,
 				SitesDB::QUEUE_QUEUED,
 				$now,
+				$now - self::PING_SPACING,
 				SitesDB::QUEUE_PENDING_INVITE,
 				$now,
 				$now,
@@ -1737,32 +1771,6 @@ class SiteRepository {
 	private function isRepairableConnectionRow( Record $row, int $now ) :bool {
 		return $row->status === SitesDB::STATUS_ACTIVE
 			   && ( ExportWaitState::isExpired( $row, $now ) || QueuedSyncState::hasProblem( $row ) );
-	}
-
-	private function metaTimestampWithinCooldown( Record $row, string $key, int $cooldown ) :bool {
-		$last = (int)( \is_array( $row->meta ) ? ( $row->meta[ $key ] ?? 0 ) : 0 );
-		return $last > 0 && Services::Request()->ts() - $last < $cooldown;
-	}
-
-	private function setMetaTimestamp( Record $row, string $key ) :void {
-		$current = $row;
-		for ( $attempt = 0; $attempt < self::META_WRITE_ATTEMPTS; $attempt++ ) {
-			$meta = \is_array( $current->meta ) ? $current->meta : [];
-			$meta[ $key ] = Services::Request()->ts();
-			$result = $this->conditionalMetadataUpdate( $current, [ 'meta' => $meta ], false, null );
-			if ( $result === 1 ) {
-				$row->meta = $meta;
-				return;
-			}
-			if ( $result === false ) {
-				return;
-			}
-
-			$current = $this->findById( $row->id, true );
-			if ( !$current instanceof Record ) {
-				return;
-			}
-		}
 	}
 
 	private function db() :SitesDB {

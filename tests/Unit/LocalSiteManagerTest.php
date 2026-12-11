@@ -20,6 +20,21 @@ class LocalSiteManagerTest extends TestCase {
 
 	use TempDirLifecycleTrait;
 
+	private const PULL_WORDPRESS_IMAGES = [ 'pull', '--quiet', 'wordpress', 'wp-cli' ];
+
+	private const COMPARE_LANE_WORDPRESS = [
+		'run',
+		'--rm',
+		'--no-deps',
+		'-T',
+		'--entrypoint',
+		'cmp',
+		'wordpress',
+		'-s',
+		'/usr/src/wordpress/wp-includes/version.php',
+		'/var/www/html/wp-includes/version.php',
+	];
+
 	private string $projectRoot;
 
 	protected function setUp() :void {
@@ -509,7 +524,7 @@ class LocalSiteManagerTest extends TestCase {
 			new RecordingLocalSiteRuntimeRefresher( [ '', 'wordpress-container' ] ),
 			null,
 			null,
-			new BrowserTestLanePool( $this->createTrackedTempDir( 'shield-local-site-lane-locks-' ) )
+			$this->tempLanePool()
 		);
 
 		$this->assertSame( 0, $manager->reset( $this->projectRoot, true ) );
@@ -524,7 +539,7 @@ class LocalSiteManagerTest extends TestCase {
 
 	public function testPrepareBrowserLaneCleanResetsRefreshesInstallsFixtureEndpointAndWritesMarker() :void {
 		$processRunner = new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] );
-		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0 ] );
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0, 0 ] );
 		$probe = new RecordingLocalSiteProbe( [ true ], [ true, true ], [ false ] );
 		$runtimeRefresher = new RecordingLocalSiteRuntimeRefresher( [ '', 'wordpress-container' ] );
 
@@ -534,7 +549,10 @@ class LocalSiteManagerTest extends TestCase {
 			new RecordingTestingEnvironmentResolver(),
 			$dockerComposeExecutor,
 			$probe,
-			$runtimeRefresher
+			$runtimeRefresher,
+			null,
+			null,
+			$this->tempLanePool()
 		);
 
 		$exitCode = $manager->prepareBrowserLane(
@@ -547,8 +565,9 @@ class LocalSiteManagerTest extends TestCase {
 
 		$this->assertSame( 0, $exitCode );
 		$this->assertSame( [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ], $dockerComposeExecutor->calls[ 0 ][ 'sub_command' ] );
-		$this->assertSame( [ 'down', '-v', '--remove-orphans' ], $dockerComposeExecutor->calls[ 1 ][ 'sub_command' ] );
-		$this->assertSame( [ 'up', '-d', 'wordpress' ], $dockerComposeExecutor->calls[ 2 ][ 'sub_command' ] );
+		$this->assertSame( self::PULL_WORDPRESS_IMAGES, $dockerComposeExecutor->calls[ 1 ][ 'sub_command' ] );
+		$this->assertSame( [ 'down', '-v', '--remove-orphans' ], $dockerComposeExecutor->calls[ 2 ][ 'sub_command' ] );
+		$this->assertSame( [ 'up', '-d', 'wordpress' ], $dockerComposeExecutor->calls[ 3 ][ 'sub_command' ] );
 		$this->assertCount( 1, $runtimeRefresher->refreshCalls );
 		$resetCommand = $this->findProcessCommandContaining( $processRunner, 'DROP DATABASE IF EXISTS `shield_browser_lane_2`; CREATE DATABASE `shield_browser_lane_2`;' );
 		$this->assertMysqlTcpCommand( $resetCommand, 'mysql' );
@@ -607,7 +626,7 @@ class LocalSiteManagerTest extends TestCase {
 				'stdout' => $marker,
 			],
 		] );
-		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0 ] );
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0 ] );
 		$probe = new RecordingLocalSiteProbe( [ true, true ], [ true ], [ false ] );
 		$runtimeRefresher = new RecordingLocalSiteRuntimeRefresher( [ 'wordpress-container' ] );
 
@@ -617,7 +636,10 @@ class LocalSiteManagerTest extends TestCase {
 			new RecordingTestingEnvironmentResolver(),
 			$dockerComposeExecutor,
 			$probe,
-			$runtimeRefresher
+			$runtimeRefresher,
+			null,
+			null,
+			$this->tempLanePool()
 		);
 
 		$exitCode = $manager->prepareBrowserLane(
@@ -630,8 +652,10 @@ class LocalSiteManagerTest extends TestCase {
 		);
 
 		$this->assertSame( 0, $exitCode );
-		$this->assertCount( 1, $dockerComposeExecutor->calls );
-		$this->assertSame( [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ], $dockerComposeExecutor->calls[ 0 ][ 'sub_command' ] );
+		$this->assertSame(
+			[ [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ], self::PULL_WORDPRESS_IMAGES, self::COMPARE_LANE_WORDPRESS ],
+			\array_column( $dockerComposeExecutor->calls, 'sub_command' )
+		);
 		$this->assertMysqlTcpCommand( $this->findProcessCommandContaining(
 			$processRunner,
 			'CREATE DATABASE IF NOT EXISTS `shield_browser_lane_1`'
@@ -685,7 +709,7 @@ class LocalSiteManagerTest extends TestCase {
 			0,
 			0,
 		] );
-		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0 ] );
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0 ] );
 		$probe = new RecordingLocalSiteProbe( [ true, true ], [ true ], [ false ] );
 		$runtimeRefresher = new RecordingLocalSiteRuntimeRefresher( [ 'wordpress-container' ] );
 
@@ -695,7 +719,10 @@ class LocalSiteManagerTest extends TestCase {
 			new RecordingTestingEnvironmentResolver(),
 			$dockerComposeExecutor,
 			$probe,
-			$runtimeRefresher
+			$runtimeRefresher,
+			null,
+			null,
+			$this->tempLanePool()
 		);
 
 		$exitCode = $manager->prepareBrowserLane(
@@ -708,8 +735,10 @@ class LocalSiteManagerTest extends TestCase {
 		);
 
 		$this->assertSame( 0, $exitCode );
-		$this->assertCount( 1, $dockerComposeExecutor->calls );
-		$this->assertSame( [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ], $dockerComposeExecutor->calls[ 0 ][ 'sub_command' ] );
+		$this->assertSame(
+			[ [ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ], self::PULL_WORDPRESS_IMAGES, self::COMPARE_LANE_WORDPRESS ],
+			\array_column( $dockerComposeExecutor->calls, 'sub_command' )
+		);
 		$this->findProcessCommandContaining( $processRunner, '/var/www/html/wp-content/plugins/wp-simple-firewall/tests/docker/provision-local-site.sh' );
 		$marker = $this->browserReadyMarkerFromCommand( $this->findProcessCommandContaining(
 			$processRunner,
@@ -717,6 +746,68 @@ class LocalSiteManagerTest extends TestCase {
 		) );
 		$this->assertSame( 3, $marker[ 'schema_version' ] ?? null );
 		$this->assertSame( $this->runtimeManifestHash( $hostManifest ), $marker[ 'runtime_manifest_hash' ] ?? null );
+	}
+
+	public function testPrepareBrowserLaneWarmRebuildsALaneWithAnOlderWordPressThanItsImage() :void {
+		$processRunner = new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] );
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 1, 0, 0 ] );
+
+		$exitCode = $this->browserLaneTwo( $processRunner, $dockerComposeExecutor, $this->tempLanePool() )
+						 ->prepareBrowserLane( $this->projectRoot, 'warm', true, 'fixture-token', static function () :void {} );
+
+		$this->assertSame( 0, $exitCode );
+		$this->assertSame(
+			[
+				[ 'up', '-d', '--wait', '--wait-timeout', '60', 'db' ],
+				self::PULL_WORDPRESS_IMAGES,
+				self::COMPARE_LANE_WORDPRESS,
+				[ 'down', '-v', '--remove-orphans' ],
+				[ 'up', '-d', 'wordpress' ],
+			],
+			\array_column( $dockerComposeExecutor->calls, 'sub_command' )
+		);
+		$this->findProcessCommandContaining( $processRunner, 'DROP DATABASE IF EXISTS `shield_browser_lane_2`; CREATE DATABASE `shield_browser_lane_2`;' );
+		$this->findProcessCommandContaining( $processRunner, '/var/www/html/wp-content/plugins/wp-simple-firewall/tests/docker/provision-local-site.sh' );
+	}
+
+	public function testWordPressImagesAreCheckedForAtMostOnceADay() :void {
+		$lanePool = $this->tempLanePool();
+		$checkedFile = Path::join( $lanePool->lockDir(), 'wordpress-images-checked-php8.2' );
+		// Another PHP version's images being checked says nothing about these.
+		\touch( Path::join( $lanePool->lockDir(), 'wordpress-images-checked-php8.3' ) );
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0, 0 ] );
+		$this->browserLaneTwo( new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] ), $dockerComposeExecutor, $lanePool )
+			 ->prepareBrowserLane( $this->projectRoot, 'clean', true, 'fixture-token', static function () :void {} );
+		$this->assertContains( self::PULL_WORDPRESS_IMAGES, \array_column( $dockerComposeExecutor->calls, 'sub_command' ) );
+
+		\touch( $checkedFile, \time() - 60 );
+		\clearstatcache();
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0 ] );
+		$this->browserLaneTwo( new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] ), $dockerComposeExecutor, $lanePool )
+			 ->prepareBrowserLane( $this->projectRoot, 'clean', true, 'fixture-token', static function () :void {} );
+		$this->assertNotContains( self::PULL_WORDPRESS_IMAGES, \array_column( $dockerComposeExecutor->calls, 'sub_command' ) );
+
+		\touch( $checkedFile, \time() - 25*60*60 );
+		\clearstatcache();
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 0, 0, 0 ] );
+		$this->browserLaneTwo( new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] ), $dockerComposeExecutor, $lanePool )
+			 ->prepareBrowserLane( $this->projectRoot, 'clean', true, 'fixture-token', static function () :void {} );
+		$this->assertContains( self::PULL_WORDPRESS_IMAGES, \array_column( $dockerComposeExecutor->calls, 'sub_command' ) );
+		\clearstatcache();
+		$this->assertGreaterThan( \time() - 60, \filemtime( $checkedFile ) );
+	}
+
+	public function testPrepareBrowserLaneCarriesOnWithLocalImagesWhenTheyCannotBeChecked() :void {
+		$lanePool = $this->tempLanePool();
+		$dockerComposeExecutor = new RecordingDockerComposeExecutor( [ 0, 1, 0, 0 ] );
+
+		$exitCode = $this->browserLaneTwo( new RecordingProcessRunner( [ 0, 0, 0, 0, 0, 0, 0 ] ), $dockerComposeExecutor, $lanePool )
+						 ->prepareBrowserLane( $this->projectRoot, 'clean', true, 'fixture-token', static function () :void {} );
+
+		$this->assertSame( 0, $exitCode );
+		$this->assertSame( [ 'up', '-d', 'wordpress' ], $dockerComposeExecutor->calls[ 3 ][ 'sub_command' ] ?? null );
+		// Not marked as checked, so the next run tries again.
+		$this->assertFileDoesNotExist( Path::join( $lanePool->lockDir(), 'wordpress-images-checked-php8.2' ) );
 	}
 
 	public function testResetFailsFastWhenBrowserPrerequisitesAreMissing() :void {
@@ -807,6 +898,34 @@ class LocalSiteManagerTest extends TestCase {
 	 * @param array<string> $command
 	 * @return array<string,mixed>
 	 */
+	/**
+	 * A lane pool of its own, so no test touches the machine's lane state.
+	 */
+	private function tempLanePool() :BrowserTestLanePool {
+		return new BrowserTestLanePool( $this->createTrackedTempDir( 'shield-local-site-lane-locks-' ) );
+	}
+
+	/**
+	 * Browser lane 2 with no WordPress container running yet.
+	 */
+	private function browserLaneTwo(
+		RecordingProcessRunner $processRunner,
+		RecordingDockerComposeExecutor $dockerComposeExecutor,
+		BrowserTestLanePool $lanePool
+	) :LocalSiteManager {
+		return new LocalSiteManager(
+			LocalSiteDefinitions::browserLane( 2 ),
+			$processRunner,
+			new RecordingTestingEnvironmentResolver(),
+			$dockerComposeExecutor,
+			new RecordingLocalSiteProbe( [ true ], [ true, true ], [ false ] ),
+			new RecordingLocalSiteRuntimeRefresher( [ '', 'wordpress-container' ] ),
+			null,
+			null,
+			$lanePool
+		);
+	}
+
 	private function browserReadyMarkerFromCommand( array $command ) :array {
 		foreach ( $command as $argument ) {
 			if ( \strpos( $argument, 'SHIELD_BROWSER_READY_JSON=' ) === 0 ) {

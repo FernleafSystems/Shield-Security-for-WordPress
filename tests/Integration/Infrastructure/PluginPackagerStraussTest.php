@@ -33,6 +33,7 @@ class PluginPackagerStraussTest extends TestCase {
 		'phpstan/phpdoc-parser',
 		'webmozart/assert',
 		'dolondro/google-authenticator',
+		'kanopi/crs-engine',
 	];
 
 	private const EXPECTED_EXCLUDED_PACKAGES = [

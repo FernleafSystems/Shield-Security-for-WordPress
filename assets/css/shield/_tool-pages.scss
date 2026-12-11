@@ -1,4 +1,4 @@
-// ─── Tool pages (Site Lockdown, White Label, Hide Login) ───
+// ─── Tool pages (Site Lockdown, White Label, Hide Login, Shield Central) ───
 // Each follows the same shape: a status line saying where things stand, then the few choices that matter in
 // boxes like the Actions Queue's, then one clear action.
 $tool-line: #dcdcde;
@@ -24,7 +24,6 @@ $tool-muted: #50575e;
 	color: $tool-muted;
 	font-size: 13.5px;
 	margin: 0 0 1.1rem;
-	max-width: 68ch;
 }
 
 // Where things stand, in one line with a badge.
@@ -374,7 +373,6 @@ fieldset.shield-tool-box {
 
 	p {
 		margin: 4px 0 0;
-		max-width: 80ch;
 	}
 }
 

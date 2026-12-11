@@ -179,6 +179,9 @@ class EventsToSignals extends \FernleafSystems\Wordpress\Plugin\Shield\Events\Ev
 			'firewall_block'          => [
 				'scenario' => 'firewall',
 			],
+			'firewall_offense'        => [
+				'scenario' => 'firewall',
+			],
 			'ip_offense'              => [
 				'scenario' => 'offense',
 			],

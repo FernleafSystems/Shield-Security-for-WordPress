@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	PluginImportExport_NetworkInviteRequest,
 	PluginImportExport_UpdateNotified
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\ConfigurationVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Import;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\ImportExportController;
@@ -69,6 +70,16 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		);
 		Functions\when( 'wp_http_validate_url' )->alias( static fn( string $url ) :string => $url );
 		Functions\when( 'wp_generate_password' )->justReturn( 'uniq' );
+		Functions\when( 'wp_rand' )->alias( static fn( int $min, int $max ) :int => \random_int( $min, $max ) );
+		Functions\when( 'rawurlencode_deep' )->alias( static fn( $value ) :string => \rawurlencode( (string)$value ) );
+		Functions\when( 'add_query_arg' )->alias(
+			static fn( array $params, string $url ) :string => $url.( \str_contains( $url, '?' ) ? '&' : '?' )
+				.\implode( '&', \array_map(
+					static fn( string $key, string $value ) :string => $key.'='.$value,
+					\array_keys( $params ),
+					$params
+				) )
+		);
 		Functions\when( 'add_filter' )->justReturn( true );
 		Functions\when( 'remove_filter' )->justReturn( true );
 
@@ -594,7 +605,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'importexport_masterurl', $masterUrl )
 			->store();
 
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( $masterUrl );
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertFalse( $accepted );
 		$this->assertFalse( $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
@@ -619,37 +630,10 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
 			->store();
 
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertFalse( $accepted );
 		$this->assertFalse( $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
-	}
-
-	public function test_notify_rejects_mismatched_master_url_without_scheduling() :void {
-		$this->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
-			->store();
-
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://different-master.example.com' );
-
-		$this->assertFalse( $accepted );
-		$this->assertFalse( $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
-		$this->assertCount( 0, $this->events->byKey( 'import_notify_received' ) );
-	}
-
-	public function test_notify_accepts_normalised_matching_master_url() :void {
-		$this->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', 'HTTPS://Configured-Master.Example.COM:443/Master/' )
-			->store();
-
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified(
-			'https://configured-master.example.com/Master?notify=1#source'
-		);
-
-		$this->assertTrue( $accepted );
-		$this->assertSame( 1712620800, $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
 	}
 
 	public function test_notify_schedules_due_now_for_enabled_configured_slave() :void {
@@ -657,7 +641,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'importexport_enable', 'Y' )
 			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
 			->store();
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertTrue( $accepted );
 		$this->assertSame( 1712620800, $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
@@ -671,7 +655,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
 			->store();
 
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertTrue( $accepted );
 		$this->assertSame( 1712620799, $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
@@ -685,57 +669,27 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
 			->store();
 
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertTrue( $accepted );
 		$this->assertSame( 1712620800, $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
 		$this->assertCount( 1, $this->events->byKey( 'import_notify_received' ) );
 	}
 
-	public function test_repeated_valid_notify_inside_cooldown_is_silently_dropped() :void {
+	public function test_notify_after_the_pull_ran_schedules_another() :void {
 		$this->opts
 			->optSet( 'importexport_enable', 'Y' )
 			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
 			->store();
 
-		$first = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$first = ( new ImportExportController() )->runOptionsUpdateNotified();
 		unset( $this->scheduledEvents[ $this->notifyCronHook() ] );
-		$second = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
+		$second = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertTrue( $first );
-		$this->assertFalse( $second );
-		$this->assertFalse( $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
-		$this->assertCount( 1, $this->events->byKey( 'import_notify_received' ) );
-	}
-
-	public function test_notify_rejects_mismatched_import_id_without_scheduling() :void {
-		$this->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
-			->optSet( 'import_id', 'local-import-id' )
-			->store();
-
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified(
-			'https://configured-master.example.com',
-			'other-import-id'
-		);
-
-		$this->assertFalse( $accepted );
-		$this->assertSame( 'local-import-id', $this->opts->optGet( 'import_id' ) );
-		$this->assertFalse( $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
-	}
-
-	public function test_notify_allows_missing_import_id_for_legacy_sync() :void {
-		$this->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', 'https://configured-master.example.com' )
-			->optSet( 'import_id', 'local-import-id' )
-			->store();
-
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified( 'https://configured-master.example.com' );
-
-		$this->assertTrue( $accepted );
+		$this->assertTrue( $second );
 		$this->assertSame( 1712620800, $this->scheduledEvents[ $this->notifyCronHook() ] ?? false );
+		$this->assertCount( 2, $this->events->byKey( 'import_notify_received' ) );
 	}
 
 	public function test_notify_does_not_generate_local_import_id_when_none_exists() :void {
@@ -745,10 +699,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			->optSet( 'import_id', '' )
 			->store();
 
-		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified(
-			'https://configured-master.example.com',
-			'master-row-import-id'
-		);
+		$accepted = ( new ImportExportController() )->runOptionsUpdateNotified();
 
 		$this->assertTrue( $accepted );
 		$this->assertSame( '', $this->opts->optGet( 'import_id' ) );
@@ -988,26 +939,35 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		$this->assertPingResult( true, 200, '', SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED, 200, $result );
 		$this->assertScopedExternalHostFilterEvents( $events );
 		$this->assertStringContainsString( PluginImportExport_UpdateNotified::SLUG, $this->httpRequest->lastGetRequestedUrl() );
-		$this->assertStringContainsString( 'master_url=', $this->httpRequest->lastGetRequestedUrl() );
 		$args = $this->httpRequest->lastGetArgs();
 		$this->assertSame( 5, $args[ 'timeout' ] );
 		$this->assertTrue( $args[ 'reject_unsafe_urls' ] );
 	}
 
-	public function test_ping_sender_adds_import_id_when_supplied() :void {
-		$this->buildPingSender()->send( 'https://client.example.com', 5, 'client-import-id' );
+	public function test_ping_sender_sends_neither_master_address_nor_import_id() :void {
+		$this->buildPingSender()->send( 'https://client.example.com' );
 
-		$this->assertStringContainsString( 'id=client-import-id', $this->httpRequest->lastGetRequestedUrl() );
+		\parse_str( (string)\parse_url( $this->httpRequest->lastGetRequestedUrl(), \PHP_URL_QUERY ), $query );
+		$this->assertArrayNotHasKey( 'master_url', $query );
+		$this->assertArrayNotHasKey( 'id', $query );
 	}
 
-	public function test_ping_sender_uses_canonical_client_and_master_urls() :void {
-		$this->wpGeneral->setHomeUrl( 'HTTPS://LOCAL.Example.COM:443/Master/' );
+	public function test_each_ping_has_its_own_address_so_a_page_cache_cannot_answer_it() :void {
+		$sender = $this->buildPingSender();
+		$sender->send( 'https://client.example.com' );
+		$first = $this->httpRequest->lastGetRequestedUrl();
+		$sender->send( 'https://client.example.com' );
 
+		$this->assertNotSame( $first, $this->httpRequest->lastGetRequestedUrl() );
+	}
+
+	public function test_ping_sender_uses_canonical_client_url() :void {
 		$this->buildPingSender()->send( 'HTTPS://CLIENT.Example.COM:443/Path/' );
 
-		$requestedUrl = \urldecode( $this->httpRequest->lastGetRequestedUrl() );
-		$this->assertStringContainsString( 'https://client.example.com/Path', $requestedUrl );
-		$this->assertStringContainsString( 'master_url=https://local.example.com/Master', $requestedUrl );
+		$this->assertStringContainsString(
+			'https://client.example.com/Path',
+			\urldecode( $this->httpRequest->lastGetRequestedUrl() )
+		);
 	}
 
 	#[DataProvider( 'providePingSenderOutcomes' )]
@@ -1057,12 +1017,11 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			$this->httpRequest->setGetResponse( '', 0, false, 'Requests are blocked to the URL: '.$requestedUrl.'.' );
 		} );
 
-		$result = $this->buildPingSender()->send( 'https://client.example.com', 5, 'client-import-id' );
+		$result = $this->buildPingSender()->send( 'https://client.example.com', 5 );
 
 		$this->assertFalse( $result[ 'success' ] );
 		$this->assertStringContainsString( 'https://client.example.com', $result[ 'error' ] );
-		$this->assertStringNotContainsString( 'client-import-id', $result[ 'error' ] );
-		$this->assertStringNotContainsString( 'master_url', $result[ 'error' ] );
+		$this->assertStringNotContainsString( PluginImportExport_UpdateNotified::SLUG, $result[ 'error' ] );
 	}
 
 	#[DataProvider( 'providePingSenderRejectedTargets' )]
@@ -1146,11 +1105,15 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			null,
 			(object)[
 				'cfg'  => (object)[
-					'rebuilt'    => false,
-					'properties' => [
+					'rebuilt'       => false,
+					'properties'    => [
 						'slug_parent' => 'icwp',
 						'slug_plugin' => 'wpsf',
 					],
+					// The only option the master's exports here carry.
+					'configuration' => ( new ConfigurationVO() )->applyFromArray( [
+						'options' => [ 'test_option' => [] ],
+					] ),
 				],
 				'opts' => $this->opts,
 				'db_con' => (object)[

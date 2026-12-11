@@ -66,7 +66,7 @@ export class LineChartRenderer {
 		this.outputEl.appendChild( this.canvas );
 
 		const datasets = ( chartData.series || [] ).map( ( series, index ) => {
-			const color = renderOptions.lineColor || CHART_PALETTE[ index % CHART_PALETTE.length ];
+			const color = renderOptions.lineColor || series.color || CHART_PALETTE[ index % CHART_PALETTE.length ];
 			return {
 				label: series.label,
 				data: series.data || [],

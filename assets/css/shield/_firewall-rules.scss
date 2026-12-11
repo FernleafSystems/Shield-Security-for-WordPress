@@ -1,0 +1,208 @@
+// Firewall Rules page, its drawers, and the Fix button on the activity log. Only what the plugin's own tool page,
+// stats strip, table and drawer styles don't already cover.
+
+.fwr-page {
+  // Its tables are as wide as the activity log's, not held to a tool page's width.
+  max-width: none;
+
+  .fwr-status {
+    padding: 12px 16px;
+  }
+
+  // The last 7 days, in one line along the foot of the status box.
+  .fwr-stats {
+    align-items: baseline;
+    border-top: 1px solid #eef0f1;
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px 22px;
+    padding-top: 10px;
+
+    &__heading {
+      color: #50575e;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      margin: 0;
+      text-transform: uppercase;
+    }
+
+    &__item {
+      color: #50575e;
+
+      strong {
+        color: #1d2327;
+        font-size: 16px;
+        margin-right: 2px;
+      }
+
+      &.is-zero strong {
+        color: #8c8f94;
+      }
+    }
+  }
+
+  // The tab list wraps on a narrow screen rather than running past its edge.
+  .shield-tabs .shield-tabs__list {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .shield-section-datatable table {
+
+    td.fwr-rule small,
+    td.page small,
+    td.fwr-who small {
+      color: #50575e;
+      display: block;
+    }
+
+    td.fwr-rule h6 {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      line-height: 1.35;
+    }
+
+    td.fwr-action {
+      width: 170px;
+
+      .form-select {
+        max-width: 150px;
+      }
+    }
+
+    td.fwr-hits {
+      width: 110px;
+
+      span[data-bs-toggle] {
+        border-bottom: 1px dotted #8c8f94;
+        cursor: help;
+      }
+    }
+
+    td.fwr-fix {
+      white-space: nowrap;
+      width: 1%;
+    }
+
+    td.page code {
+      font-size: 0.85rem;
+      padding: 0;
+    }
+  }
+
+  .fwr-note {
+    color: #50575e;
+    display: block;
+    margin-top: 4px;
+    white-space: nowrap;
+  }
+
+  table[data-fwr-table="blocked"] {
+    td.fwr-rule {
+      width: 27%;
+    }
+
+    td.page {
+      width: 33%;
+    }
+
+    td.fwr-who {
+      width: 20%;
+    }
+  }
+
+  @media (max-width: 782px) {
+    // Filters one under another; the table scrolls sideways in its own box rather than widening the page.
+    div.dtsp-panesContainer div.dtsp-searchPanes div.dtsp-searchPane {
+      flex-basis: 100%;
+      max-width: 100%;
+      min-width: 100%;
+    }
+
+    div.dt-container div.dt-search input {
+      width: 100%;
+    }
+
+    .shield-dt-nav {
+      flex-wrap: wrap;
+    }
+
+    td.fwr-rule {
+      min-width: 220px;
+    }
+
+    td.page {
+      min-width: 200px;
+    }
+  }
+}
+
+// The activity log's firewall rows: the Fix button sits under the message.
+.fwr-log-fix {
+  margin-top: 6px;
+}
+
+#AptoOffcanvas {
+
+  .fwr-chart {
+    height: 180px;
+    position: relative;
+  }
+
+  .fwr-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .fwr-path {
+    overflow-wrap: anywhere;
+  }
+
+  .fwr-fix-form fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  // The input in one column, its label and help in the next, so a long label wraps beside its radio and the help lines
+  // up under it, as the import and export choices do.
+  .fwr-fix-form .form-check {
+    column-gap: 0.5em;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-left: 0;
+
+    .form-check-input {
+      float: none;
+      grid-row: span 2;
+      margin: 0.25em 0 0;
+    }
+  }
+
+  .fwr-sep {
+    border-color: #dcdcde;
+    margin: 12px 0;
+    opacity: 1;
+  }
+
+  .fwr-apply {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+}
+
+// The help beacon floats over the bottom right of the window, where the fix drawer's Apply button ends up on a short
+// screen, and takes its clicks. It's hidden while either firewall drawer is open.
+body:has(#AptoOffcanvas.show.offcanvas_firewall_fix),
+body:has(#AptoOffcanvas.show.offcanvas_firewall_rule) {
+  #beacon-container {
+    display: none;
+  }
+}

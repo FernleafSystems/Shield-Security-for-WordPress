@@ -11,6 +11,10 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Plugin;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\{
+	CompiledStore,
+	RuleSetStore
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginDelete;
@@ -59,6 +63,7 @@ class PluginDeleteTest extends BaseUnitTest {
 			$this->deletedOptions[] = $key;
 			return true;
 		} );
+		Functions\when( 'is_multisite' )->justReturn( false );
 		Functions\when( 'delete_metadata' )->alias(
 			function ( string $type, int $objectID, string $key, $value, bool $deleteAll ) :bool {
 				if ( $type === 'user' && $objectID === 0 && $deleteAll ) {
@@ -161,6 +166,9 @@ class PluginDeleteTest extends BaseUnitTest {
 		$this->assertSame( 1, $siteQuery->deletions );
 		foreach ( [ 'importexport_client_observation', 'importexport_unassociated_rejection' ] as $observation ) {
 			$this->assertContains( $controller->prefix( $observation, '_' ), $this->deletedOptions );
+		}
+		foreach ( [ RuleSetStore::OPTION, CompiledStore::OPTION ] as $ruleSet ) {
+			$this->assertContains( $controller->prefix( $ruleSet ), $this->deletedOptions );
 		}
 		$this->assertSame(
 			[ $controller->prefix( 'meta' ), $controller->prefix( 'meta-version' ) ],

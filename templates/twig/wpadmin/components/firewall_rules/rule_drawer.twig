@@ -1,0 +1,90 @@
+{#
+	One firewall rule, laid out as the Actions Queue drawers are: a box per subject, each headed by an icon and a title.
+#}
+<div class="actions-queue-drawer">
+	{% if vars.rule is empty %}
+		<p>{{ strings.gone }}</p>
+	{% else %}
+		<div class="actions-queue-box">
+			<div class="actions-queue-row actions-queue-row--item">
+				<span class="actions-queue-row__icon"><i class="bi bi-bricks" aria-hidden="true"></i></span>
+				<div class="actions-queue-row__copy">
+					<span class="actions-queue-row__title">{{ vars.rule.name }}</span>
+					{# HTML, escaped where it's built, around the rule's ID. #}
+					<span class="actions-queue-row__desc">{{ vars.rule.desc|raw }}</span>
+				</div>
+			</div>
+		</div>
+
+		<div class="actions-queue-box">
+			<div class="actions-queue-box__head">
+				<i class="bi bi-graph-up" aria-hidden="true"></i>{{ strings.hits }}
+				<span class="actions-queue-pill">{{ vars.chart.total }}</span>
+			</div>
+			<div class="actions-queue-drawer__body">
+				{% if vars.chart.total > 0 %}
+					<div class="fwr-legend">
+						{% for series in vars.chart.data.series %}
+							<span class="shield-reports-trends-legend-item">
+								<span class="shield-reports-trends-legend-swatch" style="background-color:{{ series.color|e('html_attr') }}"></span>{{ series.label }}
+							</span>
+						{% endfor %}
+					</div>
+					<div class="fwr-chart" data-fwr-chart="{{ vars.chart.data|json_encode|e('html_attr') }}"></div>
+				{% else %}
+					<p>{{ strings.no_hits }}</p>
+				{% endif %}
+			</div>
+		</div>
+
+		<div class="actions-queue-box">
+			<div class="actions-queue-box__head">
+				<i class="bi bi-slash-circle" aria-hidden="true"></i>{{ strings.places }}
+				<span class="actions-queue-pill">{{ vars.places|length }}</span>
+			</div>
+			{% for place in vars.places %}
+				<div class="actions-queue-row actions-queue-row--item">
+					<span class="actions-queue-row__icon"><i class="bi bi-signpost-split" aria-hidden="true"></i></span>
+					<div class="actions-queue-row__copy">
+						<span class="actions-queue-row__title fwr-path">{{ place.place.label }} <code>{{ place.place.name }}</code></span>
+						<span class="actions-queue-row__desc">{{ place.desc }}</span>
+					</div>
+					<span class="actions-queue-row__links">
+						{% if place.badge is not empty %}
+							<span class="badge text-bg-success fwr-row-state">{{ place.badge }}</span>
+						{% else %}
+							<button type="button" class="actions-queue-row__button action" data-fwr-fix="{{ place.log_id }}">
+								<i class="bi bi-wrench-adjustable" aria-hidden="true"></i> {{ strings.fix }}
+							</button>
+						{% endif %}
+					</span>
+				</div>
+			{% else %}
+				<div class="actions-queue-drawer__body"><p>{{ strings.no_places }}</p></div>
+			{% endfor %}
+		</div>
+
+		<div class="actions-queue-box">
+			<div class="actions-queue-box__head">
+				<i class="bi bi-check2-circle" aria-hidden="true"></i>{{ strings.allows }}
+				<span class="actions-queue-pill">{{ vars.allows|length }}</span>
+			</div>
+			{% for allow in vars.allows %}
+				<div class="actions-queue-row actions-queue-row--item actions-queue-row--good">
+					<span class="actions-queue-row__icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
+					<div class="actions-queue-row__copy">
+						<span class="actions-queue-row__title fwr-path">{{ allow.place.label }} <code>{{ allow.place.name }}</code></span>
+						<span class="actions-queue-row__desc">{{ allow.desc }}</span>
+					</div>
+					<span class="actions-queue-row__links">
+						<button type="button" class="actions-queue-row__button action" data-fwr-remove="{{ allow.key|json_encode|e('html_attr') }}">
+							<i class="bi bi-trash3" aria-hidden="true"></i> {{ strings.remove }}
+						</button>
+					</span>
+				</div>
+			{% else %}
+				<div class="actions-queue-drawer__body"><p>{{ strings.no_allows }}</p></div>
+			{% endfor %}
+		</div>
+	{% endif %}
+</div>

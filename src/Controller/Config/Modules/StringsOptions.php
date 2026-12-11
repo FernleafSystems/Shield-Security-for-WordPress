@@ -106,6 +106,31 @@ class StringsOptions {
 				$summary = __( 'Also Test Cookie Values In Firewall Tests', 'wp-simple-firewall' );
 				$desc = [ __( 'The firewall tests GET and POST, but with this option checked it will also check COOKIE values.', 'wp-simple-firewall' ) ];
 				break;
+			case 'fw_rules_enabled':
+				$name = __( 'Firewall Rules', 'wp-simple-firewall' );
+				$summary = __( 'Check Requests Against The Firewall Rules', 'wp-simple-firewall' );
+				$desc = [
+					__( 'Checks the data sent in each request against the firewall rules, and blocks, logs or records an offense as each rule says.', 'wp-simple-firewall' ),
+					sprintf( '<a href="%s">%s</a>',
+						$con->plugin_urls->firewallRules(),
+						__( 'Manage firewall rules', 'wp-simple-firewall' )
+					),
+				];
+				break;
+			case 'fw_rules_reports':
+				$name = __( 'Firewall Rule Reports', 'wp-simple-firewall' );
+				$summary = __( 'Share Firewall Rule Hits With The Shield Team', 'wp-simple-firewall' );
+				$desc = [
+					__( 'Sends the Shield team a daily summary of the firewall rules that matched, how often, and the page and parameter names they matched on, so we can tune the rules for every site.', 'wp-simple-firewall' ),
+					__( 'Never the matched text, nor anything about your visitors.', 'wp-simple-firewall' ),
+					sprintf( '<a href="%s" target="_blank">%s</a>',
+						$con->plugin_urls->noncedPluginAction( PluginDumpTelemetry::class, null, [
+							'report' => PluginDumpTelemetry::REPORT_FIREWALL_RULES,
+						] ),
+						__( 'Click to see the exact data that would be sent.', 'wp-simple-firewall' )
+					),
+				];
+				break;
 			case 'block_dir_traversal':
 				$name = __( 'Directory Traversals', 'wp-simple-firewall' );
 				$summary = __( 'Block Directory Traversals', 'wp-simple-firewall' );

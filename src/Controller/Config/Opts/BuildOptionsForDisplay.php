@@ -51,9 +51,6 @@ class BuildOptionsForDisplay {
 	 * It has to handle the conversion of stored values to data to be displayed to the user.
 	 */
 	public function standard() :array {
-		// ensures firewall parameters are in correct format for display. This can be removed ~19.3+
-		self::con()->comps->opts_lookup->getFirewallParametersWhitelist();
-
 		$sections = \array_filter( \array_map(
 			function ( array $section ) {
 
@@ -298,10 +295,6 @@ class BuildOptionsForDisplay {
 						}
 					}
 				}
-				break;
-
-			case 'page_params_whitelist':
-				$option[ 'value' ] = \str_replace( ',', ', ', (string)$option[ 'value' ] );
 				break;
 
 			case 'importexport_secretkey':

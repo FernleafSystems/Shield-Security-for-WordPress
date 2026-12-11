@@ -3,6 +3,11 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin;
 
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\{
+	CompiledStore,
+	NetworkOption,
+	RuleSetStore
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
@@ -23,6 +28,9 @@ class PluginDelete {
 	private function deleteOptions() {
 
 		self::con()->comps->asset_coordinator->deleteState();
+		// The firewall rule sets kept beside the settings. The compiled set's files went with the temporary directory.
+		NetworkOption::delete( self::con()->prefix( RuleSetStore::OPTION ) );
+		NetworkOption::delete( self::con()->prefix( CompiledStore::OPTION ) );
 		self::con()->opts->delete();
 		// After the settings: on a reset, deleting them marks the site's status as changed.
 		self::con()->comps->site_query->deleteState();

@@ -34,6 +34,7 @@
     "fernleafsystems/wordpress-plugin-core": "^2.4",
     "fernleafsystems/worpdrive-client":      "^0.5",
     "fernleafsystems/zxcvbn-php":            "^1.1",
+    "kanopi/crs-engine":                     "^1.2",
     "monolog/monolog":                       "^2.11",
     "paragonie/constant_time_encoding":      "^3.0",
     "symfony/polyfill-iconv":                "^1.37",
@@ -180,7 +181,8 @@
         "phpdocumentor/reflection-common",
         "phpstan/phpdoc-parser",
         "webmozart/assert",
-        "dolondro/google-authenticator"
+        "dolondro/google-authenticator",
+        "kanopi/crs-engine"
       ],
       "update_call_sites":              [
         "src"

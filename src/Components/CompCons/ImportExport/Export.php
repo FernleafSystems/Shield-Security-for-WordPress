@@ -27,10 +27,6 @@ class Export {
 
 	private const VERIFY_OK = 'ok';
 	private const VERIFY_FAILED = 'failed';
-	private const VERIFY_COOLDOWN = 'cooldown';
-	private const EXPORT_COOLDOWN = 300;
-	private const IMPORT_ID_EXPORT_COOLDOWN = 60;
-	private const HANDSHAKE_COOLDOWN = 300;
 
 	/**
 	 * @param array{url?:string,id?:string,network?:string,secret?:string} $params the export request's data, already
@@ -71,36 +67,16 @@ class Export {
 		$networkOpt = empty( $url ) ? '' : ( $params[ 'network' ] ?? '' );
 		$verification = $this->verifyUrl( $repo, $url, $id, $params[ 'secret' ] ?? '' );
 
-		if ( \in_array( $verification[ 'status' ], [ self::VERIFY_FAILED, self::VERIFY_COOLDOWN ], true ) ) {
+		if ( $verification[ 'status' ] !== self::VERIFY_OK ) {
 			return;
 		}
 
 		$row = $verification[ 'row' ];
 		$operationRow = $row;
 		if ( $verification[ 'secret' ] && !$operationRow instanceof ImportExportSiteRecord ) {
-			$operationRow = $repo->findByUrl( $url );
+			$operationRow = $repo->findByUrlOrAlias( $url );
 		}
 		$diagnosticRow = $row;
-		if ( $row instanceof ImportExportSiteRecord && !$verification[ 'secret' ] ) {
-			$cooldown = $verification[ 'import_id_verified' ] ? self::IMPORT_ID_EXPORT_COOLDOWN : self::EXPORT_COOLDOWN;
-			if ( $repo->exportCooldownActive( $row, $cooldown ) ) {
-				$servedAt = (int)( \is_array( $row->meta ) ? ( $row->meta[ 'export_served_at' ] ?? 0 ) : 0 );
-				$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_EXPORT,
-					SyncObservation::RESULT_EXPORT_COOLDOWN,
-					SyncObservation::VERIFICATION_ESTABLISHED,
-					\array_filter( [
-						'error_category' => SyncObservation::ERROR_REMOTE_COOLDOWN,
-						'eligible_at'    => $servedAt > 0 ? $servedAt + $cooldown : null,
-					], static fn( $value ) :bool => $value !== null )
-				);
-				wp_send_json( [
-					'success' => false,
-					'code'    => 3,
-					'message' => __( 'Please wait a few minutes before trying that again.', 'wp-simple-firewall' ),
-					'data'    => $data,
-				], 403 );
-			}
-		}
 
 		try {
 			$code = 0;
@@ -128,10 +104,7 @@ class Export {
 
 			if ( $operationRow instanceof ImportExportSiteRecord ) {
 				$repo->recordExportSuccess( $operationRow, ImportExportSitesDB::EXPORT_RESULT_SUCCESS, $id );
-			}
-			$servedRow = $repo->findByUrl( $url, true );
-			if ( $servedRow instanceof ImportExportSiteRecord ) {
-				$repo->recordExportServed( $servedRow );
+				$repo->adoptUrl( $operationRow, $url );
 			}
 			if ( $diagnosticRow instanceof ImportExportSiteRecord ) {
 				$this->saveRowObservation( $repo, $diagnosticRow, SyncObservation::PHASE_EXPORT,
@@ -266,10 +239,12 @@ class Export {
 	}
 
 	/**
-	 * Secret-key export remains valid. Otherwise export trust comes from an active sync-site row.
-	 * Rows that already have an import ID must use it. No-ID rows keep legacy handshake fallback.
+	 * A secret key proves the request on its own. Otherwise the site must be one of the master's client sites and send
+	 * its import ID. A site that has connected before must send the ID stored then; a site that hasn't (new, re-added
+	 * or reset with Repair connection) proves itself by confirming, at the address it was added under, that it's
+	 * pulling right now with that ID, which is then stored.
 	 *
-	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool,import_id_verified:bool}
+	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool}
 	 */
 	private function verifyUrl( SiteRepository $repo, string $url, string $id, string $secret ) :array {
 		if ( empty( $url ) ) {
@@ -281,7 +256,7 @@ class Export {
 			return $this->verifyResult( self::VERIFY_OK, null, true );
 		}
 
-		$row = $repo->findByUrl( $url );
+		$row = $repo->findByUrlOrAlias( $url );
 		if ( !$row instanceof ImportExportSiteRecord ) {
 			$this->saveUnassociatedObservation( SyncObservation::RESULT_NO_AUTHORIZED_ROW );
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
@@ -294,14 +269,14 @@ class Export {
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
 		}
 
+		if ( $id === '' ) {
+			$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
+				SyncObservation::RESULT_MISSING_ID,
+				SyncObservation::VERIFICATION_FAILED
+			);
+			return $this->verifyResult( self::VERIFY_FAILED, $row );
+		}
 		if ( $row->import_id !== '' ) {
-			if ( $id === '' ) {
-				$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
-					SyncObservation::RESULT_MISSING_ID,
-					SyncObservation::VERIFICATION_FAILED
-				);
-				return $this->verifyResult( self::VERIFY_FAILED, $row );
-			}
 			if ( !\hash_equals( $row->import_id, $id ) ) {
 				$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
 					SyncObservation::RESULT_MISMATCHED_ID,
@@ -313,18 +288,9 @@ class Export {
 				SyncObservation::RESULT_VERIFICATION_PASSED,
 				SyncObservation::VERIFICATION_ESTABLISHED
 			);
-			return $this->verifyResult( self::VERIFY_OK, $row, false, true );
+			return $this->verifyResult( self::VERIFY_OK, $row );
 		}
 
-		if ( $repo->handshakeCooldownActive( $row, self::HANDSHAKE_COOLDOWN ) ) {
-			$attemptedAt = (int)( \is_array( $row->meta ) ? ( $row->meta[ 'handshake_attempt_at' ] ?? 0 ) : 0 );
-			$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
-				SyncObservation::RESULT_CALLBACK_COOLDOWN,
-				SyncObservation::VERIFICATION_FAILED,
-				$attemptedAt > 0 ? [ 'eligible_at' => $attemptedAt + self::HANDSHAKE_COOLDOWN ] : []
-			);
-			return $this->verifyResult( self::VERIFY_COOLDOWN, $row );
-		}
 		try {
 			$callbackUrl = ( new SyncSiteUrlValidator() )->validateTrustedSyncUrl( $row->url );
 		}
@@ -335,9 +301,8 @@ class Export {
 			);
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
 		}
-		$repo->recordHandshakeAttempt( $row );
 
-		$handshake = $this->handshake( $callbackUrl );
+		$handshake = $this->handshake( $callbackUrl, $id );
 		$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
 			$handshake[ 'result' ],
 			$handshake[ 'verified' ]
@@ -351,19 +316,13 @@ class Export {
 	}
 
 	/**
-	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool,import_id_verified:bool}
+	 * @return array{status:string,row:?ImportExportSiteRecord,secret:bool}
 	 */
-	private function verifyResult(
-		string $status,
-		?ImportExportSiteRecord $row = null,
-		bool $secret = false,
-		bool $importIDVerified = false
-	) :array {
+	private function verifyResult( string $status, ?ImportExportSiteRecord $row = null, bool $secret = false ) :array {
 		return [
-			'status'             => $status,
-			'row'                => $row,
-			'secret'             => $secret,
-			'import_id_verified' => $importIDVerified,
+			'status' => $status,
+			'row'    => $row,
+			'secret' => $secret,
 		];
 	}
 
@@ -384,8 +343,10 @@ class Export {
 	/**
 	 * @return array{verified:bool,result:string,fields:array}
 	 */
-	private function handshake( string $url ) :array {
-		$targetUrl = URL::Build( $url, ActionData::Build( PluginImportExport_HandshakeConfirm::class, false, [], true ) );
+	private function handshake( string $url, string $id ) :array {
+		$targetUrl = URL::Build( $url, ActionData::Build( PluginImportExport_HandshakeConfirm::class, false, [
+			'id_hash' => PluginImportExport_HandshakeConfirm::IdHash( $id ),
+		], true ) );
 		$request = static function () use ( $targetUrl ) :HttpOutcome {
 			$http = Services::HttpRequest();
 			$body = $http->getContent( $targetUrl, [ 'reject_unsafe_urls' => true ] );

@@ -108,6 +108,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 	use Brain\Monkey\Functions;
+	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\ConfigurationVO;
 	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\StartScansResult;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\ModCon;
@@ -220,7 +221,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			$this->assertMatchesRegularExpression( '/^[a-f0-9]{64}$/', $item[ 'pairing_token' ] );
 			$this->assertSame( 900, $item[ 'ttl_seconds' ] );
 			$this->assertNotEmpty( $item[ 'expires_at' ] );
-			$this->assertTrue( ( new PairingTokenStore() )->isValid( (string)$item[ 'pairing_token' ] ) );
+			$this->assertTrue( ( new PairingTokenStore() )->has( (string)$item[ 'pairing_token' ] ) );
 			$this->assertContains( 'success', \array_column( \WP_CLI::$events, 'type' ) );
 		}
 
@@ -533,10 +534,11 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			$opts = new WpCliImportOptions();
 			UnitTestControllerFactory::install( null, null, (object)[
 				'cfg'  => (object)[
-					'properties' => [
+					'properties'    => [
 						'slug_parent' => 'icwp',
 						'slug_plugin' => 'wpsf',
 					],
+					'configuration' => new ConfigurationVO(),
 				],
 				'opts' => $opts,
 				'comps' => (object)[

@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\ActionsQu
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\CentralFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\DashboardDefaultsFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\DashboardActivityFixtureBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\FirewallRulesFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\ImportExportFileFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\ImportExportNetworkFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\IpAnalysisActivityMetaFixtureBuilder;
@@ -50,6 +51,8 @@ class BrowserFixtureRegistry {
 				return self::runDashboardActivityFixture( $action );
 			case 'dashboard-defaults':
 				return self::runDashboardDefaultsFixture( $action );
+			case 'firewall-rules':
+				return self::runFirewallRulesFixture( $action );
 			case 'import-export-file':
 				return self::runImportExportFileFixture( $action );
 			case 'import-export-network':
@@ -107,6 +110,7 @@ class BrowserFixtureRegistry {
 		( new CentralFixtureBuilder() )->run( 'cleanup' );
 		self::runDashboardActivityFixture( 'cleanup' );
 		self::runDashboardDefaultsFixture( 'cleanup' );
+		self::runFirewallRulesFixture( 'cleanup' );
 		self::runImportExportFileFixture( 'cleanup' );
 		self::runImportExportNetworkFixture( 'cleanup' );
 		self::runIpAnalysisActivityMetaFixture( 'cleanup' );
@@ -300,6 +304,38 @@ class BrowserFixtureRegistry {
 
 			case 'inspect':
 				return $builder->inspect();
+
+			case 'seed':
+				if ( $state !== [] ) {
+					$builder->cleanup( $state );
+					\delete_option( $optionKey );
+				}
+
+				$result = $builder->seed();
+				\update_option( $optionKey, $result[ 'state' ], false );
+				return $result[ 'contract' ];
+
+			default:
+				throw new \RuntimeException( 'Unknown browser fixture action: '.$action );
+		}
+	}
+
+	private static function runFirewallRulesFixture( string $action ) :array {
+		$builder = new FirewallRulesFixtureBuilder();
+		$optionKey = self::fixtureOptionKey( 'firewall-rules' );
+		$state = \get_option( $optionKey, [] );
+		$state = \is_array( $state ) ? $state : [];
+
+		switch ( $action ) {
+			case 'cleanup':
+				if ( $state !== [] ) {
+					$builder->cleanup( $state );
+				}
+				\delete_option( $optionKey );
+				return [ 'cleaned' => true ];
+
+			case 'inspect':
+				return $builder->inspect( $state );
 
 			case 'seed':
 				if ( $state !== [] ) {

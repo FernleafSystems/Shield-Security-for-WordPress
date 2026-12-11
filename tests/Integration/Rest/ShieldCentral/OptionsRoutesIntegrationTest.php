@@ -9,7 +9,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
 	CentralOptionsCatalog,
 	ConnectionStore
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
+	RuntimeTestState,
+	SignsCentralRequests
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
 /**
@@ -17,15 +20,17 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationT
  */
 class OptionsRoutesIntegrationTest extends ShieldIntegrationTestCase {
 
+	use SignsCentralRequests;
+
 	private string $siteUuid = '';
 
-	private array $connectionMaterial = [];
+	private string $sharedSecret = '';
 
 	public function set_up() {
 		parent::set_up();
 		\add_filter( 'shield/central/enabled', '__return_true' );
 		$this->siteUuid = \wp_generate_uuid4();
-		$this->connectionMaterial = ( new ConnectionStore() )->create( $this->siteUuid )[ 'connection_material' ];
+		$this->sharedSecret = ( new ConnectionStore() )->create( $this->siteUuid )[ 'connection_material' ][ 'shared_secret' ];
 	}
 
 	public function tear_down() {
@@ -35,7 +40,7 @@ class OptionsRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		parent::tear_down();
 	}
 
-	public function test_routes_need_central_enabled_and_valid_connection_material() :void {
+	public function test_routes_need_central_enabled_and_a_request_signed_for_the_site() :void {
 		$xFrame = self::con()->opts->optGet( 'x_frame' );
 		$routes = $this->resetRestServer()->get_routes();
 		$this->assertArrayHasKey( '/shield/v1/shield-central/options/get', $routes );
@@ -45,12 +50,9 @@ class OptionsRoutesIntegrationTest extends ShieldIntegrationTestCase {
 			'options/get' => [],
 			'options/set' => [ 'catalogue_hash' => ( new CentralOptionsCatalog() )->hash(), 'options' => [ 'x_frame' => 'on_deny' ] ],
 		] as $route => $body ) {
-			$response = $this->dispatch( $route, \array_merge( $body, [
-				'site_uuid'           => $this->siteUuid,
-				'connection_material' => [ 'shared_secret' => 'wrong' ],
-			] ) );
+			$response = $this->dispatch( $route, $this->auth( $body ), 'wrong' );
 			$this->assertFalse( $response[ 'success' ] );
-			$this->assertSame( 'invalid_connection_material', $response[ 'diagnostic_code' ] );
+			$this->assertSame( 'invalid_signature', $response[ 'diagnostic_code' ] );
 			$this->assertTrue( $response[ 'reconnect_required' ] );
 		}
 		$this->assertSame( $xFrame, self::con()->opts->optGet( 'x_frame' ) );
@@ -345,25 +347,21 @@ class OptionsRoutesIntegrationTest extends ShieldIntegrationTestCase {
 
 	private function auth( array $body = [] ) :array {
 		return \array_merge( [
-			'site_uuid'           => $this->siteUuid,
-			'auth_mode'           => 'hmac',
-			'connection_material' => $this->connectionMaterial,
+			'site_uuid' => $this->siteUuid,
+			'auth_mode' => 'hmac',
 		], $body );
 	}
 
-	private function dispatch( string $route, array $body ) :array {
-		$response = $this->dispatchRaw( $route, $body );
+	private function dispatch( string $route, array $body, ?string $sharedSecret = null ) :array {
+		$response = $this->dispatchRaw( $route, $body, $sharedSecret );
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
 		$this->assertSame( 0, $data[ 'error_code' ] );
 		return $data;
 	}
 
-	private function dispatchRaw( string $route, array $body ) :\WP_REST_Response {
-		$request = new \WP_REST_Request( 'POST', '/shield/v1/shield-central/'.$route );
-		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( (string)\wp_json_encode( $body ) );
-		return $this->resetRestServer()->dispatch( $request );
+	private function dispatchRaw( string $route, array $body, ?string $sharedSecret = null ) :\WP_REST_Response {
+		return $this->resetRestServer()->dispatch( $this->signedCentralRequest( $route, $body, $sharedSecret ?? $this->sharedSecret ) );
 	}
 
 	private function resetRestServer() :\WP_REST_Server {

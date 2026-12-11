@@ -184,6 +184,7 @@ class DbCon extends DynPropertiesClass {
 		( new TableIndices( $this->events->getTableSchema() ) )->applyFromSchema();
 		( new TableIndices( $this->ip_rules->getTableSchema() ) )->applyFromSchema();
 		( new TableIndices( $this->mfa->getTableSchema() ) )->applyFromSchema();
+		( new ApplyDeclaredTableIndices() )->all();
 	}
 
 	public function runHourlyCron() {

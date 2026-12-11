@@ -343,9 +343,17 @@
             "name",
             "term",
             "param",
+            "arg",
             "value",
             "scan",
-            "type"
+            "type",
+            "rule_id",
+            "action",
+            "visitor",
+            "path",
+            "others",
+            "captcha",
+            "standing"
         ],
         "level": "warning",
         "recent": true,
@@ -1135,5 +1143,59 @@
             "to"
         ],
         "level": "warning"
+    },
+    "firewall_offense": {
+        "audit_params": [
+            "name",
+            "term",
+            "param",
+            "arg",
+            "value",
+            "scan",
+            "type",
+            "rule_id",
+            "action",
+            "visitor",
+            "path",
+            "others",
+            "captcha",
+            "standing"
+        ],
+        "level": "warning",
+        "recent": true,
+        "offense": true
+    },
+    "firewall_hit": {
+        "audit_params": [
+            "name",
+            "term",
+            "param",
+            "arg",
+            "value",
+            "scan",
+            "type",
+            "rule_id",
+            "action",
+            "visitor",
+            "path",
+            "others",
+            "captcha",
+            "standing"
+        ],
+        "level": "info",
+        "offense": false
+    },
+    "firewall_rule_changed": {
+        "audit_params": [
+            "rule_id",
+            "change",
+            "path",
+            "param",
+            "action",
+            "false_positive"
+        ],
+        "level": "notice",
+        "stat": false,
+        "audit_multiple": true
     }
 }

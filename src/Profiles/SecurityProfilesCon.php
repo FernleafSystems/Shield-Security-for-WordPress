@@ -122,16 +122,13 @@ class SecurityProfilesCon {
 			'firewall'      => [
 				Levels::LIGHT  => [
 					'disable_file_editing' => 'Y',
-					'block_dir_traversal'  => 'Y',
+					'fw_rules_enabled'     => 'Y',
 				],
 				Levels::MEDIUM => [
 					'block_author_discovery' => 'Y',
 					'disable_xmlrpc'         => 'Y',
-					'block_sql_queries'      => 'Y',
 				],
 				Levels::STRONG => [
-					'block_php_code'            => 'Y',
-					'block_aggressive'          => 'Y',
 					'disable_anonymous_restapi' => 'Y',
 				],
 			],
@@ -293,28 +290,10 @@ class SecurityProfilesCon {
 						'title'    => __( 'Block the REST API for logged-out visitors', 'wp-simple-firewall' ),
 					],
 					[
-						'item_key' => 'block_dir_traversal',
-						'opt_key'  => 'block_dir_traversal',
+						'item_key' => 'fw_rules_enabled',
+						'opt_key'  => 'fw_rules_enabled',
 						'value'    => 'N',
-						'title'    => __( 'Block attempts to reach files outside your site', 'wp-simple-firewall' ),
-					],
-					[
-						'item_key' => 'block_sql_queries',
-						'opt_key'  => 'block_sql_queries',
-						'value'    => 'N',
-						'title'    => __( 'Block attempts to tamper with your database', 'wp-simple-firewall' ),
-					],
-					[
-						'item_key' => 'block_php_code',
-						'opt_key'  => 'block_php_code',
-						'value'    => 'N',
-						'title'    => __( 'Block attempts to run PHP code', 'wp-simple-firewall' ),
-					],
-					[
-						'item_key' => 'block_aggressive',
-						'opt_key'  => 'block_aggressive',
-						'value'    => 'N',
-						'title'    => __( 'Block more kinds of suspicious request (may block genuine ones)', 'wp-simple-firewall' ),
+						'title'    => __( 'Check requests against the firewall rules', 'wp-simple-firewall' ),
 					],
 				],
 			],

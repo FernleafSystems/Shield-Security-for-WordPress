@@ -14,6 +14,7 @@ import { DynamicActionButtons } from "../components/general/DynamicActionButtons
 import { EmailDeliveryVerifiedDialog } from "../components/general/EmailDeliveryVerifiedDialog";
 import { EmailDeliveryVerifyDialog } from "../components/general/EmailDeliveryVerifyDialog";
 import { FileLocker } from "../components/scans/FileLocker";
+import { FirewallRules } from "../components/firewall/FirewallRules";
 import { HelpscoutBeacon } from "../components/general/HelpscoutBeacon";
 import { IpSourceAutoDetect } from "../components/ips/IpSourceAutoDetect";
 import { IpRules } from "../components/ips/IpRules";
@@ -48,6 +49,7 @@ import { ConfigureZoneTools } from "../components/mode/ConfigureZoneTools";
 import { ActionsQueueSections } from "../components/mode/ActionsQueueSections";
 import { SecurityAdmin } from "../components/general/SecurityAdmin";
 import { ShieldServicesPlugin } from "../services/ShieldServicesPlugin";
+import { ShieldTableFirewallRules } from "../components/tables/ShieldTableFirewallRules";
 import { ShieldTableImportExportSites } from "../components/tables/ShieldTableImportExportSites";
 import { ShieldTableReports } from "../components/tables/ShieldTableReports";
 import { ShieldTableSecurityRules } from "../components/tables/ShieldTableSecurityRules";
@@ -96,6 +98,7 @@ export class AppMain extends AppBase {
 		this.components.email_delivery_verified = ( 'email_delivery_verified' in comps ) ? new EmailDeliveryVerifiedDialog( comps.email_delivery_verified ) : null;
 		this.components.email_delivery_verify = ( 'email_delivery_verify' in comps ) ? new EmailDeliveryVerifyDialog( comps.email_delivery_verify ) : null;
 		this.components.file_locker = ( 'file_locker' in comps ) ? new FileLocker( comps.file_locker ) : null;
+		this.components.firewall_rules = ( 'firewall_rules' in comps ) ? new FirewallRules( comps.firewall_rules ) : null;
 		this.components.helpscout = ( 'helpscout' in comps ) ? new HelpscoutBeacon( comps.helpscout ) : null;
 		this.components.ip_analyse = ( 'ip_analyse' in comps ) ? new IpAnalyse( comps.ip_analyse ) : null;
 		this.components.ip_detect = ( 'ip_detect' in comps ) ? new IpSourceAutoDetect( comps.ip_detect ) : null;
@@ -135,6 +138,7 @@ export class AppMain extends AppBase {
 		this.components.testrest = ( 'testrest' in comps ) ? new TestRest( comps.testrest ) : null;
 		this.components.traffic = ( 'traffic' in comps ) ? new TrafficLiveLogs( comps.traffic ) : null;
 
+		this.components.tables_firewall_rules = ( 'firewall_rules' in comps.tables ) ? new ShieldTableFirewallRules( comps.tables.firewall_rules ) : null;
 		this.components.tables_import_export_sites = ( 'import_export_sites' in comps.tables ) ? new ShieldTableImportExportSites( comps.tables.import_export_sites ) : null;
 		this.components.tables_reports = ( 'reports' in comps.tables ) ? new ShieldTableReports( comps.tables.reports ) : null;
 		this.components.tables_security_rules = ( 'security_rules' in comps.tables ) ? new ShieldTableSecurityRules( comps.tables.security_rules ) : null;

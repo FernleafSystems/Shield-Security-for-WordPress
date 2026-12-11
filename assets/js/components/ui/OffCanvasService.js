@@ -16,6 +16,15 @@ export class OffCanvasService extends BaseComponent {
 	 * Which render is the current one: a response for any other arrived too late, as the drawer has moved on.
 	 */
 	static renderToken = 0;
+	/**
+	 * How each drawer looked when another was opened from it, by its place in canvasTracker, to show beneath that one.
+	 * @type {Array<{html:string, width:number, scrollTop:number}>}
+	 */
+	static beneath = [];
+	/**
+	 * How much of the drawer beneath shows, at most.
+	 */
+	static BENEATH_SHOWN = 120;
 	static HISTORY_MODE_PUSH = 'push';
 	static HISTORY_MODE_REPLACE = 'replace';
 
@@ -38,11 +47,28 @@ export class OffCanvasService extends BaseComponent {
 			UiContentActivator.activateCurrentSubtree( OffCanvasService.offCanvasEl );
 		} );
 
-		// Closing leaves the drawers altogether, however it's closed: Back is the way to the one this was opened from.
-		// It's settled as the drawer starts to close, so a drawer opened while it closes is the one that counts.
-		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', () => {
+		// The close button leaves the drawers altogether. Bootstrap hides the drawer from a capturing listener on the
+		// document, so this listens on the window, which captures first.
+		window.addEventListener( 'click', ( evt ) => {
+			if ( evt.target instanceof Element
+				 && OffCanvasService.offCanvasEl.contains( evt.target )
+				 && evt.target.closest( '[data-bs-dismiss="offcanvas"]' ) ) {
+				OffCanvasService.canvasTracker = [];
+			}
+		}, true );
+
+		// Clicking outside a drawer opened from another, or Escape, closes only that one, back to the one beneath.
+		// Otherwise closing leaves the drawers altogether. It's settled as the drawer starts to close, so a drawer
+		// opened while it closes is the one that counts.
+		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', ( evt ) => {
+			if ( OffCanvasService.HasPrevious() ) {
+				evt.preventDefault();
+				OffCanvasService.Back().finally();
+				return;
+			}
 			OffCanvasService.canvasTracker = [];
 			OffCanvasService.renderToken++;
+			OffCanvasService.drawBeneath( false );
 		} );
 
 		OffCanvasService.offCanvasEl.addEventListener( 'hidden.bs.offcanvas', () => {
@@ -139,9 +165,13 @@ export class OffCanvasService extends BaseComponent {
 	 * @param {''|'forward'|'back'} transition which way the drawer moves, when it moves from one to another
 	 */
 	static renderRequest( request, transition = '' ) {
+		if ( transition === 'forward' ) {
+			OffCanvasService.beneath[ OffCanvasService.canvasTracker.length - 2 ] = OffCanvasService.snapshot();
+		}
 		UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
 		BootstrapTooltips.DisposeTooltipsWithin( OffCanvasService.offCanvasEl );
 		OffCanvasService.offCanvasEl.replaceChildren( OffCanvasService.buildLoadingContent() );
+		OffCanvasService.drawBeneath( transition === 'forward' );
 		OffCanvasService.offCanvasEl.classList.forEach( ( cls ) => {
 			if ( cls.startsWith( 'offcanvas_' ) ) {
 				OffCanvasService.offCanvasEl.classList.remove( cls );
@@ -161,6 +191,7 @@ export class OffCanvasService extends BaseComponent {
 				UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
 				BootstrapTooltips.DisposeTooltipsWithin( OffCanvasService.offCanvasEl );
 				OffCanvasService.offCanvasEl.innerHTML = resp.data.html;
+				OffCanvasService.drawBeneath( false );
 				if ( !OffCanvasService.validateOffcanvasAccessibility() ) {
 					return OffCanvasService.handleRenderFailure(
 						'The requested panel could not be displayed.'
@@ -170,11 +201,11 @@ export class OffCanvasService extends BaseComponent {
 					OffCanvasService.addBackButton();
 				}
 				if ( transition !== '' ) {
-					OffCanvasService.offCanvasEl.querySelector( '.offcanvas-body' )
+					OffCanvasService.offCanvasEl.querySelector( ':scope > .offcanvas-body' )
 						?.classList.add( transition === 'back' ? 'offcanvas-body--back' : 'offcanvas-body--forward' );
 					// Keyboard focus moves with the drawer: to the way back, or on returning, to the drawer itself.
 					focusElement( transition === 'forward'
-						? OffCanvasService.offCanvasEl.querySelector( '.offcanvas-back' )
+						? OffCanvasService.offCanvasEl.querySelector( ':scope > .offcanvas-header .offcanvas-back' )
 						: OffCanvasService.offCanvasEl );
 				}
 				if ( OffCanvasService.offCanvasEl.classList.contains( 'show' ) ) {
@@ -198,10 +229,91 @@ export class OffCanvasService extends BaseComponent {
 	}
 
 	/**
+	 * The drawer as it looks now, kept to show beneath the one opened from it. It's a picture of the drawer, not the
+	 * drawer: without IDs or data attributes, no script acts on it, and a chart is kept as an image, as a canvas copies
+	 * blank. A canvas drawn with another site's image can't be read, so it stays blank.
+	 */
+	static snapshot() {
+		const el = OffCanvasService.offCanvasEl;
+		const copy = document.createElement( 'div' );
+		el.querySelectorAll( ':scope > :not(.offcanvas-beneath)' ).forEach( ( node ) => copy.appendChild( node.cloneNode( true ) ) );
+		const charts = el.querySelectorAll( ':scope > :not(.offcanvas-beneath) canvas' );
+		copy.querySelectorAll( 'canvas' ).forEach( ( canvas, i ) => {
+			const img = document.createElement( 'img' );
+			img.alt = '';
+			try {
+				img.src = charts[ i ].toDataURL();
+			}
+			catch ( e ) {
+			}
+			img.style.width = `${charts[ i ].offsetWidth}px`;
+			img.style.height = `${charts[ i ].offsetHeight}px`;
+			canvas.replaceWith( img );
+		} );
+		copy.querySelectorAll( '*' ).forEach( ( node ) => {
+			Array.from( node.attributes )
+				 .filter( ( attr ) => attr.name === 'id' || attr.name.startsWith( 'data-' ) )
+				 .forEach( ( attr ) => node.removeAttribute( attr.name ) );
+		} );
+		// Out of the tab order too: Bootstrap's focus trap looks past inert for the drawer's first and last controls.
+		copy.querySelectorAll( 'a, button, input, textarea, select, details, [tabindex], [contenteditable]' )
+			.forEach( ( node ) => node.setAttribute( 'tabindex', '-1' ) );
+		return {
+			html: copy.innerHTML,
+			width: el.offsetWidth,
+			scrollTop: el.querySelector( ':scope > .offcanvas-body' )?.scrollTop || 0,
+		};
+	}
+
+	/**
+	 * A drawer opened from another lies on top of it: the one beneath shows to its left, as it was, darkened, and
+	 * clicking it goes back to it. Without room beside the drawer, as on a phone, only the way back shows.
+	 * The picture sits in .offcanvas-beneath, inside the drawer, for the drawer's styles: the drawer's own header and
+	 * body are its direct children, so look for them there.
+	 * @param {boolean} slideIn whether the drawer beneath has just been left, so moves out from under the new one
+	 */
+	static drawBeneath( slideIn ) {
+		const el = OffCanvasService.offCanvasEl;
+		const depth = OffCanvasService.canvasTracker.length;
+		OffCanvasService.beneath.length = Math.min( OffCanvasService.beneath.length, Math.max( 0, depth - 1 ) );
+		el.querySelector( ':scope > .offcanvas-beneath' )?.remove();
+
+		const shot = depth > 1 ? OffCanvasService.beneath[ depth - 2 ] : undefined;
+		const shown = Math.min( OffCanvasService.BENEATH_SHOWN, Math.floor( el.getBoundingClientRect().left ) );
+		if ( shot === undefined || shown < 24 ) {
+			return;
+		}
+
+		const layer = document.createElement( 'div' );
+		layer.className = 'offcanvas-beneath';
+		layer.setAttribute( 'aria-hidden', 'true' );
+		layer.style.width = `${shown}px`;
+		const drawer = document.createElement( 'div' );
+		drawer.className = 'offcanvas-beneath__drawer';
+		drawer.inert = true;
+		drawer.style.width = `${shot.width}px`;
+		drawer.innerHTML = shot.html;
+		layer.appendChild( drawer );
+		layer.addEventListener( 'click', () => OffCanvasService.Back().finally() );
+		if ( slideIn ) {
+			layer.classList.add( 'is-entering' );
+		}
+		el.appendChild( layer );
+
+		const body = drawer.querySelector( ':scope > .offcanvas-body' );
+		if ( body ) {
+			body.scrollTop = shot.scrollTop;
+		}
+		if ( slideIn ) {
+			requestAnimationFrame( () => requestAnimationFrame( () => layer.classList.remove( 'is-entering' ) ) );
+		}
+	}
+
+	/**
 	 * A drawer opened from another starts its header with a way back, styled as its close button is.
 	 */
 	static addBackButton() {
-		const header = OffCanvasService.offCanvasEl.querySelector( '.offcanvas-header' );
+		const header = OffCanvasService.offCanvasEl.querySelector( ':scope > .offcanvas-header' );
 		if ( header instanceof HTMLElement && header.querySelector( '.offcanvas-back' ) === null ) {
 			const label = OffCanvasService.localizedString( 'back', 'Back' );
 			const back = document.createElement( 'button' );
@@ -319,7 +431,11 @@ export class OffCanvasService extends BaseComponent {
 		return fragment;
 	}
 
+	/**
+	 * Closes every drawer, however many were opened one from another.
+	 */
 	static CloseCanvas() {
+		OffCanvasService.canvasTracker = [];
 		OffCanvasService.bsCanvas.hide();
 	};
 }

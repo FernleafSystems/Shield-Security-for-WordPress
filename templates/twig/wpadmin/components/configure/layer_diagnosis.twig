@@ -48,7 +48,7 @@
 			</div>
 			<div class="configure-zone-tools">
 				{% for link in diagnosis.goal_links %}
-					<a class="configure-zone-tools__link" href="{{ link.href }}" data-confirm-message="{{ link.confirm|e('html_attr') }}">
+					<a class="configure-zone-tools__link" href="{{ link.href }}"{% if link.confirm is not empty %} data-confirm-message="{{ link.confirm|e('html_attr') }}"{% endif %}>
 						<i class="{{ link.icon_class }}" aria-hidden="true"></i>{{ link.label }}
 					</a>
 				{% endfor %}

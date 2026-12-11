@@ -201,6 +201,7 @@ class Capabilities {
 			'crowdsec_level_2',
 			'crowdsec_level_3',
 			'custom_security_rules',
+			'firewall_rules_pro',
 			'run_addons',
 			'http_headers_csp',
 			'import_export_level_1',

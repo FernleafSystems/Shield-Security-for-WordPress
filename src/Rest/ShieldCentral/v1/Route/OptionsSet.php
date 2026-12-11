@@ -10,15 +10,10 @@ class OptionsSet extends BaseShieldCentral {
 
 	protected function getRouteArgsCustom() :array {
 		return [
-			'site_uuid'           => $this->stringArg( 'ShieldCentral site UUID.' ),
-			'auth_mode'           => $this->stringArg( 'ShieldCentral auth mode.', false ),
-			'connection_material' => [
-				'description' => 'ShieldCentral connection material.',
-				'type'        => 'object',
-				'required'    => true,
-			],
-			'catalogue_hash'      => $this->stringArg( 'The catalogue hash the options were prepared for.' ),
-			'options'             => [
+			'site_uuid'      => $this->stringArg( 'ShieldCentral site UUID.' ),
+			'auth_mode'      => $this->stringArg( 'ShieldCentral auth mode.', false ),
+			'catalogue_hash' => $this->stringArg( 'The catalogue hash the options were prepared for.' ),
+			'options'        => [
 				'description' => 'The option values to set, keyed by option key.',
 				'type'        => 'object',
 				'required'    => true,

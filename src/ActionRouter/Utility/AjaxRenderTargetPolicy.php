@@ -17,6 +17,8 @@ class AjaxRenderTargetPolicy {
 		Actions\Render\Components\OffCanvas\IpAnalysis::class,
 		Actions\Render\Components\OffCanvas\CloakedPluginDetails::class,
 		Actions\Render\Components\OffCanvas\MaintenanceItemDetails::class,
+		Actions\Render\Components\OffCanvas\FirewallRuleDetails::class,
+		Actions\Render\Components\OffCanvas\FirewallFixDetails::class,
 		Actions\Render\Components\OffCanvas\AdminTwoFactorDetails::class,
 		Actions\Render\Components\OffCanvas\ConfigurationIssuesDetails::class,
 		Actions\Render\Components\OffCanvas\ConfigurationIssueTopic::class,

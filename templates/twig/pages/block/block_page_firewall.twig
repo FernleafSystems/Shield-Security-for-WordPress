@@ -1,0 +1,13 @@
+{% extends '/pages/block/block_page_standard.twig' %}
+
+{# Someone who manages Shield can go straight to the rule that blocked them. #}
+{% block body_header %}
+	{{ parent() }}
+	{% if hrefs.review_rule is not empty %}
+		<div class="row">
+			<div class="col-lg-6 col-md-9 mx-auto">
+				<p class="mt-4 mb-0"><a class="btn btn-outline-dark" href="{{ hrefs.review_rule }}">{{ strings.review_rule }}</a></p>
+			</div>
+		</div>
+	{% endif %}
+{% endblock %}

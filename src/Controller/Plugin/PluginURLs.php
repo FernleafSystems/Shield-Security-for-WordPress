@@ -371,6 +371,15 @@ class PluginURLs {
 	}
 
 	/**
+	 * The Firewall Rules page, on one of its tabs, or with one rule's drawer open (`fw_rule`).
+	 * @param array<string,string|int> $query
+	 */
+	public function firewallRules( array $query = [] ) :string {
+		$url = $this->adminTopNav( PluginNavs::NAV_RULES, PluginNavs::SUBNAV_RULES_FIREWALL );
+		return empty( $query ) ? $url : URL::Build( $url, $query );
+	}
+
+	/**
 	 * @param array<string,mixed> $query the rest of the old URL's query, for links that name a component
 	 */
 	public function legacyAdminRouteRedirect( string $nav, string $subNav, array $query = [] ) :?string {

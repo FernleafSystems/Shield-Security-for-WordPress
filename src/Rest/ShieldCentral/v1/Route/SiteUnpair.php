@@ -10,12 +10,7 @@ class SiteUnpair extends BaseShieldCentral {
 
 	protected function getRouteArgsCustom() :array {
 		return [
-			'site_uuid'           => $this->stringArg( 'ShieldCentral site UUID.' ),
-			'connection_material' => [
-				'description' => 'ShieldCentral connection material.',
-				'type'        => 'object',
-				'required'    => true,
-			],
+			'site_uuid' => $this->stringArg( 'ShieldCentral site UUID.' ),
 		];
 	}
 }

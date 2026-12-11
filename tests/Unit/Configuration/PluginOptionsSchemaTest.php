@@ -219,10 +219,7 @@ class PluginOptionsSchemaTest extends TestCase {
 
 	public static function providerCriticalSecurityOptions() :array {
 		return [
-			'firewall directory traversal' => [ 'block_dir_traversal', 'Directory traversal protection' ],
-			'firewall sql queries' => [ 'block_sql_queries', 'SQL injection protection' ],
-			'firewall field truncation' => [ 'block_field_truncation', 'Field truncation protection' ],
-			'firewall php code' => [ 'block_php_code', 'PHP code injection protection' ],
+			'firewall rules' => [ 'fw_rules_enabled', 'Firewall rules' ],
 			'login cooldown' => [ 'login_limit_interval', 'Login rate limiting' ],
 			'enable two factor' => [ 'enable_email_authentication', 'Two-factor authentication' ],
 		];
@@ -541,6 +538,7 @@ class PluginOptionsSchemaTest extends TestCase {
 			'sec_admin_users',
 			'api_namespace_exclusions',
 			'page_params_whitelist',
+			'fw_rule_allows',
 			'scan_path_exclusions',
 			'request_whitelist',
 			'importexport_masterurl',
@@ -634,12 +632,8 @@ class PluginOptionsSchemaTest extends TestCase {
 	}
 
 	public function testSecurityOptionsDefaultToEnabled() :void {
-		// Note: block_php_code is intentionally excluded - it defaults to 'N' because
-		// it can interfere with legitimate WordPress functionality (Plugin/Theme editors)
 		$securityOptions = [
-			'block_dir_traversal',
-			'block_sql_queries',
-			'block_field_truncation',
+			'fw_rules_enabled',
 		];
 
 		foreach ( $securityOptions as $optKey ) {

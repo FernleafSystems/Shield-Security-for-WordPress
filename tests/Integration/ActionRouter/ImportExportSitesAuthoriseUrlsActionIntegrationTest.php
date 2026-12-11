@@ -340,8 +340,6 @@ class ImportExportSitesAuthoriseUrlsActionIntegrationTest extends ShieldIntegrat
 		$row = $repo->upsertActive( self::REACTIVATED, SitesDB::SOURCE_MANUAL, 'stale-import-id', true );
 		$this->assertInstanceOf( Record::class, $row );
 		$profileRef = $row->profile_ref;
-		$repo->recordExportServed( $row );
-		$repo->recordHandshakeAttempt( $row );
 		$this->assertTrue( $repo->startNotificationAttempt( $row, Services::Request()->ts() ) );
 		$this->assertSame( 1, $repo->recordPingFailure( $row, 503, 'stale ping failure' ) );
 		$repo->recordExportFailure( self::REACTIVATED, SitesDB::EXPORT_RESULT_VERIFY_FAILED, 'stale export failure' );
@@ -370,8 +368,6 @@ class ImportExportSitesAuthoriseUrlsActionIntegrationTest extends ShieldIntegrat
 		$this->assertSame( '', $row->last_export_result_code );
 		$this->assertSame( '', $row->last_export_error );
 		$this->assertSame( 0, $row->consecutive_failures );
-		$this->assertFalse( $repo->exportCooldownActive( $row, \DAY_IN_SECONDS ) );
-		$this->assertFalse( $repo->handshakeCooldownActive( $row, \DAY_IN_SECONDS ) );
 		$this->assertArrayHasKey( 'preserve_this', $row->meta );
 		$this->assertSame( 'preserved', $row->meta[ 'preserve_this' ] );
 		$this->assertSame( $profileRef, $row->profile_ref );

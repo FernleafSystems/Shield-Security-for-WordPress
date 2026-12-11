@@ -114,7 +114,7 @@ If ($WP_VERSION -match "^\d+\.\d+-(beta|RC)\d+") {
     $WP_TESTS_TAG = "branches/$WP_VERSION"
 } ElseIf ($WP_VERSION -match "\d+\.\d+\.\d+") {
     If ($WP_VERSION -match "\d+\.\d+\.0") {
-        $WP_TESTS_TAG = "tags/${WP_VERSION.Substring(0,$WP_VERSION.Length-2)}"
+        $WP_TESTS_TAG = "tags/$($WP_VERSION.Substring(0, $WP_VERSION.Length - 2))"
     } Else {
         $WP_TESTS_TAG = "tags/$WP_VERSION"
     }
@@ -124,6 +124,23 @@ If ($WP_VERSION -match "^\d+\.\d+-(beta|RC)\d+") {
     $LatestVersion = (Invoke-RestMethod -Uri "http://api.wordpress.org/core/version-check/1.7/").offers | Select-Object -First 1 | Select-Object -Expand version
     If (-Not $LatestVersion) { throw "Latest WordPress version could not be found" }
     $WP_TESTS_TAG = "tags/$LatestVersion"
+}
+
+# The cached install and test library are kept between runs, so a request for "latest" would otherwise stay on
+# whatever WordPress was latest when they were first installed. Where the request names one release, an install
+# of any other is replaced, test library and all.
+$versionFile = Join-Path $WP_CORE_DIR "wp-includes\version.php"
+If ($WP_TESTS_TAG -like 'tags/*' -and (Test-Path $versionFile)) {
+    $wanted = $WP_TESTS_TAG.Substring(5)
+    $installed = Get-WordPressVersion (Get-Content $versionFile -Raw)
+    If ($installed -ne $wanted) {
+        Write-Host "Replacing the cached WordPress $(If ($installed) { $installed } Else { '(unknown)' }) test install with WordPress $wanted."
+        foreach ($stale in @($WP_CORE_DIR, $WP_TESTS_DIR, $WP_CORE_ARCHIVE)) {
+            If (Test-Path $stale) {
+                Remove-Item -LiteralPath $stale -Recurse -Force
+            }
+        }
+    }
 }
 
 # Create directories if they don't exist or refresh stale installs. An install that can be checked against its
@@ -141,7 +158,8 @@ If (-Not (Test-Path $WP_CORE_DIR)) {
     
     # Download and extract WordPress
     If ($WP_VERSION -eq 'latest') {
-        $ArchiveName = 'latest'
+        # The release the test library comes from: "latest" itself can move on between the two downloads.
+        $ArchiveName = "wordpress-$LatestVersion"
     } Else {
         $ArchiveName = "wordpress-$WP_VERSION"
     }
@@ -169,7 +187,9 @@ $configSampleFile = "$WP_TESTS_DIR/wp-tests-config-sample.php"
 If (-Not (Test-Path $configFile)) {
     Download-File -Url "https://develop.svn.wordpress.org/$WP_TESTS_TAG/wp-tests-config-sample.php" -Output $configSampleFile
     Copy-Item $configSampleFile $configFile
-    (Get-Content $configFile) -replace "youremptytestdbnamehere", $DB_NAME | 
+    # The sample expects WordPress in a src folder beside it, as in a wordpress-develop checkout.
+    $corePathForPhp = ($WP_CORE_DIR -replace '\\', '/').TrimEnd('/')
+    (Get-Content $configFile).Replace("dirname( __FILE__ ) . '/src/'", "'$corePathForPhp/'") -replace "youremptytestdbnamehere", $DB_NAME |
         ForEach-Object {$_ -replace "yourusernamehere", $DB_USER } | 
         ForEach-Object {$_ -replace "yourpasswordhere", $DB_PASS } |
         ForEach-Object {$_ -replace "localhost", $DB_HOST} |

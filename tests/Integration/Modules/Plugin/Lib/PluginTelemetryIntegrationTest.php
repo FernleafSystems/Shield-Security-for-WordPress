@@ -19,6 +19,7 @@ class PluginTelemetryIntegrationTest extends ShieldIntegrationTestCase {
 			'api_namespace_exclusions',
 			'blockdown_cfg',
 			'admin_access_timeout',
+			'fw_rule_allows',
 		] );
 	}
 
@@ -52,6 +53,23 @@ class PluginTelemetryIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertArrayHasKey( 'admin_access_timeout', $options );
 		$this->assertSame( $timeout, (int)$options[ 'admin_access_timeout' ] );
+	}
+
+	/**
+	 * The firewall rules report to the AptoWeb API under their own consent rules, so none of their state, settings or
+	 * per-rule counters go to ShieldNET.
+	 */
+	public function test_firewall_rule_settings_and_counters_are_left_out_of_telemetry() :void {
+		$con = $this->requireController();
+		$con->opts->optSet( 'fw_rule_allows', [ [ 'rule' => 942100, 'path' => '/wp-login.php', 'param' => 'log' ] ] )->store();
+		$this->insertEvent( 'fwr:942100:block:anon', 3, \time() );
+
+		$data = ( new PluginTelemetry() )->collectTrackingData();
+
+		foreach ( [ 'fw_rule_allows', 'fw_rule_overrides', 'fw_rules_state' ] as $opt ) {
+			$this->assertArrayNotHasKey( $opt, $data[ 'options' ] ?? [] );
+		}
+		$this->assertArrayNotHasKey( 'fwr:942100:block:anon', $data[ 'events' ][ 'stats' ] ?? [] );
 	}
 
 	public function test_compaction_preserves_lifetime_event_totals() :void {

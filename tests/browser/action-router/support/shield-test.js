@@ -180,6 +180,19 @@ async function openShieldRoute( page, params = {} ) {
 	return url;
 }
 
+/**
+ * Records each page load from here on: a reload or a move to another page, never the address a page updates in place.
+ */
+function recordPageLoads( page ) {
+	const loads = [];
+	page.on( 'request', ( request ) => {
+		if ( request.isNavigationRequest() && request.frame() === page.mainFrame() ) {
+			loads.push( request.url() );
+		}
+	} );
+	return loads;
+}
+
 async function postFixtureRequest( requestContext, fixture, action, args = [] ) {
 	const response = await requestContext.post( '/wp-json/shield-browser-test/v1/fixture', {
 		data: {
@@ -198,27 +211,30 @@ async function postFixtureRequest( requestContext, fixture, action, args = [] ) 
 	return payload.data;
 }
 
-async function createFixtureApi( playwright, lane, authStatePath ) {
-	const request = await playwright.request.newContext( {
+/**
+ * Each fixture request gets a connection of its own. Reused, one can be closed by the site, idle, just as a
+ * request goes out on it, and the request fails with "socket hang up".
+ */
+function newFixtureRequestContext( playwright, lane, storageState ) {
+	return playwright.request.newContext( {
 		baseURL: lane.baseUrl,
-		storageState: authStatePath,
+		storageState,
 		extraHTTPHeaders: {
 			'X-Shield-Browser-Fixture-Token': lane.fixtureToken,
+			Connection: 'close',
 		},
 	} );
+}
+
+async function createFixtureApi( playwright, lane, authStatePath ) {
+	const request = await newFixtureRequestContext( playwright, lane, authStatePath );
 
 	async function runFixture( fixture, action, args = [] ) {
 		if ( fixture !== 'security-admin' ) {
 			return postFixtureRequest( request, fixture, action, args );
 		}
 
-		const securityAdminRequest = await playwright.request.newContext( {
-			baseURL: lane.baseUrl,
-			storageState: authStatePath,
-			extraHTTPHeaders: {
-				'X-Shield-Browser-Fixture-Token': lane.fixtureToken,
-			},
-		} );
+		const securityAdminRequest = await newFixtureRequestContext( playwright, lane, authStatePath );
 		try {
 			return await postFixtureRequest( securityAdminRequest, fixture, action, args );
 		}
@@ -410,6 +426,22 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 						await runFixture( 'plugin-disabled', 'cleanup' );
 					}
 				}
+			},
+			async withFirewallRulesFixture( runScenario ) {
+				let seeded = false;
+				try {
+					const contract = await runFixture( 'firewall-rules', 'seed' );
+					seeded = true;
+					return await runScenario( contract );
+				}
+				finally {
+					if ( seeded ) {
+						await runFixture( 'firewall-rules', 'cleanup' );
+					}
+				}
+			},
+			async inspectFirewallRulesFixture() {
+				return runFixture( 'firewall-rules', 'inspect' );
 			},
 			async withLiveTrafficToggleFixture( runScenario ) {
 				let seeded = false;
@@ -627,12 +659,7 @@ const test = base.test.extend( {
 	],
 	fixtureRequest: [
 		async ( { playwright, lane }, use ) => {
-			const request = await playwright.request.newContext( {
-				baseURL: lane.baseUrl,
-				extraHTTPHeaders: {
-					'X-Shield-Browser-Fixture-Token': lane.fixtureToken,
-				},
-			} );
+			const request = await newFixtureRequestContext( playwright, lane );
 			try {
 				await use( request );
 			}
@@ -670,6 +697,7 @@ module.exports = {
 	fillWordPressLoginForm,
 	expect: base.expect,
 	openShieldRoute,
+	recordPageLoads,
 	submitWordPressLogin,
 	test,
 	waitForShieldPage,

@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
@@ -123,8 +123,7 @@ test( 'a report email saved in Configure completes the setup guide step on the s
 		await guide.locator( '.shield-setup-guide__leave > [data-setup-guide-minimise="1"]' ).click();
 		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
 
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		const diagnosis = page.locator( '[data-configure-diagnosis="1"]' );
 		const trigger = diagnosis.locator( '[data-configure-row-key="reports"] [data-shield-expand-trigger="1"]' );
@@ -138,7 +137,7 @@ test( 'a report email saved in Configure completes the setup guide step on the s
 		// The guide is the same element, brought up to date, rather than a page reload. The step the save didn't
 		// touch is left as it was, level picked and all.
 		await expect( step ).toHaveClass( /is-done/, { timeout: 20_000 } );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 		await expect( guide.locator( `[data-protection-level="${levelKey}"]` ) ).toHaveAttribute( 'aria-pressed', 'true' );
 	} );
 } );

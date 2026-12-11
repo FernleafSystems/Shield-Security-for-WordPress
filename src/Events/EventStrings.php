@@ -693,6 +693,31 @@ class EventStrings {
 					__( "The offending request parameter was '{{param}}' with a value of '{{value}}'.", 'wp-simple-firewall' ),
 				],
 			],
+			'firewall_offense'             => [
+				'name'  => __( 'Firewall Offense', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'Request triggered firewall rule {{rule_id}}: {{name}}.', 'wp-simple-firewall' ),
+					__( "Rule pattern detected: '{{term}}'.", 'wp-simple-firewall' ),
+					__( "The offending request parameter was '{{param}}' with a value of '{{value}}'.", 'wp-simple-firewall' ),
+					__( 'An offense was recorded against the IP address and the request carried on.', 'wp-simple-firewall' ),
+				],
+			],
+			'firewall_hit'                 => [
+				'name'  => __( 'Firewall Rule Logged', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'Request triggered firewall rule {{rule_id}}: {{name}}.', 'wp-simple-firewall' ),
+					__( "Rule pattern detected: '{{term}}'.", 'wp-simple-firewall' ),
+					__( "The offending request parameter was '{{param}}' with a value of '{{value}}'.", 'wp-simple-firewall' ),
+					__( 'The request was logged and carried on.', 'wp-simple-firewall' ),
+				],
+			],
+			'firewall_rule_changed'        => [
+				'name'  => __( 'Firewall Rule Changed', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'Firewall rule {{rule_id}} was changed ({{change}}), from page {{path}} and parameter {{param}}.', 'wp-simple-firewall' ),
+					__( 'New action: {{action}}. Reported as a false positive: {{false_positive}}.', 'wp-simple-firewall' ),
+				],
+			],
 			'fw_email_success'             => [
 				'name'  => __( 'Firewall Block Email Success', 'wp-simple-firewall' ),
 				'audit' => [

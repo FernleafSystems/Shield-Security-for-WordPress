@@ -56,11 +56,39 @@ class WordPressPhpUnitCompatibilityPatcherTest extends TestCase {
 		$this->assertSame( $patched, (string)\file_get_contents( $path ) );
 	}
 
+	public function test_leaves_a_wordpress_test_base_that_reads_its_own_annotations_unchanged() :void {
+		$wpTestsDir = $this->createTrackedTempDir( 'shield-wp-phpunit-patch-native-' );
+		$path = Path::join( $wpTestsDir, 'includes', 'abstract-testcase.php' );
+		\mkdir( \dirname( $path ), 0777, true );
+		$native = <<<'PHP'
+<?php
+abstract class WP_UnitTestCase_Base {
+	public function expectDeprecated() {
+		$method_name = method_exists( $this, 'name' ) ? $this->name() : $this->getName( false );
+		$class       = new ReflectionClass( $this );
+	}
+}
+PHP;
+		\file_put_contents( $path, $native );
+
+		( new WordPressPhpUnitCompatibilityPatcher() )->patch( $wpTestsDir );
+
+		$this->assertSame( $native, (string)\file_get_contents( $path ) );
+	}
+
 	public function test_rejects_an_unrecognised_wordpress_test_base() :void {
 		$wpTestsDir = $this->createTrackedTempDir( 'shield-wp-phpunit-patch-invalid-' );
 		$path = Path::join( $wpTestsDir, 'includes', 'abstract-testcase.php' );
 		\mkdir( \dirname( $path ), 0777, true );
-		\file_put_contents( $path, "<?php\nclass WP_UnitTestCase_Base {}\n" );
+		\file_put_contents( $path, <<<'PHP'
+<?php
+abstract class WP_UnitTestCase_Base {
+	public function expectDeprecated() {
+		$annotations = \PHPUnit\Util\Test::parseTestMethodAnnotations( static::class, $this->getName() );
+	}
+}
+PHP
+		);
 
 		$this->expectException( \RuntimeException::class );
 		$this->expectExceptionMessage( 'Unsupported WordPress test base class' );

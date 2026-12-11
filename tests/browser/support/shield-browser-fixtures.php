@@ -285,6 +285,7 @@ function shield_browser_fixture_allowed_actions() :array {
 		'scan-progress' => [ 'render' ],
 		'dashboard-activity' => [ 'seed', 'cleanup' ],
 		'dashboard-defaults' => [ 'seed', 'cleanup', 'inspect', 'reset-defaults', 'prepare-actions-all-clear', 'prepare-maintenance-warning' ],
+		'firewall-rules' => [ 'seed', 'cleanup', 'inspect' ],
 		'import-export-file' => [ 'seed', 'cleanup' ],
 		'import-export-network' => [ 'seed', 'cleanup' ],
 		'ip-analysis-activity-meta' => [ 'seed', 'cleanup', 'inspect' ],
@@ -312,6 +313,7 @@ function shield_browser_fixture_require_helpers() :void {
 	foreach ( [
 		'tests/Helpers/RuntimeTestState.php',
 		'tests/Helpers/TestDataFactory.php',
+		'tests/Helpers/FirewallRulesFixture.php',
 		'tests/Helpers/BrowserFixtureRegistry.php',
 		'tests/Helpers/ActionRouter/PluginAdminRouteRuntime.php',
 		'tests/Helpers/ActionRouter/ActionsQueueRuntimeProbe.php',
@@ -320,6 +322,7 @@ function shield_browser_fixture_require_helpers() :void {
 		'tests/Helpers/ActionRouter/RawOptionStoreSnapshot.php',
 		'tests/Helpers/ActionRouter/DashboardActivityFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/DashboardDefaultsFixtureBuilder.php',
+		'tests/Helpers/ActionRouter/FirewallRulesFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/ImportExportFileFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/ImportExportNetworkFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/IpAnalysisActivityMetaFixtureBuilder.php',

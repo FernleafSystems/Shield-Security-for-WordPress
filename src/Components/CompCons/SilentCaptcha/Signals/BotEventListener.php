@@ -89,6 +89,7 @@ class BotEventListener {
 				'comment_markspam'        => 'markspam',
 				'comment_unmarkspam'      => 'unmarkspam',
 				'firewall_block'          => 'firewall',
+				'firewall_offense'        => 'firewall',
 				'ip_offense'              => 'offense',
 				'ip_blocked'              => 'blocked',
 				'ip_unblock'              => 'unblocked',

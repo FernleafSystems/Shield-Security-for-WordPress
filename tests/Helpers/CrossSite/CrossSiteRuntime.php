@@ -67,8 +67,6 @@ try {
 					return $this->state();
 				case 'apply-corpus':
 					return $this->applyCorpus();
-				case 'run-notify-hook':
-					return $this->runNotifyHook();
 				case 'queue-state':
 					return $this->queueState();
 				case 'advance-queue-event':
@@ -91,8 +89,6 @@ try {
 					return $this->b2PrepareMasterRow();
 				case 'b2-prepare-client':
 					return $this->b2PrepareClient();
-				case 'b2-prepare-retry-after-cooldown':
-					return $this->b2PrepareRetryAfterCooldown();
 				case 'b2-reset-callback-observer':
 					return $this->b2ResetCallbackObserver();
 				case 'b2-snapshot':
@@ -216,29 +212,12 @@ try {
 				throw new \RuntimeException( 'Generated corpus options did not change from baseline after storage: '.\implode( ', ', $unchanged ) );
 			}
 
-			$notifyHook = $this->notifyHook();
-			do_action( 'shield/after_form_submit_options_save', [
-				'all_opts_keys' => \implode( ',', $applied ),
-			] );
-
 			return [
 				'applied_keys' => $applied,
 				'local_state_exceptions' => self::LOCAL_STATE_EXCEPTIONS,
 				'runtime_invariant_keys' => self::RUNTIME_INVARIANT_KEYS,
 				'normalised_keys' => $normalised,
-				'notify_hook' => $notifyHook,
 				'export_count' => \count( $stored ),
-			];
-		}
-
-		/**
-		 * @return array<string,mixed>
-		 */
-		private function runNotifyHook() :array {
-			do_action( 'shield/after_form_submit_options_save' );
-			return [
-				'event' => 'shield/after_form_submit_options_save',
-				'notify_hook' => $this->notifyHook(),
 			];
 		}
 
@@ -475,7 +454,6 @@ try {
 				'import_scheduled' => \wp_next_scheduled( $this->importHook() ) !== false,
 				'notify_hook' => $this->notifyHook(),
 				'notify_scheduled' => \wp_next_scheduled( $this->notifyHook() ) !== false,
-				'notify_cooldown_active' => $this->notifyCooldownActive( $masterUrl ),
 				'queue_hook' => $this->queueHook(),
 				'queue_scheduled' => \wp_next_scheduled( $this->queueHook() ) !== false,
 				'master_url' => $masterUrl,
@@ -495,7 +473,7 @@ try {
 
 			$row = $rows[ 0 ];
 			$meta = \is_array( $row->meta ) ? $row->meta : [];
-			unset( $meta[ 'export_served_at' ], $meta[ 'handshake_attempt_at' ], $meta[ 'sync_observations' ] );
+			unset( $meta[ 'sync_observations' ] );
 
 			$dbh = RuntimeTestState::controller()->db_con->import_export_sites;
 			$dbh->getQueryUpdater()->updateById( $row->id, [
@@ -508,8 +486,7 @@ try {
 				'meta'                    => $dbh->getRecord()->arrayDataWrap( $meta ) ?? '',
 			] );
 			$snapshot = $this->b2Snapshot( 'master', $row->url );
-			if ( !empty( $snapshot[ 'row' ][ 'stored_import_id_present' ] )
-				 || (int)( $snapshot[ 'row' ][ 'handshake_attempt_at' ] ?? 0 ) !== 0 ) {
+			if ( !empty( $snapshot[ 'row' ][ 'stored_import_id_present' ] ) ) {
 				throw new \RuntimeException( 'Could not prepare the B2 master row.' );
 			}
 
@@ -527,33 +504,6 @@ try {
 				->store();
 
 			return $this->b2Snapshot( 'client', '' );
-		}
-
-		/**
-		 * @return array<string,mixed>
-		 */
-		private function b2PrepareRetryAfterCooldown() :array {
-			$prepared = $this->b2PrepareMasterRow();
-			$repo = new SiteRepository();
-			$row = $repo->findByUrl( (string)( $prepared[ 'row' ][ 'url' ] ?? '' ), true );
-			if ( !$row instanceof ImportExportSiteRecord ) {
-				throw new \RuntimeException( 'B2 retry preparation could not reload the client row.' );
-			}
-
-			$meta = \is_array( $row->meta ) ? $row->meta : [];
-			$meta[ 'handshake_attempt_at' ] = Services::Request()->ts() - 300;
-			$dbh = RuntimeTestState::controller()->db_con->import_export_sites;
-			$dbh->getQueryUpdater()->updateById( $row->id, [
-				'meta' => $dbh->getRecord()->arrayDataWrap( $meta ) ?? '',
-			] );
-
-			$snapshot = $this->b2Snapshot( 'master', $row->url );
-			if ( !empty( $snapshot[ 'row' ][ 'stored_import_id_present' ] )
-				 || !empty( $snapshot[ 'row' ][ 'callback_cooldown_active' ] )
-				 || (int)( $snapshot[ 'row' ][ 'callback_eligible_at' ] ?? 0 ) > (int)( $snapshot[ 'observed_at' ] ?? 0 ) ) {
-				throw new \RuntimeException( 'Could not prepare the B2 retry after callback cooldown.' );
-			}
-			return $snapshot;
 		}
 
 		/**
@@ -637,7 +587,6 @@ try {
 				}
 			}
 
-			$meta = $row instanceof ImportExportSiteRecord && \is_array( $row->meta ) ? $row->meta : [];
 			$snapshot[ 'expected_url' ] = $canonicalExpectedUrl;
 			$snapshot[ 'row' ] = $row instanceof ImportExportSiteRecord ? [
 				'associated'              => true,
@@ -647,12 +596,6 @@ try {
 				'source'                  => $row->source,
 				'trusted_target'          => $trustedTarget,
 				'stored_import_id_present' => \trim( $row->import_id ) !== '',
-				'handshake_attempt_at'    => (int)( $meta[ 'handshake_attempt_at' ] ?? 0 ),
-				'callback_eligible_at'    => (int)( $meta[ 'handshake_attempt_at' ] ?? 0 ) > 0
-					? (int)$meta[ 'handshake_attempt_at' ] + 300
-					: 0,
-				'callback_cooldown_active' => $repo->handshakeCooldownActive( $row, 300 ),
-				'export_served_at'        => (int)( $meta[ 'export_served_at' ] ?? 0 ),
 				'last_export_request_at'  => $row->last_export_request_at,
 				'last_export_success_at'  => $row->last_export_success_at,
 				'last_export_failure_at'  => $row->last_export_failure_at,
@@ -1081,8 +1024,6 @@ try {
 				case 'two_factor_auth_user_roles':
 				case 'auto_idle_roles':
 					return [ 'administrator', 'editor' ];
-				case 'page_params_whitelist':
-					return [ 'sample-page,param_one,param_two' ];
 				case 'scan_path_exclusions':
 					return [ 'wp-content/cache/cross-site/' ];
 				case 'request_whitelist':
@@ -1146,12 +1087,6 @@ try {
 					"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
 					'%whitelist_notify_urls%'
 				) );
-				foreach ( [ '_transient_', '_transient_timeout_' ] as $transientPrefix ) {
-					$wpdb->query( $wpdb->prepare(
-						"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
-						$wpdb->esc_like( $transientPrefix.$con->prefix( 'importexport_updatenotified_' ) ).'%'
-					) );
-				}
 			}
 			$con->opts
 				->optSet( 'importexport_whitelist', [] )
@@ -1188,16 +1123,6 @@ try {
 			$property = $reflection->getProperty( 'cron_hook_identifier' );
 			$property->setAccessible( true );
 			return (string)$property->getValue( $queue );
-		}
-
-		private function notifyCooldownActive( string $masterUrl ) :bool {
-			return \trim( $masterUrl ) !== ''
-				   && \get_transient( $this->notifyCooldownKey( $masterUrl ) ) !== false;
-		}
-
-		private function notifyCooldownKey( string $masterUrl ) :string {
-			return RuntimeTestState::controller()->prefix( 'importexport_updatenotified_' )
-				   .\hash( 'sha256', \strtolower( \trim( $masterUrl ) ) );
 		}
 
 		private function legacyQueue() :WhitelistNotifyQueue {

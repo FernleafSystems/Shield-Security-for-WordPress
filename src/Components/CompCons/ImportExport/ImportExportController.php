@@ -27,7 +27,6 @@ class ImportExportController {
 	public const SYNC_STATE_UNAVAILABLE = 'unavailable';
 	public const SYNC_STATE_DISABLED = 'disabled';
 	public const SYNC_STATE_ENABLED = 'enabled';
-	public const UPDATE_NOTIFY_COOLDOWN = 300;
 	private ?QueueProcessor $queueProcessor = null;
 	private ?QueueScheduler $queueScheduler = null;
 
@@ -133,7 +132,9 @@ class ImportExportController {
 	public function queueSitesForSync( array $ids ) :int {
 		$this->assertSyncEnabled();
 
-		$count = ( new SiteRepository() )->queueSiteIds( $ids );
+		$repo = new SiteRepository();
+		// A site still waiting to connect is invited again, and pinged, which connects a site already linked here.
+		$count = $repo->queueSiteIds( $ids ) + $repo->restartInvitationsByIds( $ids )[ 'queued_count' ];
 		if ( $count > 0 ) {
 			$this->scheduleQueueSoonIfSyncEnabled();
 		}
@@ -234,12 +235,12 @@ class ImportExportController {
 			throw new \RuntimeException( __( 'Please provide at least one valid URL.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX actions return it as JSON text, background callers swallow it.
 		}
 
-		$activeRowsBefore = $repo->findByUrls( $validUrls );
 		$authorisedUrls = [];
 		$alreadyAuthorisedUrls = [];
 		foreach ( $validUrls as $url ) {
-			if ( isset( $activeRowsBefore[ $url ] ) ) {
-				( new ProfileRepository() )->resolveProfileRefForSite( $activeRowsBefore[ $url ] );
+			$existing = $repo->findByUrlOrAlias( $url );
+			if ( $existing instanceof ImportExportSiteRecord ) {
+				( new ProfileRepository() )->resolveProfileRefForSite( $existing );
 				$alreadyAuthorisedUrls[] = $url;
 				continue;
 			}
@@ -307,27 +308,13 @@ class ImportExportController {
 	}
 
 	/**
-	 * We've been notified that there's an update to pull in from the master site, so we set a cron to do this.
+	 * The master has asked this site to pull its settings now. A ping can only make the site pull from its own master,
+	 * so nothing in it needs checking, and a ping that arrives while a pull is waiting to run joins it.
 	 */
-	public function runOptionsUpdateNotified( string $notifyingMasterUrl = '', string $notifyingImportId = '' ) :bool {
+	public function runOptionsUpdateNotified() :bool {
 		$con = self::con();
-		if ( !$this->isSyncAvailable() ) {
-			return false;
-		}
-		if ( !$con->opts->optIs( 'importexport_enable', 'Y' ) ) {
-			return false;
-		}
 		$masterUrl = $this->getImportExportMasterImportUrl();
-		if ( empty( $masterUrl ) ) {
-			return false;
-		}
-		if ( !$this->notifyingMasterMatchesConfiguredMaster( $notifyingMasterUrl, $masterUrl ) ) {
-			return false;
-		}
-		if ( !$this->notifyingImportIdAllowed( $notifyingImportId ) ) {
-			return false;
-		}
-		if ( $this->notifyCooldownActive( $masterUrl ) ) {
+		if ( !$this->isSyncEnabled() || empty( $masterUrl ) ) {
 			return false;
 		}
 
@@ -335,7 +322,6 @@ class ImportExportController {
 		$now = Services::Request()->ts();
 		$nextScheduled = wp_next_scheduled( $cronHook );
 		if ( $nextScheduled !== false && (int)$nextScheduled <= $now ) {
-			$this->setNotifyCooldown( $masterUrl );
 			$this->spawnCron( $now );
 			return true;
 		}
@@ -345,7 +331,6 @@ class ImportExportController {
 		if ( !wp_schedule_single_event( $now, $cronHook ) ) {
 			return false;
 		}
-		$this->setNotifyCooldown( $masterUrl );
 
 		$con->comps->events->fireEvent( 'import_notify_received', [
 			'audit_params' => [
@@ -378,41 +363,6 @@ class ImportExportController {
 			$this->queueProcessor = new QueueProcessor( fn() :bool => $this->isSyncEnabled() );
 		}
 		return $this->queueProcessor;
-	}
-
-	private function notifyingMasterMatchesConfiguredMaster( string $notifyingMasterUrl, string $configuredMasterUrl ) :bool {
-		$notifyingMasterUrl = \trim( $notifyingMasterUrl );
-		if ( $notifyingMasterUrl === '' ) {
-			return true;
-		}
-
-		$validator = new SyncSiteUrlValidator();
-		$notifyingMasterUrl = $validator->canonicalize( $notifyingMasterUrl );
-		$configuredMasterUrl = $validator->canonicalize( $configuredMasterUrl );
-		return $notifyingMasterUrl !== ''
-			   && $configuredMasterUrl !== ''
-			   && $notifyingMasterUrl === $configuredMasterUrl;
-	}
-
-	private function notifyingImportIdAllowed( string $notifyingImportId ) :bool {
-		$notifyingImportId = \trim( $notifyingImportId );
-		$localImportId = \trim( (string)self::con()->opts->optGet( 'import_id' ) );
-
-		return $localImportId === ''
-			   || $notifyingImportId === ''
-			   || \hash_equals( $localImportId, $notifyingImportId );
-	}
-
-	private function notifyCooldownActive( string $masterUrl ) :bool {
-		return \get_transient( $this->notifyCooldownKey( $masterUrl ) ) !== false;
-	}
-
-	private function setNotifyCooldown( string $masterUrl ) :void {
-		\set_transient( $this->notifyCooldownKey( $masterUrl ), 1, self::UPDATE_NOTIFY_COOLDOWN );
-	}
-
-	private function notifyCooldownKey( string $masterUrl ) :string {
-		return self::con()->prefix( 'importexport_updatenotified_' ).\hash( 'sha256', \strtolower( \trim( $masterUrl ) ) );
 	}
 
 	private function spawnCron( int $timestamp ) :void {

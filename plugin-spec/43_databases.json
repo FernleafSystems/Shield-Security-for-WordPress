@@ -23,7 +23,27 @@
                     "macro_type": "varchar",
                     "comment": "Event Slug"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "event_slug",
+                    "columns": [
+                        "event_slug"
+                    ]
+                },
+                {
+                    "key_name": "updated_at",
+                    "columns": [
+                        "updated_at"
+                    ]
+                },
+                {
+                    "key_name": "created_at",
+                    "columns": [
+                        "created_at"
+                    ]
+                }
+            ]
         },
         "activity_logs_meta": {
             "name": "Activity Log Meta Data",
@@ -49,7 +69,26 @@
                     "macro_type": "text",
                     "comment": "Meta Data"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "log_ref_meta_key",
+                    "columns": [
+                        "log_ref",
+                        "meta_key"
+                    ]
+                },
+                {
+                    "key_name": "meta_value_key",
+                    "columns": [
+                        "meta_value",
+                        "meta_key"
+                    ],
+                    "lengths": {
+                        "meta_value": 100
+                    }
+                }
+            ]
         },
         "activity_snapshots": {
             "name": "Site Snapshots",
@@ -898,7 +937,22 @@
                 "meta": {
                     "macro_type": "meta"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "uid_created_at",
+                    "columns": [
+                        "uid",
+                        "created_at"
+                    ]
+                },
+                {
+                    "key_name": "created_at",
+                    "columns": [
+                        "created_at"
+                    ]
+                }
+            ]
         },
         "scan_result_items": {
             "name": "Scan Result Items",

@@ -202,6 +202,10 @@ class Import {
 				$this->recordObservation( SyncObservation::RESULT_TRANSPORT_FAILURE, $canonicalMasterURL );
 				throw $e;
 			}
+			finally {
+				// The master asks this site to confirm the pull while it's in progress, and not after.
+				$optsCon->optSet( 'importexport_handshake_expires_at', 0 )->store();
+			}
 
 			if ( !$outcome->hasResponse() ) {
 				$this->recordObservation( SyncObservation::RESULT_TRANSPORT_FAILURE, $canonicalMasterURL, $outcome );
@@ -286,7 +290,12 @@ class Import {
 		$con = self::con();
 		$opts = $con->opts;
 
-		foreach ( \array_diff_key( $data[ 'options' ] ?? [], \array_flip( $con->comps->opts_lookup->getXferExcluded() ) ) as $optKey => $value ) {
+		// Only what an export can contain: internal state, such as the firewall's compiled file path, is never imported.
+		$importable = \array_diff_key(
+			\array_intersect_key( $data[ 'options' ] ?? [], $con->cfg->configuration->transferableOptions() ),
+			\array_flip( $con->comps->opts_lookup->getXferExcluded() )
+		);
+		foreach ( $importable as $optKey => $value ) {
 			$opts->optSet( $optKey, $value );
 		}
 

@@ -40,7 +40,12 @@ class PluginTelemetry {
 
 		/** @var EventsDB\Select $select */
 		$select = self::con()->db_con->events->getQuerySelector();
-		$data[ 'events' ][ 'stats' ] = $select->sumAllEvents();
+		// The firewall rules' per-rule counters share the stats table; they go to the AptoWeb API with the firewall reports.
+		$data[ 'events' ][ 'stats' ] = \array_filter(
+			$select->sumAllEvents(),
+			fn( $event ) => !\str_starts_with( (string)$event, 'fwr:' ),
+			\ARRAY_FILTER_USE_KEY
+		);
 
 		$data[ 'options' ] = $this->buildOptionsData();
 		\ksort( $data[ 'options' ] );

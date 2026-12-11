@@ -198,6 +198,7 @@ class NavMenuBuilderOperatorModesTest extends BaseUnitTest {
 
 		$this->assertSame(
 			[
+				PluginNavs::NAV_RULES.'-'.PluginNavs::SUBNAV_RULES_FIREWALL,
 				PluginNavs::NAV_RULES.'-'.PluginNavs::SUBNAV_RULES_MANAGE,
 				PluginNavs::NAV_RULES.'-'.PluginNavs::SUBNAV_RULES_BUILD,
 				PluginNavs::NAV_TOOLS.'-'.PluginNavs::SUBNAV_TOOLS_BLOCKDOWN,

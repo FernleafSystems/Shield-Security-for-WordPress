@@ -105,12 +105,26 @@ class Handler extends \FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Hand
 	}
 
 	/**
-	 * @param $events - array of events: key event slug, value created_at timestamp
+	 * Writes every event's count in one insert, so a request costs one query however many events it fired.
+	 *
+	 * @param array<string, int> $events event => count
 	 */
-	public function commitEvents( array $events ) {
+	public function commitEvents( array $events ) :bool {
+		$wpdb = Services::WpDb()->loadWpdb();
+		$ts = Services::Request()->ts();
+		$values = [];
 		foreach ( $events as $event => $count ) {
-			$this->commitEvent( $event, $count );
+			if ( (string)$event !== '' ) {
+				$values[] = $wpdb->prepare( '(%s,%d,%d)', (string)$event, \max( 1, (int)$count ), $ts );
+			}
 		}
+		if ( empty( $values ) ) {
+			return true;
+		}
+		$table = $this->getTableSchema()->table;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Shield's own events table (prefix plus a fixed name); each row of values was built with prepare().
+		return (bool)$wpdb->query( "INSERT INTO `{$table}` (`event`,`count`,`created_at`) VALUES ".\implode( ',', $values ) );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	}
 
 	public function commitEvent( string $evt, int $count = 1 ) :bool {

@@ -519,12 +519,8 @@
     },
     {
         "key": "page_params_whitelist",
-        "section": "section_firewall_blocking_options",
+        "section": "section_deprecated",
         "sensitive": true,
-        "zone_comp_slugs": [
-            "web_application_firewall",
-            "module_firewall"
-        ],
         "default": [],
         "type": "array",
         "link_info": "https://clk.shldscrty.com/2a",
@@ -532,41 +528,72 @@
         "beacon_id": 335,
         "name": "Whitelist Parameters",
         "summary": "Detail pages and parameters that are whitelisted (ignored by the firewall)",
-        "description": "This should be used with caution and you should only provide parameter names that you must have excluded"
+        "description": "This should be used with caution and you should only provide parameter names that you must have excluded",
+        "transferable": false
     },
     {
         "key": "block_dir_traversal",
-        "section": "section_firewall_blocking_options",
-        "zone_comp_slugs": [
-            "web_application_firewall",
-            "module_firewall"
-        ],
+        "section": "section_deprecated",
         "default": "Y",
         "type": "checkbox",
         "link_info": "",
         "link_blog": "",
         "name": "Directory Traversals",
         "summary": "Block Directory Traversals",
-        "description": "This will block directory traversal paths in in application parameters."
+        "description": "This will block directory traversal paths in in application parameters.",
+        "transferable": false
     },
     {
         "key": "block_sql_queries",
-        "section": "section_firewall_blocking_options",
-        "zone_comp_slugs": [
-            "web_application_firewall",
-            "module_firewall"
-        ],
+        "section": "section_deprecated",
         "default": "Y",
         "type": "checkbox",
         "link_info": "",
         "link_blog": "",
         "name": "SQL Queries",
         "summary": "Block SQL Queries",
-        "description": "This will block SQL in application parameters."
+        "description": "This will block SQL in application parameters.",
+        "transferable": false
     },
     {
         "key": "block_field_truncation",
-        "section": "section_firewall_blocking_options",
+        "section": "section_deprecated",
+        "default": "Y",
+        "type": "checkbox",
+        "link_info": "",
+        "link_blog": "",
+        "name": "Field Truncation",
+        "summary": "Block Field Truncation Attacks",
+        "description": "This will block field truncation attacks in application parameters",
+        "transferable": false
+    },
+    {
+        "key": "block_php_code",
+        "section": "section_deprecated",
+        "default": "N",
+        "type": "checkbox",
+        "link_info": "",
+        "link_blog": "",
+        "name": "PHP Code",
+        "summary": "Block PHP Code Includes",
+        "description": "This will block any data that appears to try and include PHP files. Will probably block saving within the Plugin/Theme file editors.",
+        "transferable": false
+    },
+    {
+        "key": "block_aggressive",
+        "section": "section_deprecated",
+        "default": "N",
+        "type": "checkbox",
+        "link_info": "",
+        "link_blog": "",
+        "name": "Aggressive Rules",
+        "summary": "Block More Kinds Of Suspicious Request",
+        "description": "Adds stricter rules that block more kinds of suspicious data sent to your site than the other firewall rules do. Warning - Being stricter, they can sometimes block genuine visitors.",
+        "transferable": false
+    },
+    {
+        "key": "fw_rules_enabled",
+        "section": "section_firewall_rules",
         "zone_comp_slugs": [
             "web_application_firewall",
             "module_firewall"
@@ -575,13 +602,13 @@
         "type": "checkbox",
         "link_info": "",
         "link_blog": "",
-        "name": "Field Truncation",
-        "summary": "Block Field Truncation Attacks",
-        "description": "This will block field truncation attacks in application parameters"
+        "name": "Firewall Rules",
+        "summary": "Check Requests Against The Firewall Rules",
+        "description": "Checks the data sent in each request against the firewall rules, and blocks, logs or records an offense as each rule says."
     },
     {
-        "key": "block_php_code",
-        "section": "section_firewall_blocking_options",
+        "key": "fw_rules_reports",
+        "section": "section_firewall_rules",
         "zone_comp_slugs": [
             "web_application_firewall",
             "module_firewall"
@@ -590,24 +617,33 @@
         "type": "checkbox",
         "link_info": "",
         "link_blog": "",
-        "name": "PHP Code",
-        "summary": "Block PHP Code Includes",
-        "description": "This will block any data that appears to try and include PHP files. Will probably block saving within the Plugin/Theme file editors."
+        "name": "Firewall Rule Reports",
+        "summary": "Share Firewall Rule Hits With The Shield Team",
+        "description": "Sends the Shield team a daily summary of the firewall rules that matched, how often, and the page and parameter names they matched on, so we can tune the rules for every site. Never the matched text, nor anything about your visitors."
     },
     {
-        "key": "block_aggressive",
-        "section": "section_firewall_blocking_options",
-        "zone_comp_slugs": [
-            "web_application_firewall",
-            "module_firewall"
-        ],
-        "default": "N",
-        "type": "checkbox",
-        "link_info": "",
-        "link_blog": "",
-        "name": "Aggressive Rules",
-        "summary": "Block More Kinds Of Suspicious Request",
-        "description": "Adds stricter rules that block more kinds of suspicious data sent to your site than the other firewall rules do. Warning - Being stricter, they can sometimes block genuine visitors."
+        "key": "fw_rule_overrides",
+        "section": "section_hidden",
+        "type": "array",
+        "default": [],
+        "transferable": true,
+        "tracking_exclude": true
+    },
+    {
+        "key": "fw_rule_allows",
+        "section": "section_hidden",
+        "sensitive": true,
+        "type": "array",
+        "default": [],
+        "transferable": true,
+        "tracking_exclude": true
+    },
+    {
+        "key": "fw_rules_state",
+        "section": "section_hidden",
+        "type": "array",
+        "default": [],
+        "tracking_exclude": true
     },
     {
         "key": "enable_core_file_integrity_scan",

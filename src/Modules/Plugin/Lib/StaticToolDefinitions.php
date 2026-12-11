@@ -85,6 +85,16 @@ class StaticToolDefinitions {
 				'show_in_search' => true,
 			],
 			[
+				'id'           => 'tool_firewall_rules',
+				'title'        => __( 'Firewall Rules', 'wp-simple-firewall' ),
+				'icon'         => 'bricks',
+				'nav'          => PluginNavs::NAV_RULES,
+				'subnav'       => PluginNavs::SUBNAV_RULES_FIREWALL,
+				'modes'        => [ PluginNavs::MODE_CONFIGURE ],
+				'search_tokens'=> 'firewall waf rules blocked requests allow false positive',
+				'show_in_search' => true,
+			],
+			[
 				'id'           => 'tool_rules_manage',
 				'title'        => __( 'Custom Rules Manager', 'wp-simple-firewall' ),
 				'icon'         => 'node-plus-fill',

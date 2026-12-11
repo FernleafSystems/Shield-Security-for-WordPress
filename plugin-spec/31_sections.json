@@ -58,10 +58,10 @@
     },
     {
         "primary": true,
-        "slug": "section_firewall_blocking_options",
+        "slug": "section_firewall_rules",
         "module": "firewall",
-        "title": "Request Firewall Options",
-        "title_short": "Request Firewall",
+        "title": "Firewall Rules",
+        "title_short": "Firewall Rules",
         "beacon_id": 333
     },
     {

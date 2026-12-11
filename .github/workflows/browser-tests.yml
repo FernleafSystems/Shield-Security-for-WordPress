@@ -36,12 +36,19 @@ jobs:
         base: ${{ github.ref_name }}
         filters: .github/ci-path-filters.yml
 
+  # The full Chromium suite, split across six jobs by Playwright's --shard, each running two lanes: one runner
+  # can't take more, as four lanes on its four CPUs slowed every test by about 40%. Shards are cut by test count
+  # in file order, not by time, so they finish a couple of minutes apart.
   playwright-action-router:
-    name: 'Playwright ActionRouter'
+    name: 'Playwright ActionRouter (shard ${{ matrix.shard }})'
     runs-on: ${{ vars.CI_UBUNTU_RUNNER }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     needs: changes
     if: ${{ needs.changes.outputs.browser == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2, 3, 4, 5, 6 ]
 
     steps:
     - name: Checkout code
@@ -71,16 +78,13 @@ jobs:
         composer install --no-interaction --prefer-dist --optimize-autoloader
         npm ci --no-audit --no-fund
 
-    # Normally under a minute, or seconds from the cache; a mirror that can't be reached fails here, not at the job limit.
+    # The runner image already has the libraries Chromium's headless shell needs, so no system packages are installed.
     - name: Install Playwright Chromium headless shell
       timeout-minutes: 10
-      uses: ./.github/actions/install-playwright-browser
-      with:
-        browser: chromium
-        only-shell: 'true'
+      run: php bin/run-node-tool.php playwright install --only-shell chromium
 
     - name: Run ActionRouter browser lane
-      run: composer test:browser -- --clean --lanes=2 -- --workers=2
+      run: composer test:browser -- --clean --lanes=2 -- --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
     - name: Clean browser harness resources
       if: always()
@@ -90,7 +94,7 @@ jobs:
       if: failure()
       uses: actions/upload-artifact@v7
       with:
-        name: playwright-action-router-artifacts
+        name: playwright-action-router-artifacts-shard-${{ matrix.shard }}
         path: |
           playwright-report
           test-results

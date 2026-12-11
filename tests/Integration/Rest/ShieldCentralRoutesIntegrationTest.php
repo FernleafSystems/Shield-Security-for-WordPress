@@ -11,10 +11,15 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
 	ConnectionStore,
 	PairingTokenStore
 };
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
+	SignsCentralRequests,
+	TestDataFactory
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
 class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
+
+	use SignsCentralRequests;
 
 	public function set_up() {
 		parent::set_up();
@@ -114,14 +119,18 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertStringContainsString( 'shield/v1/shield-central', $finalize[ 'trusted_endpoint_url' ] );
 		$this->assertNotEmpty( $finalize[ 'connection_material' ][ 'shared_secret' ] );
 
-		$sync = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
+		$sendingTheSecret = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
 			'/shield/v1/shield-central/sync/collect',
 			[
 				'site_uuid'           => $siteUuid,
-				'auth_mode'           => 'hmac',
 				'connection_material' => $finalize[ 'connection_material' ],
 			]
 		) );
+
+		$this->assertFalse( $sendingTheSecret[ 'success' ] );
+		$this->assertSame( 'invalid_signature', $sendingTheSecret[ 'diagnostic_code' ] );
+
+		$sync = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $finalize[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $sync[ 'success' ] );
 		$this->assertIsArray( $sync[ 'wordpress_info' ] );
@@ -129,23 +138,11 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertIsArray( $sync[ 'themes' ] );
 		$this->assertIsArray( $sync[ 'security_issues' ] );
 
-		$unpair = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/site/unpair',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $finalize[ 'connection_material' ],
-			]
-		) );
+		$unpair = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'site/unpair', [ 'site_uuid' => $siteUuid ], $finalize[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $unpair[ 'success' ] );
 
-		$afterUnpair = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $finalize[ 'connection_material' ],
-			]
-		) );
+		$afterUnpair = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $finalize[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertFalse( $afterUnpair[ 'success' ] );
 		$this->assertTrue( $afterUnpair[ 'reconnect_required' ] );
@@ -215,62 +212,32 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertFalse( $bootstrap[ 'success' ] );
 		$this->assertSame( 'invalid_pairing_token', $bootstrap[ 'diagnostic_code' ] );
 
-		$sync = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => 'site-uuid',
-				'connection_material' => [ 'shared_secret' => 'wrong' ],
-			]
-		) );
+		$sync = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => 'site-uuid' ], 'wrong' ) );
 
 		$this->assertFalse( $sync[ 'success' ] );
 		$this->assertTrue( $sync[ 'reconnect_required' ] );
-		$this->assertSame( 'invalid_connection_material', $sync[ 'diagnostic_code' ] );
+		$this->assertSame( 'invalid_signature', $sync[ 'diagnostic_code' ] );
 	}
 
-	public function test_pair_cleanup_removes_connection_only_with_valid_material() :void {
+	public function test_pair_cleanup_removes_connection_only_when_signed_for_it() :void {
 		$siteUuid = \wp_generate_uuid4();
 		$connection = ( new ConnectionStore() )->create( $siteUuid );
 
-		$invalidCleanup = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/pair/cleanup',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => [ 'shared_secret' => 'wrong' ],
-			]
-		) );
+		$invalidCleanup = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'pair/cleanup', [ 'site_uuid' => $siteUuid ], 'wrong' ) );
 
 		$this->assertFalse( $invalidCleanup[ 'success' ] );
 		$this->assertTrue( $invalidCleanup[ 'reconnect_required' ] );
-		$this->assertSame( 'invalid_connection_material', $invalidCleanup[ 'diagnostic_code' ] );
+		$this->assertSame( 'invalid_signature', $invalidCleanup[ 'diagnostic_code' ] );
 
-		$syncAfterInvalidCleanup = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $connection[ 'connection_material' ],
-			]
-		) );
+		$syncAfterInvalidCleanup = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $syncAfterInvalidCleanup[ 'success' ] );
 
-		$cleanup = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/pair/cleanup',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $connection[ 'connection_material' ],
-			]
-		) );
+		$cleanup = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'pair/cleanup', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $cleanup[ 'success' ] );
 
-		$syncAfterCleanup = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $connection[ 'connection_material' ],
-			]
-		) );
+		$syncAfterCleanup = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertFalse( $syncAfterCleanup[ 'success' ] );
 		$this->assertTrue( $syncAfterCleanup[ 'reconnect_required' ] );
@@ -286,13 +253,7 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$siteUuid = \wp_generate_uuid4();
 		$connection = ( new ConnectionStore() )->create( $siteUuid );
 
-		$sync = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $connection[ 'connection_material' ],
-			]
-		) );
+		$sync = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $sync[ 'success' ] );
 		$this->assertContainsCanonicalIssue(
@@ -330,13 +291,7 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$siteUuid = \wp_generate_uuid4();
 		$connection = ( new ConnectionStore() )->create( $siteUuid );
 
-		$sync = $this->assertSuccessfulResponse( $this->dispatchPostRoute(
-			'/shield/v1/shield-central/sync/collect',
-			[
-				'site_uuid'           => $siteUuid,
-				'connection_material' => $connection[ 'connection_material' ],
-			]
-		) );
+		$sync = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) );
 
 		$this->assertTrue( $sync[ 'success' ] );
 		$this->assertContainsCanonicalIssue(
@@ -349,6 +304,10 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		);
 		$this->assertDoesNotContainIssueForAssetKey( $sync[ 'security_issues' ], $ignoredAssetKey );
 		$this->assertDoesNotContainIssueForAssetKey( $sync[ 'security_issues' ], $autoFilteredAssetKey );
+	}
+
+	private function dispatchSignedRoute( string $route, array $body, string $sharedSecret ) :\WP_REST_Response {
+		return $this->resetRestServer()->dispatch( $this->signedCentralRequest( $route, $body, $sharedSecret ) );
 	}
 
 	private function dispatchPostRoute( string $routePath, array $params ) :\WP_REST_Response {

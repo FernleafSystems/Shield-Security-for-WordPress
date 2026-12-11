@@ -10,13 +10,8 @@ class PairCleanup extends BaseShieldCentral {
 
 	protected function getRouteArgsCustom() :array {
 		return [
-			'site_uuid'           => $this->stringArg( 'ShieldCentral site UUID.', false ),
-			'pairing_session'     => $this->stringArg( 'Pairing session to clean up.', false ),
-			'connection_material' => [
-				'description' => 'ShieldCentral connection material.',
-				'type'        => 'object',
-				'required'    => false,
-			],
+			'site_uuid'       => $this->stringArg( 'ShieldCentral site UUID.', false ),
+			'pairing_session' => $this->stringArg( 'Pairing session to clean up.', false ),
 		];
 	}
 }

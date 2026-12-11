@@ -39,20 +39,43 @@ class BuildSearchPanesData extends BaseBuildSearchPanesData {
 	}
 
 	private function buildForUsers() :array {
-		return ( new BuildDataForUsers() )->build( $this->getDistinctQueryResult()[ 'uid' ] ?? [] );
+		return ( new BuildDataForUsers() )->build( $this->getDistinctQueryResult()[ 'uid' ] );
 	}
 
+	/**
+	 * Type and code have few values between them, so one scan of the requests table collects both. Users are
+	 * read on their own from the (uid, created_at) index, so the user count never multiplies the rows returned.
+	 * @return array{type:list<string>, code:list<string>, uid:list<string>}
+	 */
 	protected function getDistinctQueryResult() :array {
-		return $this->distinctQueryResult ??= \array_map(
-			fn( $raw ) => \explode( ',', $raw ),
-			$this->compositeDistinctQuery( [ 'type', 'code', 'uid' ] )
-		);
+		if ( $this->distinctQueryResult === null ) {
+			$table = self::con()->db_con->req_logs->getTableSchema()->table;
+			$typesAndCodes = $this->distinctRows( \sprintf( 'SELECT DISTINCT `type`, `code` FROM `%s`', $table ) );
+			$this->distinctQueryResult = [
+				'type' => $this->columnValues( $typesAndCodes, 'type' ),
+				'code' => $this->columnValues( $typesAndCodes, 'code' ),
+				'uid'  => $this->columnValues( $this->distinctRows( \sprintf( 'SELECT DISTINCT `uid` FROM `%s`', $table ) ), 'uid' ),
+			];
+		}
+		return $this->distinctQueryResult;
+	}
+
+	private function distinctRows( string $query ) :array {
+		$rows = Services::WpDb()->selectCustom( $query );
+		return \is_array( $rows ) ? $rows : [];
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function columnValues( array $rows, string $column ) :array {
+		return \array_values( \array_unique( \array_map( '\strval', \array_column( $rows, $column ) ) ) );
 	}
 
 	private function buildForCodes() :array {
 		return \array_values( \array_filter( \array_map(
 			fn( $code ) => empty( $code ) ? null : [ 'label' => $code, 'value' => $code, ],
-			$this->getDistinctQueryResult()[ 'code' ] ?? []
+			$this->getDistinctQueryResult()[ 'code' ]
 		) ) );
 	}
 
@@ -72,20 +95,7 @@ class BuildSearchPanesData extends BaseBuildSearchPanesData {
 	private function buildForType() :array {
 		return \array_values( \array_filter( \array_map(
 			fn( $t ) => empty( $t ) ? null : [ 'label' => ReqLogsDB\Handler::GetTypeName( $t ), 'value' => $t, ],
-			$this->getDistinctQueryResult()[ 'type' ] ?? []
+			$this->getDistinctQueryResult()[ 'type' ]
 		) ) );
-	}
-
-	/**
-	 * https://stackoverflow.com/questions/12188027/mysql-select-distinct-multiple-columns#answer-12188117
-	 */
-	private function compositeDistinctQuery( array $columns ) :array {
-		$results = Services::WpDb()->selectCustom( sprintf( 'SELECT %s',
-				\implode( ', ', \array_map( function ( $col ) {
-					return sprintf( '(SELECT group_concat(DISTINCT %s) FROM %s) as %s',
-						$col, self::con()->db_con->req_logs->getTableSchema()->table, $col );
-				}, $columns ) ) )
-		);
-		return empty( $results ) ? [] : \array_filter( $results[ 0 ] );
 	}
 }

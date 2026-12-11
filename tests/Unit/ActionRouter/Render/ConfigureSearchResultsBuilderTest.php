@@ -98,14 +98,14 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'zone_comp_slugs' => [ 'orphan_component' ],
 			],
 			'block_aggressive' => [
-				'section'         => 'section_firewall_blocking_options',
+				'section'         => 'section_firewall_rules',
 				'name'            => 'Aggressive Rules',
 				'summary'         => 'Block More Kinds Of Suspicious Request',
 				'description'     => [ 'Employs a set of aggressive rules to detect and block malicious data submitted to your site.' ],
 				'zone_comp_slugs' => [ 'web_application_firewall', 'module_firewall' ],
 			],
 			'hidden_shared_firewall_option' => [
-				'section'         => 'section_firewall_blocking_options',
+				'section'         => 'section_firewall_rules',
 				'name'            => 'Hidden Shared Firewall Option',
 				'summary'         => 'Shared owner must not fall back to general module rows',
 				'description'     => [ 'This option has a specific owner that is not visible in Configure diagnosis rows.' ],
