@@ -182,6 +182,7 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::clearFileLocks();
 		RuntimeTestState::resetScanResultCountMemoization();
 		\delete_option( self::FILE_LOCKER_API_MOCK_OPTION );
+		\delete_option( $this->fileLockerAnalysisStartedAtKey() );
 		RuntimeTestState::restoreOptions(
 			\is_array( $state[ 'options_snapshot' ] ?? null ) ? $state[ 'options_snapshot' ] : []
 		);
@@ -762,14 +763,8 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::controller()->db_con->file_locker
 			->getQueryUpdater()
 			->updateCurrentHash( $lock, \sha1( 'browser-fixture-lock-diff' ) );
-		$fileLockerState = RuntimeTestState::controller()->comps->file_locker->getState();
-		$fileLockerState[ 'last_analysis_started_at' ] = \time();
-		RuntimeTestState::controller()->opts
-			->optSet( 'filelocker_state', $fileLockerState )
-			->store();
-		RuntimeTestState::forcePersistOptions( [
-			'filelocker_state' => $fileLockerState,
-		] );
+		// Keeps the page's File Locker analysis from reassessing the fixture's lock.
+		\update_option( $this->fileLockerAnalysisStartedAtKey(), \time() );
 		RuntimeTestState::clearFileLocks();
 
 		return [
@@ -1152,6 +1147,12 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::clearFileLocks();
 		RuntimeTestState::resetScanResultCountMemoization();
 		$this->resetCloakedPluginFindingsCache();
+	}
+
+	private function fileLockerAnalysisStartedAtKey() :string {
+		return RuntimeTestState::controller()->prefix(
+			\FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\FileLockerController::ANALYSIS_STARTED_AT_OPTION
+		);
 	}
 
 	/**
