@@ -9,25 +9,25 @@ class PairingTokenStoreTest extends BaseUnitTest {
 
 	public function test_token_is_valid_until_it_expires() :void {
 		$store = new PairingTokenStore();
-		$store->storeToken( 'pair-token', 60 );
+		$store->add( 'pair-token', 60 );
 
-		$this->assertTrue( $store->isValid( 'pair-token' ) );
-		$this->assertFalse( $store->isValid( 'other-token' ) );
+		$this->assertTrue( $store->has( 'pair-token' ) );
+		$this->assertFalse( $store->has( 'other-token' ) );
 	}
 
 	public function test_expired_token_is_pruned_and_rejected() :void {
 		$store = new PairingTokenStore();
-		$store->storeToken( 'pair-token', -1 );
+		$store->add( 'pair-token', -1 );
 
-		$this->assertFalse( $store->isValid( 'pair-token' ) );
+		$this->assertFalse( $store->has( 'pair-token' ) );
 	}
 
 	public function test_forget_removes_a_valid_token() :void {
 		$store = new PairingTokenStore();
-		$store->storeToken( 'pair-token', 60 );
+		$store->add( 'pair-token', 60 );
 
 		$store->forget( 'pair-token' );
 
-		$this->assertFalse( $store->isValid( 'pair-token' ) );
+		$this->assertFalse( $store->has( 'pair-token' ) );
 	}
 }

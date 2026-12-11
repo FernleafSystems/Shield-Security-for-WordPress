@@ -33,24 +33,19 @@ class ConnectionStore {
 		];
 	}
 
-	public function verify( string $siteUuid, array $connectionMaterial ) :bool {
+	/**
+	 * Whether the request was signed for this site's connection. The key is the shared secret's hash, which is what the
+	 * site keeps, so Central signs with the SHA-256 of the secret it holds.
+	 */
+	public function verify( SignedRequest $req ) :bool {
 		$connection = $this->read();
-		$secret = (string)( $connectionMaterial[ 'shared_secret' ] ?? '' );
-
-		return $siteUuid !== ''
-			   && $secret !== ''
-			   && (string)( $connection[ 'site_uuid' ] ?? '' ) === $siteUuid
-			   && !empty( $connection[ 'shared_secret_hash' ] )
-			   && \hash_equals( (string)$connection[ 'shared_secret_hash' ], $this->hashSecret( $secret ) );
+		return $req->siteUuid() !== ''
+			   && (string)( $connection[ 'site_uuid' ] ?? '' ) === $req->siteUuid()
+			   && $req->isSignedWith( (string)( $connection[ 'shared_secret_hash' ] ?? '' ) );
 	}
 
-	public function delete( string $siteUuid, array $connectionMaterial ) :bool {
-		if ( !$this->verify( $siteUuid, $connectionMaterial ) ) {
-			return false;
-		}
-
+	public function delete() :void {
 		\delete_option( self::OPTION_KEY );
-		return true;
 	}
 
 	public function read() :array {

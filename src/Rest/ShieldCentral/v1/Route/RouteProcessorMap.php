@@ -3,7 +3,10 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\v1\Route;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\CentralDisabledException;
+use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
+	CentralDisabledException,
+	SignedRequest
+};
 use WP_REST_Request as Req;
 
 class RouteProcessorMap {
@@ -25,39 +28,21 @@ class RouteProcessorMap {
 				fn() :array => self::con()->comps->central->pairFinalize( (string)$req->get_param( 'pairing_session' ), (string)$req->get_param( 'site_uuid' ) )
 			),
 			PairCleanup::class   => fn( Req $req ) :array => $this->guard(
-				fn() :array => self::con()->comps->central->pairCleanup( (string)$req->get_param( 'pairing_session' ), (string)$req->get_param( 'site_uuid' ), $req->get_param( 'connection_material' ) === null ? null : $this->connectionMaterialFromRequest( $req ) )
+				fn() :array => self::con()->comps->central->pairCleanup( (string)$req->get_param( 'pairing_session' ), new SignedRequest( $req ) )
 			),
 			SiteUnpair::class    => fn( Req $req ) :array => $this->guard(
-				fn() :array => self::con()->comps->central->siteUnpair( (string)$req->get_param( 'site_uuid' ), $this->connectionMaterialFromRequest( $req ) )
+				fn() :array => self::con()->comps->central->siteUnpair( new SignedRequest( $req ) )
 			),
 			SyncCollect::class   => fn( Req $req ) :array => $this->guard(
-				fn() :array => self::con()->comps->central->syncCollect(
-					(string)$req->get_param( 'site_uuid' ),
-					$this->connectionMaterialFromRequest( $req ),
-					\is_string( $req->get_param( 'daily_totals_since' ) ) ? $req->get_param( 'daily_totals_since' ) : null
-				)
+				fn() :array => self::con()->comps->central->syncCollect( new SignedRequest( $req ) )
 			),
 			OptionsGet::class    => fn( Req $req ) :array => $this->guard(
-				fn() :array => self::con()->comps->central->optionsGet(
-					(string)$req->get_param( 'site_uuid' ),
-					$this->connectionMaterialFromRequest( $req ),
-					(string)$req->get_param( 'known_catalogue_hash' )
-				)
+				fn() :array => self::con()->comps->central->optionsGet( new SignedRequest( $req ) )
 			),
 			OptionsSet::class    => fn( Req $req ) :array => $this->guard(
-				fn() :array => self::con()->comps->central->optionsSet(
-					(string)$req->get_param( 'site_uuid' ),
-					$this->connectionMaterialFromRequest( $req ),
-					(string)$req->get_param( 'catalogue_hash' ),
-					\is_array( $req->get_param( 'options' ) ) ? $req->get_param( 'options' ) : []
-				)
+				fn() :array => self::con()->comps->central->optionsSet( new SignedRequest( $req ) )
 			),
 		];
-	}
-
-	private function connectionMaterialFromRequest( Req $req ) :array {
-		$connectionMaterial = $req->get_param( 'connection_material' );
-		return \is_array( $connectionMaterial ) ? $connectionMaterial : [];
 	}
 
 	private function guard( \Closure $processor ) :array {

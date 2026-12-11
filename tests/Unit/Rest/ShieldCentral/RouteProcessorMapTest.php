@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
 	PairingTokenStore
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\v1\Route\{
+	OptionsGet,
 	PairBootstrap,
 	PairCleanup,
 	PairFinalize,
@@ -17,11 +18,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\v1\Route\{
 	SiteUnpair,
 	SyncCollect
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\SignsCentralRequests;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerInstaller;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\UnitTestControllerFactory;
 
 class RouteProcessorMapTest extends BaseUnitTest {
+
+	use SignsCentralRequests;
 
 	private bool $enabled = true;
 
@@ -57,7 +61,7 @@ class RouteProcessorMapTest extends BaseUnitTest {
 		}
 	}
 
-	public function test_pairing_flow_creates_connection_material_and_unpairs_with_valid_secret() :void {
+	public function test_pairing_flow_creates_connection_material_and_unpairs_when_signed_with_it() :void {
 		$issued = ( new CentralController() )->issuePairingToken();
 		$map = ( new RouteProcessorMap() )->map();
 
@@ -68,7 +72,7 @@ class RouteProcessorMapTest extends BaseUnitTest {
 
 		$this->assertTrue( $bootstrap[ 'success' ] );
 		$this->assertNotEmpty( $bootstrap[ 'pairing_session' ] );
-		$this->assertFalse( ( new PairingTokenStore() )->isValid( $issued[ 'pairing_token' ] ) );
+		$this->assertFalse( ( new PairingTokenStore() )->has( $issued[ 'pairing_token' ] ) );
 
 		$reuse = $map[ PairBootstrap::class ]( new \WP_REST_Request( [
 			'pairing_token' => $issued[ 'pairing_token' ],
@@ -87,15 +91,25 @@ class RouteProcessorMapTest extends BaseUnitTest {
 		$this->assertSame( 'hmac', $finalize[ 'preferred_auth_mode' ] );
 		$this->assertNotEmpty( $finalize[ 'connection_material' ][ 'shared_secret' ] );
 
-		$unpair = $map[ SiteUnpair::class ]( new \WP_REST_Request( [
+		$sendingTheSecret = $map[ SiteUnpair::class ]( new \WP_REST_Request( [
 			'site_uuid'           => 'site-uuid',
 			'connection_material' => $finalize[ 'connection_material' ],
 		] ) );
 
+		$this->assertSame( 'invalid_signature', $sendingTheSecret[ 'diagnostic_code' ] );
+		$this->assertNotSame( [], ( new ConnectionStore() )->read() );
+
+		$unpair = $map[ SiteUnpair::class ]( $this->signedCentralRequest(
+			'site/unpair',
+			[ 'site_uuid' => 'site-uuid' ],
+			$finalize[ 'connection_material' ][ 'shared_secret' ]
+		) );
+
 		$this->assertTrue( $unpair[ 'success' ] );
+		$this->assertSame( [], ( new ConnectionStore() )->read() );
 	}
 
-	public function test_pair_cleanup_removes_finalized_connection_with_valid_secret() :void {
+	public function test_signed_pair_cleanup_removes_the_finalized_connection() :void {
 		$issued = ( new CentralController() )->issuePairingToken();
 		$map = ( new RouteProcessorMap() )->map();
 
@@ -109,30 +123,30 @@ class RouteProcessorMapTest extends BaseUnitTest {
 			'site_uuid'       => 'site-uuid',
 		] ) );
 
-		$this->assertTrue( ( new ConnectionStore() )->verify( 'site-uuid', $finalize[ 'connection_material' ] ) );
-
-		$cleanup = $map[ PairCleanup::class ]( new \WP_REST_Request( [
-			'site_uuid'           => 'site-uuid',
-			'connection_material' => $finalize[ 'connection_material' ],
-		] ) );
+		$cleanup = $map[ PairCleanup::class ]( $this->signedCentralRequest(
+			'pair/cleanup',
+			[ 'site_uuid' => 'site-uuid' ],
+			$finalize[ 'connection_material' ][ 'shared_secret' ]
+		) );
 
 		$this->assertTrue( $cleanup[ 'success' ] );
 		$this->assertSame( [], ( new ConnectionStore() )->read() );
 	}
 
-	public function test_pair_cleanup_keeps_connection_when_material_is_invalid() :void {
+	public function test_pair_cleanup_keeps_the_connection_unless_signed_for_it() :void {
 		$store = new ConnectionStore();
-		$connection = $store->create( 'site-uuid' );
+		$store->create( 'site-uuid' );
+		$cleanup = ( new RouteProcessorMap() )->map()[ PairCleanup::class ];
 
-		$response = ( ( new RouteProcessorMap() )->map()[ PairCleanup::class ] )( new \WP_REST_Request( [
-			'site_uuid'           => 'site-uuid',
-			'connection_material' => [ 'shared_secret' => 'wrong' ],
-		] ) );
+		$wronglySigned = $cleanup( $this->signedCentralRequest( 'pair/cleanup', [ 'site_uuid' => 'site-uuid' ], 'wrong' ) );
 
-		$this->assertFalse( $response[ 'success' ] );
-		$this->assertTrue( $response[ 'reconnect_required' ] );
-		$this->assertSame( 'invalid_connection_material', $response[ 'diagnostic_code' ] );
-		$this->assertTrue( $store->verify( 'site-uuid', $connection[ 'connection_material' ] ) );
+		$this->assertFalse( $wronglySigned[ 'success' ] );
+		$this->assertTrue( $wronglySigned[ 'reconnect_required' ] );
+		$this->assertSame( 'invalid_signature', $wronglySigned[ 'diagnostic_code' ] );
+		$this->assertNotSame( [], $store->read() );
+
+		$this->assertTrue( $cleanup( new \WP_REST_Request( [ 'site_uuid' => 'site-uuid', 'pairing_session' => 'session' ] ) )[ 'success' ] );
+		$this->assertNotSame( [], $store->read() );
 	}
 
 	public function test_invalid_pairing_token_returns_app_level_failure() :void {
@@ -144,14 +158,21 @@ class RouteProcessorMapTest extends BaseUnitTest {
 		$this->assertSame( 'invalid_pairing_token', $response[ 'diagnostic_code' ] );
 	}
 
-	public function test_invalid_sync_secret_requests_reconnect_without_throwing() :void {
-		$response = ( ( new RouteProcessorMap() )->map()[ SyncCollect::class ] )( new \WP_REST_Request( [
-			'site_uuid'           => 'site-uuid',
-			'connection_material' => [ 'shared_secret' => 'wrong' ],
-		] ) );
+	public function test_connected_routes_ask_to_reconnect_for_any_request_not_signed_for_the_site() :void {
+		$secret = ( new ConnectionStore() )->create( 'site-uuid' )[ 'connection_material' ][ 'shared_secret' ];
+		$map = ( new RouteProcessorMap() )->map();
 
-		$this->assertFalse( $response[ 'success' ] );
-		$this->assertTrue( $response[ 'reconnect_required' ] );
-		$this->assertSame( 'invalid_connection_material', $response[ 'diagnostic_code' ] );
+		foreach ( [ SyncCollect::class => 'sync/collect', OptionsGet::class => 'options/get' ] as $class => $route ) {
+			foreach ( [
+				new \WP_REST_Request( [ 'site_uuid' => 'site-uuid', 'connection_material' => [ 'shared_secret' => $secret ] ] ),
+				$this->signedCentralRequest( $route, [ 'site_uuid' => 'site-uuid' ], 'wrong' ),
+				$this->signedCentralRequest( $route, [ 'site_uuid' => 'other-site' ], $secret ),
+			] as $req ) {
+				$response = $map[ $class ]( $req );
+				$this->assertFalse( $response[ 'success' ] );
+				$this->assertTrue( $response[ 'reconnect_required' ] );
+				$this->assertSame( 'invalid_signature', $response[ 'diagnostic_code' ] );
+			}
+		}
 	}
 }

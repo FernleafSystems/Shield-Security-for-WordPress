@@ -130,6 +130,8 @@ namespace {
 
 			private string $route = '';
 
+			private string $body = '';
+
 			/**
 			 * @param array<string,mixed>|string $arg1
 			 * @param array<string,mixed>|string|null $arg2
@@ -145,7 +147,7 @@ namespace {
 
 				if ( \is_array( $arg1 ) && \is_array( $arg2 ) ) {
 					foreach ( $arg1 as $name => $value ) {
-						$this->headers[ \strtolower( (string)$name ) ] = (string)$value;
+						$this->set_header( (string)$name, (string)$value );
 					}
 					$this->params = $arg2;
 					return;
@@ -154,8 +156,15 @@ namespace {
 				$this->params = \is_array( $arg1 ) ? $arg1 : [];
 			}
 
+			/**
+			 * As WordPress, a header's name is matched without case, with dashes and underscores alike.
+			 */
 			public function get_header( string $name ) :string {
-				return $this->headers[ \strtolower( $name ) ] ?? '';
+				return $this->headers[ \strtolower( \str_replace( '-', '_', $name ) ) ] ?? '';
+			}
+
+			public function set_header( string $name, string $value ) :void {
+				$this->headers[ \strtolower( \str_replace( '-', '_', $name ) ) ] = $value;
 			}
 
 			public function get_method() :string {
@@ -166,11 +175,30 @@ namespace {
 				return $this->route;
 			}
 
-			public function get_param( string $key ) {
-				return $this->params[ $key ] ?? null;
+			public function get_body() :string {
+				return $this->body;
 			}
 
-			public function get_json_params() :array {
+			public function set_body( string $body ) :void {
+				$this->body = $body;
+			}
+
+			public function get_param( string $key ) {
+				return ( $this->get_json_params() ?? [] )[ $key ] ?? null;
+			}
+
+			/**
+			 * The body's JSON for a JSON request, as WordPress; otherwise the parameters the stub was made with.
+			 */
+			public function get_json_params() :?array {
+				if ( \strpos( $this->get_header( 'Content-Type' ), 'application/json' ) !== 0 ) {
+					return $this->params;
+				}
+				$json = \json_decode( $this->body, true );
+				return \is_array( $json ) ? $json : null;
+			}
+
+			public function get_body_params() :array {
 				return $this->params;
 			}
 		}

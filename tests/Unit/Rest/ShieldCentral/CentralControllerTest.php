@@ -8,13 +8,18 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
 	CentralDisabledException,
 	ConnectionStore,
 	PairingSessionStore,
-	PairingTokenStore
+	PairingTokenStore,
+	SeenNonceStore,
+	SignedRequest
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\SignsCentralRequests;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\PluginControllerInstaller;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\UnitTestControllerFactory;
 
 class CentralControllerTest extends BaseUnitTest {
+
+	use SignsCentralRequests;
 
 	private bool $enabled = true;
 
@@ -46,7 +51,7 @@ class CentralControllerTest extends BaseUnitTest {
 		$this->assertMatchesRegularExpression( '/^[a-f0-9]{64}$/', $issued[ 'pairing_token' ] );
 		$this->assertSame( CentralController::PAIRING_TOKEN_TTL, $issued[ 'ttl_seconds' ] );
 		$this->assertNotEmpty( $issued[ 'expires_at' ] );
-		$this->assertTrue( ( new PairingTokenStore() )->isValid( $issued[ 'pairing_token' ] ) );
+		$this->assertTrue( ( new PairingTokenStore() )->has( $issued[ 'pairing_token' ] ) );
 
 		$stored = \get_option( PairingTokenStore::OPTION_KEY, [] );
 		$this->assertIsArray( $stored );
@@ -72,7 +77,8 @@ class CentralControllerTest extends BaseUnitTest {
 		$valid = $central->issuePairingToken();
 		$expired = $central->issuePairingToken( -1 );
 		$session = ( new PairingSessionStore() )->create( 'session-token' );
-		$connection = ( new ConnectionStore() )->create( 'site-uuid' );
+		$secret = ( new ConnectionStore() )->create( 'site-uuid' )[ 'connection_material' ][ 'shared_secret' ];
+		$signed = fn( string $route ) => new SignedRequest( $this->signedCentralRequest( $route, [ 'site_uuid' => 'site-uuid' ], $secret ) );
 		$tokens = \get_option( PairingTokenStore::OPTION_KEY );
 		$connections = \get_option( ConnectionStore::OPTION_KEY );
 		$this->enabled = false;
@@ -81,9 +87,11 @@ class CentralControllerTest extends BaseUnitTest {
 			fn() => $central->pairBootstrap( $valid[ 'pairing_token' ], 'https://shield.test' ),
 			fn() => $central->pairHealth( $session ),
 			fn() => $central->pairFinalize( $session, 'site-uuid' ),
-			fn() => $central->pairCleanup( $session, 'site-uuid', $connection[ 'connection_material' ] ),
-			fn() => $central->siteUnpair( 'site-uuid', $connection[ 'connection_material' ] ),
-			fn() => $central->syncCollect( 'site-uuid', $connection[ 'connection_material' ] ),
+			fn() => $central->pairCleanup( $session, $signed( 'pair/cleanup' ) ),
+			fn() => $central->siteUnpair( $signed( 'site/unpair' ) ),
+			fn() => $central->syncCollect( $signed( 'sync/collect' ) ),
+			fn() => $central->optionsGet( $signed( 'options/get' ) ),
+			fn() => $central->optionsSet( $signed( 'options/set' ) ),
 		] as $operation ) {
 			try {
 				$operation();
@@ -105,11 +113,70 @@ class CentralControllerTest extends BaseUnitTest {
 		$central = new CentralController();
 		$this->assertSame( 0, $central->linkedAt() );
 
-		$connection = ( new ConnectionStore() )->create( 'site-uuid' );
+		( new ConnectionStore() )->create( 'site-uuid' );
 		$this->assertEqualsWithDelta( \time(), $central->linkedAt(), 5 );
 
-		( new ConnectionStore() )->delete( 'site-uuid', $connection[ 'connection_material' ] );
+		( new ConnectionStore() )->delete();
 		$this->assertSame( 0, $central->linkedAt() );
+	}
+
+	public function test_a_signed_request_is_answered_once_and_its_nonce_kept_past_the_window() :void {
+		\Brain\Monkey\Functions\when( 'rest_url' )->justReturn( 'https://shield.test/wp-json/' );
+		$central = new CentralController();
+		$secret = ( new ConnectionStore() )->create( 'site-uuid' )[ 'connection_material' ][ 'shared_secret' ];
+		$req = $this->signedCentralRequest( 'site/unpair', [ 'site_uuid' => 'site-uuid' ], $secret, null, \str_repeat( 'ab', 16 ) );
+		$connection = \get_option( ConnectionStore::OPTION_KEY );
+
+		$replayOf = function ( \WP_REST_Request $req ) use ( $connection ) :SignedRequest {
+			\update_option( ConnectionStore::OPTION_KEY, $connection );
+			return new SignedRequest( $req );
+		};
+
+		$this->assertTrue( $central->siteUnpair( new SignedRequest( $req ) )[ 'success' ] );
+		$this->assertSame( [], ( new ConnectionStore() )->read() );
+
+		$replay = $central->siteUnpair( $replayOf( $req ) );
+		$this->assertFalse( $replay[ 'success' ] );
+		$this->assertFalse( $replay[ 'reconnect_required' ] );
+		$this->assertSame( 'request_replayed', $replay[ 'diagnostic_code' ] );
+		$this->assertNotSame( [], ( new ConnectionStore() )->read() );
+
+		$kept = \get_option( SeenNonceStore::OPTION_KEY )[ \hash( 'sha256', \str_repeat( 'ab', 16 ) ) ];
+		// kept beyond the last moment a request dated a full window ahead could still be accepted
+		$this->assertGreaterThan( \time() + 2*CentralController::SIGNED_REQUEST_WINDOW, $kept[ 'expires_at' ] );
+	}
+
+	public function test_a_request_from_outside_the_window_is_refused_without_asking_to_reconnect() :void {
+		\Brain\Monkey\Functions\when( 'rest_url' )->justReturn( 'https://shield.test/wp-json/' );
+		$central = new CentralController();
+		$secret = ( new ConnectionStore() )->create( 'site-uuid' )[ 'connection_material' ][ 'shared_secret' ];
+		$window = CentralController::SIGNED_REQUEST_WINDOW;
+
+		foreach ( [ \time() - $window - 60, \time() + $window + 60 ] as $timestamp ) {
+			$response = $central->siteUnpair( new SignedRequest( $this->signedCentralRequest( 'site/unpair', [ 'site_uuid' => 'site-uuid' ], $secret, $timestamp ) ) );
+			$this->assertSame( 'request_out_of_time', $response[ 'diagnostic_code' ] );
+			$this->assertFalse( $response[ 'reconnect_required' ] );
+			$this->assertNotSame( [], ( new ConnectionStore() )->read() );
+		}
+
+		foreach ( [ \time() - $window + 60, \time() + $window - 60 ] as $timestamp ) {
+			$secret = ( new ConnectionStore() )->create( 'site-uuid' )[ 'connection_material' ][ 'shared_secret' ];
+			$this->assertTrue( $central->siteUnpair( new SignedRequest( $this->signedCentralRequest( 'site/unpair', [ 'site_uuid' => 'site-uuid' ], $secret, $timestamp ) ) )[ 'success' ] );
+		}
+	}
+
+	public function test_a_wrong_or_missing_signature_asks_to_reconnect_and_spends_no_nonce() :void {
+		\Brain\Monkey\Functions\when( 'rest_url' )->justReturn( 'https://shield.test/wp-json/' );
+		$central = new CentralController();
+		( new ConnectionStore() )->create( 'site-uuid' );
+		$unsigned = new \WP_REST_Request( 'POST', '/shield/v1/shield-central/sync/collect', [ 'site_uuid' => 'site-uuid' ] );
+
+		foreach ( [ $this->signedCentralRequest( 'sync/collect', [ 'site_uuid' => 'site-uuid' ], 'wrong' ), $unsigned ] as $req ) {
+			$response = $central->syncCollect( new SignedRequest( $req ) );
+			$this->assertSame( 'invalid_signature', $response[ 'diagnostic_code' ] );
+			$this->assertTrue( $response[ 'reconnect_required' ] );
+		}
+		$this->assertSame( [], \get_option( SeenNonceStore::OPTION_KEY, [] ) );
 	}
 
 	public function test_plugin_disabled_and_force_off_cannot_be_overridden_by_opt_in() :void {

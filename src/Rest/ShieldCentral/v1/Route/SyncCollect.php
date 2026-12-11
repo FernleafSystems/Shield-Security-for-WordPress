@@ -10,14 +10,9 @@ class SyncCollect extends BaseShieldCentral {
 
 	protected function getRouteArgsCustom() :array {
 		return [
-			'site_uuid'           => $this->stringArg( 'ShieldCentral site UUID.' ),
-			'auth_mode'           => $this->stringArg( 'ShieldCentral auth mode.', false ),
-			'connection_material' => [
-				'description' => 'ShieldCentral connection material.',
-				'type'        => 'object',
-				'required'    => true,
-			],
-			'daily_totals_since'  => $this->stringArg( 'The first day, Y-m-d, of the daily security totals to send.', false ),
+			'site_uuid'          => $this->stringArg( 'ShieldCentral site UUID.' ),
+			'auth_mode'          => $this->stringArg( 'ShieldCentral auth mode.', false ),
+			'daily_totals_since' => $this->stringArg( 'The first day, Y-m-d, of the daily security totals to send.', false ),
 		];
 	}
 }
