@@ -960,6 +960,13 @@
                         "offense",
                         "created_at"
                     ]
+                },
+                {
+                    "key_name": "ip_ref_created_at",
+                    "columns": [
+                        "ip_ref",
+                        "created_at"
+                    ]
                 }
             ]
         },
