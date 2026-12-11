@@ -992,7 +992,7 @@ class AssetCoordinatorTest extends BaseUnitTest {
 	/**
 	 * @dataProvider provideStoredWorkRequests
 	 */
-	public function test_admin_cron_and_wpcli_requests_import_legacy_work_and_schedule_the_wakeup(
+	public function test_admin_cron_and_wpcli_requests_import_legacy_work(
 		bool $isAdmin,
 		bool $isCron,
 		bool $isWpCli
@@ -1008,7 +1008,35 @@ class AssetCoordinatorTest extends BaseUnitTest {
 
 		$this->assertSame( [ 'attempts' => 0, 'due_at' => 1700000040 ], $this->state()[ 'wpv' ] );
 		$this->assertSame( [], $this->cronEvents( 'icwp-wpsf-ondemand_scan_wpv' ) );
-		$this->assertCount( 1, $this->cronEvents( 'icwp-wpsf-asset_coordinator' ) );
+	}
+
+	/**
+	 * @dataProvider provideStoredWorkRequests
+	 */
+	public function test_admin_cron_and_wpcli_requests_restore_a_missing_wakeup_for_stored_work(
+		bool $isAdmin,
+		bool $isCron,
+		bool $isWpCli
+	) :void {
+		$this->controller->this_req = (object)[
+			'wp_is_admin' => $isAdmin,
+			'wp_is_cron'  => $isCron,
+			'wp_is_wpcli' => $isWpCli,
+		];
+		$this->options[ $this->optionKey() ] = [
+			'assets' => [
+				'plugin' => [ 'akismet/akismet.php' => [ 'attempts' => 0, 'due_at' => 1700000020 ] ],
+				'theme'  => [],
+				'core'   => [],
+			],
+		];
+
+		( new AssetCoordinator() )->execute();
+
+		$this->assertSame(
+			[ [ 'timestamp' => 1700000020, 'args' => [ 1700000020 ] ] ],
+			$this->cronEvents( 'icwp-wpsf-asset_coordinator' )
+		);
 	}
 
 	public static function provideStoredWorkRequests() :array {
