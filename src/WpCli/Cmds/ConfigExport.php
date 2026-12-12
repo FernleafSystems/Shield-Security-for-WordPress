@@ -33,6 +33,14 @@ class ConfigExport extends BaseCmd {
 	}
 
 	public function runCmd() :void {
+		try {
+			$content = \implode( "\n", ( new Export() )->toStandardArray() );
+		}
+		catch ( \Exception $e ) {
+			\WP_CLI::error( $e->getMessage() );
+			return;
+		}
+
 		$FS = Services::WpFs();
 
 		$file = $this->execCmdArgs[ 'file' ];
@@ -71,7 +79,7 @@ class ConfigExport extends BaseCmd {
 			\WP_CLI::error( __( "The system reports that this file path isn't writable.", 'wp-simple-firewall' ) );
 		}
 
-		if ( !$FS->putFileContent( $file, \implode( "\n", ( new Export() )->toStandardArray() ) ) ) {
+		if ( !$FS->putFileContent( $file, $content ) ) {
 			\WP_CLI::error( __( "The system reports that writing the export file failed.", 'wp-simple-firewall' ) );
 		}
 

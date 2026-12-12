@@ -34,6 +34,7 @@ class PageScansRun extends PageScansBase {
 		$reasonsCantScan = $con->comps->scans->getReasonsScansCantExecute();
 		$progress = new ScanProgressBuilder();
 		[ $step, $progressHtml ] = $this->opening( $progress );
+		$lastRan = $this->lastFinishedBySlug();
 		return \array_replace_recursive( parent::getRenderData(), [
 			'flags'   => [
 				'can_scan' => \count( $reasonsCantScan ) === 0,
@@ -49,8 +50,10 @@ class PageScansRun extends PageScansBase {
 				'configure_areas'       => __( 'Configure which file areas are scanned', 'wp-simple-firewall' ),
 				'select_a_scan'         => __( 'Select at least one scan to run.', 'wp-simple-firewall' ),
 			],
-			'scans'   => $this->buildScansVars(),
+			'scans'   => $this->buildScansVars( $lastRan ),
 			'vars'    => [
+				'warnings'            => $step === 'choose' && $lastRan[ 'afs' ] > 0
+					? ScansProgress::warningNotice( $progress->latestFileWarnings() ) : [],
 				'cannot_scan_reasons' => $reasonsCantScan,
 				'site_health_href'    => Services::WpGeneral()->getAdminUrl( 'site-health.php' ),
 				'opening_step'        => $step,
@@ -128,9 +131,8 @@ class PageScansRun extends PageScansBase {
 	 *   vars:array{slug:string,last_ran:string}
 	 * }>
 	 */
-	private function buildScansVars() :array {
+	private function buildScansVars( array $lastRanBySlug ) :array {
 		$con = self::con();
-		$lastRanBySlug = $this->lastFinishedBySlug();
 
 		$scans = [];
 		foreach ( ScansProgress::SCAN_ORDER as $slug ) {

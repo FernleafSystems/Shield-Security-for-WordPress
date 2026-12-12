@@ -185,6 +185,7 @@ class ScansProgressRenderTest extends BaseUnitTest {
 			'scan_rows'       => $scanRows,
 			'scan_slugs'      => $scanSlugs,
 			'failure_message' => $failureMessage,
+			'warnings'        => [],
 		] ) )->renderDataForTest();
 	}
 

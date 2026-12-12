@@ -48,6 +48,7 @@ class AssetCoordinatorTest extends BaseUnitTest {
 	private array $firedActions = [];
 	private array $filters = [];
 	private array $options = [];
+	private int $stateReads = 0;
 	private ?array $optionReadOverride = null;
 	private ?\Closure $optionUpdateOverride = null;
 	private array $scheduled = [];
@@ -950,6 +951,84 @@ class AssetCoordinatorTest extends BaseUnitTest {
 		$this->assertSame( [], $this->cronEvents( 'icwp-wpsf-asset_coordinator' ) );
 	}
 
+	public function test_front_end_request_registers_hooks_without_reading_stored_work() :void {
+		$this->controller->this_req = (object)[
+			'wp_is_admin' => false,
+			'wp_is_cron'  => false,
+			'wp_is_wpcli' => false,
+		];
+		$this->options[ $this->optionKey() ] = [
+			'assets' => [
+				'plugin' => [ 'akismet/akismet.php' => [ 'attempts' => 0, 'due_at' => 1700000020 ] ],
+				'theme'  => [],
+				'core'   => [],
+			],
+		];
+		$this->addCron( 1700000040, 'icwp-wpsf-ondemand_scan_wpv', [] );
+
+		( new AssetCoordinator() )->execute();
+
+		$this->assertHook( $this->filters, 'upgrader_post_install', 10, 2 );
+		$this->assertHook( $this->actions, 'icwp-wpsf-asset_coordinator', 10, 1 );
+		$this->assertSame( 0, $this->stateReads );
+		$this->assertCount( 1, $this->cronEvents( 'icwp-wpsf-ondemand_scan_wpv' ) );
+		$this->assertSame( [], $this->cronEvents( 'icwp-wpsf-asset_coordinator' ) );
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'provideStoredWorkRequests' )]
+	public function test_admin_cron_and_wpcli_requests_import_legacy_work(
+		bool $isAdmin,
+		bool $isCron,
+		bool $isWpCli
+	) :void {
+		$this->controller->this_req = (object)[
+			'wp_is_admin' => $isAdmin,
+			'wp_is_cron'  => $isCron,
+			'wp_is_wpcli' => $isWpCli,
+		];
+		$this->addCron( 1700000040, 'icwp-wpsf-ondemand_scan_wpv', [] );
+
+		( new AssetCoordinator() )->execute();
+
+		$this->assertSame( [ 'attempts' => 0, 'due_at' => 1700000040 ], $this->state()[ 'wpv' ] );
+		$this->assertSame( [], $this->cronEvents( 'icwp-wpsf-ondemand_scan_wpv' ) );
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'provideStoredWorkRequests' )]
+	public function test_admin_cron_and_wpcli_requests_restore_a_missing_wakeup_for_stored_work(
+		bool $isAdmin,
+		bool $isCron,
+		bool $isWpCli
+	) :void {
+		$this->controller->this_req = (object)[
+			'wp_is_admin' => $isAdmin,
+			'wp_is_cron'  => $isCron,
+			'wp_is_wpcli' => $isWpCli,
+		];
+		$this->options[ $this->optionKey() ] = [
+			'assets' => [
+				'plugin' => [ 'akismet/akismet.php' => [ 'attempts' => 0, 'due_at' => 1700000020 ] ],
+				'theme'  => [],
+				'core'   => [],
+			],
+		];
+
+		( new AssetCoordinator() )->execute();
+
+		$this->assertSame(
+			[ [ 'timestamp' => 1700000020, 'args' => [ 1700000020 ] ] ],
+			$this->cronEvents( 'icwp-wpsf-asset_coordinator' )
+		);
+	}
+
+	public static function provideStoredWorkRequests() :array {
+		return [
+			'admin'  => [ true, false, false ],
+			'cron'   => [ false, true, false ],
+			'wp-cli' => [ false, false, true ],
+		];
+	}
+
 	public function test_unchanged_update_result_is_accepted_only_for_exact_stored_state() :void {
 		$db = $this->installReadinessDb( [] );
 		$this->updateResult = false;
@@ -1418,6 +1497,9 @@ class AssetCoordinatorTest extends BaseUnitTest {
 			}
 		} );
 		Functions\when( 'get_option' )->alias( function ( string $key, $default = false ) {
+			if ( $key === $this->optionKey() ) {
+				$this->stateReads++;
+			}
 			if ( $this->optionReadOverride !== null ) {
 				return \array_key_exists( $key, $this->optionReadOverride ) ? $this->optionReadOverride[ $key ] : $default;
 			}
@@ -1474,6 +1556,11 @@ class AssetCoordinatorTest extends BaseUnitTest {
 				];
 			},
 			'is_my_upgrade' => false,
+			'this_req' => (object)[
+				'wp_is_admin' => false,
+				'wp_is_cron'  => true,
+				'wp_is_wpcli' => false,
+			],
 			'cache_dir_handler' => new class {
 				public function locateExistingDir() :string {
 					return '';

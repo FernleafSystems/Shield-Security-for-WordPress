@@ -43,7 +43,10 @@ class ImportExportController {
 		if ( $this->isSyncAvailable() || $scheduler->hasScheduledEvent() ) {
 			$scheduler->setup();
 		}
-		$this->ensureSitesRegistryImported();
+		// Checked by options first, so a site that has finished the import doesn't load the sites table on every request.
+		if ( ( new SiteRepository() )->hasLegacyImportWork() ) {
+			$this->ensureSitesRegistryImported();
+		}
 		if ( self::con()->cfg->rebuilt ) {
 			$this->scheduleQueueSoonIfSyncEnabled();
 		}

@@ -1034,6 +1034,39 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 0, $selected->lock_until );
 	}
 
+	public function test_controller_does_not_load_sites_table_once_legacy_import_is_done() :void {
+		$con = $this->requireController();
+		$this->enableImportExportSyncPremium();
+		$con->opts
+			->optSet( 'importexport_enable', 'N' )
+			->optSet( 'importexport_sites_migrated_at', Services::Request()->ts() )
+			->optSet( 'importexport_whitelist', [] )
+			->optSet( 'import_url_ids', [] )
+			->store();
+		$con->db_con->reset();
+		$this->assertTrue( $con->comps->import_export->isSyncAvailable() );
+
+		$this->runConfigRebuildImport();
+
+		$this->assertFalse( $this->isDbHandlerLoaded( SitesDB::DB_KEY ) );
+	}
+
+	public function test_controller_empties_legacy_site_list_left_after_migration() :void {
+		$con = $this->requireController();
+		$this->enableImportExportSyncPremium();
+		$url = 'https://left-after-migration.example.com';
+		$con->opts
+			->optSet( 'importexport_enable', 'N' )
+			->optSet( 'importexport_sites_migrated_at', Services::Request()->ts() )
+			->optSet( 'importexport_whitelist', [ $url ] )
+			->store();
+
+		$this->runConfigRebuildImport();
+
+		$this->assertSame( [], $con->opts->optGet( 'importexport_whitelist' ) );
+		$this->assertNull( $this->repo()->findByUrl( $url, true ) );
+	}
+
 	public function test_legacy_import_does_not_repeat_after_migrated_at_even_when_legacy_inputs_change() :void {
 		$con = $this->requireController();
 		$first = 'https://same-request-import-one.example.com';
@@ -1119,7 +1152,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$processor->runFromCron();
 
-		$this->assertSame( [ 5 ], $sender->timeouts );
+		$this->assertSame( [ QueueProcessor::NOTIFY_TIMEOUT ], $sender->timeouts );
 		$this->assertSame( SitesDB::QUEUE_WAITING_EXPORT, $repo->findById( $first->id, true )->queue_status );
 		$this->assertSame( SitesDB::QUEUE_QUEUED, $repo->findById( $second->id, true )->queue_status );
 		$this->assertSame( 1, $processor->dispatches );
@@ -1699,7 +1732,7 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 
 		$row = $repo->findById( $row->id, true );
 		$this->assertCount( 3, $inviteSender->urls );
-		$this->assertSame( [ 2, 2, 2 ], $inviteSender->timeouts );
+		$this->assertSame( \array_fill( 0, 3, QueueProcessor::INVITE_TIMEOUT ), $inviteSender->timeouts );
 		$this->assertSame( SitesDB::QUEUE_PENDING_CONNECTION, $row->queue_status );
 		$this->assertSame( 0, $row->next_ping_at );
 		$this->assertSame( 0, $row->last_ping_attempt_at );
@@ -2608,31 +2641,67 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		( new ImportExportQueueProcessorTestDouble( $sender ) )->runFromCron();
 
 		$this->assertSame( [ 'https://notify-timeout.example.com' ], $sender->urls );
-		$this->assertSame( [ 5 ], $sender->timeouts );
+		$this->assertSame( [ QueueProcessor::NOTIFY_TIMEOUT ], $sender->timeouts );
 	}
 
-	public function test_an_invitation_that_reached_the_site_is_followed_by_a_ping() :void {
+	#[DataProvider( 'invitationOutcomeProvider' )]
+	public function test_every_invitation_attempt_is_followed_by_a_ping( string $result, int $httpStatus ) :void {
 		$repo = $this->repo();
-		$row = $repo->upsertPendingClientSite( 'https://invite-reached.example.com', SitesDB::SOURCE_MANUAL, true );
-		$pingSender = new ImportExportPingSenderTestDouble( true, 204, '' );
-		$inviteSender = new ImportExportInviteSenderTestDouble( [ InvitationMetadata::RESULT_HTTP_RESPONSE ] );
+		$row = $repo->upsertPendingClientSite( 'https://invite-ping.example.com', SitesDB::SOURCE_MANUAL, true );
+		$pingSender = new ImportExportPingSenderTestDouble( true, 204, '', null, static fn() :array => [
+			'success'     => true,
+			'http_code'   => 204,
+			'error'       => '',
+			'observation' => SyncObservation::create(
+				Services::Request()->ts(),
+				SyncObservation::PHASE_NOTIFICATION,
+				SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED,
+				SyncObservation::VERIFICATION_NOT_APPLICABLE
+			),
+		] );
+		$inviteSender = new ImportExportInviteSenderTestDouble( [ [ $result, $httpStatus ] ] );
 
 		( new ImportExportQueueProcessorTestDouble( $pingSender, $inviteSender ) )->runFromCron();
 
 		$this->assertSame( [ $row->url ], $inviteSender->urls );
 		$this->assertSame( [ $row->url ], $pingSender->urls );
+		$this->assertSame(
+			SyncObservation::PHASE_NOTIFICATION,
+			$repo->findById( $row->id, true )->meta[ 'sync_observations' ][ SyncObservation::PHASE_NOTIFICATION ][ 'phase' ] ?? null
+		);
 	}
 
-	public function test_an_invitation_that_never_reached_the_site_is_not_followed_by_a_ping() :void {
+	public function test_an_invitation_that_got_no_answer_records_why() :void {
 		$repo = $this->repo();
-		$repo->upsertPendingClientSite( 'https://invite-unreached.example.com', SitesDB::SOURCE_MANUAL, true );
-		$pingSender = new ImportExportPingSenderTestDouble( true, 204, '' );
-		$inviteSender = new ImportExportInviteSenderTestDouble( [ InvitationMetadata::RESULT_TRANSPORT_FAILURE ], 0 );
+		$row = $repo->upsertPendingClientSite( 'https://invite-why.example.com', SitesDB::SOURCE_MANUAL, true );
+		$inviteSender = new ImportExportInviteSenderTestDouble( [
+			[ InvitationMetadata::RESULT_TRANSPORT_FAILURE, 0, 'transport-sentinel' ],
+		] );
 
-		( new ImportExportQueueProcessorTestDouble( $pingSender, $inviteSender ) )->runFromCron();
+		( new ImportExportQueueProcessorTestDouble( new ImportExportPingSenderTestDouble( true, 204, '' ), $inviteSender ) )->runFromCron();
 
-		$this->assertCount( 1, $inviteSender->urls );
-		$this->assertSame( [], $pingSender->urls );
+		$this->assertSame(
+			'transport-sentinel',
+			( new InvitationMetadata() )->normalize( $repo->findById( $row->id, true )->meta )[ 'last_error' ]
+		);
+	}
+
+	public function test_a_site_confirmed_by_the_handshake_keeps_its_import_id() :void {
+		$repo = $this->repo();
+		$row = $repo->upsertPendingClientSite( 'https://confirmed-id.example.com', SitesDB::SOURCE_MANUAL, false );
+
+		$repo->recordConfirmedImportId( $row, 'confirmed-id' );
+		$repo->recordConfirmedImportId( $row, 'other-id' );
+
+		$this->assertSame( 'confirmed-id', $repo->findById( $row->id, true )->import_id );
+	}
+
+	public static function invitationOutcomeProvider() :array {
+		return [
+			'answered'        => [ InvitationMetadata::RESULT_HTTP_RESPONSE, 200 ],
+			'error status'    => [ InvitationMetadata::RESULT_HTTP_FAILURE, 403 ],
+			'no answer'       => [ InvitationMetadata::RESULT_TRANSPORT_FAILURE, 0 ],
+		];
 	}
 
 	public function test_a_site_is_not_pinged_again_until_the_ping_spacing_has_passed() :void {
@@ -4022,6 +4091,12 @@ class ImportExportSitesRegistryIntegrationTest extends ShieldIntegrationTestCase
 		$this->requireController()->comps->import_export->resetExecution()->execute();
 	}
 
+	private function isDbHandlerLoaded( string $dbKey ) :bool {
+		$prop = ( new \ReflectionObject( $this->requireController()->db_con ) )->getProperty( 'dbHandlers' );
+		$prop->setAccessible( true );
+		return !empty( $prop->getValue( $this->requireController()->db_con )[ $dbKey ][ 'handler' ] );
+	}
+
 	private function enableImportExportSyncPremium() :void {
 		$con = $this->requireController();
 		$ts = \max( 1, Services::Request()->ts() );
@@ -4128,7 +4203,7 @@ class ImportExportPingSenderTestDouble extends PingSender {
 		$this->resultProvider = $resultProvider;
 	}
 
-	public function send( string $url, int $timeout = 5 ) :array {
+	public function send( string $url, int $timeout = QueueProcessor::NOTIFY_TIMEOUT ) :array {
 		$this->urls[] = $url;
 		$this->timeouts[] = $timeout;
 		if ( \is_callable( $this->afterSend ) ) {
@@ -4167,7 +4242,7 @@ class ImportExportInviteSenderTestDouble extends SyncSiteInviteSender {
 		$this->afterSend = $afterSend;
 	}
 
-	public function send( string $url, int $timeout = 2 ) :array {
+	public function send( string $url, int $timeout = QueueProcessor::INVITE_TIMEOUT ) :array {
 		$this->urls[] = $url;
 		$this->timeouts[] = $timeout;
 		if ( \is_callable( $this->afterSend ) ) {
@@ -4177,9 +4252,11 @@ class ImportExportInviteSenderTestDouble extends SyncSiteInviteSender {
 		return \is_array( $outcome ) ? [
 			'result'      => (string)( $outcome[ 0 ] ?? InvitationMetadata::RESULT_SENDER_FAILURE ),
 			'http_status' => (int)( $outcome[ 1 ] ?? 0 ),
+			'error'       => (string)( $outcome[ 2 ] ?? '' ),
 		] : [
 			'result'      => (string)$outcome,
 			'http_status' => $this->httpStatus,
+			'error'       => '',
 		];
 	}
 }
@@ -4202,7 +4279,7 @@ class ImportExportRestartAfterStartRepositoryTestDouble extends SiteRepository {
 
 class ImportExportFailedResultRepositoryTestDouble extends SiteRepository {
 
-	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0 ) {
+	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0, string $error = '' ) {
 		return false;
 	}
 }

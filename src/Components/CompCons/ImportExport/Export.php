@@ -27,6 +27,12 @@ class Export {
 
 	private const VERIFY_OK = 'ok';
 	private const VERIFY_FAILED = 'failed';
+	/**
+	 * Well within the time a pulling site on 22.5.3 or later waits for its export (Import::EXPORT_REQUEST_TIMEOUT).
+	 * Earlier versions wait WordPress's default 5 seconds; for them the import ID kept on confirmation lets the next
+	 * pull skip this callback.
+	 */
+	private const HANDSHAKE_TIMEOUT = 10;
 
 	/**
 	 * @param array{url?:string,id?:string,network?:string,secret?:string} $params the export request's data, already
@@ -75,14 +81,15 @@ class Export {
 		$operationRow = $row;
 		if ( $verification[ 'secret' ] && !$operationRow instanceof ImportExportSiteRecord ) {
 			$operationRow = $repo->findByUrlOrAlias( $url );
+			// verifyUrl records the request of a pull it checks; a pull with the secret key isn't checked there.
+			if ( $operationRow instanceof ImportExportSiteRecord ) {
+				$repo->recordExportRequested( $operationRow );
+			}
 		}
 		$diagnosticRow = $row;
 
 		try {
 			$code = 0;
-			if ( $operationRow instanceof ImportExportSiteRecord ) {
-				$repo->recordExportRequested( $operationRow );
-			}
 			$data = $this->shouldUseProfileExport( $row, $networkOpt )
 				? $this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $row ) )
 				: $this->getExportData();
@@ -153,8 +160,12 @@ class Export {
 
 	/**
 	 * @return string[]
+	 * @throws \Exception
 	 */
 	public function toStandardArray() :array {
+		if ( !self::con()->caps->canImportExportFile() ) {
+			throw new \Exception( __( 'Import/export by file is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: the file download action returns it as JSON text.
+		}
 		$export = \wp_json_encode( $this->getExportData() );
 		return [
 			'# Site URL: '.Services::WpGeneral()->getHomeUrl(),
@@ -164,6 +175,9 @@ class Export {
 		];
 	}
 
+	/**
+	 * @throws \Exception
+	 */
 	public function toFile() :array {
 		return [
 			'name'    => sprintf( 'shieldexport-%s-%s.json',
@@ -261,6 +275,8 @@ class Export {
 			$this->saveUnassociatedObservation( SyncObservation::RESULT_NO_AUTHORIZED_ROW );
 			return $this->verifyResult( self::VERIFY_FAILED, $row );
 		}
+		// Recorded on arrival, so a pull that's refused, or cut off during the handshake, still shows it was made.
+		$repo->recordExportRequested( $row );
 		if ( !$this->syncSiteRowAllowsExportTrust( $row, $url ) ) {
 			$this->saveRowObservation( $repo, $row, SyncObservation::PHASE_VERIFICATION,
 				SyncObservation::RESULT_TRUSTED_TARGET_VALIDATION_FAILED,
@@ -310,9 +326,11 @@ class Export {
 				: SyncObservation::VERIFICATION_FAILED,
 			$handshake[ 'fields' ]
 		);
-		return $handshake[ 'verified' ]
-			? $this->verifyResult( self::VERIFY_OK, $row )
-			: $this->verifyResult( self::VERIFY_FAILED, $row );
+		if ( !$handshake[ 'verified' ] ) {
+			return $this->verifyResult( self::VERIFY_FAILED, $row );
+		}
+		$repo->recordConfirmedImportId( $row, $id );
+		return $this->verifyResult( self::VERIFY_OK, $row );
 	}
 
 	/**
@@ -349,7 +367,10 @@ class Export {
 		], true ) );
 		$request = static function () use ( $targetUrl ) :HttpOutcome {
 			$http = Services::HttpRequest();
-			$body = $http->getContent( $targetUrl, [ 'reject_unsafe_urls' => true ] );
+			$body = $http->getContent( $targetUrl, [
+				'timeout'            => self::HANDSHAKE_TIMEOUT,
+				'reject_unsafe_urls' => true,
+			] );
 			return HttpOutcome::fromRequest( $body, $http );
 		};
 		$outcome = ( new ScopedTargetHostRequest() )->run( $targetUrl, $request );

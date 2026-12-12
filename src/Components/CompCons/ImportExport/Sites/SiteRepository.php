@@ -35,6 +35,13 @@ class SiteRepository {
 	private const SQL_BATCH_SIZE = 20;
 	private ?int $defaultProfileRef = null;
 
+	/**
+	 * Whether the import still has work: the old site list isn't yet in the table, or hasn't yet been emptied.
+	 */
+	public function hasLegacyImportWork() :bool {
+		return !$this->isLegacyImported() || $this->hasLegacySiteList();
+	}
+
 	public function ensureLegacyImported( bool $includeOldQueueState = true ) :bool {
 		$dbh = $this->dbOrNull();
 		if ( !( $dbh instanceof SitesDB ) || !$dbh->isReady() ) {
@@ -43,7 +50,7 @@ class SiteRepository {
 		if ( !$this->hasConfigHandler() ) {
 			return true;
 		}
-		if ( (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0 ) {
+		if ( $this->isLegacyImported() ) {
 			$this->clearLegacySiteList();
 			return true;
 		}
@@ -310,7 +317,7 @@ class SiteRepository {
 	/**
 	 * @return false|int
 	 */
-	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0 ) {
+	public function recordInviteResult( Record $row, string $result, int $httpStatus = 0, string $error = '' ) {
 		$invitation = ( new InvitationMetadata() )->normalize( $row->meta );
 		if ( $invitation[ 'attempts_started' ] < 1 || $invitation[ 'last_result' ] !== InvitationMetadata::RESULT_STARTED ) {
 			return 0;
@@ -318,7 +325,7 @@ class SiteRepository {
 		$isComplete = $result === InvitationMetadata::RESULT_HTTP_RESPONSE
 					  || $invitation[ 'attempts_started' ] >= InvitationMetadata::MAX_ATTEMPTS;
 		$data = [
-			'meta'       => ( new InvitationMetadata() )->withResult( $row->meta, $result, $httpStatus ),
+			'meta'       => ( new InvitationMetadata() )->withResult( $row->meta, $result, $httpStatus, $error ),
 			'lock_until' => 0,
 			'picked_at'  => 0,
 		];
@@ -559,6 +566,20 @@ class SiteRepository {
 			$row->expected_export_by,
 			$row->last_ping_success_at,
 			$row->last_export_success_at,
+		] );
+	}
+
+	/**
+	 * Stores the import ID a site has just proved through the handshake, before its export is built, so a pull the
+	 * site gives up on still leaves it connected and its next pull needs no handshake.
+	 */
+	public function recordConfirmedImportId( Record $row, string $importID ) :void {
+		$this->conditionalRowUpdate( [
+			'import_id' => $importID,
+		], '`id`=%d AND `status`=%s AND `deleted_at`=0 AND `import_id`=%s', [
+			$row->id,
+			SitesDB::STATUS_ACTIVE,
+			'',
 		] );
 	}
 
@@ -900,12 +921,21 @@ class SiteRepository {
 	 * from the table whenever the import ran again.
 	 */
 	private function clearLegacySiteList() :void {
-		$opts = self::con()->opts;
-		if ( !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) ) ) {
-			$opts->optSet( 'importexport_whitelist', [] )
-				 ->optSet( 'import_url_ids', [] )
-				 ->store();
+		if ( $this->hasLegacySiteList() ) {
+			self::con()->opts
+				->optSet( 'importexport_whitelist', [] )
+				->optSet( 'import_url_ids', [] )
+				->store();
 		}
+	}
+
+	private function isLegacyImported() :bool {
+		return (int)self::con()->opts->optGet( self::MIGRATED_AT_OPTION ) > 0;
+	}
+
+	private function hasLegacySiteList() :bool {
+		$opts = self::con()->opts;
+		return !empty( $opts->optGet( 'importexport_whitelist' ) ) || !empty( $opts->optGet( 'import_url_ids' ) );
 	}
 
 	private function clearOldQueueState() :void {

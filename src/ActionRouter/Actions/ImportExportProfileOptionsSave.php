@@ -21,7 +21,7 @@ class ImportExportProfileOptionsSave extends BaseAction {
 		$success = false;
 
 		try {
-			if ( !self::con()->isPluginAdmin() ) {
+			if ( !self::con()->isPluginAdmin() || !self::con()->comps->import_export->isSyncAvailable() ) {
 				throw new \Exception();
 			}
 

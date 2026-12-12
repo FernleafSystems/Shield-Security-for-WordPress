@@ -34,12 +34,18 @@ class SyncObservation {
 	public const RESULT_TRUSTED_TARGET_VALIDATION_FAILED = 'trusted_target_validation_failed';
 	public const RESULT_MISSING_ID = 'missing_id';
 	public const RESULT_MISMATCHED_ID = 'mismatched_id';
+	/**
+	 * @deprecated 22.5.3 - the master has no callback cooldown; kept for code loaded before an in-place update.
+	 */
 	public const RESULT_CALLBACK_COOLDOWN = 'callback_cooldown';
 	public const RESULT_CALLBACK_TRANSPORT_FAILURE = 'callback_transport_failure';
 	public const RESULT_CALLBACK_INVALID_RESPONSE = 'callback_invalid_response';
 	public const RESULT_CALLBACK_DID_NOT_CONFIRM = 'callback_did_not_confirm';
 	public const RESULT_VERIFICATION_PASSED = 'verification_passed';
 
+	/**
+	 * @deprecated 22.5.3 - the master has no export cooldown; kept for code loaded before an in-place update.
+	 */
 	public const RESULT_EXPORT_COOLDOWN = 'export_cooldown';
 	public const RESULT_EXPORT_SERVED = 'export_served';
 	public const RESULT_EXPORT_EXCEPTION = 'export_exception';
@@ -71,14 +77,12 @@ class SyncObservation {
 			self::RESULT_TRUSTED_TARGET_VALIDATION_FAILED,
 			self::RESULT_MISSING_ID,
 			self::RESULT_MISMATCHED_ID,
-			self::RESULT_CALLBACK_COOLDOWN,
 			self::RESULT_CALLBACK_TRANSPORT_FAILURE,
 			self::RESULT_CALLBACK_INVALID_RESPONSE,
 			self::RESULT_CALLBACK_DID_NOT_CONFIRM,
 			self::RESULT_VERIFICATION_PASSED,
 		],
 		self::PHASE_EXPORT => [
-			self::RESULT_EXPORT_COOLDOWN,
 			self::RESULT_EXPORT_SERVED,
 			self::RESULT_EXPORT_EXCEPTION,
 		],
@@ -110,7 +114,7 @@ class SyncObservation {
 			'verification' => $verification,
 		];
 
-		foreach ( [ 'http_status', 'error_category', 'eligible_at', 'target_fingerprint' ] as $key ) {
+		foreach ( [ 'http_status', 'error_category', 'target_fingerprint' ] as $key ) {
 			if ( \array_key_exists( $key, $optional ) ) {
 				$observation[ $key ] = $optional[ $key ];
 			}
@@ -154,13 +158,6 @@ class SyncObservation {
 				return null;
 			}
 			$normalized[ 'error_category' ] = $raw[ 'error_category' ];
-		}
-
-		if ( \array_key_exists( 'eligible_at', $raw ) ) {
-			if ( !\is_int( $raw[ 'eligible_at' ] ) || $raw[ 'eligible_at' ] <= 0 ) {
-				return null;
-			}
-			$normalized[ 'eligible_at' ] = $raw[ 'eligible_at' ];
 		}
 
 		if ( \array_key_exists( 'target_fingerprint', $raw ) ) {

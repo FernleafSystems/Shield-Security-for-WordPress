@@ -3,12 +3,15 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\{
+	Malware\Ops\StorageFailure,
 	ResultItemMeta\Ops as ResultItemMetaDB,
 	ResultItems\Ops as ResultItemsDB
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueItemVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\RunState;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ScanActionVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Text\SafeDisplayText;
 use FernleafSystems\Wordpress\Services\Services;
 
 class Store {
@@ -30,6 +33,25 @@ class Store {
 	}
 
 	private function storeResults( QueueItemVO $queueItem, array $results ) :void {
+		// Store warnings with the run. Findings can outlive it.
+		if ( $queueItem->scan === 'afs' ) {
+			$warnings = [];
+			foreach ( $results as $key => $result ) {
+				if ( empty( $result[ 'malware_storage_error' ] ) ) {
+					continue;
+				}
+				$path = SafeDisplayText::inline( $result[ 'path_fragment' ] );
+				$warnings[ $path ] = $result[ 'malware_storage_error' ];
+				unset( $results[ $key ][ 'malware_storage_error' ] );
+				// A truncated result ID could point a repair or delete at another file.
+				if ( $result[ 'malware_storage_error' ] === StorageFailure::PATH_TOO_LONG ) {
+					unset( $results[ $key ] );
+				}
+			}
+			if ( !empty( $warnings ) ) {
+				( new RunState() )->recordWarnings( $queueItem->scan_id, $warnings );
+			}
+		}
 		if ( empty( $results ) ) {
 			return;
 		}

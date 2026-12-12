@@ -298,7 +298,7 @@ class Controller extends DynPropertiesClass {
 			}
 
 			$wp = $this->cfg->requirements[ 'wordpress' ];
-			if ( !empty( $wp ) && \version_compare( Services::WpGeneral()->getVersion( true ), $wp, '<' ) ) {
+			if ( !empty( $wp ) && \version_compare( Services::WpGeneral()->getVersion(), $wp, '<' ) ) {
 				/* translators: %s: required WordPress version */
 				$reqsMsg[] = sprintf( __( 'WordPress does not meet minimum version. Required version: %s.', 'wp-simple-firewall' ), $wp );
 			}
@@ -388,6 +388,7 @@ class Controller extends DynPropertiesClass {
 			$configuration = $this->cfg->configuration;
 			if ( empty( $configuration ) || $this->cfg->rebuilt ) {
 				$this->cfg->configuration = ( new Config\Modules\LoadModuleConfigs() )->run();
+				$this->cfg->persist_required = true;
 			}
 
 			// Extensions jump in here to augment options/sections
@@ -612,6 +613,9 @@ class Controller extends DynPropertiesClass {
 		return \strpos( Services::WpGeneral()->getCurrentWpAdminPage(), $this->getPluginPrefix() ) === 0;
 	}
 
+	/**
+	 * @deprecated 22.5.3 - Shield doesn't ship translations in the plugin folder; kept for code loaded before an in-place update.
+	 */
 	public function getPath_Languages() :string {
 		return trailingslashit( \path_join( $this->getRootDir(), $this->cfg->paths[ 'languages' ] ) );
 	}

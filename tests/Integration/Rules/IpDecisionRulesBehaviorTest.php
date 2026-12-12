@@ -125,6 +125,26 @@ class IpDecisionRulesBehaviorTest extends ShieldIntegrationTestCase {
 		$this->assertFalse( $this->evaluateCondition( Conditions\RequestBypassesAllRestrictions::class ) );
 	}
 
+	public function test_last_access_is_not_rewritten_within_a_minute() :void {
+		$ip = '10.0.20.19';
+		$recent = Services::Request()->ts() - 30;
+		$ruleId = TestDataFactory::insertBypass( $ip, [ 'last_access_at' => $recent ] );
+
+		$this->execLastAccessResponseForIp( $ip );
+
+		$this->assertSame( $recent, $this->ruleLastAccessAt( $ruleId ) );
+	}
+
+	public function test_last_access_is_updated_for_a_returning_auto_blocked_ip() :void {
+		$ip = '10.0.20.20';
+		$before = Services::Request()->ts();
+		$ruleId = TestDataFactory::insertAutoBlock( $ip, [ 'last_access_at' => $before - 120 ] );
+
+		$this->execLastAccessResponseForIp( $ip );
+
+		$this->assertGreaterThanOrEqual( $before, $this->ruleLastAccessAt( $ruleId ) );
+	}
+
 	public function test_high_reputation_rule_prevents_auto_block_contract() :void {
 		$ip = '10.0.20.16';
 		$now = Services::Request()->ts();
@@ -208,6 +228,17 @@ class IpDecisionRulesBehaviorTest extends ShieldIntegrationTestCase {
 				'is_site_lockdown_blocked'           => false,
 			], $overrides )
 		);
+	}
+
+	private function execLastAccessResponseForIp( string $ip ) :void {
+		$this->applyRequestForIp( $ip );
+		( new Responses\UpdateIpRuleLastAccessAt() )
+			->setThisRequest( $this->requireController()->this_req )
+			->execResponse();
+	}
+
+	private function ruleLastAccessAt( int $ruleId ) :int {
+		return (int)$this->requireController()->db_con->ip_rules->getQuerySelector()->byId( $ruleId )->last_access_at;
 	}
 
 	private function evaluateRule( RuleVO $rule ) :bool {

@@ -28,7 +28,6 @@
 			<strong>{{ diagnostic.label|e }}</strong>
 			<small class="d-block">{{ diagnostic.observed_at_display|e }}</small>
 			{% if diagnostic.http_status is not null %}<small class="d-block">HTTP: {{ diagnostic.http_status|e }}</small>{% endif %}
-			{% if diagnostic.eligible_at_display is not null %}<small class="d-block">{{ diagnostic.eligible_at_display|e }}</small>{% endif %}
 			<p class="mb-1">{{ diagnostic.explanation|e }}</p>
 			<small>{{ diagnostic.next_check|e }}</small>
 		</div>
@@ -40,7 +39,6 @@
 			<strong>{{ diagnostic.label|e }}</strong>
 			<small class="d-block">{{ diagnostic.observed_at_display|e }}</small>
 			{% if diagnostic.http_status is not null %}<small class="d-block">HTTP: {{ diagnostic.http_status|e }}</small>{% endif %}
-			{% if diagnostic.eligible_at_display is not null %}<small class="d-block">{{ diagnostic.eligible_at_display|e }}</small>{% endif %}
 			<p class="mb-1">{{ diagnostic.explanation|e }}</p>
 			<small>{{ diagnostic.next_check|e }}</small>
 		</div>

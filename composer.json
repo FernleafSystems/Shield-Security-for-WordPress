@@ -187,7 +187,8 @@
       "update_call_sites":              [
         "src"
       ],
-      "optimize_autoloader":            false,
+      "optimize_autoloader":            true,
+      "classmap_authoritative":         false,
       "override_autoload":              {},
       "exclude_from_copy":              {
         "packages":      [

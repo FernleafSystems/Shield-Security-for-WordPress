@@ -31,10 +31,6 @@ class ObservationPresenter {
 			'http_status'         => $observation[ 'http_status' ] ?? null,
 			'verification'        => $observation[ 'verification' ],
 			'qualification'       => $qualification,
-			'eligible_at'         => $observation[ 'eligible_at' ] ?? null,
-			'eligible_at_display' => isset( $observation[ 'eligible_at' ] )
-				? \wp_date( 'Y-m-d H:i:s T', $observation[ 'eligible_at' ] )
-				: null,
 		];
 	}
 
@@ -51,7 +47,7 @@ class ObservationPresenter {
 		$emptyResponse = __( 'The endpoint returned an empty response.', 'wp-simple-firewall' );
 		$invalidResponse = __( 'The endpoint returned an invalid or unusable response.', 'wp-simple-firewall' );
 		$inspectResponse = __( 'Check the endpoint for redirects, caching, or an intervening HTML or error response.', 'wp-simple-firewall' );
-		$callbackNextCheck = __( 'Check the master\'s ability to reach the client and the client\'s existing handshake eligibility.', 'wp-simple-firewall' );
+		$callbackNextCheck = __( 'Check the client pulls from this site and is reachable at its listed address.', 'wp-simple-firewall' );
 		$serverLogs = __( 'Inspect the affected site\'s existing server and plugin logs.', 'wp-simple-firewall' );
 		if ( $errorCategory === SyncObservation::ERROR_REMOTE_COOLDOWN ) {
 			$parsedRejection = [
@@ -98,13 +94,11 @@ class ObservationPresenter {
 			SyncObservation::RESULT_NO_AUTHORIZED_ROW => [ __( 'No authorized site', 'wp-simple-firewall' ), __( 'An unverified request could not be associated with an authorized site.', 'wp-simple-firewall' ), __( 'Compare the configured URL with the authorized site entry.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_TRUSTED_TARGET_VALIDATION_FAILED => [ __( 'Trusted target validation failed', 'wp-simple-firewall' ), __( 'A request claiming this site\'s URL failed trusted-target validation.', 'wp-simple-firewall' ), __( 'Compare the configured URL with the authorized site entry.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_MISSING_ID => [ __( 'Import ID missing', 'wp-simple-firewall' ), __( 'A request claiming this site\'s URL did not supply its required Import ID.', 'wp-simple-firewall' ), __( 'Compare the client Import ID and authorized master entry.', 'wp-simple-firewall' ) ],
-			SyncObservation::RESULT_MISMATCHED_ID => [ __( 'Import ID mismatch', 'wp-simple-firewall' ), __( 'A request claiming this site\'s URL supplied a different Import ID.', 'wp-simple-firewall' ), __( 'Compare the client Import ID and authorized master entry.', 'wp-simple-firewall' ) ],
-			SyncObservation::RESULT_CALLBACK_COOLDOWN => [ __( 'Callback cooldown active', 'wp-simple-firewall' ), __( 'The verification callback is still within its cooldown.', 'wp-simple-firewall' ), __( 'Wait until the displayed eligibility time before another manual attempt.', 'wp-simple-firewall' ) ],
-			SyncObservation::RESULT_CALLBACK_TRANSPORT_FAILURE => [ __( 'Callback transport failure', 'wp-simple-firewall' ), $transport, $callbackNextCheck ],
-			SyncObservation::RESULT_CALLBACK_INVALID_RESPONSE => [ __( 'Invalid callback response', 'wp-simple-firewall' ), $invalidResponse, $callbackNextCheck ],
-			SyncObservation::RESULT_CALLBACK_DID_NOT_CONFIRM => [ __( 'Callback did not confirm', 'wp-simple-firewall' ), __( 'The callback response did not confirm the existing handshake.', 'wp-simple-firewall' ), $callbackNextCheck ],
+			SyncObservation::RESULT_MISMATCHED_ID => [ __( 'Import ID mismatch', 'wp-simple-firewall' ), __( 'A request claiming this site\'s URL supplied a different Import ID.', 'wp-simple-firewall' ), __( 'If the client was reset or connected again, use Repair Connection.', 'wp-simple-firewall' ) ],
+			SyncObservation::RESULT_CALLBACK_TRANSPORT_FAILURE => [ __( 'Callback transport failure', 'wp-simple-firewall' ), __( 'This site\'s call back to confirm the client\'s request got no HTTP response.', 'wp-simple-firewall' ), $callbackNextCheck ],
+			SyncObservation::RESULT_CALLBACK_INVALID_RESPONSE => [ __( 'Invalid callback response', 'wp-simple-firewall' ), __( 'This site\'s call back to confirm the client\'s request got an unusable response.', 'wp-simple-firewall' ), $callbackNextCheck ],
+			SyncObservation::RESULT_CALLBACK_DID_NOT_CONFIRM => [ __( 'Callback did not confirm', 'wp-simple-firewall' ), __( 'The client didn\'t confirm its request when this site called it back.', 'wp-simple-firewall' ), $callbackNextCheck ],
 			SyncObservation::RESULT_VERIFICATION_PASSED => [ __( 'Verification passed', 'wp-simple-firewall' ), __( 'The existing export verification completed successfully.', 'wp-simple-firewall' ), __( 'Inspect the client\'s local import result if synchronization still appears wrong.', 'wp-simple-firewall' ) ],
-			SyncObservation::RESULT_EXPORT_COOLDOWN => [ __( 'Export cooldown active', 'wp-simple-firewall' ), __( 'The settings export is still within its cooldown.', 'wp-simple-firewall' ), __( 'Wait until the displayed eligibility time before another manual attempt.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_EXPORT_SERVED => [ __( 'Export served', 'wp-simple-firewall' ), __( 'The master served a settings export. Client application is unconfirmed.', 'wp-simple-firewall' ), __( 'Inspect the client\'s local import result if synchronization still appears wrong.', 'wp-simple-firewall' ) ],
 			SyncObservation::RESULT_EXPORT_EXCEPTION => [ __( 'Export exception', 'wp-simple-firewall' ), __( 'The master could not finish serving the settings export.', 'wp-simple-firewall' ), $serverLogs ],
 		];

@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\I18n;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n\LoadTextDomain;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n\TranslationDownloadController;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Utilities\IsExcludedPhpTranslationFile;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -25,6 +26,7 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 		$this->addCfg( $controller, 'locales', [] );
 		$this->addCfg( $controller, 'last_fetch_at', 0 );
 		$this->addCfg( $controller, 'last_download_at', 0 );
+		$this->addCfg( $controller, 'last_download_failed', false );
 	}
 
 	private function controller() :TranslationDownloadController {
@@ -44,7 +46,7 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 	}
 
 	private function addCfg( TranslationDownloadController $controller, string $key, $value ) :void {
-		$this->callPrivateMethod( $controller, 'addCfg', [ $key, $value ] );
+		$this->callPrivateMethod( $controller, 'addCfg', [ [ $key => $value ] ] );
 	}
 
 	private function listCacheTtl() :int {
@@ -83,9 +85,21 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 	}
 
 	private function clearLocaleMoFile( string $path ) :void {
-		if ( Services::WpFs()->exists( $path ) ) {
-			Services::WpFs()->deleteFile( $path );
+		foreach ( [ $path, $this->phpPath( $path ) ] as $file ) {
+			if ( Services::WpFs()->exists( $file ) ) {
+				Services::WpFs()->deleteFile( $file );
+			}
 		}
+	}
+
+	private function phpPath( string $moPath ) :string {
+		return \substr_replace( $moPath, '.l10n.php', -\strlen( '.mo' ) );
+	}
+
+	private function buildRealMoContent( string $original, string $translation ) :string {
+		$mo = new \MO();
+		$mo->add_entry( new \Translation_Entry( [ 'singular' => $original, 'translations' => [ $translation ] ] ) );
+		return $mo->export();
 	}
 
 	private function httpResponse( string $body ) :array {
@@ -364,6 +378,63 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertCount( 0, $downloaded );
 		$this->assertCount( 1, $failed );
 		$this->assertSame( 'invalid_file', $failed[ 0 ][ 'meta' ][ 'audit_params' ][ 'reason' ] ?? '' );
+	}
+
+	public function testFailedDownloadWaitsSixHoursBeforeNextAttempt() :void {
+		$controller = $this->controller();
+		$locale = 'es_ES';
+		$now = Services::Request()->ts();
+		$hook = $this->requireController()->prefix( 'adhoc_locales_download' );
+
+		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
+		$this->clearLocaleMoFile( $path );
+
+		$moContent = $this->buildValidMoContent( 'after-backoff' );
+		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), $now );
+
+		$downloadCalls = 0;
+		$serveValid = false;
+		$httpStub = function ( $pre, $args, $url ) use ( &$downloadCalls, &$serveValid, $moContent ) {
+			if ( \str_contains( $url, '/translations/download' ) ) {
+				$downloadCalls++;
+				return $this->httpResponse( $serveValid ? $moContent : 'invalid-not-mo-content' );
+			}
+			return $pre;
+		};
+
+		add_filter( 'pre_http_request', $httpStub, 10, 3 );
+		try {
+			$controller->processQueue();
+			$this->assertSame( 1, $downloadCalls );
+			$this->assertSame( [ $locale ], $controller->getQueue(), 'A failed locale stays queued.' );
+
+			wp_clear_scheduled_hook( $hook );
+			$this->callPrivateMethod( $controller, 'scheduleCrons' );
+			$this->assertSame( $now + 6*\HOUR_IN_SECONDS + 10, wp_next_scheduled( $hook ) );
+
+			// Past the normal 10-minute cooldown, but a failure holds the next attempt back for 6 hours.
+			$this->addCfg( $controller, 'last_download_at', $now - 601 );
+			$controller->processQueue();
+			$this->assertSame( 1, $downloadCalls, 'No retry 10 minutes after a failure.' );
+
+			$serveValid = true;
+			$this->addCfg( $controller, 'last_download_at', $now - 6*\HOUR_IN_SECONDS );
+			$controller->processQueue();
+			$this->assertSame( 2, $downloadCalls, 'Retried once 6 hours have passed.' );
+			$this->assertSame( [], $controller->getQueue() );
+
+			// After a success the normal 10-minute cooldown applies again.
+			$this->clearLocaleMoFile( $path );
+			$this->addCfg( $controller, 'queue', [ $locale ] );
+			$this->addCfg( $controller, 'last_download_at', $now - 601 );
+			$controller->processQueue();
+			$this->assertSame( 3, $downloadCalls, 'A success restores the 10-minute cooldown.' );
+		}
+		finally {
+			wp_clear_scheduled_hook( $hook );
+			remove_filter( 'pre_http_request', $httpStub, 10 );
+			$this->clearLocaleMoFile( $path );
+		}
 	}
 
 	public function testLittleEndianMoFileIsAcceptedByDownloadFlow() :void {
@@ -838,5 +909,87 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 		}
 
 		$this->assertSame( [], $controller->getQueue() );
+	}
+	public function testDownloadedTranslationIsAlsoWrittenAsPhpTranslationFile() :void {
+		if ( !\class_exists( '\WP_Translation_File' ) ) {
+			$this->markTestSkipped( 'WordPress before 6.5 has no PHP translation files.' );
+		}
+		$controller = $this->controller();
+		$locale = 'de_DE';
+		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
+		$this->clearLocaleMoFile( $path );
+
+		$moContent = $this->buildRealMoContent( 'Original', 'Übersetzt' );
+		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), \time() );
+
+		$httpStub = function ( $pre, $args, $url ) use ( &$moContent ) {
+			return \str_contains( $url, '/translations/download' ) ? $this->httpResponse( $moContent ) : $pre;
+		};
+		add_filter( 'pre_http_request', $httpStub, 10, 3 );
+		try {
+			$controller->processQueue( true );
+
+			$phpPath = $this->phpPath( $path );
+			$this->assertFileExists( $phpPath );
+			$this->assertSame( 'Übersetzt', ( include $phpPath )[ 'messages' ][ 'Original' ] ?? null );
+			$this->assertTrue( ( new IsExcludedPhpTranslationFile() )->check( $phpPath ), 'The malware scan must not flag it.' );
+
+			// An updated translation replaces the file.
+			$moContent = $this->buildRealMoContent( 'Original', 'Neu übersetzt' );
+			$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), \time() );
+			$controller->processQueue( true );
+			$this->assertSame( 'Neu übersetzt', ( include $phpPath )[ 'messages' ][ 'Original' ] ?? null );
+			$this->assertFileDoesNotExist( $phpPath.'.tmp' );
+		}
+		finally {
+			remove_filter( 'pre_http_request', $httpStub, 10 );
+			$this->clearLocaleMoFile( $path );
+		}
+	}
+
+	public function testDailyCronWritesPhpTranslationFileForEarlierDownload() :void {
+		if ( !\class_exists( '\WP_Translation_File' ) ) {
+			$this->markTestSkipped( 'WordPress before 6.5 has no PHP translation files.' );
+		}
+		$controller = $this->controller();
+		$locale = 'de_DE';
+		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
+		$this->clearLocaleMoFile( $path );
+
+		$moContent = $this->buildRealMoContent( 'Original', 'Übersetzt' );
+		Services::WpFs()->putFileContent( $path, $moContent );
+		$this->addCfg( $controller, 'locales', [ $locale => [ 'hash' => \hash( 'sha256', $moContent ), 'hash_type' => 'sha256' ] ] );
+		$this->addCfg( $controller, 'last_fetch_at', \time() );
+		try {
+			$controller->runDailyCron();
+			$this->assertFileExists( $this->phpPath( $path ) );
+		}
+		finally {
+			$this->clearLocaleMoFile( $path );
+		}
+	}
+
+	public function testPhpTranslationFileFromPreviousDownloadIsRemovedWhenNewOneCannotBeWritten() :void {
+		$controller = $this->controller();
+		$locale = 'de_DE';
+		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
+		$this->clearLocaleMoFile( $path );
+		Services::WpFs()->putFileContent( $this->phpPath( $path ), "<?php return ['messages'=>['Original'=>'Old']];" );
+
+		// Has the .mo magic number, so the download is accepted, but WordPress can't convert it.
+		$moContent = $this->buildValidMoContent( 'not-convertible' );
+		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), \time() );
+
+		$httpStub = fn( $pre, $args, $url ) => \str_contains( $url, '/translations/download' ) ? $this->httpResponse( $moContent ) : $pre;
+		add_filter( 'pre_http_request', $httpStub, 10, 3 );
+		try {
+			$controller->processQueue( true );
+			$this->assertSame( \hash( 'sha256', $moContent ), \hash_file( 'sha256', $path ) );
+			$this->assertFileDoesNotExist( $this->phpPath( $path ) );
+		}
+		finally {
+			remove_filter( 'pre_http_request', $httpStub, 10 );
+			$this->clearLocaleMoFile( $path );
+		}
 	}
 }

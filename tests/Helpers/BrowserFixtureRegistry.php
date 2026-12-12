@@ -158,6 +158,7 @@ class BrowserFixtureRegistry {
 				'scan_rows'       => $state === ScansProgress::STATE_RUNNING ? self::scanProgressFixtureRows() : [],
 				'scan_slugs'      => [ 'afs', 'wpv', 'apc' ],
 				'failure_message' => $state === ScansProgress::STATE_FAILED ? 'Browser fixture failure' : '',
+				'warnings'        => [],
 			] ),
 		];
 	}

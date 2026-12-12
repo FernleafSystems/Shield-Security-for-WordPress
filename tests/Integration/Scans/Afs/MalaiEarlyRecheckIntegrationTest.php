@@ -289,6 +289,10 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		$upgradeHook = $con->prefix( 'plugin-upgrade' );
 		global $wp_filter;
 		$previousHook = $wp_filter[ $upgradeHook ] ?? null;
+		// Index creation implicitly commits this test's findings on a fresh database.
+		// Exercise the cron migration without letting that separate upgrade task run DDL.
+		$skipIndexCreation = static fn( string $query ) :string => \stripos( $query, 'CREATE INDEX ' ) === 0 ? '' : $query;
+		\add_filter( 'query', $skipIndexCreation );
 		try {
 			\remove_all_actions( $upgradeHook );
 			$con->cfg->previous_version = '0.0.1';
@@ -298,6 +302,7 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertSame( [ $now + 600 ], $this->scheduledTimes() );
 		}
 		finally {
+			\remove_filter( 'query', $skipIndexCreation );
 			$con->cfg->previous_version = $previousVersion;
 			$con->cfg->persist_required = $previousPersistRequired;
 			\remove_all_actions( $upgradeHook );

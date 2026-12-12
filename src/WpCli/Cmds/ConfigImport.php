@@ -101,7 +101,8 @@ class ConfigImport extends BaseCmd {
 						: ( new ObservationPresenter() )->failureMessage( $networkImport->latestObservation(), $e->getMessage() ),
 				]
 			);
-			\WP_CLI::halt( $e->getCode() );
+			// A failed import never exits 0, so scripts don't carry on as though the settings were applied.
+			\WP_CLI::halt( $e->getCode() ?: 1 );
 		}
 
 		\WP_CLI::success( __( 'Plugin settings imported successfully.', 'wp-simple-firewall' ) );

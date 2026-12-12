@@ -18,28 +18,27 @@
 	</section>
 
 {% elseif vars.state == 'completed' %}
-	{% set has_issues = vars.total_issues > 0 %}
-	<section class="shield-tool-status {{ has_issues ? 'is-warning' : 'is-good' }}" aria-labelledby="ScanFinishedTitle">
+	<section class="shield-tool-status {{ vars.needs_review ? 'is-warning' : 'is-good' }}" aria-labelledby="ScanFinishedTitle">
 		<span class="shield-tool-status__badge">
-			<i class="bi {{ has_issues ? 'bi-exclamation-triangle' : 'bi-check-lg' }}" aria-hidden="true"></i>
+			<i class="bi {{ vars.needs_review ? 'bi-exclamation-triangle' : 'bi-check-lg' }}" aria-hidden="true"></i>
 		</span>
 		<div class="shield-tool-status__copy">
 			<h2 class="shield-tool-status__title" id="ScanFinishedTitle" tabindex="-1">{{ strings.finished_title }}</h2>
 			<p class="shield-tool-status__desc">{{ strings.finished_desc }}</p>
 		</div>
-		<a class="shield-tool-btn {{ has_issues ? 'shield-tool-btn--danger' : '' }}" href="{{ hrefs.actions_queue }}">
-			<i class="bi bi-arrow-right" aria-hidden="true"></i>{{ has_issues ? strings.review_queue : strings.open_queue }}
+		<a class="shield-tool-btn {{ vars.has_issues ? 'shield-tool-btn--danger' : '' }}" href="{{ hrefs.actions_queue }}">
+			<i class="bi bi-arrow-right" aria-hidden="true"></i>{{ strings.queue_label }}
 		</a>
 	</section>
 
+	{% include '/wpadmin_pages/insights/scans/run/warnings.twig' with { warnings: vars.warnings } only %}
 	<section class="shield-tool-box">
 		{% for result in vars.results %}
-			{% set found = result.count > 0 %}
 			<div class="shield-scan-progress__row">
-				<i class="bi {{ found ? 'bi-exclamation-triangle is-warning' : 'bi-check-lg is-good' }} shield-scan-progress__icon" aria-hidden="true"></i>
+				<i class="bi {{ result.needs_review ? 'bi-exclamation-triangle is-warning' : 'bi-check-lg is-good' }} shield-scan-progress__icon" aria-hidden="true"></i>
 				<span class="shield-scan-progress__name">{{ result.name }}</span>
-				<span class="shield-scan-progress__track" aria-hidden="true"><span class="shield-scan-progress__fill{% if found %} is-warning{% endif %}" style="width:100%"></span></span>
-				<span class="shield-scan-progress__result {{ found ? 'is-warning' : 'is-good' }}">{{ result.summary }}</span>
+				<span class="shield-scan-progress__track" aria-hidden="true"><span class="shield-scan-progress__fill{% if result.needs_review %} is-warning{% endif %}" style="width:100%"></span></span>
+				<span class="shield-scan-progress__result {{ result.needs_review ? 'is-warning' : 'is-good' }}">{{ result.summary }}</span>
 			</div>
 		{% endfor %}
 		<div class="shield-scan-run__foot">

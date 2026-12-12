@@ -233,7 +233,7 @@ class TestDataFactory {
 	/**
 	 * Insert a completed scan record and return its ID.
 	 */
-	public static function insertCompletedScan( string $scanSlug, ?int $finishedAt = null ) :int {
+	public static function insertCompletedScan( string $scanSlug, ?int $finishedAt = null, array $meta = [] ) :int {
 		$finishedAt ??= \time();
 		$dbh = self::con()->db_con->scans;
 		$record = $dbh->getRecord();
@@ -242,6 +242,7 @@ class TestDataFactory {
 		$record->scope_type = 'full';
 		$record->scope_key = '';
 		$record->run_trigger = 'manual';
+		$record->meta = $meta;
 		$record->started_at = \max( 1, $finishedAt - 60 );
 		$record->last_process_at = $finishedAt;
 		$record->ready_at = \max( 1, $finishedAt - 60 );

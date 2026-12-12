@@ -97,13 +97,7 @@ class Translations extends BaseCmd {
 	}
 
 	private function runQueue() :void {
-		$controller = self::con()->comps->translation_downloads;
-
-		// Access the queue via reflection since getQueue() is private
-		$reflection = new \ReflectionClass( $controller );
-		$method = $reflection->getMethod( 'getQueue' );
-		$method->setAccessible( true );
-		$queue = $method->invoke( $controller );
+		$queue = self::con()->comps->translation_downloads->getQueue();
 
 		if ( empty( $queue ) ) {
 			\WP_CLI::success( __( 'Translation download queue is empty.', 'wp-simple-firewall' ) );

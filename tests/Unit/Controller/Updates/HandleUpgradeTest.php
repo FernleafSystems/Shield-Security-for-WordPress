@@ -123,7 +123,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Updates 
 			$this->assertSame( [], $scheduled );
 		}
 
-		public function test_execute_does_not_schedule_when_previous_version_is_current() :void {
+		public function test_execute_does_not_schedule_or_save_config_when_previous_version_is_current() :void {
 			$actions = [];
 			$scheduled = [];
 			$nextScheduledCalls = [];
@@ -137,7 +137,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Updates 
 			$this->assertSame( [], $nextScheduledCalls );
 			$this->assertSame( [], $scheduled );
 			$this->assertSame( '2.0.0', $state->controller->cfg->previous_version );
-			$this->assertTrue( $state->controller->cfg->persist_required );
+			$this->assertFalse( $state->controller->cfg->persist_required );
 		}
 
 		public function test_scheduled_upgrade_callback_runs_upgrade_work() :void {

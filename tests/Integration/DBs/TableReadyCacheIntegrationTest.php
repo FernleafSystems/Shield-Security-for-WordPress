@@ -40,8 +40,7 @@ class TableReadyCacheIntegrationTest extends ShieldIntegrationTestCase {
 		$this->readyCacheSnapshot = Services::WpGeneral()->getOption( TableReadyCache::DB_STATUS_KEY );
 		$con->cfg->rebuilt = false;
 		$this->optionSnapshot = [
-			'activated_at'       => $con->opts->optGet( 'activated_at' ),
-			'transient_tracking' => $con->opts->optGet( 'transient_tracking' ),
+			'activated_at' => $con->opts->optGet( 'activated_at' ),
 		];
 
 		$this->makeTableReadyCacheEligible();
@@ -213,14 +212,7 @@ class TableReadyCacheIntegrationTest extends ShieldIntegrationTestCase {
 
 	private function makeTableReadyCacheEligible() :void {
 		$con = $this->requireController();
-		$past = Services::Request()->ts() - \DAY_IN_SECONDS;
-
-		$tracking = $con->plugin->getTracking();
-		$tracking->last_upgrade_at = $past;
-
-		$con->opts
-			->optSet( 'activated_at', $past )
-			->optSet( 'transient_tracking', $tracking->getRawData() );
+		$con->opts->optSet( 'activated_at', Services::Request()->ts() - \DAY_IN_SECONDS );
 
 		if ( $con->opts->hasChanges() ) {
 			$con->opts->store();
@@ -233,14 +225,7 @@ class TableReadyCacheIntegrationTest extends ShieldIntegrationTestCase {
 		}
 
 		$con = $this->requireController();
-		$trackingData = \is_array( $this->optionSnapshot[ 'transient_tracking' ] )
-			? $this->optionSnapshot[ 'transient_tracking' ]
-			: [];
-
-		$con->plugin->getTracking()->applyFromArray( $trackingData );
-		$con->opts
-			->optSet( 'activated_at', $this->optionSnapshot[ 'activated_at' ] )
-			->optSet( 'transient_tracking', $this->optionSnapshot[ 'transient_tracking' ] );
+		$con->opts->optSet( 'activated_at', $this->optionSnapshot[ 'activated_at' ] );
 
 		if ( $con->opts->hasChanges() ) {
 			$con->opts->store();

@@ -31,7 +31,6 @@ class LocaleLanguageMatcher {
 	}
 
 	public function isLocaleOrLanguageMatch( string $candidateLocale, string $targetLocaleOrLang ) :bool {
-		return $candidateLocale === $targetLocaleOrLang
-			   || $this->localeToLang( $candidateLocale ) === $this->localeToLang( $targetLocaleOrLang );
+		return $this->localeToLang( $candidateLocale ) === $this->localeToLang( $targetLocaleOrLang );
 	}
 }

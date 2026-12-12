@@ -16,8 +16,8 @@ class QueueProcessor extends BackgroundProcess {
 	use PluginControllerConsumer;
 
 	public const START_CUTOFF = 10.0;
-	public const INVITE_TIMEOUT = 2;
-	public const NOTIFY_TIMEOUT = 5;
+	public const INVITE_TIMEOUT = 10;
+	public const NOTIFY_TIMEOUT = 10;
 	public const EXPORT_GRACE = 600;
 	public const INVITE_PROCESSING_DEADLINE = 600;
 	private const EXPORT_MAINTENANCE_LIMIT = 5;
@@ -142,16 +142,20 @@ class QueueProcessor extends BackgroundProcess {
 			$outcome = [
 				'result'      => InvitationMetadata::RESULT_SENDER_FAILURE,
 				'http_status' => 0,
+				'error'       => '',
 			];
 		}
-		$result = $repo->recordInviteResult( $row, $outcome[ 'result' ], $outcome[ 'http_status' ] );
-		if ( \in_array( $outcome[ 'result' ], [ InvitationMetadata::RESULT_HTTP_RESPONSE, InvitationMetadata::RESULT_HTTP_FAILURE ], true ) ) {
-			// A site already linked to this master ignores invitations, but a ping makes it pull, which connects it.
-			try {
-				$this->pingSender()->send( $row->url, self::NOTIFY_TIMEOUT );
+		// A sender from before 22.5.3, still loaded while an update swaps the files, returns no 'error'.
+		$result = $repo->recordInviteResult( $row, $outcome[ 'result' ], $outcome[ 'http_status' ], $outcome[ 'error' ] ?? '' );
+		// A site already linked to this master ignores invitations, but a ping makes it pull, which connects it. The
+		// ping goes whatever the invitation's outcome: a slow site may not answer in time yet still be linked.
+		try {
+			$ping = $this->pingSender()->send( $row->url, self::NOTIFY_TIMEOUT );
+			if ( $ping[ 'observation' ] !== null ) {
+				$repo->saveObservation( $row, SyncObservation::PHASE_NOTIFICATION, $ping[ 'observation' ] );
 			}
-			catch ( \Throwable $e ) {
-			}
+		}
+		catch ( \Throwable $e ) {
 		}
 		return $result === false ? false : ( $result === 1 ? true : null );
 	}

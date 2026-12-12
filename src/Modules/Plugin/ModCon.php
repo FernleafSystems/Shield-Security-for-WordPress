@@ -57,10 +57,6 @@ class ModCon {
 	}
 
 	public function onWpInit() {
-		if ( self::con()->cfg->previous_version !== self::con()->cfg->version() ) {
-			$this->getTracking()->last_upgrade_at = Services::Request()->ts();
-			self::con()->opts->optSet( 'transient_tracking', $this->getTracking()->getRawData() );
-		}
 		self::con()->comps->assets_customizer->execute();
 	}
 
@@ -124,12 +120,8 @@ class ModCon {
 		}
 	}
 
-	/**
-	 * Forcefully sets preferred Visitor IP source in the Data component for use throughout the plugin
-	 */
-	private function setVisitorIpSource() {
-		$con = self::con();
-		$source = $con->comps->opts_lookup->ipSource();
+	private function setVisitorIpSource() :void {
+		$source = self::con()->comps->opts_lookup->ipSource();
 		if ( $source !== 'AUTO_DETECT_IP' ) {
 			Services::Request()->setIpDetector(
 				( new RequestIpDetect() )->setPreferredSource( $source )
@@ -138,9 +130,6 @@ class ModCon {
 				( new VisitorIpDetection() )->setPreferredSource( $source )
 			);
 		}
-		$con->this_req->ip = Services::Request()->ip();
-		$con->this_req->ip_is_public = !empty( $con->this_req->ip )
-		                               && Services::IP()->isValidIp_PublicRemote( $con->this_req->ip );
 	}
 
 	public function canSiteLoopback(): bool {
@@ -195,6 +184,9 @@ class ModCon {
 		}, 100, 0 );
 	}
 
+	/**
+	 * @deprecated 22.5.3 Its only value, last_upgrade_at, was never recorded and is no longer read.
+	 */
 	public function getTracking(): Lib\TrackingVO {
 		return $this->tracking ??= ( new Lib\TrackingVO() )->applyFromArray( self::con()->opts->optGet( 'transient_tracking' ) );
 	}

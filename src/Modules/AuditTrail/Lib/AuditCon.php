@@ -23,9 +23,9 @@ class AuditCon {
 	private ?array $auditors = null;
 
 	/**
-	 * @var Record[]
+	 * @var array<string,?Record> each snapshot loaded so far, by slug; null when none is stored
 	 */
-	private ?array $latestSnapshots = null;
+	private array $latestSnapshots = [];
 
 	private Snapshots\Queues\SnapshotDiscovery $snapshotDiscoveryQueue;
 
@@ -45,11 +45,15 @@ class AuditCon {
 		// Realtime Snapshotting
 		if ( self::con()->db_con->activity_snapshots->isReady()
 		     && ( self::con()->this_req->wp_is_admin || self::con()->this_req->wp_is_cron ) ) {
-			// @phpstan-ignore return.void
-			add_action( 'wp_loaded', fn() => \array_map(
-				fn( $auditor ) => $auditor->canSnapRealtime() ? $this->runSnapshotDiscovery( $auditor ) : null,
-				$this->getAuditors()
-			) );
+			// Changes made through WordPress are logged by their hooks. This finds changes made outside it, such as
+			// plugins uploaded by FTP, and AJAX requests leave that to the next admin page load or cron run.
+			if ( !self::con()->this_req->wp_is_ajax ) {
+				// @phpstan-ignore return.void
+				add_action( 'wp_loaded', fn() => \array_map(
+					fn( $auditor ) => $auditor->canSnapRealtime() ? $this->runSnapshotDiscovery( $auditor ) : null,
+					$this->getAuditors()
+				) );
+			}
 
 			$this->primeSnapshots();
 
@@ -90,20 +94,25 @@ class AuditCon {
 
 		if ( !wp_next_scheduled( $primerHook ) ) {
 
-			$countAllSnappers = \count( \array_filter( \array_map(
+			$snapperSlugs = \array_keys( \array_filter(
+				$this->getAuditors(),
 				function ( $auditor ) {
 					try {
-						$snapper = $auditor->getSnapper();
+						return (bool)$auditor->getSnapper();
 					}
 					catch ( \Exception $e ) {
-						$snapper = null;
+						return false;
 					}
-					return $snapper;
-				},
-				$this->getAuditors()
-			) ) );
+				}
+			) );
+			$storedSlugs = ( new Ops\Retrieve() )->slugs();
 
-			if ( ( new Ops\Retrieve() )->count() !== $countAllSnappers ) {
+			// Snapshots kept for an area that no longer has one, such as comments before 22.5.3.
+			foreach ( \array_diff( $storedSlugs, $snapperSlugs ) as $obsoleteSlug ) {
+				( new Ops\Delete() )->delete( $obsoleteSlug );
+			}
+
+			if ( !empty( \array_diff( $snapperSlugs, $storedSlugs ) ) ) {
 				wp_schedule_single_event( Services::Request()->ts() + 60, $primerHook );
 			}
 		}
@@ -136,10 +145,7 @@ class AuditCon {
 					fn( $method ) => $auditor->{$method->name}( $diff ),
 					\array_filter(
 						( new \ReflectionClass( $auditor ) )->getMethods(),
-						fn( $method ) => \strpos(
-							(string)$method->getDocComment(),
-							Services::WpGeneral()->isCron() ? '* @snapshotDiffCron' : '* @snapshotDiff'
-						)
+						fn( $method ) => \strpos( (string)$method->getDocComment(), '* @snapshotDiff' )
 					)
 				);
 			}
@@ -183,15 +189,14 @@ class AuditCon {
 	 * @throws \Exception
 	 */
 	public function getSnapshot( string $slug ): Record {
-		if ( empty( $this->getSnapshots()[ $slug ] ) ) {
+		if ( !\array_key_exists( $slug, $this->latestSnapshots ) ) {
+			$this->latestSnapshots[ $slug ] = ( new Ops\Retrieve() )->bySlug( $slug );
+		}
+		if ( $this->latestSnapshots[ $slug ] === null ) {
 			/* translators: %s: snapshot slug */
 			throw new \Exception( sprintf( __( 'Snapshot could not be loaded for %s', 'wp-simple-firewall' ), $slug ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: every caller (AuditCon, Debug Collate) catches it and carries on; never shown.
 		}
-		return $this->getSnapshots()[ $slug ];
-	}
-
-	public function getSnapshots(): array {
-		return $this->latestSnapshots ??= ( new Ops\Retrieve() )->all();
+		return $this->latestSnapshots[ $slug ];
 	}
 
 	/**
@@ -212,7 +217,7 @@ class AuditCon {
 				}
 			}
 
-			$this->latestSnapshots = null;
+			unset( $this->latestSnapshots[ $slug ] );
 			( new Ops\Delete() )->delete( $slug );
 			( new Ops\Store() )->store( $current );
 		}
