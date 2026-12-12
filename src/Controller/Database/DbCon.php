@@ -52,6 +52,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property IpMeta\Ops\Handler           $ip_meta
  * @property IpRules\Ops\Handler          $ip_rules
  * @property Malware\Ops\Handler          $malware
+ * @property Malware\Chunks\Handler       $malware_chunks
  * @property Mfa\Ops\Handler              $mfa
  * @property Reports\Ops\Handler          $reports
  * @property ReqLogs\Ops\Handler          $req_logs
@@ -123,6 +124,10 @@ class DbCon extends DynPropertiesClass {
 		'malware'               => [
 			'slug'          => 'malware',
 			'handler_class' => Malware\Ops\Handler::class,
+		],
+		'malware_chunks'        => [
+			'slug'          => 'malware_chunks',
+			'handler_class' => Malware\Chunks\Handler::class,
 		],
 		'mfa'                   => [
 			'slug'          => 'mfa',

@@ -88,7 +88,7 @@ class ScansCheckTest extends BaseUnitTest {
 		] );
 
 		$this->assertSame( [ 21, 32 ], $controller->db_con->scans->selector->filteredIDs );
-		$this->assertSame( 2, $controller->db_con->scans->selector->queryCount );
+		$this->assertSame( 1, $controller->db_con->scans->selector->queryCount );
 	}
 
 	public function test_failed_scan_without_a_recorded_error_still_gives_a_reason() :void {
@@ -291,6 +291,7 @@ class ScansCheckTest extends BaseUnitTest {
 			'scan_rows'       => $rows,
 			'scan_slugs'      => $slugs,
 			'failure_message' => $failureMessage,
+			'warnings'        => [],
 		], $actionRouter->renderData );
 	}
 
@@ -392,7 +393,6 @@ class ScansCheckTest extends BaseUnitTest {
 						public int $queryCount = 0;
 						public array $filteredIDs = [];
 						private array $ids = [];
-						private bool $failedOnly = false;
 						private bool $recentQuery = false;
 
 						private string $failureMessage;
@@ -408,7 +408,6 @@ class ScansCheckTest extends BaseUnitTest {
 						public function filterByIDs( array $ids ) :self {
 							$this->ids = $ids;
 							$this->filteredIDs = $ids;
-							$this->failedOnly = false;
 							$this->recentQuery = false;
 							return $this;
 						}
@@ -420,7 +419,7 @@ class ScansCheckTest extends BaseUnitTest {
 						}
 
 						public function filterByStatus( string $status ) :self {
-							$this->failedOnly = $status === 'failed';
+							unset( $status );
 							return $this;
 						}
 
@@ -438,13 +437,10 @@ class ScansCheckTest extends BaseUnitTest {
 							$this->queryCount++;
 							if ( $this->recentQuery ) {
 								$this->recentQuery = false;
-								return \array_map( static fn( string $scan ) :object => (object)[ 'scan' => $scan ], $this->recentlyFinished );
+								return \array_map( static fn( string $scan ) :object => (object)[ 'scan' => $scan, 'status' => 'completed' ], $this->recentlyFinished );
 							}
 							if ( empty( $this->ids ) ) {
 								return [];
-							}
-							if ( !$this->failedOnly ) {
-								return \array_map( static fn( int $id ) :object => (object)[ 'id' => $id, 'scan' => 'afs' ], $this->ids );
 							}
 							if ( !empty( $this->failedScanRows ) ) {
 								return \array_values( \array_filter(
@@ -453,7 +449,7 @@ class ScansCheckTest extends BaseUnitTest {
 								) );
 							}
 							if ( $this->failureMessage === '' ) {
-								return [];
+								return \array_map( static fn( int $id ) :object => (object)[ 'id' => $id, 'scan' => 'afs', 'status' => 'completed' ], $this->ids );
 							}
 							return [
 								(object)[

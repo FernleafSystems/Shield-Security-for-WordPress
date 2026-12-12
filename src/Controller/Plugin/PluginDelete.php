@@ -84,6 +84,7 @@ class PluginDelete {
 				$dbCon->scan_items,
 				$dbCon->scans,
 				$dbCon->file_locker,
+				$dbCon->malware_chunks,
 				$dbCon->malware,
 				$dbCon->crowdsec_signals,
 				$dbCon->bot_signals,

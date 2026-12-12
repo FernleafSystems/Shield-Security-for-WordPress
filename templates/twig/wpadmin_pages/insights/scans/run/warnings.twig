@@ -1,0 +1,11 @@
+{% if warnings is not empty %}
+	<details class="alert alert-warning text-break"{% if warnings.messages|length == 1 %} open{% endif %}>
+		<summary>{{ warnings.title|e }}</summary>
+		<ul class="mt-2 mb-0">
+			{% for message in warnings.messages %}
+				<li>{{ message|e }}</li>
+			{% endfor %}
+		</ul>
+		{% if warnings.more %}<p class="mb-0">{{ warnings.more|e }}</p>{% endif %}
+	</details>
+{% endif %}

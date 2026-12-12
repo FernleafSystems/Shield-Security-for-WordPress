@@ -14,6 +14,8 @@ class RunState {
 	use PluginControllerConsumer;
 
 	public const META_KEY_LAST_ERROR = 'last_error';
+	public const META_KEY_WARNINGS = 'warnings';
+	public const MAX_WARNINGS = 10;
 	public const META_KEY_WATCHDOG_RECOVERY = 'watchdog_recovery';
 	private const QUEUE_ITEM_EXCEPTION_PREFIX = 'Queue item exception:';
 	private const QUEUE_ITEM_EXCEPTION_MAX_LENGTH = 500;
@@ -27,7 +29,7 @@ class RunState {
 		];
 		$meta = \is_array( $scan->meta ) ? $scan->meta : [];
 		$originalMeta = $meta;
-		unset( $meta[ self::META_KEY_LAST_ERROR ], $meta[ self::META_KEY_WATCHDOG_RECOVERY ] );
+		unset( $meta[ self::META_KEY_LAST_ERROR ], $meta[ self::META_KEY_WATCHDOG_RECOVERY ], $meta[ self::META_KEY_WARNINGS ] );
 		if ( $meta !== $originalMeta ) {
 			$scan->meta = $meta;
 			$update[ 'meta' ] = $scan->getRawData()[ 'meta' ];
@@ -108,6 +110,21 @@ class RunState {
 			unset( $metadataFailure );
 		}
 		QueueHeartbeat::primeRunning( $item->scan_id, $now );
+	}
+
+	/** @param array<string,string> $warnings File paths mapped to storage failure reasons. */
+	public function recordWarnings( int $scanID, array $warnings ) :void {
+		try {
+			$this->mutateScanMeta( $scanID, static function ( array $meta ) use ( $warnings ) :array {
+				// One warning per file, plus one extra so the view can indicate overflow.
+				$byPath = ( $meta[ self::META_KEY_WARNINGS ] ?? [] ) + $warnings;
+				$meta[ self::META_KEY_WARNINGS ] = \array_slice( $byPath, 0, self::MAX_WARNINGS + 1, true );
+				return $meta;
+			} );
+		}
+		catch ( \Throwable $e ) {
+			ErrorLog::write( \sprintf( 'Shield could not save warnings for scan %d.', $scanID ) );
+		}
 	}
 
 	public function recordQueueItemException( QueueItemVO $item, \Throwable $e ) :void {
