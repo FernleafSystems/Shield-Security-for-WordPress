@@ -61,6 +61,20 @@ class PackageVerifier {
 			}
 		}
 
+		// During an in-place update, a request holding the old autoloader must still find new classes through PSR-4.
+		foreach ( [ 'vendor', 'vendor_prefixed' ] as $vendorDir ) {
+			$autoloadReal = Path::join( $targetDir, $vendorDir, 'composer', 'autoload_real.php' );
+			if ( \is_file( $autoloadReal ) ) {
+				if ( \strpos( (string)\file_get_contents( $autoloadReal ), 'setClassMapAuthoritative(true)' ) === false ) {
+					$this->log( \sprintf( '✓ %s class map falls back to PSR-4', $vendorDir ) );
+				}
+				else {
+					$this->log( \sprintf( '✗ %s class map is authoritative', $vendorDir ) );
+					$errors[] = $vendorDir.' authoritative class map';
+				}
+			}
+		}
+
 		$templateRoot = Path::join( $targetDir, 'templates', 'twig' );
 		if ( \is_dir( $templateRoot ) ) {
 			$twigVerifier = new TwigTemplateReferenceVerifier();
