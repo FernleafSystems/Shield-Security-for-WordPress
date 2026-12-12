@@ -46,7 +46,7 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 	}
 
 	private function addCfg( TranslationDownloadController $controller, string $key, $value ) :void {
-		$this->callPrivateMethod( $controller, 'addCfg', [ $key, $value ] );
+		$this->callPrivateMethod( $controller, 'addCfg', [ [ $key => $value ] ] );
 	}
 
 	private function listCacheTtl() :int {

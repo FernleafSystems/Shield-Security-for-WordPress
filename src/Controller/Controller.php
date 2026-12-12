@@ -613,6 +613,9 @@ class Controller extends DynPropertiesClass {
 		return \strpos( Services::WpGeneral()->getCurrentWpAdminPage(), $this->getPluginPrefix() ) === 0;
 	}
 
+	/**
+	 * @deprecated 22.5.3 - Shield doesn't ship translations in the plugin folder; kept for code loaded before an in-place update.
+	 */
 	public function getPath_Languages() :string {
 		return trailingslashit( \path_join( $this->getRootDir(), $this->cfg->paths[ 'languages' ] ) );
 	}

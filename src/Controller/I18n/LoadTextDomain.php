@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Services\Services;
 
 class LoadTextDomain {
 
@@ -18,21 +17,8 @@ class LoadTextDomain {
 	private array $localesToQueue = [];
 
 	public function run() {
-		/**
-		 * Translations override - we want to use our in-plugin translations, not those
-		 * provided by WordPress.org since getting our existing translations into the WP.org
-		 * system is full of friction, though that's where we'd like to end-up eventually.
-		 */
+		// Shield's translations are downloaded from ShieldNET and used in place of any from WordPress.org.
 		add_filter( 'load_textdomain_mofile', [ $this, 'onLoadTextdomainMofile' ], 100, 2 );
-		/**
-		 * No longer needed, apparently:
-		 * https://make.wordpress.org/core/2024/10/21/i18n-improvements-6-7/
-		 * load_plugin_textdomain(
-		 * self::con()->getTextDomain(),
-		 * false,
-		 * plugin_basename( self::con()->getPath_Languages() )
-		 * );
-		 */
 	}
 
 	public function onLoadTextdomainMofile( string $moFile, string $domain ) :string {
@@ -95,76 +81,39 @@ class LoadTextDomain {
 			$targetLoc = $overrideLang;
 		}
 
-		$finalMoPath = $this->findPluginIntegratedMo( $targetLoc );
-		if ( empty( $finalMoPath ) ) {
-			$finalMoPath = $this->findDynamicMo( $targetLoc );
-		}
+		$finalMoPath = $this->findDynamicMo( $targetLoc );
 
-		if ( empty( $finalMoPath ) && !empty( $overrideLang ) ) {
+		if ( $finalMoPath === null && !empty( $overrideLang ) ) {
 			// No locale match for the forced language override: use source strings.
 			$moFilePath = '';
 		}
 
-		return empty( $finalMoPath ) ? $moFilePath : $finalMoPath;
+		return $finalMoPath ?? $moFilePath;
 	}
 
-	private function findPluginIntegratedMo( string $targetLocale ) :?string {
-		$foundMoPath = null;
-		$availableLocales = ( new GetAllAvailableLocales() )->run();
-
-		$exactMoPath = $availableLocales[ $targetLocale ] ?? '';
-		if ( !empty( $exactMoPath ) && Services::WpFs()->exists( $exactMoPath ) ) {
-			$foundMoPath = $exactMoPath;
-		}
-
-		// Then look for mo for that language.
-		if ( empty( $foundMoPath ) ) {
-			$languageLocale = ( new LocaleLanguageMatcher() )->getFirstLocaleForLanguage( \array_keys( $availableLocales ), $targetLocale );
-			if ( !empty( $languageLocale ) ) {
-				$moPath = $availableLocales[ $languageLocale ] ?? '';
-				if ( !empty( $moPath ) && Services::WpFs()->exists( $moPath ) ) {
-					$foundMoPath = $moPath;
-				}
-			}
-		}
-
-		return $foundMoPath;
-	}
-
+	/**
+	 * The downloaded translation for the locale, or else for the first locale ShieldNET has in its language. Only
+	 * locales ShieldNET has are looked for on disk, so a site in English, or in a language it hasn't, looks for none.
+	 */
 	private function findDynamicMo( string $targetLocale ) :?string {
-		$foundMoPath = null;
 		$transDownloaderCon = self::con()->comps->translation_downloads;
-		$cachedLocales = \array_keys( $transDownloaderCon->getCachedLocales() );
+		$candidates = \array_values( \array_unique( \array_filter( [
+			$transDownloaderCon->isLocaleAvailable( $targetLocale ) ? $targetLocale : null,
+			( new LocaleLanguageMatcher() )->getFirstLocaleForLanguage( \array_keys( $transDownloaderCon->getCachedLocales() ), $targetLocale ),
+		] ) ) );
 
-		// Check for the exact locale match in the cache
-		$cachedPath = $transDownloaderCon->getLocaleMoFilePath( $targetLocale );
-		if ( !empty( $cachedPath ) ) {
-			$foundMoPath = $cachedPath;
-		}
-
-		// Try language-only match in cache (e.g., 'de' from 'de_DE')
-		if ( empty( $foundMoPath ) ) {
-			$languageLocale = ( new LocaleLanguageMatcher() )->getFirstLocaleForLanguage( $cachedLocales, $targetLocale );
-			if ( !empty( $languageLocale ) ) {
-				$cachedPath = $transDownloaderCon->getLocaleMoFilePath( $languageLocale );
-				if ( !empty( $cachedPath ) ) {
-					$foundMoPath = $cachedPath;
-				}
+		$foundMoPath = null;
+		foreach ( $candidates as $candidate ) {
+			$foundMoPath = $transDownloaderCon->getLocaleMoFilePath( $candidate );
+			if ( $foundMoPath !== null ) {
+				break;
 			}
 		}
 
-		// 3. Queue for async download if not found
-		if ( empty( $foundMoPath ) ) {
-			if ( $transDownloaderCon->isLocaleAvailable( $targetLocale ) ) {
-				$localeToQueue = $targetLocale;
-			}
-			else {
-				$localeToQueue = ( new LocaleLanguageMatcher() )->getFirstLocaleForLanguage( $cachedLocales, $targetLocale );
-			}
-			if ( !empty( $localeToQueue ) && !\in_array( $localeToQueue, $this->localesToQueue, true ) ) {
-				$this->localesToQueue[] = $localeToQueue;
-				add_action( 'shutdown', [ $this, 'queueLocalesForDownload' ] );
-			}
+		// Not downloaded yet: queue the exact locale, or else its language's.
+		if ( $foundMoPath === null && !empty( $candidates ) && !\in_array( $candidates[ 0 ], $this->localesToQueue, true ) ) {
+			$this->localesToQueue[] = $candidates[ 0 ];
+			add_action( 'shutdown', [ $this, 'queueLocalesForDownload' ] );
 		}
 
 		return $foundMoPath;

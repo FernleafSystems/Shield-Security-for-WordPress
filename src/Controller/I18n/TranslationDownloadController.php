@@ -34,10 +34,6 @@ class TranslationDownloadController {
 
 	private static bool $fetching = false;
 
-	protected function canRun() :bool {
-		return true;
-	}
-
 	protected function run() {
 		$this->scheduleCrons();
 		$this->setupCronHooks();
@@ -110,29 +106,34 @@ class TranslationDownloadController {
 	}
 
 	public function queueStaleCachedLocalesForDownload() :void {
+		$stale = [];
 		$available = $this->getAvailableLocales();
 		foreach ( \array_keys( $available ) as $locale ) {
 			$localeData = $this->getLocaleMeta( $available, $locale );
-			if ( \is_array( $localeData ) && $this->getLocaleMoFilePath( $locale ) !== null ) {
+			if ( $localeData !== null && $this->getLocaleMoFilePath( $locale ) !== null ) {
 				[ 'hash' => $remoteHash, 'hash_type' => $hashType ] = $localeData;
 				if ( !\hash_equals( $this->calculateLocalHash( $locale, $hashType ), $remoteHash ) ) {
-					$this->enqueueLocaleForDownload( $locale );
+					$stale[] = $locale;
 				}
 			}
+		}
+		if ( !empty( $stale ) ) {
+			$this->addCfg( [ 'queue' => $this->buildQueue( \array_merge( $this->getQueue(), $stale ) ) ] );
 		}
 	}
 
 	/**
-	 * There is no validation of the locale at this stage. It will be filtered and validated later.
+	 * A locale ShieldNET doesn't have isn't queued.
 	 */
 	public function enqueueLocaleForDownload( string $locale ) :void {
-		$this->saveQueue( \array_merge( $this->getQueue(), [ $locale ] ) );
+		$this->addCfg( [ 'queue' => $this->buildQueue( \array_merge( $this->getQueue(), [ $locale ] ) ) ] );
 	}
 
 	public function processQueue( bool $force = false ) :void {
 		$now = Services::Request()->ts();
 		if ( !empty( $this->getQueue() ) && ( $force || $now >= $this->nextDownloadAt() ) ) {
-			$this->addCfg( 'last_download_at', $now );
+			// Stored before the downloads, so a request that dies part-way still waits out the cooldown.
+			$this->addCfg( [ 'last_download_at' => $now ] );
 
 			$processed = [];
 			$failed = false;
@@ -153,8 +154,10 @@ class TranslationDownloadController {
 				$processed[] = $locale;
 			}
 
-			$this->saveQueue( \array_diff( $this->getQueue(), $processed ) );
-			$this->addCfg( 'last_download_failed', $failed );
+			$this->addCfg( [
+				'queue'                => $this->buildQueue( \array_diff( $this->getQueue(), $processed ) ),
+				'last_download_failed' => $failed,
+			] );
 		}
 	}
 
@@ -305,12 +308,13 @@ class TranslationDownloadController {
 		return self::con()->opts->optGet( self::OPT_KEY ) ?: [];
 	}
 
-	private function addCfg( string $key, $value ) :void {
-		$cfg = $this->cfg();
-		$cfg[ $key ] = $value;
+	private function addCfg( array $changes ) :void {
 		self::con()->opts->optSet(
 			self::OPT_KEY,
-			\array_intersect_key( $cfg, \array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at', 'last_download_failed' ] ) )
+			\array_intersect_key(
+				\array_merge( $this->cfg(), $changes ),
+				\array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at', 'last_download_failed' ] )
+			)
 		)->store();
 	}
 
@@ -330,10 +334,8 @@ class TranslationDownloadController {
 		return $this->cfg()[ 'queue' ] ?? [];
 	}
 
-	private function saveQueue( array $queue ) :void {
-		$this->addCfg( 'queue',
-			\array_values( \array_filter( \array_unique( $queue ), fn( $loc ) => !empty( $loc ) && $this->isLocaleAvailable( $loc ) ) )
-		);
+	private function buildQueue( array $locales ) :array {
+		return \array_values( \array_filter( \array_unique( $locales ), fn( $loc ) => !empty( $loc ) && $this->isLocaleAvailable( $loc ) ) );
 	}
 
 	/**
@@ -346,10 +348,10 @@ class TranslationDownloadController {
 		if ( $forceCheck || ( $isInvalid && !self::$fetching ) ) {
 			self::$fetching = true;
 			try {
-				$this->addCfg( 'last_fetch_at', Services::Request()->ts() );
+				$this->addCfg( [ 'last_fetch_at' => Services::Request()->ts() ] );
 				$apiLocales = ( new ListAvailable() )->retrieve();
 				if ( !empty( $apiLocales ) ) {
-					$this->addCfg( 'locales', $apiLocales );
+					$this->addCfg( [ 'locales' => $apiLocales ] );
 					$locales = $this->getCachedLocales();
 				}
 			}
