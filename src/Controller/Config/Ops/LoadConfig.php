@@ -50,7 +50,6 @@ class LoadConfig {
 		if ( $rebuild ) {
 			$def = $this->fromFile();
 			$def[ 'hash' ] = $specHash;
-			$def[ 'last_file_load_at' ] = Services::Request()->ts();
 			$def[ 'previous_version' ] = $previousVersion;
 		}
 
@@ -78,13 +77,12 @@ class LoadConfig {
 		return get_file_data( self::con()->getRootFile(), [ 'Version' => 'Version' ], 'plugin' )[ 'Version' ];
 	}
 
+	/**
+	 * A checksum of the content, not the modified time: servers behind a load balancer can hold the same file with
+	 * different modified times, and each switch between them would otherwise rebuild the config.
+	 */
 	private function buildFileSignature() :string {
-		$FS = Services::WpFs();
-		return sprintf(
-			'%d:%d',
-			$FS->getModifiedTime( $this->path ),
-			(int)( $FS->getFileSize( $this->path ) ?? 0 )
-		);
+		return (string)\hash_file( 'crc32b', $this->path );
 	}
 
 	/**

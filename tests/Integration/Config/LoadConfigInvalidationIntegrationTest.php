@@ -41,20 +41,6 @@ class LoadConfigInvalidationIntegrationTest extends ShieldIntegrationTestCase {
 		parent::tear_down();
 	}
 
-	public function test_old_last_file_load_at_does_not_force_rebuild_when_signature_matches() :void {
-		$stored = $this->requireController()->cfg->getRawData();
-		$stored[ 'hash' ] = $this->buildCurrentSignature();
-		$stored[ 'last_file_load_at' ] = Services::Request()->ts() - \DAY_IN_SECONDS;
-
-		Services::WpGeneral()->updateOption( $this->storeKey, $stored );
-
-		$cfg = $this->loadConfig();
-
-		$this->assertFalse( $cfg->rebuilt );
-		$this->assertFalse( $cfg->persist_required );
-		$this->assertSame( $this->buildCurrentSignature(), $cfg->hash );
-	}
-
 	public function test_loading_config_does_not_read_every_installed_plugin() :void {
 		$stored = $this->requireController()->cfg->getRawData();
 		$stored[ 'hash' ] = $this->buildCurrentSignature();
@@ -88,7 +74,6 @@ class LoadConfigInvalidationIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_mismatched_signature_forces_rebuild() :void {
 		$stored = $this->requireController()->cfg->getRawData();
 		$stored[ 'hash' ] = 'stale-signature';
-		$stored[ 'last_file_load_at' ] = Services::Request()->ts();
 
 		Services::WpGeneral()->updateOption( $this->storeKey, $stored );
 
@@ -112,13 +97,43 @@ class LoadConfigInvalidationIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( $this->requireController()->cfg->properties[ 'version' ], $cfg->properties[ 'version' ] );
 	}
 
+	public function test_same_content_with_another_modified_time_does_not_force_rebuild() :void {
+		// A copy, as another server behind a load balancer might hold it.
+		$config = $this->createStoredConfigCopy();
+
+		\touch( $config, \filemtime( $config ) - \DAY_IN_SECONDS );
+		\clearstatcache();
+
+		$cfg = ( new LoadConfig( $config, $this->storeKey ) )->run();
+		$this->assertFalse( $cfg->rebuilt );
+		$this->assertFalse( $cfg->persist_required );
+	}
+
+	public function test_edit_of_the_same_size_and_modified_time_forces_rebuild() :void {
+		$config = $this->createStoredConfigCopy();
+		$modifiedAt = \filemtime( $config );
+
+		$content = (string)\file_get_contents( $config );
+		$edited = \preg_replace( '/\n/', ' ', $content, 1 );
+		$this->assertNotSame( $content, $edited );
+		\file_put_contents( $config, $edited );
+		\touch( $config, $modifiedAt );
+		\clearstatcache();
+
+		$this->assertTrue( ( new LoadConfig( $config, $this->storeKey ) )->run()->rebuilt );
+	}
+
+	/**
+	 * A copy of plugin.json, with the config loaded from it stored as current.
+	 */
+	private function createStoredConfigCopy() :string {
+		$config = $this->createTrackedTempFile( 'shield-plugin-', '.json', (string)\file_get_contents( $this->pluginConfigPath ) );
+		Services::WpGeneral()->updateOption( $this->storeKey, ( new LoadConfig( $config, $this->storeKey ) )->run()->getRawData() );
+		return $config;
+	}
+
 	private function buildCurrentSignature() :string {
-		$FS = Services::WpFs();
-		return sprintf(
-			'%d:%d',
-			$FS->getModifiedTime( $this->pluginConfigPath ),
-			(int)( $FS->getFileSize( $this->pluginConfigPath ) ?? 0 )
-		);
+		return (string)\hash_file( 'crc32b', $this->pluginConfigPath );
 	}
 
 	private function loadConfig() {
