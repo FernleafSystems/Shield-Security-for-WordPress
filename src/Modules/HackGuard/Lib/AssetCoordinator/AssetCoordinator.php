@@ -53,8 +53,12 @@ class AssetCoordinator {
 		\add_action( 'shield/scan_queue_completed', [ $this, 'onScanQueueCompleted' ], 10, 0 );
 		\add_action( $this->cronHook(), [ $this, 'runDueWork' ], 10, 1 );
 
-		$this->importLegacyCrons();
-		$this->reconcileWakeup();
+		// Both checks read the stored work, so they run only on admin, cron and WP-CLI requests.
+		$req = self::con()->this_req;
+		if ( $req->wp_is_admin || $req->wp_is_cron || $req->wp_is_wpcli ) {
+			$this->importLegacyCrons();
+			$this->reconcileWakeup();
+		}
 	}
 
 	public function onScanQueueCompleted() :void {

@@ -22,7 +22,8 @@ class ImportExportProfileCopyFromMaster extends BaseAction {
 		$message = __( 'Failed to copy master configuration to sync profile.', 'wp-simple-firewall' );
 
 		try {
-			$success = ( new ProfileRepository() )->copyCurrentSiteConfigToDefaultProfile();
+			$success = self::con()->comps->import_export->isSyncAvailable()
+					   && ( new ProfileRepository() )->copyCurrentSiteConfigToDefaultProfile();
 			if ( $success ) {
 				$message = __( 'Sync profile copied from master configuration. Reloading...', 'wp-simple-firewall' );
 			}

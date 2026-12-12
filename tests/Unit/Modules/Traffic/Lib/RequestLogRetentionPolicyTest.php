@@ -118,7 +118,7 @@ class RequestLogRetentionPolicyTest extends BaseUnitTest {
 			'offense'    => 0,
 		] ) );
 
-		$this->assertFalse( $this->makePolicy()->shouldMarkAsTransient( [
+		$this->assertTrue( $this->makePolicy()->shouldMarkAsTransient( [
 			'has_params' => 1,
 			'offense'    => 0,
 		] ) );

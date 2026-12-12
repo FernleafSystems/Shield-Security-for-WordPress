@@ -9,21 +9,20 @@ use FernleafSystems\Wordpress\Services\Services;
 
 class Themes extends Base {
 
-	private array $themeVersions;
+	/**
+	 * Installed theme versions from just before the upgrader first changes files in this request.
+	 * Null until then, since only install and upgrade events need it.
+	 */
+	private ?array $themeVersions = null;
 
-	private array $slugs;
+	private ?array $slugs = null;
 
 	public function canSnapRealtime() :bool {
 		return true;
 	}
 
 	protected function initAuditHooks() :void {
-		$this->themeVersions = \array_map(
-			fn( $theme ) => $theme->get( 'Version' ),
-			Services::WpThemes()->getThemes()
-		);
-		$this->slugs = Services::WpThemes()->getInstalledStylesheets();
-
+		add_filter( 'upgrader_pre_install', [ $this, 'captureInstalledBeforeChange' ] );
 		add_action( 'upgrader_process_complete', [ $this, 'auditInstall' ], 10, 0 );
 		add_action( 'switch_theme', [ $this, 'auditSwitchTheme' ] );
 		add_action( 'wp_ajax_edit-theme-plugin-file', [ $this, 'auditEditedFile' ], -1 ); // they hook on 1
@@ -33,7 +32,25 @@ class Themes extends Base {
 		add_filter( 'upgrader_post_install', [ $this, 'auditUpgrade2' ], 10, 2 );
 	}
 
+	/**
+	 * @param bool|\WP_Error $response
+	 * @return bool|\WP_Error
+	 */
+	public function captureInstalledBeforeChange( $response ) {
+		if ( $this->slugs === null ) {
+			$this->themeVersions = \array_map(
+				fn( $theme ) => $theme->get( 'Version' ),
+				Services::WpThemes()->getThemes()
+			);
+			$this->slugs = Services::WpThemes()->getInstalledStylesheets();
+		}
+		return $response;
+	}
+
 	public function auditInstall() {
+		if ( $this->slugs === null ) {
+			return;
+		}
 		$current = Services::WpThemes()->getInstalledStylesheets();
 		foreach ( \array_diff( $current, $this->slugs ) as $newStylesheet ) {
 			$vo = Services::WpThemes()->getThemeAsVo( $newStylesheet );

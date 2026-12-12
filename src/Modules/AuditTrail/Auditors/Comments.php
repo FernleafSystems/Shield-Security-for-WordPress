@@ -3,8 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Auditors;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Report\Changes\ZoneReportComments;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\DiffVO;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Snapper\SnapComments;
 
 class Comments extends Base {
 
@@ -23,8 +21,6 @@ class Comments extends Base {
 				'post_id'    => $comment->comment_post_ID,
 				'status'     => $this->commentStatusAsText( $comment->comment_approved ),
 			] );
-
-			$this->updateSnapshotItem( $comment );
 		}
 	}
 
@@ -39,8 +35,6 @@ class Comments extends Base {
 				'post_id'    => $comment->comment_post_ID,
 				'status'     => $this->commentStatusAsText( $comment->comment_approved ),
 			] );
-
-			$this->removeSnapshotItem( $comment );
 		}
 	}
 
@@ -60,37 +54,6 @@ class Comments extends Base {
 				'status_old' => $this->commentStatusAsText( $oldStatus ),
 				'status_new' => $this->commentStatusAsText( $newStatus ),
 			] );
-
-			$this->updateSnapshotItem( $comment );
-		}
-	}
-
-	/**
-	 * @snapshotDiffCron
-	 */
-	public function snapshotDiffForComments( DiffVO $diff ) {
-
-		foreach ( $diff->added as $added ) {
-			$this->auditNew( $added[ 'uniq' ] );
-		}
-
-		foreach ( $diff->removed as $removed ) {
-			$this->fireAuditEvent( 'comment_deleted', [
-				'comment_id' => $removed[ 'uniq' ],
-				'post_id'    => $removed[ 'post_id' ],
-				'status'     => $this->commentStatusAsText( $removed[ 'status' ] ),
-			] );
-		}
-
-		foreach ( $diff->changed as $changed ) {
-			$old = $changed[ 'old' ];
-			$new = $changed[ 'new' ];
-			$comment = get_comment( $old[ 'uniq' ] );
-			if ( $comment instanceof \WP_Comment ) {
-				if ( $old[ 'status' ] != $new[ 'status' ] ) {
-					$this->auditStatusUpdate( $new[ 'status' ], $old[ 'status' ], $comment );
-				}
-			}
 		}
 	}
 
@@ -106,9 +69,5 @@ class Comments extends Base {
 
 	public function getReporter() :ZoneReportComments {
 		return new ZoneReportComments();
-	}
-
-	public function getSnapper() :SnapComments {
-		return new SnapComments();
 	}
 }

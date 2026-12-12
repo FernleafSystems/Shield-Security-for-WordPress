@@ -4,6 +4,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Sca
 
 use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record as MalwareRecord;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\StorageFailure;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveCount,
 	RetrieveItems
@@ -100,8 +102,14 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 		if ( $item->is_mal ) {
 			$malRecord = $item->getMalwareRecord();
-			$data[ 'mal_sig' ] = $malRecord === null ? ''
-				: sprintf( '<code style="white-space: nowrap">%s</code>', esc_html( $malRecord->sig ) );
+			try {
+				$data[ 'mal_sig' ] = $malRecord === null ? ''
+					: sprintf( '<code style="white-space: nowrap">%s</code>', esc_html( $malRecord->sig ) );
+			}
+			catch ( StorageFailure $e ) {
+				ErrorLog::write( 'Shield malware signature: '.$e->getMessage() );
+				$data[ 'mal_sig' ] = esc_html__( 'Unavailable', 'wp-simple-firewall' );
+			}
 			$data[ 'mal_details' ] = $this->getColumnContent_MalwareDetailsForRecord( $item, $malRecord, $data[ 'mal_sig' ] );
 		}
 

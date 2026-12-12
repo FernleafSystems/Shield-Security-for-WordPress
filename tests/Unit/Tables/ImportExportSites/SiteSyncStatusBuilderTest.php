@@ -275,30 +275,44 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertSame( 403, $status[ 'diagnostics' ][ 'export' ][ 'http_status' ] );
 	}
 
-	public function test_remote_import_cooldown_does_not_claim_unknown_eligibility_time() :void {
-		$presented = ( new ObservationPresenter() )->present( SyncObservation::create(
+	public function test_a_master_asking_this_site_to_wait_has_its_own_guidance() :void {
+		$presenter = new ObservationPresenter();
+		$rejection = fn( array $optional ) :array => $presenter->present( SyncObservation::create(
 			self::NOW,
 			SyncObservation::PHASE_CLIENT_IMPORT,
 			SyncObservation::RESULT_PARSED_REJECTION,
 			SyncObservation::VERIFICATION_FAILED,
-			[ 'error_category' => SyncObservation::ERROR_REMOTE_COOLDOWN ]
+			$optional
 		) );
 
-		$this->assertNull( $presented[ 'eligible_at' ] );
-		$this->assertNull( $presented[ 'eligible_at_display' ] );
-		$this->assertNotSame( '', $presented[ 'next_check' ] );
+		// A master before 22.5.3 still answers a pull with its cooldown.
+		$cooldown = $rejection( [ 'error_category' => SyncObservation::ERROR_REMOTE_COOLDOWN ] );
+		$this->assertNotSame( '', $cooldown[ 'next_check' ] );
+		$this->assertNotSame( $rejection( [] )[ 'next_check' ], $cooldown[ 'next_check' ] );
+	}
 
-		$knownEligibility = ( new ObservationPresenter() )->present( SyncObservation::create(
-			self::NOW,
-			SyncObservation::PHASE_EXPORT,
-			SyncObservation::RESULT_EXPORT_COOLDOWN,
-			SyncObservation::VERIFICATION_ESTABLISHED,
-			[ 'eligible_at' => self::NOW + 60 ]
-		) );
-		$this->assertSame( self::NOW + 60, $knownEligibility[ 'eligible_at' ] );
-		$this->assertNotNull( $knownEligibility[ 'eligible_at_display' ] );
-		$this->assertNotSame( '', $knownEligibility[ 'next_check' ] );
-		$this->assertNotSame( $presented[ 'next_check' ], $knownEligibility[ 'next_check' ] );
+	public function test_a_cooldown_recorded_before_the_update_reads_as_no_result() :void {
+		$status = $this->builder()->build( $this->record( [
+			'meta' => [ 'sync_observations' => [
+				'export'       => [
+					'observed_at'  => self::NOW - 60,
+					'phase'        => SyncObservation::PHASE_EXPORT,
+					'result'       => SyncObservation::RESULT_EXPORT_COOLDOWN,
+					'verification' => SyncObservation::VERIFICATION_ESTABLISHED,
+					'eligible_at'  => self::NOW + 60,
+				],
+				'verification' => [
+					'observed_at'  => self::NOW - 60,
+					'phase'        => SyncObservation::PHASE_VERIFICATION,
+					'result'       => SyncObservation::RESULT_CALLBACK_COOLDOWN,
+					'verification' => SyncObservation::VERIFICATION_FAILED,
+					'eligible_at'  => self::NOW + 60,
+				],
+			] ],
+		] ) );
+
+		$this->assertFalse( $status[ 'diagnostics' ][ 'export' ][ 'has_result' ] );
+		$this->assertFalse( $status[ 'diagnostics' ][ 'verification' ][ 'has_result' ] );
 	}
 
 	public function test_unanswered_notification_is_explained_differently_when_the_wait_ran_out() :void {
@@ -403,6 +417,113 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			$presented[ SyncObservation::RESULT_INVALID_RESPONSE ][ 'next_check' ]
 		);
 		$this->assertNotSame( $messages[ SyncObservation::RESULT_EMPTY_RESPONSE ], $messages[ SyncObservation::RESULT_INVALID_RESPONSE ] );
+	}
+
+	/**
+	 * @dataProvider exportNotServedProvider
+	 */
+	public function test_a_site_not_served_after_its_ping_shows_a_refused_pull_as_the_reason( array $state ) :void {
+		$pingStarted = self::NOW - 700;
+		// The site pulled while it was still answering the ping, so the refusal predates the ping's recorded success.
+		$refusal = $this->verificationObservation( $pingStarted, SyncObservation::RESULT_MISMATCHED_ID );
+		$earlierRefusal = $this->verificationObservation( $pingStarted - 1, SyncObservation::RESULT_MISMATCHED_ID );
+		$waiting = \array_merge( [
+			'last_ping_attempt_at' => $pingStarted,
+			'last_ping_success_at' => $pingStarted + 5,
+			'last_ping_http_code'  => 200,
+		], $state );
+
+		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, $this->builder()->stateForRecord( $this->record( $waiting ) ) );
+		$this->assertSame( $this->messageFor( $refusal ),
+			$this->reasonOf( $this->record( \array_merge( $waiting, $this->withVerification( $refusal ) ) ) ) );
+		$this->assertSame( $this->reasonOf( $this->record( $waiting ) ),
+			$this->reasonOf( $this->record( \array_merge( $waiting, $this->withVerification( $earlierRefusal ) ) ) ) );
+	}
+
+	/**
+	 * @dataProvider exportNotServedProvider
+	 */
+	public function test_a_site_not_served_after_its_ping_says_how_far_it_got( array $state ) :void {
+		$pingStarted = self::NOW - 700;
+		$waiting = \array_merge( [
+			'last_ping_attempt_at' => $pingStarted,
+			'last_ping_success_at' => $pingStarted + 5,
+		], $state );
+
+		$reasons = [
+			// A pull that arrived while the site was still answering the ping came after it.
+			'asked'     => $this->reasonOf( $this->record( \array_merge( $waiting, [
+				'last_ping_http_code'    => 200,
+				'last_export_request_at' => $pingStarted,
+			] ) ) ),
+			'answered'  => $this->reasonOf( $this->record( \array_merge( $waiting, [
+				'last_ping_http_code'    => 200,
+				'last_export_request_at' => $pingStarted - 1,
+			] ) ) ),
+			'no answer' => $this->reasonOf( $this->record( \array_merge( $waiting, [
+				'last_ping_http_code'    => 0,
+				'last_export_request_at' => $pingStarted - 1,
+			] ) ) ),
+		];
+
+		$this->assertCount( 3, \array_unique( $reasons ) );
+		$this->assertNotContains( '', $reasons );
+	}
+
+	public static function exportNotServedProvider() :array {
+		return [
+			'wait expired'         => [ [
+				'queue_status'       => SitesDB::QUEUE_WAITING_EXPORT,
+				'expected_export_by' => self::NOW - 100,
+			] ],
+			'wait timed out since' => [ [
+				'queue_status'            => SitesDB::QUEUE_QUEUED,
+				'next_ping_at'            => self::NOW + 600,
+				'last_export_failure_at'  => self::NOW - 100,
+				'last_export_result_code' => SitesDB::EXPORT_RESULT_TIMEOUT,
+				'last_export_error'       => 'export_not_requested_before_grace_window',
+				'consecutive_failures'    => 1,
+			] ],
+		];
+	}
+
+	public function test_a_site_waiting_to_connect_shows_a_pull_refused_since_the_last_invitation() :void {
+		$attemptAt = self::NOW - 300;
+		$invitation = [
+			'cycle_id'                => 'cycle-a',
+			'attempts_started'        => 1,
+			'last_attempt_started_at' => $attemptAt,
+			'last_result'             => InvitationMetadata::RESULT_HTTP_RESPONSE,
+			'last_http_status'        => 200,
+		];
+		$refusal = $this->verificationObservation( $attemptAt + 5, SyncObservation::RESULT_CALLBACK_DID_NOT_CONFIRM );
+		$earlierRefusal = $this->verificationObservation( $attemptAt - 1, SyncObservation::RESULT_CALLBACK_DID_NOT_CONFIRM );
+		$pending = fn( array $invitation, ?array $verification ) :Record => $this->record( [
+			'queue_status' => SitesDB::QUEUE_PENDING_CONNECTION,
+			'queued_at'    => $attemptAt - 600,
+			'meta'         => \array_merge(
+				[ InvitationMetadata::META_KEY => $invitation ],
+				$verification === null ? [] : $this->withVerification( $verification )[ 'meta' ]
+			),
+		] );
+
+		$this->assertSame( $this->messageFor( $refusal ), $this->reasonOf( $pending( $invitation, $refusal ) ) );
+		$this->assertSame( $this->reasonOf( $pending( $invitation, null ) ), $this->reasonOf( $pending( $invitation, $earlierRefusal ) ) );
+	}
+
+	public function test_a_restarted_invitation_ignores_a_refusal_from_before_the_restart() :void {
+		$restartedAt = self::NOW - 60;
+		$pending = fn( ?array $verification ) :Record => $this->record( [
+			'queue_status' => SitesDB::QUEUE_PENDING_INVITE,
+			'queued_at'    => $restartedAt,
+			'next_ping_at' => $restartedAt,
+			'meta'         => $verification === null ? [] : $this->withVerification( $verification )[ 'meta' ],
+		] );
+		$refusal = $this->verificationObservation( $restartedAt, SyncObservation::RESULT_MISMATCHED_ID );
+		$earlierRefusal = $this->verificationObservation( $restartedAt - 1, SyncObservation::RESULT_MISMATCHED_ID );
+
+		$this->assertSame( $this->messageFor( $refusal ), $this->reasonOf( $pending( $refusal ) ) );
+		$this->assertSame( $this->reasonOf( $pending( null ) ), $this->reasonOf( $pending( $earlierRefusal ) ) );
 	}
 
 	public function test_table_row_contract_uses_summary_fields_without_raw_metadata() :void {
@@ -558,6 +679,30 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 	private function builder() :SiteSyncStatusBuilder {
 		return new SiteSyncStatusBuilder( self::NOW );
+	}
+
+	/**
+	 * The reason line of the site's status summary, as plain text.
+	 */
+	private function reasonOf( Record $record ) :string {
+		$summary = $this->builder()->build( $record )[ 'summary_html' ];
+		$this->assertSame( 1, \preg_match( '#<div class="small mt-1">(.*?)</div>#s', $summary, $matches ) );
+		return \html_entity_decode( $matches[ 1 ], \ENT_QUOTES, 'UTF-8' );
+	}
+
+	private function verificationObservation( int $observedAt, string $result ) :array {
+		return SyncObservation::create( $observedAt, SyncObservation::PHASE_VERIFICATION, $result, SyncObservation::VERIFICATION_FAILED );
+	}
+
+	private function withVerification( array $observation ) :array {
+		return [ 'meta' => [ 'sync_observations' => [ 'verification' => $observation ] ] ];
+	}
+
+	/**
+	 * The observation's own explanation, which the status shows for a refused pull.
+	 */
+	private function messageFor( array $observation ) :string {
+		return ( new ObservationPresenter() )->failureMessage( $observation, '' );
 	}
 
 	public static function pendingQueueStatusProvider() :array {

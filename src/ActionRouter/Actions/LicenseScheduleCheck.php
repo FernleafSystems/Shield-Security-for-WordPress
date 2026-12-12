@@ -6,8 +6,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\{
 	ExternalEntryGuard,
 	RequestFields
 };
-use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
-use FernleafSystems\Wordpress\Services\Utilities\ServiceProviders;
 
 class LicenseScheduleCheck extends LicenseBase {
 
@@ -25,12 +23,8 @@ class LicenseScheduleCheck extends LicenseBase {
 
 		// An optional hint from the licence server: anything but a positive whole number means "no preference".
 		$delay = RequestFields::PositiveIntFrom( $this->action_data[ 'delay' ] ?? null );
-		try {
-			if ( ( new IpID( self::con()->this_req->ip ) )->run()[ 0 ] === ServiceProviders::PROVIDER_SHIELD ) {
-				$delay = 60;
-			}
-		}
-		catch ( \Exception $e ) {
+		if ( self::con()->this_req->isFromShieldService() ) {
+			$delay = 60;
 		}
 
 		self::con()->comps->license->scheduleAdHocCheck( $delay );

@@ -4,6 +4,9 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapsho
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Hasher;
 
+/**
+ * @deprecated 22.5.3 - comments are no longer snapshotted; kept for code loaded before an in-place update.
+ */
 class SnapComments extends BaseSnap {
 
 	/**

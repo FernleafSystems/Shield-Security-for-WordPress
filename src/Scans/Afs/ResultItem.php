@@ -20,6 +20,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property bool   $is_missing
  * @property bool   $is_mal
  * @property int    $malware_record_id
+ * @property string $malware_storage_error
  * @property string $ptg_slug
  * @property string $asset_version
  * @property string $comparison_basis

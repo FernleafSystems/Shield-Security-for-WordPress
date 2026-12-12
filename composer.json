@@ -137,6 +137,14 @@
         "PKSA-cqwb-x2mv-br99": {
           "apply":  "block",
           "reason": "Temporary exception while PHP 7.4 support keeps Shield on spomky-labs/cbor-php 2.1 through webauthn-lib 3.3 (fixed in 3.3.4, PHP 8.0+, through webauthn-lib 5.3.13 for PHP 8.2+). GHSA-pf28-pvhp-7mm5: an unbounded CBOR exponent can end one request with a memory fatal error. Shield only decodes passkey CBOR after the correct password (login_nonce) or from a logged-in user registering a passkey."
+        },
+        "PKSA-f7y1-63y2-26n7": {
+          "apply":  "block",
+          "reason": "Temporary exception while PHP 7.4 support keeps Shield on nesbot/carbon 2 (fixed in 3.15.2, PHP 8.1+; fernleafsystems/wordpress-services also allows only ^1.39 || ^2.72). CVE-2026-141398: isoFormat() and translatedFormat() take quadratic time in the format string length, and calendar() passes its format on to isoFormat(). Shield and the Fernleaf libraries call none of these; their format() calls go to DateTime::format(), not isoFormat()."
+        },
+        "PKSA-4m8w-st5d-6d84": {
+          "apply":  "block",
+          "reason": "Temporary exception while PHP 7.4 support keeps Shield on nesbot/carbon 2 (fixed in 3.15.2, PHP 8.1+; fernleafsystems/wordpress-services also allows only ^1.39 || ^2.72). CVE-2026-140253: CarbonInterval::fromString() takes quadratic time in the number of parts. Duration strings reach it through CarbonInterval::make() or parseFromLocale(), CarbonPeriod, or one-argument string add()/sub()/subtract(). Shield and the Fernleaf libraries call none of these; the intervals behind diffForHumans() are built from a DateInterval, not a string."
         }
       }
     },
@@ -318,7 +326,8 @@
       "update_call_sites":              [
         "src"
       ],
-      "optimize_autoloader":            false,
+      "optimize_autoloader":            true,
+      "classmap_authoritative":         false,
       "override_autoload":              {},
       "exclude_from_copy":              {
         "packages":      [

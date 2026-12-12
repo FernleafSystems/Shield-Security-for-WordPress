@@ -61,16 +61,11 @@ class RequestLogRetentionPolicy {
 		];
 	}
 
+	/**
+	 * Only offences and requests the activity log depends on keep the standard retention.
+	 */
 	public function shouldMarkAsTransient( array $requestMeta ) :bool {
-		$flags = [
-			'is_dependent' => $this->isDependentLog(),
-			'has_params'   => !empty( $requestMeta[ 'has_params' ] ),
-			'is_offense'   => !empty( $requestMeta[ 'offense' ] ),
-		];
-
-		return !$flags[ 'is_dependent' ]
-			   && !$flags[ 'has_params' ]
-			   && !$flags[ 'is_offense' ];
+		return !$this->isDependentLog() && empty( $requestMeta[ 'offense' ] );
 	}
 
 	protected function isDependentLog() :bool {

@@ -26,12 +26,13 @@ class TranslationDownloadController {
 
 	private const OPT_KEY = 'translation_config';
 	private const DOWNLOAD_COOLDOWN = 600;
+	/**
+	 * After a failed download the next attempt waits this long instead, so a ShieldNET outage isn't met by every site
+	 * retrying every 10 minutes.
+	 */
+	private const FAILED_DOWNLOAD_COOLDOWN = 6*3600;
 
 	private static bool $fetching = false;
-
-	protected function canRun() :bool {
-		return true;
-	}
 
 	protected function run() {
 		$this->scheduleCrons();
@@ -53,61 +54,110 @@ class TranslationDownloadController {
 		if ( !empty( $this->getQueue() ) ) {
 			add_action( $localesDownload, fn() => $this->processQueue() );
 			if ( !Services::WpGeneral()->isCron() && !wp_next_scheduled( $localesDownload ) ) {
-				// schedule the next download to align with the end of the cooldown window.
-				$timeTilNextDownload = \max( 0, self::DOWNLOAD_COOLDOWN - ( $now - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) );
-				wp_schedule_single_event( $now + $timeTilNextDownload + 10, $localesDownload );
+				wp_schedule_single_event( \max( $now, $this->nextDownloadAt() ) + 10, $localesDownload );
 			}
 		}
 	}
 
 	public function runDailyCron() {
 		$this->queueStaleCachedLocalesForDownload();
+		$this->writeMissingPhpTranslations();
 	}
 
-	public function queueStaleCachedLocalesForDownload() :void {
-		$available = $this->getAvailableLocales();
-		foreach ( \array_keys( $available ) as $locale ) {
-			$localeData = $this->getLocaleMeta( $available, $locale );
-			if ( \is_array( $localeData ) && $this->getLocaleMoFilePath( $locale ) !== null ) {
-				[ 'hash' => $remoteHash, 'hash_type' => $hashType ] = $localeData;
-				if ( !\hash_equals( $this->calculateLocalHash( $locale, $hashType ), $remoteHash ) ) {
-					$this->enqueueLocaleForDownload( $locale );
-				}
+	/**
+	 * Translations downloaded before Shield wrote .l10n.php files get theirs here.
+	 */
+	private function writeMissingPhpTranslations() :void {
+		foreach ( \array_keys( $this->getCachedLocales() ) as $locale ) {
+			$moPath = $this->getLocaleMoFilePath( $locale );
+			if ( $moPath !== null && !Services::WpFs()->isAccessibleFile( $this->buildPhpFilePath( $moPath ) ) ) {
+				$this->writePhpTranslation( $moPath );
 			}
 		}
 	}
 
 	/**
-	 * There is no validation of the locale at this stage. It will be filtered and validated later.
+	 * WordPress 6.5+ loads the .l10n.php file beside a .mo in its place. The opcode cache keeps that file
+	 * compiled, so loading it on each request costs a fraction of parsing the .mo.
+	 */
+	private function writePhpTranslation( string $moPath ) :void {
+		$FS = Services::WpFs();
+		$phpPath = $this->buildPhpFilePath( $moPath );
+		$php = \class_exists( '\WP_Translation_File' ) ? \WP_Translation_File::transform( $moPath, 'php' ) : false;
+
+		// WordPress includes this file, so it's written in full under another name first and then moved into place.
+		$tmpPath = $phpPath.'.tmp';
+		if ( \is_string( $php )
+			 && $FS->putFileContent( $tmpPath, $php )
+			 && $FS->getFileSize( $tmpPath ) === \strlen( $php )
+			 && $FS->move( $tmpPath, $phpPath ) ) {
+			// The opcode cache may not check file times, and would keep serving the previous translations.
+			wp_opcache_invalidate( $phpPath, true );
+		}
+		else {
+			$FS->deleteFile( $tmpPath );
+			// WordPress would load a .l10n.php left from the previous .mo in place of the new .mo.
+			$FS->deleteFile( $phpPath );
+		}
+	}
+
+	private function buildPhpFilePath( string $moPath ) :string {
+		return \substr_replace( $moPath, '.l10n.php', -\strlen( '.mo' ) );
+	}
+
+	public function queueStaleCachedLocalesForDownload() :void {
+		$stale = [];
+		$available = $this->getAvailableLocales();
+		foreach ( \array_keys( $available ) as $locale ) {
+			$localeData = $this->getLocaleMeta( $available, $locale );
+			if ( $localeData !== null && $this->getLocaleMoFilePath( $locale ) !== null ) {
+				[ 'hash' => $remoteHash, 'hash_type' => $hashType ] = $localeData;
+				if ( !\hash_equals( $this->calculateLocalHash( $locale, $hashType ), $remoteHash ) ) {
+					$stale[] = $locale;
+				}
+			}
+		}
+		if ( !empty( $stale ) ) {
+			$this->addCfg( [ 'queue' => $this->buildQueue( \array_merge( $this->getQueue(), $stale ) ) ] );
+		}
+	}
+
+	/**
+	 * A locale ShieldNET doesn't have isn't queued.
 	 */
 	public function enqueueLocaleForDownload( string $locale ) :void {
-		$this->saveQueue( \array_merge( $this->getQueue(), [ $locale ] ) );
+		$this->addCfg( [ 'queue' => $this->buildQueue( \array_merge( $this->getQueue(), [ $locale ] ) ) ] );
 	}
 
 	public function processQueue( bool $force = false ) :void {
-		if ( !empty( $this->getQueue() ) && ( $force || $this->canAttemptDownload() ) ) {
-
-			$this->addCfg( 'last_download_at', Services::Request()->ts() );
+		$now = Services::Request()->ts();
+		if ( !empty( $this->getQueue() ) && ( $force || $now >= $this->nextDownloadAt() ) ) {
+			// Stored before the downloads, so a request that dies part-way still waits out the cooldown.
+			$this->addCfg( [ 'last_download_at' => $now ] );
 
 			$processed = [];
+			$failed = false;
 			$available = $this->getAvailableLocales();
 
 			foreach ( $this->getQueue() as $locale ) {
 				$localeData = $this->getLocaleMeta( $available, $locale );
-				$processed[] = $locale;
-
-				if ( \is_array( $localeData ) ) {
+				if ( $localeData !== null ) {
 					[ 'hash' => $remoteHash, 'hash_type' => $hashType ] = $localeData;
 					$localHash = $this->calculateLocalHash( $locale, $hashType );
 
 					if ( !\hash_equals( $localHash, $remoteHash )
 						 && !$this->acquireMoWithSingleRefreshRetry( $locale, $remoteHash, $hashType ) ) {
-						\array_pop( $processed );
+						$failed = true;
+						continue;
 					}
 				}
+				$processed[] = $locale;
 			}
 
-			$this->saveQueue( \array_diff( $this->getQueue(), $processed ) );
+			$this->addCfg( [
+				'queue'                => $this->buildQueue( \array_diff( $this->getQueue(), $processed ) ),
+				'last_download_failed' => $failed,
+			] );
 		}
 	}
 
@@ -205,6 +255,7 @@ class TranslationDownloadController {
 		if ( !Services::WpFs()->putFileContent( $path, $content ) ) {
 			throw new AcquireMoWriteFailedException();
 		}
+		$this->writePhpTranslation( $path );
 
 		self::con()->comps->events->fireEvent( 'translation_downloaded', [
 			'audit_params' => [ 'locale' => $locale, ],
@@ -238,8 +289,10 @@ class TranslationDownloadController {
 		return $valid;
 	}
 
-	private function canAttemptDownload() :bool {
-		return ( Services::Request()->ts() - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) >= self::DOWNLOAD_COOLDOWN;
+	private function nextDownloadAt() :int {
+		$cfg = $this->cfg();
+		$cooldown = empty( $cfg[ 'last_download_failed' ] ) ? self::DOWNLOAD_COOLDOWN : self::FAILED_DOWNLOAD_COOLDOWN;
+		return ( $cfg[ 'last_download_at' ] ?? 0 ) + $cooldown;
 	}
 
 	private function canForceRefreshLocalesAfterHashMismatch() :bool {
@@ -255,12 +308,13 @@ class TranslationDownloadController {
 		return self::con()->opts->optGet( self::OPT_KEY ) ?: [];
 	}
 
-	private function addCfg( string $key, $value ) :void {
-		$cfg = $this->cfg();
-		$cfg[ $key ] = $value;
+	private function addCfg( array $changes ) :void {
 		self::con()->opts->optSet(
 			self::OPT_KEY,
-			\array_intersect_key( $cfg, \array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at' ] ) )
+			\array_intersect_key(
+				\array_merge( $this->cfg(), $changes ),
+				\array_flip( [ 'queue', 'locales', 'last_fetch_at', 'last_download_at', 'last_download_failed' ] )
+			)
 		)->store();
 	}
 
@@ -280,10 +334,8 @@ class TranslationDownloadController {
 		return $this->cfg()[ 'queue' ] ?? [];
 	}
 
-	private function saveQueue( array $queue ) :void {
-		$this->addCfg( 'queue',
-			\array_values( \array_filter( \array_unique( $queue ), fn( $loc ) => !empty( $loc ) && $this->isLocaleAvailable( $loc ) ) )
-		);
+	private function buildQueue( array $locales ) :array {
+		return \array_values( \array_filter( \array_unique( $locales ), fn( $loc ) => !empty( $loc ) && $this->isLocaleAvailable( $loc ) ) );
 	}
 
 	/**
@@ -296,10 +348,10 @@ class TranslationDownloadController {
 		if ( $forceCheck || ( $isInvalid && !self::$fetching ) ) {
 			self::$fetching = true;
 			try {
-				$this->addCfg( 'last_fetch_at', Services::Request()->ts() );
+				$this->addCfg( [ 'last_fetch_at' => Services::Request()->ts() ] );
 				$apiLocales = ( new ListAvailable() )->retrieve();
 				if ( !empty( $apiLocales ) ) {
-					$this->addCfg( 'locales', $apiLocales );
+					$this->addCfg( [ 'locales' => $apiLocales ] );
 					$locales = $this->getCachedLocales();
 				}
 			}

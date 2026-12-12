@@ -26,7 +26,7 @@ class PingSender {
 	 *
 	 * @return array{success:bool,http_code:int,error:string,observation:?array}
 	 */
-	public function send( string $url, int $timeout = 5 ) :array {
+	public function send( string $url, int $timeout = QueueProcessor::NOTIFY_TIMEOUT ) :array {
 		try {
 			$url = $this->urlValidator->validateTrustedSyncUrl( $url );
 		}
@@ -44,13 +44,26 @@ class PingSender {
 				'reject_unsafe_urls' => true,
 			] );
 			$outcome = HttpOutcome::fromRequest( '', $http );
-			// A request that was sent but not answered in time may still have been received, so it counts as sent.
-			$sent = $outcome->hasResponse() || $outcome->timedOutAwaitingResponse();
+			$status = $outcome->status() ?? 0;
+			// A site that takes the ping answers 2xx: a linked client its own reply, an earlier version its ordinary
+			// page. Any other answer comes from something in the way. A request that was sent but not answered in time
+			// may still have been received, so it counts as sent.
+			$sent = ( $status >= 200 && $status < 300 ) || $outcome->timedOutAwaitingResponse();
+			if ( $sent ) {
+				$error = '';
+			}
+			elseif ( $outcome->hasResponse() ) {
+				/* translators: %d: HTTP status code */
+				$error = \sprintf( __( 'The site answered with HTTP status %d.', 'wp-simple-firewall' ), $status );
+			}
+			else {
+				// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
+				$error = \str_replace( $targetUrl, $url, $outcome->errorMessage() );
+			}
 			return self::result(
 				$sent,
-				$outcome->status() ?? 0,
-				// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
-				$sent ? '' : \str_replace( $targetUrl, $url, $outcome->errorMessage() ),
+				$status,
+				$error,
 				self::observation(
 					$outcome->hasResponse()
 						? SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED

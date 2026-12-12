@@ -30,14 +30,17 @@ class HandleUpgrade {
 		$con = self::con();
 		$prev = $con->cfg->previous_version;
 
+		// Hooked on every request: the scheduled upgrade runs in a later cron request, when the versions already match.
 		$hook = $con->prefix( 'plugin-upgrade' );
 		add_action( $hook, fn( $previousVersion = '' ) => $this->runScheduledUpgrade( (string)$previousVersion ) );
-		if ( \version_compare( $prev, $con->cfg->version(), '<' ) && !wp_next_scheduled( $hook, [ $prev ] ) ) {
-			wp_schedule_single_event( Services::Request()->ts() + 1, $hook, [ $prev ] );
-		}
 
-		$con->cfg->previous_version = $con->cfg->version();
-		$con->cfg->persist_required = true;
+		if ( $prev !== $con->cfg->version() ) {
+			if ( \version_compare( $prev, $con->cfg->version(), '<' ) && !wp_next_scheduled( $hook, [ $prev ] ) ) {
+				wp_schedule_single_event( Services::Request()->ts() + 1, $hook, [ $prev ] );
+			}
+			$con->cfg->previous_version = $con->cfg->version();
+			$con->cfg->persist_required = true;
+		}
 	}
 
 	/**

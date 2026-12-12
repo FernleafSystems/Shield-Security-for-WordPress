@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_NetworkInviteRequest;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\HttpOutcome;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -11,9 +12,9 @@ class SyncSiteInviteSender {
 	use PluginControllerConsumer;
 
 	/**
-	 * @return array{result:string,http_status:int}
+	 * @return array{result:string,http_status:int,error:string}
 	 */
-	public function send( string $clientUrl, int $timeout = 2 ) :array {
+	public function send( string $clientUrl, int $timeout = QueueProcessor::INVITE_TIMEOUT ) :array {
 		$http = Services::HttpRequest();
 		try {
 			$validator = new SyncSiteUrlValidator();
@@ -24,6 +25,7 @@ class SyncSiteInviteSender {
 			return [
 				'result'      => InvitationMetadata::RESULT_URL_VALIDATION_FAILURE,
 				'http_status' => 0,
+				'error'       => $e->getMessage(),
 			];
 		}
 
@@ -36,26 +38,30 @@ class SyncSiteInviteSender {
 				$targetUrl,
 				static fn() :bool => $http->post( $targetUrl, [
 					'timeout'            => $timeout,
-					'redirection'        => 1,
 					'reject_unsafe_urls' => true,
 					'body'               => [
 						'master_url' => $masterUrl,
 					],
 				] )
 			);
-			$code = $http->lastResponse ? (int)$http->lastResponse->getCode() : 0;
+			$outcome = HttpOutcome::fromRequest( '', $http );
+			$code = $outcome->status() ?? 0;
 			$result = $code >= 200 && $code < 300
 				? InvitationMetadata::RESULT_HTTP_RESPONSE
-				: ( $code > 0 ? InvitationMetadata::RESULT_HTTP_FAILURE : InvitationMetadata::RESULT_TRANSPORT_FAILURE );
+				: ( $outcome->hasResponse() ? InvitationMetadata::RESULT_HTTP_FAILURE : InvitationMetadata::RESULT_TRANSPORT_FAILURE );
+			// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
+			$error = \str_replace( $targetUrl, $clientUrl, $outcome->errorMessage() );
 		}
 		catch ( \Throwable $e ) {
 			$code = 0;
 			$result = InvitationMetadata::RESULT_SENDER_FAILURE;
+			$error = '';
 		}
 
 		return [
 			'result'      => $result,
 			'http_status' => $code,
+			'error'       => $error,
 		];
 	}
 }

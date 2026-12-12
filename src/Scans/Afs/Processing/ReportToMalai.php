@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops as MalwareDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\Malai;
 
@@ -23,14 +24,29 @@ class ReportToMalai {
 						   ->queryWithResult();
 
 		$reports = [];
-		foreach ( $malwares as $malware ) {
+		$bytes = 0;
+		foreach ( $malwares ?? [] as $malware ) {
+			// Leave the rest for the next reconciliation instead of holding 25 large files in memory.
+			if ( $bytes >= 4*1024*1024 ) {
+				break;
+			}
+			try {
+				$encoded = \base64_encode( $malware->file_content );
+			}
+			catch ( MalwareDB\StorageFailure $e ) {
+				ErrorLog::write( 'Shield malware reporting: '.$e->getMessage() );
+				continue;
+			}
+			// reported_at records an attempt. Mark it before contacting MALai so a failed
+			// API request isn't repeated on every subsequent reconciliation.
 			$updateSuccess = $updater->updateRecord( $malware, [
 				'reported_at' => Services::Request()->ts(),
 			] );
 			if ( $updateSuccess ) {
+				$bytes += \strlen( $encoded );
 				$reports[ $malware->hash_sha256 ] = [
 					'file_name'    => \basename( $malware->file_path ),
-					'file_content' => \base64_encode( $malware->file_content ),
+					'file_content' => $encoded,
 					'code_type'    => $malware->code_type,
 				];
 			}

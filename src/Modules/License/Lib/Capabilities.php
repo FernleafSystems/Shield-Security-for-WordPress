@@ -85,7 +85,7 @@ class Capabilities {
 	}
 
 	public function canDetectCloakedPlugins() :bool {
-		return \version_compare( Services::WpGeneral()->getVersion( true ), '6.3', '>=' );
+		return \version_compare( Services::WpGeneral()->getVersion(), '6.3', '>=' );
 	}
 
 	public function canMainwpLevel1() :bool {

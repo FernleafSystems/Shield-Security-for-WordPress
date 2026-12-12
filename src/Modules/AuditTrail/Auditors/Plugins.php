@@ -16,9 +16,13 @@ use FernleafSystems\Wordpress\Services\Services;
  */
 class Plugins extends Base {
 
-	private array $pluginVersions;
+	/**
+	 * Installed plugin versions from just before the upgrader first changes files in this request.
+	 * Null until then, since only install and upgrade events need it.
+	 */
+	private ?array $pluginVersions = null;
 
-	private array $slugs;
+	private ?array $slugs = null;
 
 	private array $deactivatedPlugins = [];
 
@@ -27,12 +31,7 @@ class Plugins extends Base {
 	}
 
 	protected function initAuditHooks() :void {
-		$this->pluginVersions = \array_map(
-			fn( $plugin ) => $plugin[ 'Version' ],
-			Services::WpPlugins()->getPlugins()
-		);
-		$this->slugs = \array_keys( $this->pluginVersions );
-
+		add_filter( 'upgrader_pre_install', [ $this, 'captureInstalledBeforeChange' ] );
 		add_action( 'activated_plugin', [ $this, 'auditActivatedPlugin' ] );
 		add_action( 'deactivated_plugin', [ $this, 'auditDeactivatedPlugin' ] );
 		add_action( 'update_option_active_plugins', [ $this, 'auditDeactivatedPluginsPart2' ], 9, 2 );
@@ -45,7 +44,25 @@ class Plugins extends Base {
 		add_filter( 'upgrader_post_install', [ $this, 'auditUpgrade2' ], 10, 2 );
 	}
 
+	/**
+	 * @param bool|\WP_Error $response
+	 * @return bool|\WP_Error
+	 */
+	public function captureInstalledBeforeChange( $response ) {
+		if ( $this->slugs === null ) {
+			$this->pluginVersions = \array_map(
+				fn( $plugin ) => $plugin[ 'Version' ],
+				Services::WpPlugins()->getPlugins()
+			);
+			$this->slugs = \array_keys( $this->pluginVersions );
+		}
+		return $response;
+	}
+
 	public function auditInstall() {
+		if ( $this->slugs === null ) {
+			return;
+		}
 		$current = Services::WpPlugins()->getInstalledPluginFiles();
 		foreach ( \array_diff( $current, $this->slugs ) as $new ) {
 			$vo = Services::WpPlugins()->getPluginAsVo( $new, true );

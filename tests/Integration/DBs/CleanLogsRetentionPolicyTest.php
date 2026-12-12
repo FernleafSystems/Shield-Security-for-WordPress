@@ -572,31 +572,31 @@ class CleanLogsRetentionPolicyTest extends ShieldIntegrationTestCase {
 		$this->setCreatedAt( 'req_logs', $noParamsReq, $now - 3*\DAY_IN_SECONDS );
 
 		$this->assertSame( 0, $this->requestTransientFlag( $dependentReq ) );
-		$this->assertSame( 0, $this->requestTransientFlag( $queryReq ) );
-		$this->assertSame( 0, $this->requestTransientFlag( $postReq ) );
+		$this->assertSame( 1, $this->requestTransientFlag( $queryReq ) );
+		$this->assertSame( 1, $this->requestTransientFlag( $postReq ) );
 		$this->assertSame( 1, $this->requestTransientFlag( $noParamsReq ) );
 		$this->assertSame( 0, $this->requestTransientFlag( $offenseReq ) );
 
 		( new CleanDatabases() )->cleanRequestLogs();
 
 		$this->assertTrue( $this->existsById( 'req_logs', $dependentReq ) );
-		$this->assertTrue( $this->existsById( 'req_logs', $queryReq ) );
-		$this->assertTrue( $this->existsById( 'req_logs', $postReq ) );
+		$this->assertFalse( $this->existsById( 'req_logs', $queryReq ) );
+		$this->assertFalse( $this->existsById( 'req_logs', $postReq ) );
 		$this->assertFalse( $this->existsById( 'req_logs', $noParamsReq ) );
 		$this->assertTrue( $this->existsById( 'req_logs', $offenseReq ) );
 	}
 
-	public function test_unreferenced_parameterized_request_logs_prune_after_default_standard_window() :void {
+	public function test_unreferenced_parameterized_request_logs_prune_after_default_transient_window() :void {
 		$now = \time();
 
 		$oldQueryReq = $this->writeRequestLogViaWriter( true, false, false, 'GET' );
-		$this->setCreatedAt( 'req_logs', $oldQueryReq, $now - 8*\DAY_IN_SECONDS );
+		$this->setCreatedAt( 'req_logs', $oldQueryReq, $now - 3*\DAY_IN_SECONDS );
 
 		$recentQueryReq = $this->writeRequestLogViaWriter( true, false, false, 'GET' );
-		$this->setCreatedAt( 'req_logs', $recentQueryReq, $now - 6*\DAY_IN_SECONDS );
+		$this->setCreatedAt( 'req_logs', $recentQueryReq, $now - 1*\DAY_IN_SECONDS );
 
-		$this->assertSame( 0, $this->requestTransientFlag( $oldQueryReq ) );
-		$this->assertSame( 0, $this->requestTransientFlag( $recentQueryReq ) );
+		$this->assertSame( 1, $this->requestTransientFlag( $oldQueryReq ) );
+		$this->assertSame( 1, $this->requestTransientFlag( $recentQueryReq ) );
 
 		( new CleanDatabases() )->cleanRequestLogs();
 
@@ -716,5 +716,98 @@ class CleanLogsRetentionPolicyTest extends ShieldIntegrationTestCase {
 		];
 
 		$this->assertSame( $afterFirst, $afterSecond );
+	}
+
+	public function test_clean_reaches_expired_rows_beyond_gaps_in_ids() :void {
+		global $wpdb;
+		$now = \time();
+		$table = $this->requireController()->db_con->req_logs->getTable();
+
+		$firstReq = $this->insertRequestLog( true );
+		$this->setCreatedAt( 'req_logs', $firstReq, $now - 3*\DAY_IN_SECONDS );
+		$farReq = $this->insertRequestLog( true );
+		$this->setCreatedAt( 'req_logs', $farReq, $now - 3*\DAY_IN_SECONDS );
+		// Leave a stretch of deleted ids wider than one delete range between the two rows.
+		$wpdb->query( sprintf( 'UPDATE `%s` SET `id`=`id`+50000 WHERE `id`=%d', $table, $farReq ) );
+		$farReq += 50000;
+
+		( new CleanDatabases() )->cleanRequestLogs();
+
+		$this->assertFalse( $this->existsById( 'req_logs', $firstReq ) );
+		$this->assertFalse( $this->existsById( 'req_logs', $farReq ) );
+	}
+
+	public function test_complete_clean_records_when_logs_were_cleared() :void {
+		$clean = new CleanDatabases();
+		$optKey = $this->requireController()->prefix( CleanDatabases::LOGS_CLEANED_AT_OPTION );
+		$opts = $this->requireController()->opts;
+		$installedAt = $opts->optGet( 'installation_time' );
+
+		try {
+			$opts->optSet( 'installation_time', \time() - 30*\DAY_IN_SECONDS );
+			\update_option( $optKey, \time() - 3*\DAY_IN_SECONDS, false );
+			$this->assertTrue( $clean->isLogsCleanOverdue() );
+
+			$clean->cleanRequestLogs();
+
+			$this->assertGreaterThanOrEqual( \time() - \MINUTE_IN_SECONDS, $clean->logsCleanedAt() );
+			$this->assertFalse( $clean->isLogsCleanOverdue() );
+		}
+		finally {
+			$opts->optSet( 'installation_time', $installedAt );
+			\delete_option( $optKey );
+		}
+	}
+
+	public function test_failed_lookup_does_not_record_a_complete_clean() :void {
+		global $wpdb;
+		$optKey = $this->requireController()->prefix( CleanDatabases::LOGS_CLEANED_AT_OPTION );
+		\delete_option( $optKey );
+		$breakLookup = static fn( string $query ) :string => \strpos( $query, 'SELECT MAX(`id`)' ) === 0 ? 'SELECT broken FROM' : $query;
+		add_filter( 'query', $breakLookup );
+		$suppress = $wpdb->suppress_errors( true );
+
+		try {
+			( new CleanDatabases() )->cleanRequestLogs();
+		}
+		finally {
+			remove_filter( 'query', $breakLookup );
+			$wpdb->suppress_errors( $suppress );
+		}
+
+		$this->assertSame( 0, ( new CleanDatabases() )->logsCleanedAt() );
+	}
+
+	public function test_attack_events_keep_their_level_retention_not_high_value() :void {
+		$policy = new ActivityLogRetentionPolicy();
+		$retentionByEvent = $policy->retentionSecondsByEvent();
+
+		foreach ( [ 'firewall_block', 'ip_offense', 'ip_blocked', 'ip_block_auto', 'login_block' ] as $event ) {
+			$this->assertNotContains( $event, $policy->highValueEventSlugs() );
+			$this->assertSame( $policy->retentionSecondsByLevel()[ 'warning' ], $retentionByEvent[ $event ] ?? null, $event );
+		}
+		$this->assertContains( 'plugin_activated', $policy->highValueEventSlugs() );
+	}
+
+	public function test_purge_removes_only_old_unreferenced_ips() :void {
+		$this->requireDb( 'bot_signals' );
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'user_meta' );
+		$now = \time();
+
+		$oldUnreferenced = ( new IPRecords() )->loadIP( '198.51.100.201' );
+		$this->setCreatedAt( 'ips', (int)$oldUnreferenced->id, $now - 2*\DAY_IN_SECONDS );
+
+		$recentUnreferenced = ( new IPRecords() )->loadIP( '198.51.100.202' );
+
+		$oldReferenced = ( new IPRecords() )->loadIP( '198.51.100.203' );
+		$this->setCreatedAt( 'ips', (int)$oldReferenced->id, $now - 2*\DAY_IN_SECONDS );
+		( new RequestRecords() )->loadReq( \substr( \wp_generate_uuid4(), 0, 10 ), $oldReferenced->id );
+
+		( new CleanDatabases() )->purgeUnreferencedIPs();
+
+		$this->assertFalse( $this->existsById( 'ips', (int)$oldUnreferenced->id ) );
+		$this->assertTrue( $this->existsById( 'ips', (int)$recentUnreferenced->id ) );
+		$this->assertTrue( $this->existsById( 'ips', (int)$oldReferenced->id ) );
 	}
 }

@@ -218,7 +218,7 @@ class PageScansRunBehaviorTest extends BaseUnitTest {
 								return $this;
 							}
 							$this->table->queries++;
-							return \array_map( static fn( string $scan ) :object => (object)[ 'scan' => $scan ], $this->table->recentlyFinished() );
+							return \array_map( static fn( string $scan ) :object => (object)[ 'scan' => $scan, 'status' => 'completed' ], $this->table->recentlyFinished() );
 						}
 					};
 				}
