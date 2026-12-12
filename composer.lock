@@ -531,16 +531,16 @@
         },
         {
             "name": "fernleafsystems/wordpress-plugin-core",
-            "version": "2.4.12",
+            "version": "2.4.13",
             "source": {
                 "type": "git",
                 "url": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core.git",
-                "reference": "381886804b93133303cfbd2a4ef01d36350d6e87"
+                "reference": "9aa7d0e9e12f099f5de2c1b63cfe93c541690cad"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-plugin-core/repository/archive.zip?sha=381886804b93133303cfbd2a4ef01d36350d6e87",
-                "reference": "381886804b93133303cfbd2a4ef01d36350d6e87",
+                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-plugin-core/repository/archive.zip?sha=9aa7d0e9e12f099f5de2c1b63cfe93c541690cad",
+                "reference": "9aa7d0e9e12f099f5de2c1b63cfe93c541690cad",
                 "shasum": ""
             },
             "require": {
@@ -568,9 +568,10 @@
             "description": "AptoWeb Plugin Core",
             "support": {
                 "issues": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/issues",
-                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/tree/2.4.12"
+                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/tree/2.4.13"
             },
-            "time": "2026-05-08T08:09:09+00:00"
+            "time": "2026-12-12T14:29:35+00:00",
+            "published-time": "2026-12-12T14:31:21+00:00"
         },
         {
             "name": "fernleafsystems/wordpress-services",

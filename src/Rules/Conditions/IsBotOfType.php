@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Rules\Conditions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Rules\Enum;
 use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
 
 class IsBotOfType extends Base {
 
@@ -16,8 +15,9 @@ class IsBotOfType extends Base {
 
 	protected function execConditionCheck() :bool {
 		return \in_array(
-			( new IpID( $this->req->ip, $this->req->useragent ) )->run()[ 0 ],
-			Services::ServiceProviders()->getProvidersOfType( $this->p->match_type )
+			$this->req->ip_id,
+			Services::ServiceProviders()->getProvidersOfType( $this->p->match_type ),
+			true
 		);
 	}
 

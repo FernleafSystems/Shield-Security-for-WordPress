@@ -120,12 +120,8 @@ class ModCon {
 		}
 	}
 
-	/**
-	 * Forcefully sets preferred Visitor IP source in the Data component for use throughout the plugin
-	 */
-	private function setVisitorIpSource() {
-		$con = self::con();
-		$source = $con->comps->opts_lookup->ipSource();
+	private function setVisitorIpSource() :void {
+		$source = self::con()->comps->opts_lookup->ipSource();
 		if ( $source !== 'AUTO_DETECT_IP' ) {
 			Services::Request()->setIpDetector(
 				( new RequestIpDetect() )->setPreferredSource( $source )
@@ -134,9 +130,6 @@ class ModCon {
 				( new VisitorIpDetection() )->setPreferredSource( $source )
 			);
 		}
-		$con->this_req->ip = Services::Request()->ip();
-		$con->this_req->ip_is_public = !empty( $con->this_req->ip )
-		                               && Services::IP()->isValidIp_PublicRemote( $con->this_req->ip );
 	}
 
 	public function canSiteLoopback(): bool {
