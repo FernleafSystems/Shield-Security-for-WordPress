@@ -58,9 +58,7 @@ class TranslationDownloadController {
 		if ( !empty( $this->getQueue() ) ) {
 			add_action( $localesDownload, fn() => $this->processQueue() );
 			if ( !Services::WpGeneral()->isCron() && !wp_next_scheduled( $localesDownload ) ) {
-				// schedule the next download to align with the end of the cooldown window.
-				$timeTilNextDownload = \max( 0, $this->downloadCooldown() - ( $now - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) );
-				wp_schedule_single_event( $now + $timeTilNextDownload + 10, $localesDownload );
+				wp_schedule_single_event( \max( $now, $this->nextDownloadAt() ) + 10, $localesDownload );
 			}
 		}
 	}
@@ -132,9 +130,9 @@ class TranslationDownloadController {
 	}
 
 	public function processQueue( bool $force = false ) :void {
-		if ( !empty( $this->getQueue() ) && ( $force || $this->canAttemptDownload() ) ) {
-
-			$this->addCfg( 'last_download_at', Services::Request()->ts() );
+		$now = Services::Request()->ts();
+		if ( !empty( $this->getQueue() ) && ( $force || $now >= $this->nextDownloadAt() ) ) {
+			$this->addCfg( 'last_download_at', $now );
 
 			$processed = [];
 			$failed = false;
@@ -142,18 +140,17 @@ class TranslationDownloadController {
 
 			foreach ( $this->getQueue() as $locale ) {
 				$localeData = $this->getLocaleMeta( $available, $locale );
-				$processed[] = $locale;
-
-				if ( \is_array( $localeData ) ) {
+				if ( $localeData !== null ) {
 					[ 'hash' => $remoteHash, 'hash_type' => $hashType ] = $localeData;
 					$localHash = $this->calculateLocalHash( $locale, $hashType );
 
 					if ( !\hash_equals( $localHash, $remoteHash )
 						 && !$this->acquireMoWithSingleRefreshRetry( $locale, $remoteHash, $hashType ) ) {
-						\array_pop( $processed );
 						$failed = true;
+						continue;
 					}
 				}
+				$processed[] = $locale;
 			}
 
 			$this->saveQueue( \array_diff( $this->getQueue(), $processed ) );
@@ -289,12 +286,10 @@ class TranslationDownloadController {
 		return $valid;
 	}
 
-	private function canAttemptDownload() :bool {
-		return ( Services::Request()->ts() - ( $this->cfg()[ 'last_download_at' ] ?? 0 ) ) >= $this->downloadCooldown();
-	}
-
-	private function downloadCooldown() :int {
-		return empty( $this->cfg()[ 'last_download_failed' ] ) ? self::DOWNLOAD_COOLDOWN : self::FAILED_DOWNLOAD_COOLDOWN;
+	private function nextDownloadAt() :int {
+		$cfg = $this->cfg();
+		$cooldown = empty( $cfg[ 'last_download_failed' ] ) ? self::DOWNLOAD_COOLDOWN : self::FAILED_DOWNLOAD_COOLDOWN;
+		return ( $cfg[ 'last_download_at' ] ?? 0 ) + $cooldown;
 	}
 
 	private function canForceRefreshLocalesAfterHashMismatch() :bool {

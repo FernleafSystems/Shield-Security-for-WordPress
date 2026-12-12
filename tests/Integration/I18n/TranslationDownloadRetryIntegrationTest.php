@@ -383,12 +383,14 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 	public function testFailedDownloadWaitsSixHoursBeforeNextAttempt() :void {
 		$controller = $this->controller();
 		$locale = 'es_ES';
+		$now = Services::Request()->ts();
+		$hook = $this->requireController()->prefix( 'adhoc_locales_download' );
 
 		$path = $this->ensureLocaleCachePathAvailable( $controller, $locale );
 		$this->clearLocaleMoFile( $path );
 
 		$moContent = $this->buildValidMoContent( 'after-backoff' );
-		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), \time() );
+		$this->seedQueueConfig( $controller, $locale, \hash( 'sha256', $moContent ), $now );
 
 		$downloadCalls = 0;
 		$serveValid = false;
@@ -406,13 +408,17 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 			$this->assertSame( 1, $downloadCalls );
 			$this->assertSame( [ $locale ], $controller->getQueue(), 'A failed locale stays queued.' );
 
+			wp_clear_scheduled_hook( $hook );
+			$this->callPrivateMethod( $controller, 'scheduleCrons' );
+			$this->assertSame( $now + 6*\HOUR_IN_SECONDS + 10, wp_next_scheduled( $hook ) );
+
 			// Past the normal 10-minute cooldown, but a failure holds the next attempt back for 6 hours.
-			$this->addCfg( $controller, 'last_download_at', \time() - 601 );
+			$this->addCfg( $controller, 'last_download_at', $now - 601 );
 			$controller->processQueue();
 			$this->assertSame( 1, $downloadCalls, 'No retry 10 minutes after a failure.' );
 
 			$serveValid = true;
-			$this->addCfg( $controller, 'last_download_at', \time() - 6*3600 );
+			$this->addCfg( $controller, 'last_download_at', $now - 6*\HOUR_IN_SECONDS );
 			$controller->processQueue();
 			$this->assertSame( 2, $downloadCalls, 'Retried once 6 hours have passed.' );
 			$this->assertSame( [], $controller->getQueue() );
@@ -420,11 +426,12 @@ class TranslationDownloadRetryIntegrationTest extends ShieldIntegrationTestCase 
 			// After a success the normal 10-minute cooldown applies again.
 			$this->clearLocaleMoFile( $path );
 			$this->addCfg( $controller, 'queue', [ $locale ] );
-			$this->addCfg( $controller, 'last_download_at', \time() - 601 );
+			$this->addCfg( $controller, 'last_download_at', $now - 601 );
 			$controller->processQueue();
 			$this->assertSame( 3, $downloadCalls, 'A success restores the 10-minute cooldown.' );
 		}
 		finally {
+			wp_clear_scheduled_hook( $hook );
 			remove_filter( 'pre_http_request', $httpStub, 10 );
 			$this->clearLocaleMoFile( $path );
 		}
