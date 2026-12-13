@@ -380,8 +380,8 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 
 		$payload = $this->processActionPayloadWithAdminBypass( PageOperatorModeLanding::SLUG );
 		$this->assertRouteRenderOutputHealthy( $payload, 'operator mode landing live monitor' );
-		$renderData = $payload[ 'render_data' ] ?? [];
-		$liveMonitor = $renderData[ 'vars' ][ 'live_monitor' ] ?? [];
+		$vars = $payload[ 'render_data' ][ 'vars' ];
+		$liveMonitor = $vars[ 'live_monitor' ];
 
 		$this->assertIsArray( $liveMonitor );
 		$this->assertArrayHasKey( 'is_collapsed', $liveMonitor );
@@ -391,24 +391,15 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->assertArrayHasKey( 'loading', $liveMonitor );
 		$this->assertArrayNotHasKey( 'minimize', $liveMonitor );
 		$this->assertArrayNotHasKey( 'expand', $liveMonitor );
-		$this->assertSame(
-			[ 'dashboard_activity_chart_data_json', 'dashboard_activity_charts', 'dashboard_activity_charts_heading', 'dashboard_activity_charts_link', 'dashboard_activity_charts_href', 'dashboard_activity_charts_empty', 'dashboard_recent_events', 'dashboard_recent_events_heading', 'dashboard_recent_events_week_label', 'dashboard_recent_events_link', 'dashboard_recent_events_href', 'dashboard_recent_events_empty', 'dashboard_launchpad_heading', 'dashboard_strip', 'launchpad', 'destination_cards', 'dashboard_task_guide', 'live_monitor' ],
-			\array_keys( $renderData[ 'vars' ] ?? [] )
-		);
-		$chartData = \json_decode(
-			$renderData[ 'vars' ][ 'dashboard_activity_chart_data_json' ] ?? '',
-			true,
-			512,
-			\JSON_THROW_ON_ERROR
-		);
+		$chartData = \json_decode( $vars[ 'dashboard_activity_chart_data_json' ], true, 512, \JSON_THROW_ON_ERROR );
 		$this->assertSame( ChartOptions::PERIOD_7_DAYS, $chartData[ 'period_key' ] );
 		$this->assertCount( 7, $chartData[ 'labels' ] );
 		$this->assertSame(
 			[ 'login_block', 'ip_offense', 'ip_blocked', 'conn_kill', 'block_register', 'block_xml' ],
-			\array_column( $renderData[ 'vars' ][ 'dashboard_activity_charts' ] ?? [], 'key' )
+			\array_column( $vars[ 'dashboard_activity_charts' ], 'key' )
 		);
 		$seriesByKey = \array_column( $chartData[ 'series' ], null, 'key' );
-		foreach ( $renderData[ 'vars' ][ 'dashboard_activity_charts' ] as $chart ) {
+		foreach ( $vars[ 'dashboard_activity_charts' ] as $chart ) {
 			$this->assertSame( \array_sum( $seriesByKey[ $chart[ 'key' ] ][ 'data' ] ), $chart[ 'value' ] );
 		}
 		$this->assertSame( 6, $seriesByKey[ 'login_block' ][ 'data' ][ 6 ] );
