@@ -24,6 +24,14 @@ class ProfileOptionsCatalog {
 	];
 
 	/**
+	 * Rule overrides and allows belong to the site. Only a manual transfer may replace them.
+	 */
+	public static function withoutManualOnlyOptions( array $options ) :array {
+		unset( $options[ 'fw_rule_overrides' ], $options[ 'fw_rule_allows' ] );
+		return $options;
+	}
+
+	/**
 	 * @return array<string,array>
 	 */
 	public function profileableOptions() :array {

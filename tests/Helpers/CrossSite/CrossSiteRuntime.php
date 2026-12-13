@@ -1014,10 +1014,14 @@ try {
 		}
 
 		/**
-		 * @return string[]
+		 * @return array<int,string>|list<array{rule:int,path:string,param:string}>
 		 */
 		private function arrayValue( string $key ) :array {
 			switch ( $key ) {
+				case 'fw_rule_overrides':
+					return [ 942100 => 'log' ];
+				case 'fw_rule_allows':
+					return [ [ 'rule' => 942100, 'path' => '/products', 'param' => 'q' ] ];
 				case 'sec_admin_users':
 					return [ 'admin' ];
 				case 'trusted_user_roles':

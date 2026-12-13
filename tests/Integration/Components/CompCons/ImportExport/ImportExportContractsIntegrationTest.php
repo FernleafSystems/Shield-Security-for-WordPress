@@ -79,6 +79,9 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			'frequency_alert',
 			'frequency_info',
 			'file_locker',
+			'fw_rule_overrides',
+			'fw_rule_allows',
+			'fw_rules_state',
 		] );
 		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
 	}
@@ -258,6 +261,33 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertArrayHasKey( 'options', $export );
 		$this->assertIsArray( $export[ 'options' ] );
+	}
+
+	public function test_firewall_exceptions_transfer_by_file_but_stay_out_of_sync_exports() :void {
+		$overrides = [ 942100 => 'log' ];
+		$allows = [ [ 'rule' => 942100, 'path' => '/products', 'param' => 'q' ] ];
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'display_plugin_badge', 'dark' )
+			->optSet( 'fw_rule_overrides', $overrides )
+			->optSet( 'fw_rule_allows', $allows )
+			->store();
+
+		$export = new Export();
+		$profile = ( new ProfileRepository() )->ensureDefaultProfile();
+		$this->assertNotNull( $profile );
+		foreach ( [ $profile, null ] as $source ) {
+			$options = $export->getExportDataForProfile( $source )[ 'options' ];
+			$this->assertSame( 'dark', $options[ 'display_plugin_badge' ] );
+			$this->assertArrayNotHasKey( 'fw_rule_overrides', $options );
+			$this->assertArrayNotHasKey( 'fw_rule_allows', $options );
+			$this->assertArrayNotHasKey( 'fw_rules_state', $options );
+		}
+
+		$file = $this->writeTempFile( \implode( "\n", $export->toStandardArray() ) );
+		$opts->optSet( 'fw_rule_overrides', [] )->optSet( 'fw_rule_allows', [] )->store();
+		( new Import() )->fromFile( $file );
+		$this->assertSame( $overrides, $opts->optGet( 'fw_rule_overrides' ) );
+		$this->assertSame( $allows, $opts->optGet( 'fw_rule_allows' ) );
 	}
 
 	public function test_network_export_uses_default_profile_values_and_profile_exclusions() :void {
@@ -726,6 +756,8 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		] );
 
 		$this->assertExportJsonPayload( $removePayload );
+		$this->assertArrayNotHasKey( 'fw_rule_overrides', $removePayload[ 'data' ][ 'options' ] );
+		$this->assertArrayNotHasKey( 'fw_rule_allows', $removePayload[ 'data' ][ 'options' ] );
 		$row = ( new SiteRepository() )->findByUrl( self::SLAVE_URL, true );
 		$this->assertInstanceOf( SiteRecord::class, $row );
 		$this->assertSame( SitesDB::STATUS_DELETED, $row->status );
@@ -753,6 +785,8 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		] );
 
 		$this->assertExportJsonPayload( $payload );
+		$this->assertArrayHasKey( 'fw_rule_overrides', $payload[ 'data' ][ 'options' ] );
+		$this->assertArrayHasKey( 'fw_rule_allows', $payload[ 'data' ][ 'options' ] );
 		$fresh = $repo->findById( $row->id, true );
 		$this->assertInstanceOf( SiteRecord::class, $fresh );
 		$this->assertSame( $priorObservation,

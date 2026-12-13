@@ -36,6 +36,10 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			'import_id',
 			'importexport_secretkey',
 			'importexport_secretkey_expires_at',
+			'display_plugin_badge',
+			'fw_rule_overrides',
+			'fw_rule_allows',
+			'fw_rules_state',
 		] );
 		$this->notifyCronHook = $this->requireController()->prefix( PluginImportExport_UpdateNotified::SLUG );
 		\wp_clear_scheduled_hook( $this->notifyCronHook );
@@ -52,6 +56,38 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		ServicesState::restore( $this->servicesSnapshot );
 		parent::tear_down();
+	}
+
+	#[DataProvider( 'firewallTransferModes' )]
+	public function test_firewall_exceptions_only_change_on_manual_import( string $secret, ?bool $join, bool $manual ) :void {
+		$opts = $this->requireController()->opts;
+		$overrides = [ 942100 => 'log' ];
+		$allows = [ [ 'rule' => 942100, 'path' => '/products', 'param' => 'q' ] ];
+		$opts->optSet( 'fw_rule_overrides', $overrides )
+			->optSet( 'fw_rule_allows', $allows )
+			->optSet( 'display_plugin_badge', 'light' )
+			->store();
+		$this->stubImportResponse( [
+			'fw_rule_overrides'    => [],
+			'fw_rule_allows'       => [],
+			'display_plugin_badge' => 'dark',
+		] );
+
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, $secret, $join );
+
+		$this->assertSame( 'dark', $opts->optGet( 'display_plugin_badge' ) );
+		$this->assertSame( $manual ? [] : $overrides, $opts->optGet( 'fw_rule_overrides' ) );
+		$this->assertSame( $manual ? [] : $allows, $opts->optGet( 'fw_rule_allows' ) );
+	}
+
+	public static function firewallTransferModes() :array {
+		$secret = \str_repeat( 'a', 40 );
+		return [
+			'registered client' => [ '', null, false ],
+			'joining network'   => [ $secret, true, false ],
+			'leaving network'   => [ $secret, false, false ],
+			'import once'       => [ $secret, null, true ],
+		];
 	}
 
 	public function test_explicit_url_import_restores_local_master_url_and_enables_sync() :void {

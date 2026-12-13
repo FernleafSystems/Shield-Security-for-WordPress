@@ -329,6 +329,7 @@ class CrossSitePairManager {
 			$this->assertPublicCliOption( $rootDir, self::SLAVE, $key, $value );
 		}
 		$slaveBeforeImport = $this->publicSlaveSnapshot( $rootDir );
+		$localFirewall = $this->clientFirewallSettings( $rootDir );
 		$this->assertPublicSlaveOptions( $slaveBeforeImport, 'disabled', 'AUTO_DETECT_IP', 'N', 'before current import' );
 
 		$this->stage( 'run scheduled migrated slave import' );
@@ -356,7 +357,7 @@ class CrossSitePairManager {
 			'slave_before_import' => $slaveBeforeImport,
 			'slave_after_import' => $slaveAfterImport,
 		];
-		$this->assertExportsMatch( $rootDir, (array)( $migrationBeforeSlaveImport[ 'root_xfer_excluded' ] ?? [] ) );
+		$this->assertExportsMatch( $rootDir, $localFirewall, $migrationBeforeSlaveImport[ 'root_xfer_excluded' ] );
 	}
 
 	public function runImportExportScenario( string $rootDir ) :void {
@@ -439,6 +440,7 @@ class CrossSitePairManager {
 			(int)$observer[ 'positive_control_count' ];
 
 		// The corpus is copied into the sync profile, which queues the client site.
+		$localFirewall = $this->clientFirewallSettings( $rootDir );
 		$this->stage( 'apply master option corpus' );
 		$corpus = $this->runHelper( $rootDir, self::MASTER, 'apply-corpus' );
 		$this->lastDiagnostics[ 'corpus' ] = $this->summariseCorpusDiagnostics( $corpus );
@@ -451,7 +453,7 @@ class CrossSitePairManager {
 		$this->assertPostExportQueueState( $queueAfterImport );
 
 		$this->stage( 'compare exported option payloads' );
-		$this->assertExportsMatch( $rootDir );
+		$this->assertExportsMatch( $rootDir, $localFirewall );
 
 		$this->stage( 'assert B2-02 matching stored-ID exchange' );
 		$b2Evidence = $this->buildB2StoredIdEvidence( $b2Before, $this->b2Snapshots( $rootDir ) );
@@ -460,6 +462,7 @@ class CrossSitePairManager {
 	}
 
 	private function runExportSuccessPersistenceCase( string $rootDir, string $case ) :void {
+		$localFirewall = $this->clientFirewallSettings( $rootDir );
 		$this->stage( $case.' apply master option corpus' );
 		$corpus = $this->runHelper( $rootDir, self::MASTER, 'apply-corpus' );
 		$this->lastDiagnostics[ 'corpus' ] = $this->summariseCorpusDiagnostics( $corpus );
@@ -483,7 +486,7 @@ class CrossSitePairManager {
 		$this->runScheduledCronEvent( $rootDir, self::SLAVE, $slaveCron, 'import_hook', 'import_scheduled' );
 
 		$this->stage( $case.' prove client settings application' );
-		$this->assertExportsMatch( $rootDir );
+		$this->assertExportsMatch( $rootDir, $localFirewall );
 		$queueAfterImport = $this->runHelper( $rootDir, self::MASTER, 'queue-state' );
 		$fixture = $this->runHelper( $rootDir, self::MASTER, 'e-export-success-fixture-state' );
 		$this->lastDiagnostics[ \strtolower( \str_replace( '-', '_', $case ) ) ] = [
@@ -1612,16 +1615,35 @@ class CrossSitePairManager {
 		return null;
 	}
 
+	private function clientFirewallSettings( string $rootDir ) :array {
+		$options = $this->runHelper( $rootDir, self::SLAVE, 'export-options' )[ 'options' ];
+		$settings = [];
+		foreach ( [ 'fw_rule_overrides', 'fw_rule_allows' ] as $key ) {
+			if ( !\is_array( $options[ $key ] ?? null ) ) {
+				throw new \RuntimeException( 'Missing or invalid client firewall setting before sync: '.$key );
+			}
+			$settings[ $key ] = $options[ $key ];
+		}
+		return $settings;
+	}
+
 	/**
 	 * @param string[] $additionalExclusions
 	 */
-	private function assertExportsMatch( string $rootDir, array $additionalExclusions = [] ) :void {
+	private function assertExportsMatch( string $rootDir, array $localFirewall, array $additionalExclusions = [] ) :void {
 		$masterExport = $this->runHelper( $rootDir, self::MASTER, 'export-options' );
 		$slaveExport = $this->runHelper( $rootDir, self::SLAVE, 'export-options' );
-		$exceptions = $this->exportComparisonExclusions( $masterExport, $slaveExport, $additionalExclusions );
 
-		$masterOptions = $this->withoutKeys( (array)( $masterExport[ 'options' ] ?? [] ), $exceptions );
-		$slaveOptions = $this->withoutKeys( (array)( $slaveExport[ 'options' ] ?? [] ), $exceptions );
+		// Manual exports contain firewall settings. Sync must leave the client's previous values intact.
+		foreach ( $localFirewall as $key => $before ) {
+			if ( ( $slaveExport[ 'options' ][ $key ] ?? null ) !== $before ) {
+				throw new \RuntimeException( 'Network sync changed a client firewall setting: '.$key );
+			}
+			$additionalExclusions[] = $key;
+		}
+		$exceptions = $this->exportComparisonExclusions( $masterExport, $slaveExport, $additionalExclusions );
+		$masterOptions = $this->withoutKeys( $masterExport[ 'options' ], $exceptions );
+		$slaveOptions = $this->withoutKeys( $slaveExport[ 'options' ], $exceptions );
 		$this->sortRecursive( $masterOptions );
 		$this->sortRecursive( $slaveOptions );
 

@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\AddRule;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\HttpOutcome;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileOptionsCatalog;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\ScopedTargetHostRequest;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SyncSiteUrlValidator;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
@@ -266,6 +267,10 @@ class Import {
 		}
 
 		try {
+			// Only an explicit one-time import with the master's secret can replace local firewall settings.
+			if ( empty( $secretKey ) || $enableNetwork !== null || Services::WpGeneral()->isCron() ) {
+				$importData[ 'options' ] = ProfileOptionsCatalog::withoutManualOnlyOptions( $importData[ 'options' ] );
+			}
 			$this->applyDataImport( $importData, $masterURL );
 
 			$optsCon->optSet( 'importexport_enable', Services::WpGeneral()->isCron() ? $originalImportExportEnabled : 'Y' );
@@ -297,13 +302,16 @@ class Import {
 		$this->recordObservation( SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED, $canonicalMasterURL, $outcome );
 	}
 
+	/**
+	 * @param array{options:array,ip_rules:array<array>} $data
+	 */
 	private function applyDataImport( array $data, string $source ) :void {
 		$con = self::con();
 		$opts = $con->opts;
 
 		// Only what an export can contain: internal state, such as the firewall's compiled file path, is never imported.
 		$importable = \array_diff_key(
-			\array_intersect_key( $data[ 'options' ] ?? [], $con->cfg->configuration->transferableOptions() ),
+			\array_intersect_key( $data[ 'options' ], $con->cfg->configuration->transferableOptions() ),
 			\array_flip( $con->comps->opts_lookup->getXferExcluded() )
 		);
 		foreach ( $importable as $optKey => $value ) {
@@ -342,6 +350,7 @@ class Import {
 	}
 
 	/**
+	 * @return array{options:array,ip_rules:array<array>}
 	 * @throws \Exception
 	 */
 	private function normaliseImportData( array $data ) :array {
@@ -364,9 +373,7 @@ class Import {
 			}
 		}
 
-		$data[ 'options' ] = $options;
-		$data[ 'ip_rules' ] = $ipRules;
-		return $data;
+		return [ 'options' => $options, 'ip_rules' => $ipRules ];
 	}
 
 	private function getImportID() :string {

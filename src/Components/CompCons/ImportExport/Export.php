@@ -13,6 +13,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 	ObservationStore,
 	SyncObservation
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileOptionsCatalog;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportProfiles\Ops\Record as ImportExportProfileRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
@@ -90,9 +91,13 @@ class Export {
 
 		try {
 			$code = 0;
-			$data = $this->shouldUseProfileExport( $row, $networkOpt )
-				? $this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $row ) )
-				: $this->getExportData();
+			$data = match ( true ) {
+				$verification[ 'secret' ] && $networkOpt === '' => $this->getExportData(),
+				$row instanceof ImportExportSiteRecord || $networkOpt === 'Y' =>
+					$this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $row ) ),
+				// Disconnecting with a secret keeps the usual site options, excluding manual-only settings.
+				default => $this->getExportDataForProfile( null ),
+			};
 			$success = true;
 			$msg = 'Options Exported Successfully';
 
@@ -196,7 +201,7 @@ class Export {
 		return $this->buildExportData(
 			$profile instanceof ImportExportProfileRecord
 				? ( new ProfileRepository() )->exportOptionsForProfile( $profile )
-				: $this->getRawOptionsExport()
+				: ProfileOptionsCatalog::withoutManualOnlyOptions( $this->getRawOptionsExport() )
 		);
 	}
 
@@ -246,10 +251,6 @@ class Export {
 	 */
 	public function getRawOptionsExport() :array {
 		return \array_diff_key( $this->getFullTransferableOptionsExport(), \array_flip( self::con()->comps->opts_lookup->getXferExcluded() ) );
-	}
-
-	private function shouldUseProfileExport( ?ImportExportSiteRecord $row, $networkOpt ) :bool {
-		return $row instanceof ImportExportSiteRecord || $networkOpt === 'Y';
 	}
 
 	/**
