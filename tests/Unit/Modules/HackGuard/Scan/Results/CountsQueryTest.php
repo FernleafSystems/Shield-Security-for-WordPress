@@ -168,6 +168,11 @@ class CountsQueryTest extends BaseUnitTest {
 					return 'shield_scan_result_items';
 				}
 			},
+			'malware' => new class {
+				public function getTable() :string {
+					return 'shield_malware';
+				}
+			},
 			'scan_result_item_meta' => new class {
 				public function getTable() :string {
 					return 'shield_scan_result_item_meta';

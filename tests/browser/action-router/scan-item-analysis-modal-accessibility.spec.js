@@ -66,6 +66,24 @@ test( 'changes tab builds its diff only when first shown', async ( { page, fixtu
 	} );
 } );
 
+test( 'predicted clean files can be shown and hidden when no active findings remain', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withActionsQueueFixture( 'predicted_clean_only', async ( fixture ) => {
+		await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
+		await page.getByRole( 'tab', { name: /Passing/ } ).click();
+		await new ActionsQueuePage( page ).drillToDetail( { ...fixture, bucket_key: 'passing' } );
+		const assessment = page.locator( 'button.scan-results-malware-assessment' );
+		const show = page.getByRole( 'button', { name: 'Show predicted clean results' } );
+		await expect( show ).toBeVisible();
+		await expect( assessment ).toHaveCount( 0 );
+		await show.press( 'Enter' );
+		await expect( assessment ).toHaveCount( 1 );
+		await expect( page.getByRole( 'button', { name: 'Hide predicted clean results' } ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Display results' } ).click();
+		await page.locator( '[data-scan-results-display-option="include_predicted_clean"]' ).click();
+		await expect( assessment ).toHaveCount( 0 );
+	} );
+} );
+
 test( 'malware assessments open the matching details without changing row selection', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withActionsQueueFixture( 'malware_assessments', async ( fixture ) => {
 		await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
@@ -73,8 +91,12 @@ test( 'malware assessments open the matching details without changing row select
 		const table = page.locator( '[data-scan-results-table="1"]' ).first();
 		await waitForScanResultsTableRows( table );
 		const assessments = table.locator( 'button.scan-results-malware-assessment' );
+		await expect( assessments ).toHaveCount( 3 );
+		const prediction = assessments.filter( { hasText: 'Predicted clean' } );
+		await expect( prediction ).toHaveCount( 0 );
+		await page.getByRole( 'button', { name: 'Show predicted clean results' } ).click();
+		await expect( prediction ).toHaveCount( 1 );
 		await expect( assessments ).toHaveCount( 4 );
-		await expect( assessments.locator( '.text-bg-success' ) ).toHaveCount( 1 );
 		await expect( assessments.locator( '.text-bg-danger' ) ).toHaveCount( 1 );
 		await expect( assessments.locator( '.text-bg-warning' ) ).toHaveCount( 1 );
 		await expect( assessments.locator( '.text-bg-secondary' ) ).toHaveCount( 1 );

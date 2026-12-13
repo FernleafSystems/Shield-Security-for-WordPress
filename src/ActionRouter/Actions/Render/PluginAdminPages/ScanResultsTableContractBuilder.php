@@ -25,6 +25,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\{
  *   datatables_init_attr?:string,
  *   table_action_attr?:string,
  *   results_display_options_attr:string,
+ *   prediction_key:array{show:string,heading:string,predicted:string,confirmed:string,verified:string}|null,
  *   malware_refresh_attr:?string,
  *   asset_actions_attr:?string,
  *   render_item_analysis_attr?:string,
@@ -70,11 +71,7 @@ class ScanResultsTableContractBuilder {
 		array $scanResultsActionData = []
 	) :array {
 		$scope = $this->scopeResolver->canonicalActionDataForSubject( $subjectType, $subjectId );
-		$tableActionData = \array_merge( $scanResultsActionData, $scope );
-		$tableActionData = $this->displayOptions->mergeIntoActionData(
-			$tableActionData,
-			$this->displayOptions->explicitOptionsFromActionData( $tableActionData )
-		);
+		$tableActionData = $this->displayOptions->mergeIntoActionData( \array_merge( $scanResultsActionData, $scope ) );
 
 		switch ( $scope[ 'type' ] ) {
 			case ScanResultsScopeResolver::SCOPE_TYPE_WORDPRESS:
@@ -130,11 +127,7 @@ class ScanResultsTableContractBuilder {
 			ScanResultsScopeResolver::SCOPE_TYPE_MALWARE,
 			ScanResultsScopeResolver::SCOPE_TYPE_MALWARE
 		);
-		$tableActionData = \array_merge( $scanResultsActionData, $scope );
-		$tableActionData = $this->displayOptions->mergeIntoActionData(
-			$tableActionData,
-			$this->displayOptions->explicitOptionsFromActionData( $tableActionData )
-		);
+		$tableActionData = $this->displayOptions->mergeIntoActionData( \array_merge( $scanResultsActionData, $scope ) );
 
 		return $this->buildTableContract(
 			__( 'Malware Results', 'wp-simple-firewall' ),
@@ -148,7 +141,7 @@ class ScanResultsTableContractBuilder {
 			$con->caps->canScanMalwareMalai() && !$con->comps->scans->AFS()->isRestricted()
 				? [
 					'label'       => __( 'Refresh malware assessments', 'wp-simple-firewall' ),
-					'description' => __( 'Check MALAI for updated results for all active malware findings.', 'wp-simple-firewall' ),
+					'description' => __( 'Recheck malware findings, including files predicted clean.', 'wp-simple-firewall' ),
 				]
 				: null
 		);
@@ -179,6 +172,13 @@ class ScanResultsTableContractBuilder {
 			'datatables_init_attr'      => $this->encodeJsonAttr( $datatablesInit ),
 			'table_action_attr'         => $this->encodeJsonAttr( $tableAction ),
 			'results_display_options_attr' => $this->encodeJsonAttr( $tableAction[ 'results_display_options' ] ),
+			'prediction_key'            => $tableKey === ScanResultsScopeResolver::SCOPE_TYPE_MALWARE ? [
+				'show'      => $this->scopeStateBuilder->predictionToggleLabel( false ),
+				'heading'   => __( 'Which files can I show here?', 'wp-simple-firewall' ),
+				'predicted' => __( 'You can show files marked “Predicted clean”. Automated analysis suggests they are safe, but the prediction can change.', 'wp-simple-firewall' ),
+				'confirmed' => __( '“Confirmed clean” means the malware service has cleared the file. These files stay out of malware results.', 'wp-simple-firewall' ),
+				'verified'  => __( 'Shield skips malware scanning for files that match the official checksum of a WordPress, plugin or theme release.', 'wp-simple-firewall' ),
+			] : null,
 			'malware_refresh_attr'      => $malwareRefresh === null ? null : $this->encodeJsonAttr( $malwareRefresh ),
 			'asset_actions_attr'        => null,
 			'render_item_analysis_attr' => $this->encodeJsonAttr(
@@ -256,7 +256,7 @@ class ScanResultsTableContractBuilder {
 		return $this->scopeStateBuilder->buildForActionScope(
 			$scope[ 'type' ],
 			$scope[ 'file' ],
-			$this->displayOptions->currentOptionsFromActionData( $tableActionData ),
+			$tableActionData[ 'results_display_options' ],
 			true
 		)[ 'display_notice' ];
 	}

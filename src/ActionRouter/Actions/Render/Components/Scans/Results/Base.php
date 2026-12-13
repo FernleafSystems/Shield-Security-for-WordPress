@@ -4,7 +4,11 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
 
+/**
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
+ */
 abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans\BaseScans {
 
 	protected function getDefaults() :array {
@@ -14,19 +18,14 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRoute
 	}
 
 	protected function isActionsQueueDisplayContext() :bool {
-		return $this->action_data[ 'display_context' ] === 'actions_queue';
+		return $this->action_data[ 'display_context' ] === ScanResultsDisplayOptions::DISPLAY_CONTEXT;
 	}
 
 	/**
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }|null
+	 * @phpstan-return DisplayOptions|null
 	 */
 	protected function getActionsQueueExplicitResultsDisplayOptions() :?array {
-		return ( new \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions() )
+		return ( new ScanResultsDisplayOptions() )
 			->explicitOptionsFromActionData( $this->action_data );
 	}
 

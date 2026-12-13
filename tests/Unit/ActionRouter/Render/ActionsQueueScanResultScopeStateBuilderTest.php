@@ -14,6 +14,8 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 
 	protected function setUp() :void {
 		parent::setUp();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'esc_sql' )->returnArg();
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
@@ -51,11 +53,27 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_INCLUDING_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
 	}
 
+	public function test_malware_notice_tracks_visibility_without_changing_active_counts() :void {
+		[ $builder ] = $this->newBuilder( 3, 0, 7 );
+
+		$hidden = $builder->buildForActionScope( 'malware', 'malware', null, true );
+		$shown = $builder->buildForActionScope( 'malware', 'malware', [ 'include_predicted_clean' => true ], true );
+
+		$this->assertSame( 3, $hidden[ 'current_count' ] );
+		$this->assertSame( 3, $shown[ 'active_count' ] );
+		$this->assertSame( 7, $shown[ 'current_count' ] );
+		$this->assertSame( $builder->predictionSummary( 4, false ), $hidden[ 'display_notice' ][ 'predicted_clean_text' ] );
+		$this->assertSame( $builder->predictionToggleLabel( false ), $hidden[ 'display_notice' ][ 'predicted_clean_toggle' ] );
+		$this->assertSame( $builder->predictionSummary( 4, true ), $shown[ 'display_notice' ][ 'predicted_clean_text' ] );
+		$this->assertSame( $builder->predictionToggleLabel( true ), $shown[ 'display_notice' ][ 'predicted_clean_toggle' ] );
+	}
+
 	public function test_custom_display_options_use_counter_for_current_count() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 		$options = [
 			'include_ignored'  => false,
 			'include_repaired' => false,
+			'include_predicted_clean' => false,
 			'include_deleted'  => true,
 			'ignored_only'     => false,
 		];
@@ -105,7 +123,7 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 				$this->customCount = $customCount;
 			}
 
-			protected function buildCounterForScope( array $scope ) :RetrieveCount {
+			protected function buildCounterForScope( array $query ) :RetrieveCount {
 				return new class( $this->calls, $this->activeCount, $this->ignoredCount, $this->customCount ) extends RetrieveCount {
 					private \stdClass $calls;
 					private int $activeCount;

@@ -152,9 +152,11 @@ class ScanResultsTableAction extends BaseAction {
 			throw new \Exception( __( 'No scan results scope was provided.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ScanResultsTableAction::exec() returns it as the AJAX JSON message.
 		}
 
-		$results = ( new RetrieveItems() )
-			->setScanController( self::con()->comps->scans->AFS() )
-			->addWheres( ( new ScanResultsScopeResolver() )->wheresForActionScope( $type, $file ) )
+		$query = ( new ScanResultsScopeResolver() )->queryForActionScope( $type, $file );
+		$retriever = new RetrieveItems();
+		$retriever->malwareOnly = $query[ 'malware_only' ];
+		$results = $retriever->setScanController( self::con()->comps->scans->AFS() )
+			->addWheres( $query[ 'wheres' ] )
 			->retrieveForResultsTables( $resultsDisplayOptions );
 
 		return \array_values( \array_unique( \array_map(
@@ -239,16 +241,12 @@ class ScanResultsTableAction extends BaseAction {
 	 */
 	private function retrieveTableData() :array {
 		$builder = new BuildScanTableData();
-		$options = new ScanResultsDisplayOptions();
 		$fields = $this->fields();
 		$builder->table_data = $fields->array( 'table_data', [] );
 		$builder->type = $fields->string( 'type', '' );
 		$builder->file = $fields->string( 'file', '' );
 		$builder->scan_results_notice_context = $fields->string( 'scan_results_notice_context', '' );
-		$explicitOptions = $options->explicitOptionsFromActionData( $this->action_data );
-		if ( $explicitOptions !== null ) {
-			$builder->results_display_options = $explicitOptions;
-		}
+		$builder->results_display_options = $this->action_data[ 'results_display_options' ] ?? null;
 		return [
 			'success'        => true,
 			'datatable_data' => $builder->build(),

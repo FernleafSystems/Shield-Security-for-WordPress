@@ -3,18 +3,33 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Afs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareFinding;
 
 class LatestScanResultWheresBuilder {
+
+	use PluginControllerConsumer;
+
+	private bool $malwareOnly;
+
+	public function __construct( bool $malwareOnly = false ) {
+		$this->malwareOnly = $malwareOnly;
+	}
 
 	/**
 	 * @return list<string>
 	 */
-	public function forActiveProblems( string $scanSlug ) :array {
-		return \array_merge( $this->buildBase( $scanSlug ), [
+	public function forActiveProblems( string $scanSlug, bool $includePredictedClean = false ) :array {
+		$wheres = \array_merge( $this->buildBase( $scanSlug ), [
 			"`ri`.`auto_filtered_at`=0",
 			"`ri`.`ignored_at`=0",
 			"`ri`.`resolved_at`=0",
 		] );
+		if ( $scanSlug === Afs::SCAN_SLUG && !$includePredictedClean ) {
+			$wheres[] = $this->excludePredictedClean();
+		}
+		return $wheres;
 	}
 
 	/**
@@ -45,7 +60,7 @@ class LatestScanResultWheresBuilder {
 	 * @return list<string>
 	 */
 	public function forResultsDisplay( string $scanSlug ) :array {
-		return $this->forResultsDisplayWithOptions( $scanSlug, ( new ScanResultsDisplayOptions() )->activeOnly() );
+		return $this->forResultsDisplayWithOptions( $scanSlug );
 	}
 
 	/**
@@ -60,6 +75,9 @@ class LatestScanResultWheresBuilder {
 			"`ri`.`resolution_reason`!='asset_replaced'",
 		] );
 
+		if ( $scanSlug === Afs::SCAN_SLUG && !( $this->malwareOnly && !empty( $options[ 'include_predicted_clean' ] ) ) && !$options[ 'ignored_only' ] ) {
+			$wheres[] = "(`ri`.`ignored_at`>0 OR `ri`.`resolved_at`>0 OR ".$this->excludePredictedClean().")";
+		}
 		if ( $options[ 'ignored_only' ] ) {
 			$wheres[] = "`ri`.`ignored_at`>0";
 		}
@@ -74,6 +92,33 @@ class LatestScanResultWheresBuilder {
 		}
 
 		return $wheres;
+	}
+
+	/**
+	 * Filter the current assessment before counting and paging. Outside the malware table a
+	 * separate file integrity finding still needs attention, even on the same file.
+	 */
+	private function excludePredictedClean() :string {
+		$db = self::con()->db_con;
+		$meta = $db->scan_result_item_meta->getTable();
+		$otherFinding = $this->malwareOnly ? '' : " AND NOT EXISTS (
+			SELECT 1 FROM `$meta` AS other_finding
+			WHERE other_finding.ri_ref=mal_ref.ri_ref
+				AND other_finding.meta_key IN ('".\implode( "','", MalwareFinding::NON_MALWARE_FINDINGS )."')
+				AND other_finding.meta_value='1'
+		)";
+		return \sprintf(
+			"NOT EXISTS (
+				SELECT 1 FROM `%s` AS mal_ref
+				INNER JOIN `%s` AS assessment ON assessment.id=mal_ref.meta_value
+				WHERE mal_ref.ri_ref=ri.id AND mal_ref.meta_key='malware_record_id'
+					AND assessment.malai_status IN ('%s')%s
+			)",
+			$meta,
+			$db->malware->getTable(),
+			\implode( "','", MalwareFinding::PREDICTED_CLEAN_STATUSES ),
+			$otherFinding
+		);
 	}
 
 	/**

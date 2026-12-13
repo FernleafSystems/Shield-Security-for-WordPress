@@ -13,8 +13,6 @@ class ActionsQueueScanResultsTableBuilder {
 
 	use PluginControllerConsumer;
 
-	private ScanResultsScopeResolver $scopeResolver;
-	private ScanResultsDisplayOptions $displayOptions;
 	private ScanResultsTableContractBuilder $tableContractBuilder;
 
 	public function __construct(
@@ -22,12 +20,7 @@ class ActionsQueueScanResultsTableBuilder {
 		?ScanResultsDisplayOptions $displayOptions = null,
 		?ScanResultsTableContractBuilder $tableContractBuilder = null
 	) {
-		$this->scopeResolver = $scopeResolver ?? new ScanResultsScopeResolver();
-		$this->displayOptions = $displayOptions ?? new ScanResultsDisplayOptions();
-		$this->tableContractBuilder = $tableContractBuilder ?? new ScanResultsTableContractBuilder(
-			$this->scopeResolver,
-			$this->displayOptions
-		);
+		$this->tableContractBuilder = $tableContractBuilder ?? new ScanResultsTableContractBuilder( $scopeResolver, $displayOptions );
 	}
 
 	/**
@@ -94,24 +87,12 @@ class ActionsQueueScanResultsTableBuilder {
 
 	/**
 	 * @param array<string,mixed>|null $options
-	 * @return array{
-	 *   display_context:string,
-	 *   scan_results_notice_context:string,
-	 *   results_display_options:array{
-	 *     include_ignored:bool,
-	 *     include_repaired:bool,
-	 *     include_deleted:bool,
-	 *     ignored_only:bool
-	 *   }
-	 * }
+	 * @return array{scan_results_notice_context:string,results_display_options:array<string,mixed>|null}
 	 */
-	private function buildTableActionData( ?array $options = null ) :array {
-		$normalized = $this->displayOptions->normalize( $options ?? $this->displayOptions->activeOnly() );
-		$actionData = $normalized === $this->displayOptions->activeOnly()
-			? $this->displayOptions->buildDisplayContextActionData()
-			: $this->displayOptions->buildExplicitActionData( $normalized );
-
-		$actionData[ 'scan_results_notice_context' ] = ActionsQueueScanResultScopeStateBuilder::NOTICE_CONTEXT_ACTIONS_QUEUE;
-		return $actionData;
+	private function buildTableActionData( ?array $options ) :array {
+		return [
+			'scan_results_notice_context' => ActionsQueueScanResultScopeStateBuilder::NOTICE_CONTEXT_ACTIONS_QUEUE,
+			'results_display_options'     => $options,
+		];
 	}
 }

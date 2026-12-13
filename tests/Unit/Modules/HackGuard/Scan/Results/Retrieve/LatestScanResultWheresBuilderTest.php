@@ -2,10 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\Scan\Results\Retrieve;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
-	LatestScanResultWheresBuilder,
-	RetrieveCount
-};
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\LatestScanResultWheresBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	McpTestControllerFactory,
@@ -24,7 +21,7 @@ class LatestScanResultWheresBuilderTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_for_context_returns_expected_where_clauses() :void {
+	public function test_rechecks_keep_predicted_results_available() :void {
 		$builder = new LatestScanResultWheresBuilder();
 
 		$this->assertSame( [
@@ -32,7 +29,7 @@ class LatestScanResultWheresBuilderTest extends BaseUnitTest {
 			"`ri`.`auto_filtered_at`=0",
 			"`ri`.`ignored_at`=0",
 			"`ri`.`resolved_at`=0",
-		], $builder->forContext( 'afs', RetrieveCount::CONTEXT_ACTIVE_PROBLEMS ) );
+		], $builder->forActiveProblems( 'afs', true ) );
 
 		$this->assertSame( [
 			"`ri`.`scan`='afs'",
@@ -40,8 +37,8 @@ class LatestScanResultWheresBuilderTest extends BaseUnitTest {
 		], $builder->forLatestResults( 'afs' ) );
 	}
 
-	public function test_for_results_display_with_options_supports_queue_owned_ignored_only_filters() :void {
-		$builder = new LatestScanResultWheresBuilder();
+	public function test_show_predictions_and_ignored_only_each_bypass_the_default_prediction_filter() :void {
+		$builder = new LatestScanResultWheresBuilder( true );
 
 		$this->assertSame( [
 			"`ri`.`scan`='afs'",
@@ -51,7 +48,7 @@ class LatestScanResultWheresBuilderTest extends BaseUnitTest {
 			"`ri`.`ignored_at`=0",
 			"(`ri`.`resolved_at`=0 OR `ri`.`resolution_reason`!='repaired')",
 			"(`ri`.`resolved_at`=0 OR `ri`.`resolution_reason`!='deleted')",
-		], $builder->forResultsDisplayWithOptions( 'afs' ) );
+		], $builder->forResultsDisplayWithOptions( 'afs', [ 'include_predicted_clean' => true ] ) );
 
 		$this->assertSame( [
 			"`ri`.`scan`='afs'",

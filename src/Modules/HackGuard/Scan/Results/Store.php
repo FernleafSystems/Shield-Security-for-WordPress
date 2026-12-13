@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueItemVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\RunState;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareFinding;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ScanActionVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Text\SafeDisplayText;
 use FernleafSystems\Wordpress\Services\Services;
@@ -287,13 +288,10 @@ class Store {
 			$assetKey = (string)( $result[ 'ptg_slug' ] ?? '' );
 			if ( $assetType !== ''
 				 && ( $filterAll || $action->isAssetComparisonIncomplete( $assetType, $assetKey ) ) ) {
-				unset(
-					$result[ 'is_unrecognised' ],
-					$result[ 'is_missing' ],
-					$result[ 'is_checksumfail' ],
-					$result[ 'is_unidentified' ],
-					$result[ 'comparison_basis' ]
-				);
+				foreach ( MalwareFinding::NON_MALWARE_FINDINGS as $metaKey ) {
+					unset( $result[ $metaKey ] );
+				}
+				unset( $result[ 'comparison_basis' ] );
 				if ( !$this->isTruthy( $result[ 'is_mal' ] ?? null ) ) {
 					continue;
 				}
@@ -317,7 +315,7 @@ class Store {
 	}
 
 	private function hasNonMalwareFinding( array $meta ) :bool {
-		foreach ( [ 'is_unrecognised', 'is_missing', 'is_checksumfail', 'is_unidentified' ] as $metaKey ) {
+		foreach ( MalwareFinding::NON_MALWARE_FINDINGS as $metaKey ) {
 			if ( $this->isTruthy( $meta[ $metaKey ] ?? null ) ) {
 				return true;
 			}

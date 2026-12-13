@@ -216,6 +216,8 @@ class ActionsQueueFixtureBuilder {
 				return $this->seedMalaiLookupContexts( $state );
 			case 'malware_direct_table':
 				return $this->seedMalwareDirectTable( $state );
+			case 'predicted_clean_only':
+				return $this->seedMalwareDirectTable( $state, true );
 			case 'malware_assessments':
 				return $this->seedMalwareAssessments( $state );
 			case 'ignored_plugin_direct_table':
@@ -666,7 +668,7 @@ class ActionsQueueFixtureBuilder {
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
-	private function seedMalwareDirectTable( array &$state ) :array {
+	private function seedMalwareDirectTable( array &$state, bool $predictedOnly = false ) :array {
 		RuntimeTestState::applyPremiumCapabilities( [
 			'scan_malware_local',
 		] );
@@ -683,18 +685,25 @@ class ActionsQueueFixtureBuilder {
 
 		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
 		$this->trackId( $state, 'scan_ids', $scanId );
-		$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, 'wp-config.php', [
-			'is_mal' => 1,
-		] ) );
+		$meta = [ 'is_mal' => 1 ];
+		if ( $predictedOnly ) {
+			RuntimeTestState::requireDbHandler( 'malware', true );
+			$meta[ 'malware_record_id' ] = TestDataFactory::insertMalwareRecord( 'wp-config.php', 'browser-predicted', [
+				'malai_status'         => 'predicted_clean',
+				'last_malai_status_at' => \time(),
+			] );
+			$this->trackId( $state, 'malware_ids', $meta[ 'malware_record_id' ] );
+		}
+		$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, 'wp-config.php', $meta ) );
 
 		return [
-			'scenario'                    => 'malware_direct_table',
+			'scenario'                    => $predictedOnly ? 'predicted_clean_only' : 'malware_direct_table',
 			'target_group_key'            => 'malware',
 			'expected_detail_shell'       => 'direct_table',
 			'expected_lazy_panel'         => false,
 			'expected_interactivity'      => true,
 			'require_scan_results_table'  => true,
-			'require_populated_scan_results_table' => true,
+			'require_populated_scan_results_table' => !$predictedOnly,
 		];
 	}
 
