@@ -40,7 +40,7 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 		if ( $this->is_unrecognised ) {
 			$statuses[] = 'unrecognised';
 		}
-		elseif ( $this->is_mal ) {
+		elseif ( $this->is_mal && !MalwareFinding::isPredictedClean( $this ) ) {
 			$statuses[] = 'malware';
 		}
 		elseif ( $this->is_missing ) {
@@ -51,6 +51,9 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 		}
 		elseif ( $this->is_unidentified ) {
 			$statuses[] = 'unidentified';
+		}
+		elseif ( $this->is_mal ) {
+			$statuses[] = 'predicted_clean';
 		}
 
 		if ( $this->VO->isRepaired() ) {
@@ -69,23 +72,26 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 
 	public function getStatusForHuman() :array {
 		return \array_intersect_key( [
-			'unrecognised' => __( 'Unrecognised', 'wp-simple-firewall' ),
-			'malware'      => __( 'Potential Malware', 'wp-simple-firewall' ),
-			'missing'      => __( 'Missing', 'wp-simple-firewall' ),
-			'modified'     => __( 'Modified', 'wp-simple-firewall' ),
-			'unidentified' => __( 'Unidentified', 'wp-simple-firewall' ),
-			'repaired'     => __( 'Repaired', 'wp-simple-firewall' ),
-			'deleted'      => __( 'Deleted', 'wp-simple-firewall' ),
-			'ignored'      => __( 'Ignored', 'wp-simple-firewall' ),
-			'unknown'      => __( 'Unknown', 'wp-simple-firewall' ),
+			'unrecognised'    => __( 'Unrecognised', 'wp-simple-firewall' ),
+			'malware'         => __( 'Potential Malware', 'wp-simple-firewall' ),
+			'predicted_clean' => __( 'Predicted clean', 'wp-simple-firewall' ),
+			'missing'         => __( 'Missing', 'wp-simple-firewall' ),
+			'modified'        => __( 'Modified', 'wp-simple-firewall' ),
+			'unidentified'    => __( 'Unidentified', 'wp-simple-firewall' ),
+			'repaired'        => __( 'Repaired', 'wp-simple-firewall' ),
+			'deleted'         => __( 'Deleted', 'wp-simple-firewall' ),
+			'ignored'         => __( 'Ignored', 'wp-simple-firewall' ),
+			'unknown'         => __( 'Unknown', 'wp-simple-firewall' ),
 		], \array_flip( $this->getStatuses() ) );
 	}
 
 	public function hasNonMalwareFinding() :bool {
-		return $this->is_unrecognised
-			   || $this->is_unidentified
-			   || $this->is_missing
-			   || $this->is_checksumfail;
+		foreach ( MalwareFinding::NON_MALWARE_FINDINGS as $key ) {
+			if ( $this->{$key} ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function getMalwareRecord() :?Record {

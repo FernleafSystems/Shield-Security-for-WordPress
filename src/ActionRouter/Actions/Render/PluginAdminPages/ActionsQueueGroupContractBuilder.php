@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
  * @phpstan-import-type GroupData from ActionsQueueGroupsBuilder
  * @phpstan-import-type GroupSectionData from ActionsQueueGroupsBuilder
  * @phpstan-import-type GroupManagementLink from ActionsQueueGroupsBuilder
+ * @phpstan-import-type ActionsQueueScopeCounts from ActionsQueueScanResultScopeStateBuilder
  * @phpstan-import-type CompactSummaryRow from ActionsQueueCompactSummaryRowBuilder
  * @phpstan-type GroupSeed array{
  *   key:string,
@@ -287,10 +288,17 @@ class ActionsQueueGroupContractBuilder {
 			?? ( $renderActionClass !== null && $this->determineInteractivity( $seed ) );
 		$renderActionData = $seed[ 'render_action_data_override' ]
 			?? $definition[ 'render_action_data' ];
-		$scopeCounts = $this->buildScanResultsScopeCountsForGroup( $seed[ 'definition_key' ], $renderActionData );
-		if ( $this->shouldExposeIgnoredOnlyDirectTableGroup( $seed, $scopeCounts ) ) {
+		// Enable and upgrade rows open a dialog, so keep their explanation even if old findings remain.
+		$scopeCounts = !empty( $seed[ 'is_pro_upsell' ] ) || !empty( $seed[ 'enable_dialog_json' ] )
+			? null
+			: $this->buildScanResultsScopeCountsForGroup( $seed[ 'definition_key' ], $renderActionData );
+		if ( $this->shouldExposeHiddenDirectTableGroup( $seed, $scopeCounts ) ) {
 			$isInteractive = true;
 			$renderActionData = $definition[ 'render_action_data' ];
+		}
+		if ( $isInteractive && $scopeCounts !== null && $scopeCounts[ 'predicted_clean_count' ] > 0 ) {
+			$predictions = $this->scanResultScopeStateBuilder->predictionSummary( $scopeCounts[ 'predicted_clean_count' ] );
+			$narrative = $scopeCounts[ 'active_count' ] > 0 ? $narrative.' '.$predictions : $predictions;
 		}
 		$seedHeaderOverrides = \array_filter( [
 			'summary'      => $seed[ 'header_summary_override' ] ?? '',
@@ -615,7 +623,7 @@ class ActionsQueueGroupContractBuilder {
 	}
 
 	/**
-	 * @return array{active_count:int,ignored_count:int}|null
+	 * @phpstan-return ActionsQueueScopeCounts|null
 	 */
 	private function buildScanResultsScopeCountsForGroup( string $definitionKey, array $renderActionData ) :?array {
 		$scope = $this->scanResultScopeResolver->resolveForGroup( $definitionKey, $renderActionData );
@@ -624,7 +632,7 @@ class ActionsQueueGroupContractBuilder {
 		}
 
 		try {
-			$counts = $this->scanResultScopeStateBuilder->buildCountsForActionScope(
+			return $this->scanResultScopeStateBuilder->buildCountsForActionScope(
 				$scope[ 'type' ],
 				$scope[ 'file' ]
 			);
@@ -632,15 +640,10 @@ class ActionsQueueGroupContractBuilder {
 		catch ( \InvalidArgumentException $e ) {
 			return null;
 		}
-
-		return [
-			'active_count'  => (int)$counts[ 'active_count' ],
-			'ignored_count' => (int)$counts[ 'ignored_count' ],
-		];
 	}
 
 	/**
-	 * @param array{active_count:int,ignored_count:int}|null $counts
+	 * @phpstan-param ActionsQueueScopeCounts|null $counts
 	 * @return array<string,string>
 	 */
 	private function buildIgnoredHeaderOverridesFromScopeCounts( ?array $counts ) :array {
@@ -656,15 +659,14 @@ class ActionsQueueGroupContractBuilder {
 
 	/**
 	 * @phpstan-param GroupSeed $seed
-	 * @param array{active_count:int,ignored_count:int}|null $scopeCounts
+	 * @phpstan-param ActionsQueueScopeCounts|null $scopeCounts
 	 */
-	private function shouldExposeIgnoredOnlyDirectTableGroup( array $seed, ?array $scopeCounts ) :bool {
+	private function shouldExposeHiddenDirectTableGroup( array $seed, ?array $scopeCounts ) :bool {
 		return $scopeCounts !== null
-			   && $scopeCounts[ 'active_count' ] === 0
-			   && $scopeCounts[ 'ignored_count' ] > 0
+			   && ActionsQueueScanResultScopeStateBuilder::hasOnlyHiddenResults( $scopeCounts )
 			   && (int)$seed[ 'item_count' ] === 0
 			   && $seed[ 'detail_shell' ] === 'direct_table'
-			   && \in_array( $seed[ 'definition_key' ], $this->groupDefinitions->ignoredOnlyDirectTableGroupKeys(), true )
+			   && \in_array( $seed[ 'definition_key' ], $this->groupDefinitions->directTableGroupKeysForHiddenResults(), true )
 			   && StatusPriority::normalize( $seed[ 'status' ], 'good' ) === 'good';
 	}
 

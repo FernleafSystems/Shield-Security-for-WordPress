@@ -129,6 +129,7 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 				'results_display_options' => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],
@@ -153,6 +154,7 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 			[
 				'include_ignored'  => false,
 				'include_repaired' => false,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => false,
 			],
@@ -210,6 +212,40 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 		$this->assertSame( 1, $group[ 'item_count' ] );
 		$this->assertSame( 'warning', $group[ 'status' ] );
 		$this->assertSame( 'direct_table', $group[ 'detail_shell' ] );
+	}
+
+	public function test_predicted_clean_only_group_opens_without_adding_work() :void {
+		$builder = $this->newBuilder( [], $this->newScopeStateBuilder( 0, 0, 2 ) );
+		$groups = $builder->buildResolvedGroups( 'Fix now', [
+			$this->groupSeed( [
+				'key'                         => 'malware',
+				'definition_key'              => 'malware',
+				'item_count'                  => 0,
+				'status'                      => 'good',
+				'is_interactive_override'     => false,
+				'render_action_data_override' => [],
+			] ),
+		] );
+		$group = $groups[ 'groups_indexed' ][ 'malware' ];
+		$this->assertTrue( $group[ 'is_interactive' ] );
+		$this->assertSame( 0, $group[ 'queue_count' ] );
+		$this->assertSame( 'scanresults_malware', $group[ 'selection' ][ 'detail_render_action' ][ 'render_slug' ] );
+	}
+
+	public function test_disabled_malware_groups_keep_their_explanation_when_predictions_remain() :void {
+		$builder = $this->newBuilder( [], $this->newScopeStateBuilder( 0, 0, 2 ) );
+		foreach ( [ [ 'is_pro_upsell' => true ], [ 'enable_dialog_json' => '{}' ] ] as $dialog ) {
+			$seed = $this->groupSeed( $dialog + [
+				'key'                     => 'malware',
+				'definition_key'          => 'malware',
+				'item_count'              => 0,
+				'status'                  => 'neutral',
+				'is_interactive_override' => true,
+				'narrative'               => 'Scanning unavailable',
+			] );
+			$groups = $builder->buildResolvedGroups( 'Fix now', [ $seed ] );
+			$this->assertSame( $seed[ 'narrative' ], $groups[ 'groups_indexed' ][ 'malware' ][ 'narrative' ] );
+		}
 	}
 
 	public function test_healthy_direct_scan_group_with_only_ignored_results_is_interactive() :void {
@@ -352,12 +388,14 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 		);
 	}
 
-	private function newScopeStateBuilder( int $activeCount, int $ignoredCount ) :ActionsQueueScanResultScopeStateBuilder {
-		return new class( $activeCount, $ignoredCount ) extends ActionsQueueScanResultScopeStateBuilder {
+	private function newScopeStateBuilder( int $activeCount, int $ignoredCount, int $predictedCount = 0 ) :ActionsQueueScanResultScopeStateBuilder {
+		return new class( $activeCount, $ignoredCount, $predictedCount ) extends ActionsQueueScanResultScopeStateBuilder {
 			private int $activeCount;
 			private int $ignoredCount;
+			private int $predictedCount;
 
-			public function __construct( int $activeCount, int $ignoredCount ) {
+			public function __construct( int $activeCount, int $ignoredCount, int $predictedCount ) {
+				$this->predictedCount = $predictedCount;
 				$this->activeCount = $activeCount;
 				$this->ignoredCount = $ignoredCount;
 			}
@@ -370,6 +408,7 @@ class ActionsQueueGroupContractBuilderTest extends BaseUnitTest {
 					],
 					'active_count'  => $this->activeCount,
 					'ignored_count' => $this->ignoredCount,
+					'predicted_clean_count' => $this->predictedCount,
 				];
 			}
 		};

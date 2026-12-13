@@ -228,7 +228,7 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 				'order'   => [],
 				'columns' => [],
 			],
-			...$displayOptions->buildExplicitActionData( $resultsDisplayOptions ?? $displayOptions->activeOnly() ),
+			...$displayOptions->buildDisplayContextActionData( $resultsDisplayOptions ),
 		];
 		if ( $actionsQueueNoticeContext ) {
 			$actionData[ 'scan_results_notice_context' ] = ActionsQueueScanResultScopeStateBuilder::NOTICE_CONTEXT_ACTIONS_QUEUE;

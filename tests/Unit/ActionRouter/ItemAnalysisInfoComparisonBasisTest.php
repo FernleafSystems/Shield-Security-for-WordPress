@@ -226,6 +226,8 @@ class ItemAnalysisInfoComparisonBasisTest extends BaseUnitTest {
 		$record = new Record();
 		$record->malai_status = 'predicted_clean';
 		$record->malai_status_context = '';
+		$assessment = ( new MalwareAssessmentPresenter() )->present( $record, false );
+		$this->assertSame( 'likely_clean', $assessment[ 'assessment_key' ] );
 
 		$malwareOnly = ( new ItemAnalysisInfoComparisonBasisTestDouble( [ 'scan_item' => $this->pluginItem( [
 			'is_mal' => true,
@@ -233,7 +235,7 @@ class ItemAnalysisInfoComparisonBasisTest extends BaseUnitTest {
 		$this->assertSame( 'warning', $malwareOnly[ 'vars' ][ 'verdict_tone' ] );
 		$this->assertStringContainsString( 'likely clean', $malwareOnly[ 'vars' ][ 'verdict_title' ] );
 		$this->assertSame( [
-			[ 'label' => 'Pattern match: likely clean', 'tone' => 'secondary' ],
+			[ 'label' => $assessment[ 'label' ], 'tone' => 'secondary' ],
 		], $malwareOnly[ 'vars' ][ 'file_statuses' ] );
 
 		$alsoModified = ( new ItemAnalysisInfoComparisonBasisTestDouble( [ 'scan_item' => $this->pluginItem( [

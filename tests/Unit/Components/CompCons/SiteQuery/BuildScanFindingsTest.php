@@ -3,6 +3,8 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Components\CompCons\SiteQuery;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\ScanResultVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildScanFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\ServicesState;
@@ -46,9 +48,10 @@ class BuildScanFindingsTest extends BaseUnitTest {
 		$this->assertSame( [], $query[ 'results' ][ 'afs' ][ 'items' ] );
 		$this->assertSame( 1, $query[ 'results' ][ 'wpv' ][ 'total' ] );
 		$this->assertSame( [
-			'item_id'        => 'plugin-one',
-			'states'         => [ 'is_vulnerable' ],
-			'is_ignored'     => false,
+			'item_id'            => 'plugin-one',
+			'states'             => [ 'is_vulnerable' ],
+			'is_ignored'         => false,
+			'is_predicted_clean' => false,
 		], $query[ 'results' ][ 'wpv' ][ 'items' ][ 0 ] );
 		$this->assertSame( [
 			'afs' => [ 'is_vulnerable' ],
@@ -56,14 +59,15 @@ class BuildScanFindingsTest extends BaseUnitTest {
 		], $this->builder->statesRequestedByScanSlug );
 	}
 
-	public function test_build_normalizes_file_findings_to_minimal_contract() :void {
+	public function test_build_limits_file_findings_to_public_fields() :void {
 		$query = $this->builder->build( [ 'afs' ], [ 'is_checksumfail' ] );
 
 		$this->assertSame( [
-			'item_id'    => 'wp-admin/admin.php',
-			'states'     => [ 'is_checksumfail' ],
-			'is_ignored' => false,
-			'scope'      => 'core',
+			'item_id'            => 'wp-admin/admin.php',
+			'states'             => [ 'is_checksumfail' ],
+			'is_ignored'         => false,
+			'is_predicted_clean' => false,
+			'scope'              => 'core',
 		], $query[ 'results' ][ 'afs' ][ 'items' ][ 0 ] );
 	}
 
@@ -90,29 +94,21 @@ class BuildScanFindingsTestDouble extends BuildScanFindings {
 		return [ 'afs', 'wpv' ];
 	}
 
-	protected function getRawScanItems( string $scanSlug, array $statesToInclude = [] ) :array {
+	protected function getScanItems( string $scanSlug, array $statesToInclude = [] ) :array {
 		$this->statesRequestedByScanSlug[ $scanSlug ] = $statesToInclude;
-		return [
-			'afs' => [
-				[
-					'item_id'    => 'wp-admin/admin.php',
-					'ignored_at' => 0,
-					'states'     => [ 'is_checksumfail' ],
-					'scope'      => 'core',
-				],
-			],
-			'wpv' => [
-				[
-					'item_id'    => 'plugin-one',
-					'ignored_at' => 0,
-					'states'     => [ 'is_vulnerable' ],
-				],
-				[
-					'item_id'    => 'plugin-two',
-					'ignored_at' => 0,
-					'states'     => [ 'is_abandoned' ],
-				],
-			],
-		][ $scanSlug ] ?? [];
+		if ( $scanSlug === 'afs' ) {
+			$file = new Scans\Afs\ResultItem();
+			$file->VO = new ScanResultVO();
+			$file->VO->item_id = 'wp-admin/admin.php';
+			$file->VO->asset_type = 'core';
+			$file->is_checksumfail = true;
+			return [ $file ];
+		}
+
+		$plugin = new Scans\Wpv\ResultItem();
+		$plugin->VO = new ScanResultVO();
+		$plugin->VO->item_id = 'plugin-one';
+		$plugin->is_vulnerable = true;
+		return [ $plugin ];
 	}
 }

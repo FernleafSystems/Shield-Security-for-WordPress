@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Components\C
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\McpCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Mcp\Abilities\AbilityDefinitions;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildScanFindings;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalwareStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Utilities\Mcp\Support\RuntimeRegistry;
@@ -75,14 +76,41 @@ class AbilitiesRegistrationIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 1, $result[ 'results' ][ 'wpv' ][ 'total' ] );
 		$this->assertSame( 0, $result[ 'results' ][ 'apc' ][ 'total' ] );
 		$this->assertSame( [
-			'item_id'    => 'plugin-vulnerable',
-			'states'     => [ 'is_vulnerable' ],
-			'is_ignored' => false,
+			'item_id'            => 'plugin-vulnerable',
+			'states'             => [ 'is_vulnerable' ],
+			'is_ignored'         => false,
+			'is_predicted_clean' => false,
 		], $result[ 'results' ][ 'wpv' ][ 'items' ][ 0 ] );
 		$captured = $this->getCapturedEventsByKey( 'mcp_ability_called' );
 		$this->assertCount( 1, $captured );
 		$this->assertSame( AbilityDefinitions::NAME_SCAN_FINDINGS, $captured[ 0 ][ 'meta' ][ 'audit_params' ][ 'ability' ] ?? '' );
 		$this->assertSame( 'success', $captured[ 0 ][ 'meta' ][ 'audit_params' ][ 'status' ] ?? '' );
+	}
+
+	public function test_scan_findings_marks_predicted_false_positives_without_losing_other_states() :void {
+		$this->skipUnlessMcpIsAvailable();
+		$this->requireDb( 'malware' );
+		$this->registerShieldAbilities();
+		$path = 'wp-admin/fixture.php';
+		$tracked = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), $path, [
+			'is_mal'            => 1,
+			'is_checksumfail'   => 1,
+			'malware_record_id' => TestDataFactory::insertMalwareRecord( $path, $path, [
+				'malai_status' => MalwareStatus::STATUS_PREDICTED_FP,
+			] ),
+		] );
+		TestDataFactory::markScanResultItemIgnored( $tracked[ 'result_item_id' ] );
+
+		$result = \wp_get_ability( AbilityDefinitions::NAME_SCAN_FINDINGS )->execute( [
+			'scan_slugs'        => [ 'afs' ],
+			'filter_item_state' => [ 'is_mal' ],
+		] );
+
+		$this->assertSame( 1, $result[ 'results' ][ 'afs' ][ 'total' ] );
+		$item = $result[ 'results' ][ 'afs' ][ 'items' ][ 0 ];
+		$this->assertTrue( $item[ 'is_predicted_clean' ] );
+		$this->assertTrue( $item[ 'is_ignored' ] );
+		$this->assertEqualsCanonicalizing( [ 'is_checksumfail', 'is_mal' ], $item[ 'states' ] );
 	}
 
 	public function test_ability_execution_honors_shared_rest_permission_filter() :void {

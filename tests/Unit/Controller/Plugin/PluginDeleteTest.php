@@ -17,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginDelete;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
@@ -175,6 +176,7 @@ class PluginDeleteTest extends BaseUnitTest {
 			$this->deletedUserMetaForAll
 		);
 		$this->assertContains( $controller->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ), $this->deletedTransients );
+		$this->assertContains( NotificationEmail::FAILURES_TRANSIENT, $this->deletedTransients );
 	}
 
 	private function installController(

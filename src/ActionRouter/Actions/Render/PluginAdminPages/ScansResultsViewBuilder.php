@@ -341,10 +341,7 @@ class ScansResultsViewBuilder {
 	protected function buildPluginThemeIssueRecords( string $assetType, ?array $resultsDisplayOptions = null ) :array {
 		return \array_values( \array_map(
 			fn( array $card ) :array => $this->normalizeQueueAssetCard( $card ),
-			$this->buildActionsQueueAssetCardsBuilder()->buildIssueRecords(
-				$assetType,
-				$this->queueScanResultsOptions()->normalize( $resultsDisplayOptions )
-			)
+			$this->buildActionsQueueAssetCardsBuilder()->buildIssueRecords( $assetType, $resultsDisplayOptions ?? [] )
 		) );
 	}
 
@@ -361,10 +358,7 @@ class ScansResultsViewBuilder {
 			'is_disabled'      => false,
 			'disabled_message' => '',
 			'disabled_actions' => [],
-			'cards'            => $this->buildPluginThemeIssueRecords(
-				$assetType,
-				$this->queueScanResultsOptions()->normalize( $resultsDisplayOptions )
-			),
+			'cards'            => $this->buildPluginThemeIssueRecords( $assetType, $resultsDisplayOptions ),
 		];
 	}
 
@@ -1019,7 +1013,4 @@ class ScansResultsViewBuilder {
 		return new ActionsQueueScanResultsTableBuilder();
 	}
 
-	private function queueScanResultsOptions() :ScanResultsDisplayOptions {
-		return new ScanResultsDisplayOptions();
-	}
 }

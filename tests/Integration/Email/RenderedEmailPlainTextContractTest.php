@@ -77,13 +77,28 @@ class RenderedEmailPlainTextContractTest extends ShieldIntegrationTestCase {
 		$html = $this->requireController()->action_router->render( EmailReportAlert::class, [
 			'home_url'     => 'https://example.com',
 			'report'       => $this->buildReportFixture( Constants::REPORT_TYPE_ALERT ),
-			'detail_level' => 'detailed',
 		] );
 
 		$text = ( new ConvertHtmlToText() )->run( $html );
 
 		$this->assertPlainTextOutputHealthy( $text, 'Alert report render conversion' );
-		$this->assertNotSame( '', \trim( $text ) );
+		$this->assertStringContainsString( 'malware.php', $text );
+		$this->assertStringContainsString( 'Example Forms v2.4', $text );
+		$this->assertStringNotContainsString( 'legacy-shell.php', $text );
+		$this->assertStringContainsString( '1 earlier', $text );
+	}
+
+	public function test_summary_bars_scale_each_pair_and_omit_zero_only_metrics() :void {
+		$payload = $this->requireController()->action_router->action( EmailReportInfo::class, [
+			'home_url' => 'https://example.com',
+			'report'   => $this->buildReportFixture( Constants::REPORT_TYPE_INFO ),
+		] )->payload();
+		$metrics = $payload[ 'render_data' ][ 'body' ][ 'vars' ][ 'metrics' ];
+
+		$this->assertSame( [ 14, 0 ], \array_column( $metrics, 'current' ) );
+		$this->assertSame( [ 7, 3 ], \array_column( $metrics, 'previous' ) );
+		$this->assertSame( [ 100, 0 ], \array_column( $metrics, 'current_width' ) );
+		$this->assertSame( [ 50, 100 ], \array_column( $metrics, 'previous_width' ) );
 	}
 
 	public function test_info_report_render_converts_real_report_html_with_status_headline() :void {
@@ -91,27 +106,14 @@ class RenderedEmailPlainTextContractTest extends ShieldIntegrationTestCase {
 		$html = $this->requireController()->action_router->render( EmailReportInfo::class, [
 			'home_url'     => 'https://example.com',
 			'report'       => $report,
-			'detail_level' => 'detailed',
 		] );
 
 		$text = ( new ConvertHtmlToText() )->run( $html );
-		$WP = Services::WpGeneral();
-		$currentStart = $WP->getTimeStringForDisplay( $report->start_at, false );
-		$currentEnd = $WP->getTimeStringForDisplay( $report->end_at, false );
-		$previousStart = $WP->getTimeStringForDisplay( $report->previous_start_at, false );
-		$previousEnd = $WP->getTimeStringForDisplay( $report->previous_end_at, false );
-
 		$this->assertPlainTextOutputHealthy( $text, 'Info report render conversion' );
-		$this->assertNotSame( '', \trim( $text ) );
-		$this->assertMatchesRegularExpression( \sprintf(
-			'/Current\s+%s\s+[–-]\s+%s/u',
-			\preg_quote( $currentStart, '/' ),
-			\preg_quote( $currentEnd, '/' )
-		), $text );
-		$this->assertMatchesRegularExpression( \sprintf(
-			'/Previous\s+%s\s+[–-]\s+%s/u',
-			\preg_quote( $previousStart, '/' ),
-			\preg_quote( $previousEnd, '/' )
-		), $text );
+		$this->assertStringContainsString( Services::WpGeneral()->getTimeStringForDisplay( $report->start_at, false ), $text );
+		$this->assertMatchesRegularExpression( '/Firewall blocks[^\n]*\b14\b[^\n]*\b7\b/', $text );
+		$this->assertStringContainsString( 'Example Forms v2.4', $text );
+		$this->assertStringContainsString( $report->record->unique_id, $text );
+		$this->assertStringNotContainsString( '/wp-content/', $text );
 	}
 }

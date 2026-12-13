@@ -184,6 +184,30 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, $this->notifiedAt( $resultItemID ) );
 	}
 
+	public function test_scheduled_recheck_restores_the_malware_count_and_alert_when_a_prediction_changes() :void {
+		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
+		$single = $this->seedFinding( $scanID, 'single.php', MalwareStatus::STATUS_PREDICTED_CLEAN );
+		$mixed = $this->seedFinding( $scanID, 'mixed.php', MalwareStatus::STATUS_PREDICTED_FP, [ 'is_checksumfail' => 1 ] );
+		$entries = $this->buildEntries();
+		$this->assertSame( 0, $entries[ 'afs_malware' ][ 'count' ] );
+		$this->assertSame( [ $mixed ], $entries[ 'afs_plugin' ][ 'notification_target_ids' ] );
+
+		$scans = self::con()->comps->scans;
+		$this->assertSame( 0, $scans->getScanResultsCount()->countMalware() );
+		self::con()->db_con->malware->getQueryUpdater()->updateById( $this->malwareRecordID( $single ), [
+			'last_malai_status_at' => Services::Request()->ts() - \WEEK_IN_SECONDS - 1,
+		] );
+		$recheck = new class extends RetrieveMalwareMalaiStatus {
+			protected function queryAssessments( array $hashes ) :array {
+				return \array_fill_keys( $hashes, [ 'status' => MalwareStatus::STATUS_MALWARE, 'context' => '' ] );
+			}
+		};
+		$recheck->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_SCHEDULED );
+
+		$this->assertSame( 1, $scans->getScanResultsCount()->countMalware() );
+		$this->assertSame( [ $single ], $this->buildEntries()[ 'afs_malware' ][ 'notification_target_ids' ] );
+	}
+
 	public function test_settled_positive_verdict_remains_notifiable() :void {
 		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
 		$resultItemID = $this->seedFinding( $scanID, 'positive.php', MalwareStatus::STATUS_MALWARE );

@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans;
 
 use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record as MalwareRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\StorageFailure;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
@@ -25,10 +26,15 @@ use FernleafSystems\Wordpress\Services\Utilities\File\Paths;
  * @property string                   $order_dir
  * @property string                   $search_text
  * @property array                    $custom_record_retriever_wheres
- * @property array<string,mixed>|null $results_display_options
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
  */
 class LoadFileScanResultsTableData extends DynPropertiesClass {
 	use PluginControllerConsumer;
+
+	public bool $malwareOnly = false;
+
+	/** @var DisplayOptions|null */
+	public ?array $results_display_options = null;
 
 	private bool $scanResultsChanged = false;
 
@@ -46,7 +52,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 	public function run(): array {
 		$this->scanResultsChanged = false;
-		$resultsDisplayOptions = $this->getResultsDisplayOptions();
+		$resultsDisplayOptions = $this->results_display_options;
 		$results = $this->getRecordRetriever()->retrieveForResultsTables( $resultsDisplayOptions );
 
 		$changed = false;
@@ -117,21 +123,22 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 	}
 
 	public function countAll(): int {
-		$options = $this->getResultsDisplayOptions();
-		return \is_array( $options )
-			? $this->getRecordCounter()->countForResultsDisplay( $options )
+		return $this->results_display_options !== null
+			? $this->getRecordCounter()->countForResultsDisplay( $this->results_display_options )
 			: $this->getRecordCounter()->count( RetrieveCount::CONTEXT_RESULTS_DISPLAY );
 	}
 
 	protected function getRecordCounter(): RetrieveCount {
 		$retriever = $this->getRecordRetriever();
-		return ( new RetrieveCount() )
-			->setScanController( $retriever->getScanController() )
+		$counter = new RetrieveCount();
+		$counter->malwareOnly = $this->malwareOnly;
+		return $counter->setScanController( $retriever->getScanController() )
 			->addWheres( $retriever->getWheres() );
 	}
 
 	protected function getRecordRetriever(): RetrieveItems {
 		$retriever = ( new RetrieveItems() )->setScanController( self::con()->comps->scans->AFS() );
+		$retriever->malwareOnly = $this->malwareOnly;
 		$retriever->limit = $this->limit;
 		$retriever->offset = $this->offset;
 
@@ -391,15 +398,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			)
 				: ''
 		);
-	}
-
-	/**
-	 * @return array<string,mixed>|null
-	 */
-	private function getResultsDisplayOptions(): ?array {
-		return \is_array( $this->results_display_options )
-			? $this->results_display_options
-			: null;
 	}
 
 	/**

@@ -290,6 +290,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'results_display_options' => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],
@@ -310,6 +311,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				'results_display_options' => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],
@@ -1739,11 +1741,10 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( [], $data[ 'active_sections' ] );
 		$this->assertSame( [ [ 'wordpress', 'plugins', 'themes' ] ], $this->sectionGroupKeys( $data[ 'healthy_sections' ] ) );
-		$this->assertSame( [], $builder->getPluginPaneCalls() );
-		$this->assertSame( [], $builder->getThemePaneCalls() );
+		$this->assertSame( [], $builder->getAssetSources() );
 	}
 
-	public function test_build_reuses_shared_active_pane_options_for_scan_groups() :void {
+	public function test_build_requests_each_active_asset_source_once() :void {
 		$builder = $this->createBuilder(
 			[
 				$this->makeQueueAssetSummary( 'example-plugin', 'Example Plugin', 3, 'plugin', 'example-plugin/example-plugin.php' ),
@@ -1803,18 +1804,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 			]
 		);
 
-		$this->assertSame(
-			[
-				[ 'include_ignored' => false, 'include_repaired' => false, 'include_deleted' => false, 'ignored_only' => false ],
-			],
-			$builder->getPluginPaneCalls()
-		);
-		$this->assertSame(
-			[
-				[ 'include_ignored' => false, 'include_repaired' => false, 'include_deleted' => false, 'ignored_only' => false ],
-			],
-			$builder->getThemePaneCalls()
-		);
+		$this->assertEqualsCanonicalizing( [ 'plugins', 'themes' ], $builder->getAssetSources() );
 	}
 
 	/**
@@ -2011,6 +2001,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 							],
 							'active_count'  => (int)( $counts[ 'active_count' ] ?? 0 ),
 							'ignored_count' => (int)( $counts[ 'ignored_count' ] ?? 0 ),
+							'predicted_clean_count' => (int)( $counts[ 'predicted_clean_count' ] ?? 0 ),
 						];
 					}
 				};
@@ -2025,8 +2016,7 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 					) extends ActionsQueueGroupScanSource {
 
 						private int $vulnerabilitiesPayloadCalls = 0;
-						private array $pluginPaneCalls = [];
-						private array $themePaneCalls = [];
+						private array $assetSources = [];
 						private ?array $vulnerabilitiesPayload = null;
 						private array $pluginCards;
 						private array $themeCards;
@@ -2043,23 +2033,12 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 						}
 
 						public function activeAssetSummariesForSource( string $assetSource ) :array {
+							$this->assetSources[] = $assetSource;
 							if ( $assetSource === 'plugins' ) {
-								$this->pluginPaneCalls[] = [
-									'include_ignored'  => false,
-									'include_repaired' => false,
-									'include_deleted'  => false,
-									'ignored_only'     => false,
-								];
 								return $this->pluginCards;
 							}
 
 							if ( $assetSource === 'themes' ) {
-								$this->themePaneCalls[] = [
-									'include_ignored'  => false,
-									'include_repaired' => false,
-									'include_deleted'  => false,
-									'ignored_only'     => false,
-								];
 								return $this->themeCards;
 							}
 
@@ -2114,12 +2093,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 							return $this->vulnerabilitiesPayloadCalls;
 						}
 
-						public function getPluginPaneCalls() :array {
-							return $this->pluginPaneCalls;
-						}
-
-						public function getThemePaneCalls() :array {
-							return $this->themePaneCalls;
+						public function getAssetSources() :array {
+							return $this->assetSources;
 						}
 					};
 				}
@@ -2150,12 +2125,8 @@ class ActionsQueueGroupsBuilderTest extends BaseUnitTest {
 				return $this->buildGroupScanSource()->getVulnerabilitiesPayloadCalls();
 			}
 
-			public function getPluginPaneCalls() :array {
-				return $this->buildGroupScanSource()->getPluginPaneCalls();
-			}
-
-			public function getThemePaneCalls() :array {
-				return $this->buildGroupScanSource()->getThemePaneCalls();
+			public function getAssetSources() :array {
+				return $this->buildGroupScanSource()->getAssetSources();
 			}
 		};
 	}

@@ -21,6 +21,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  * }
  * @phpstan-type AlertDigestItem array{label:string}
  * @phpstan-type AlertDigestRow array{
+ *   slug:string,
  *   title:string,
  *   count:int,
  *   new_count:int,
@@ -170,6 +171,7 @@ class BuildAlertDigestContract {
 		) );
 
 		return [
+			'slug'                    => $slug,
 			'title'                   => $scanRow[ 'name' ],
 			'count'                   => $count,
 			'new_count'               => $newCount,

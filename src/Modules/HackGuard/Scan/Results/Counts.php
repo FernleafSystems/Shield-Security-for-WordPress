@@ -122,6 +122,7 @@ class Counts {
 			switch ( $resultType ) {
 
 				case 'malware_files':
+					$resultsCount->malwareOnly = true;
 					$resultsCount->setScanController( $scansCon->AFS() )
 								 ->addWheres( $this->resultMetaFlagWheres( 'is_mal' ) );
 					break;

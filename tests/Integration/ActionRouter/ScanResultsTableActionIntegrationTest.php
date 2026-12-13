@@ -889,9 +889,7 @@ class ScanResultsTableActionIntegrationTest extends ShieldIntegrationTestCase {
 			'table_data' => $tableData ?? $this->tableDataFixture(),
 			'type'       => $type,
 			'file'       => $file,
-			...(
-				new ScanResultsDisplayOptions()
-			)->buildExplicitActionData( $resultsDisplayOptions ),
+			...( new ScanResultsDisplayOptions() )->buildDisplayContextActionData( $resultsDisplayOptions ),
 		] );
 	}
 

@@ -5,12 +5,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\BackupCodeUsed;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertAdminLogin;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertFirewallBlock;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\{
-	EmailReportAlert,
-	EmailReportInfo
-};
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\EmailReportInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Constants;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
+	BuildAlertDigestContract,
+	Constants,
+	ReportGenerator
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\BuildReportEmailFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\LocalEmailCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\PlainTextEmailAssertions;
@@ -95,35 +96,64 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_alert_report_email_transport_generates_alert_only_alt_body() :void {
-		$con = $this->requireController();
 		$report = $this->buildReportFixture( Constants::REPORT_TYPE_ALERT );
-		$html = $con->action_router->render( EmailReportAlert::class, [
-			'home_url'     => 'https://example.com',
-			'report'       => $report,
-			'detail_level' => 'detailed',
-		] );
+		// A larger, lower priority category leads the stored report, but not the alert.
+		$data = $report->areas_data;
+		$assets = &$data[ Constants::REPORT_AREA_SCANS ][ 'scan_results' ][ 1 ];
+		$assets[ 'count' ] = $assets[ 'new_count' ] = $assets[ 'items_total' ] = 5;
+		$assets[ 'notification_target_ids' ] = \range( 23, 27 );
+		$assets[ 'items' ] = \array_map( static fn( int $id ) :array => [
+			'label'  => 'Example plugin '.$id,
+			'is_new' => true,
+		], \range( 1, 5 ) );
+		$report->areas_data = $data;
+		$report->alert_digest = ( new BuildAlertDigestContract() )->build( $report );
+		$this->assertSame( 'wpv', $report->alert_digest[ 'rows' ][ 0 ][ 'slug' ] );
+		( new ReportGenerator() )->sendNotificationEmail( $report );
 
-		$con->email_con->sendVO( EmailVO::Factory( 'recipient@example.com', 'Report transport test', $html ) );
-
-		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
-		$this->assertPlainTextOutputHealthy( $plain, 'Alert report transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
+		$mail = $this->lastCapturedMail();
+		$this->assertPlainTextOutputHealthy( $mail[ 'alt_body' ], 'Alert report transport alt body' );
+		$this->assertStringContainsString( 'malware', $mail[ 'subject' ] );
+		$this->assertStringContainsString( 'malware.php', $mail[ 'alt_body' ] );
+		$this->assertStringContainsString( 'Example plugin 1', $mail[ 'alt_body' ] );
+		$this->assertStringNotContainsString( 'Example plugin 2', $mail[ 'alt_body' ] );
+		$this->assertStringContainsString( $report->alert_digest[ 'summary' ][ 'actions_queue_href' ], $mail[ 'alt_body' ] );
+		$this->assertStringNotContainsString( $report->record->unique_id, $mail[ 'alt_body' ] );
 	}
 
-	public function test_info_report_email_transport_generates_status_headline_and_details() :void {
-		$con = $this->requireController();
+	public function test_info_report_transport_uses_the_snapshot_for_subject_and_body() :void {
 		$report = $this->buildReportFixture( Constants::REPORT_TYPE_INFO );
-		$html = $con->action_router->render( EmailReportInfo::class, [
-			'home_url'     => 'https://example.com',
-			'report'       => $report,
-			'detail_level' => 'detailed',
-		] );
+		( new ReportGenerator() )->sendNotificationEmail( $report );
 
-		$con->email_con->sendVO( EmailVO::Factory( 'recipient@example.com', 'Info report transport test', $html ) );
+		$mail = $this->lastCapturedMail();
+		$this->assertPlainTextOutputHealthy( $mail[ 'alt_body' ], 'Info report transport alt body' );
+		$this->assertStringContainsString( $report->info_headline[ 'summary' ][ 'title' ], $mail[ 'subject' ] );
+		$this->assertStringContainsString( $report->info_headline[ 'summary' ][ 'title' ], $mail[ 'alt_body' ] );
+		$this->assertStringContainsString( $this->requireController()->plugin_urls->actionsQueueScans( '' ), $mail[ 'alt_body' ] );
+	}
 
-		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
-		$this->assertPlainTextOutputHealthy( $plain, 'Info report transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
+	public function test_weekly_summary_without_issues_links_to_report_and_omits_review() :void {
+		$report = $this->buildReportFixture( Constants::REPORT_TYPE_INFO );
+		$headline = $report->info_headline;
+		$headline[ 'summary' ][ 'state' ] = 'all_clear';
+		$headline[ 'summary' ][ 'title' ] = 'All clear';
+		$headline[ 'summary' ][ 'total_issues' ] = 0;
+		$headline[ 'priorities' ] = [];
+		$report->info_headline = $headline;
+		$data = $report->areas_data;
+		$data[ Constants::REPORT_AREA_SCANS ] = [ 'scan_results' => [], 'scan_repairs' => [] ];
+		$data[ Constants::REPORT_AREA_STATS ] = [];
+		$report->areas_data = $data;
+		$dailySubject = EmailReportInfo::subject( $report );
+		$report->interval = 'weekly';
+		$report->end_at = $report->start_at + 7 * \DAY_IN_SECONDS - 1;
+		( new ReportGenerator() )->sendNotificationEmail( $report );
+
+		$mail = $this->lastCapturedMail();
+		$this->assertStringNotContainsString( $dailySubject, $mail[ 'subject' ] );
+		$this->assertStringContainsString( EmailReportInfo::subject( $report ), $mail[ 'subject' ] );
+		$this->assertStringContainsString( $report->record->unique_id, $mail[ 'alt_body' ] );
+		$this->assertStringNotContainsString( $this->requireController()->plugin_urls->actionsQueueScans( '' ), $mail[ 'alt_body' ] );
 	}
 
 	public function test_send_vo_prefers_explicit_plain_text_alt_body() :void {
@@ -205,7 +235,6 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 		$html = $con->action_router->render( EmailReportInfo::class, [
 			'home_url'     => 'https://example.com',
 			'report'       => $report,
-			'detail_level' => 'detailed',
 		] );
 		$con->email_con->sendVO( EmailVO::Factory( 'recipient@example.com', 'Second generated test', $html ) );
 

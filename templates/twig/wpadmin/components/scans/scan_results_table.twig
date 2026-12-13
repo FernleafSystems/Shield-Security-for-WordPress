@@ -9,6 +9,21 @@
 		 data-scan-results-display-notice-ignored-count="{{ table_notice.ignored_count|e('html_attr') }}">
 		{{ table_notice.text }}
 	</div>
+	{% if table.prediction_key is not null %}
+		<div class="alert alert-info mb-2{% if table_notice.predicted_clean_text is empty %} d-none{% endif %}" data-predicted-clean>
+			<span aria-live="polite">{{ table_notice.predicted_clean_text|e }}</span>
+			<button type="button" class="btn btn-link btn-sm text-reset p-0 align-baseline"
+					data-show="{{ table.prediction_key.show|e('html_attr') }}">{{ table_notice.predicted_clean_toggle|e }}</button>
+			<details class="small mt-1">
+				<summary>{{ table.prediction_key.heading|e }}</summary>
+				<ul class="mb-0">
+					<li>{{ table.prediction_key.predicted|e }}</li>
+					<li>{{ table.prediction_key.confirmed|e }}</li>
+					<li>{{ table.prediction_key.verified|e }}</li>
+				</ul>
+			</details>
+		</div>
+	{% endif %}
 	<div class="row shield-section-datatable">
 		<div class="col">
 			{% if table.is_empty %}

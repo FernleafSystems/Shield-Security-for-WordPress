@@ -743,6 +743,14 @@
         "level": "warning",
         "offense": true
     },
+    "notification_email_failed": {
+        "audit_params": [
+            "type"
+        ],
+        "audit_multiple": true,
+        "level": "warning",
+        "stat": false
+    },
     "report_generated": {
         "audit_params": [
             "type",

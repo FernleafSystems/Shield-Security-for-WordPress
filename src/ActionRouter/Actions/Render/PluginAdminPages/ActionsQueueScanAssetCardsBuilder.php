@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retri
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
  * @phpstan-type AssetType 'plugin'|'theme'
  * @phpstan-type QueueAssetAction array{
  *   type:string,
@@ -64,7 +65,15 @@ class ActionsQueueScanAssetCardsBuilder {
 	 * @return list<QueueAssetSummaryRecord>
 	 */
 	public function buildSummaryRecords( string $assetType, array $resultsDisplayOptions = [] ) :array {
-		$options = $this->queueScanResultsOptions->normalize( $resultsDisplayOptions );
+		return $this->summariesForOptions( $assetType, $this->queueScanResultsOptions->normalize( $resultsDisplayOptions ) );
+	}
+
+	/**
+	 * @phpstan-param AssetType $assetType
+	 * @phpstan-param DisplayOptions $options
+	 * @return list<QueueAssetSummaryRecord>
+	 */
+	private function summariesForOptions( string $assetType, array $options ) :array {
 		$records = [];
 
 		foreach ( $this->retrieveGroupedAssetSummaries( $assetType, $options ) as $summary ) {
@@ -109,7 +118,7 @@ class ActionsQueueScanAssetCardsBuilder {
 	public function buildIssueRecords( string $assetType, array $resultsDisplayOptions = [] ) :array {
 		$options = $this->queueScanResultsOptions->normalize( $resultsDisplayOptions );
 		$records = [];
-		foreach ( $this->buildSummaryRecords( $assetType, $options ) as $summary ) {
+		foreach ( $this->summariesForOptions( $assetType, $options ) as $summary ) {
 			$subjectType = $summary[ 'subject_type' ];
 			$subjectId = $summary[ 'subject_id' ];
 			$records[] = [
@@ -138,12 +147,7 @@ class ActionsQueueScanAssetCardsBuilder {
 
 	/**
 	 * @phpstan-param AssetType $assetType
-	 * @param array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * } $resultsDisplayOptions
+	 * @phpstan-param DisplayOptions $resultsDisplayOptions
 	 * @return list<array{slug:string,file_count:int}>
 	 */
 	protected function retrieveGroupedAssetSummaries( string $assetType, array $resultsDisplayOptions ) :array {
@@ -192,12 +196,7 @@ class ActionsQueueScanAssetCardsBuilder {
 	}
 
 	/**
-	 * @param array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * } $resultsDisplayOptions
+	 * @phpstan-param DisplayOptions $resultsDisplayOptions
 	 * @return array<string,mixed>
 	 */
 	protected function buildFileStatusTable( string $subjectType, string $subjectId, array $resultsDisplayOptions ) :array {
@@ -212,17 +211,8 @@ class ActionsQueueScanAssetCardsBuilder {
 		return new ActionsQueueScanResultsTableBuilder();
 	}
 
-	protected function buildFullLogHref() :string {
-		return self::con()->plugin_urls->actionsQueueScans();
-	}
-
 	/**
-	 * @param array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * } $resultsDisplayOptions
+	 * @phpstan-param DisplayOptions $resultsDisplayOptions
 	 */
 	protected function buildQueueAssetStatText( int $fileCount, array $resultsDisplayOptions ) :string {
 		if ( $resultsDisplayOptions[ 'ignored_only' ] ) {

@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops\Record;
 
 /**
  * @phpstan-import-type AlertDigest from BuildAlertDigestContract
+ * @phpstan-import-type InfoHeadlineContract from BuildInfoHeadlineContract
  *
  * @property string       $type
  * @property string       $interval
@@ -17,7 +18,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops\Record;
  * @property array        $areas
  * @property array        $areas_data
  * @property array{}|AlertDigest $alert_digest
- * @property array        $info_headline
+ * @property array{}|InfoHeadlineContract $info_headline
  * @property string       $title
  * @property string       $content
  */

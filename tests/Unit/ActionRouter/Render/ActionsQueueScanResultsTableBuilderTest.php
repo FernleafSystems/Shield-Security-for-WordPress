@@ -5,35 +5,30 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
 	ActionsQueueScanResultsTableBuilder,
 	ActionsQueueScanResultScopeStateBuilder,
-	ScanResultsDisplayOptions,
 	ScanResultsTableContractBuilder
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 
 class ActionsQueueScanResultsTableBuilderTest extends BaseUnitTest {
 
-	public function testWordpressQueueTableAlwaysBuildsTableContract() :void {
+	public function testWordpressQueueTablePassesTheNoticeContextWithoutAnExplicitFilter() :void {
 		$table = $this->newBuilder()->buildWordpressTable();
 
 		$this->assertSame( 'file_status', $table[ 'contract' ] ?? '' );
-		$this->assertFalse( (bool)( $table[ 'is_empty' ] ?? true ) );
-		$this->assertSame(
-			( new ScanResultsDisplayOptions() )->activeOnly(),
-			$table[ 'action_data' ][ 'results_display_options' ]
-		);
+		$this->assertNull( $table[ 'action_data' ][ 'results_display_options' ] );
 		$this->assertSame(
 			ActionsQueueScanResultScopeStateBuilder::NOTICE_CONTEXT_ACTIONS_QUEUE,
 			$table[ 'action_data' ][ 'scan_results_notice_context' ]
 		);
 	}
 
-	public function testMalwareQueueTableAlwaysBuildsTableContract() :void {
-		$table = $this->newBuilder()->buildMalwareTable();
+	public function testMalwareQueueTableForwardsThePredictionFilterToTheTableContract() :void {
+		$options = [ 'include_predicted_clean' => true ];
+		$table = $this->newBuilder()->buildMalwareTable( $options );
 
 		$this->assertSame( 'malware', $table[ 'contract' ] ?? '' );
-		$this->assertFalse( (bool)( $table[ 'is_empty' ] ?? true ) );
 		$this->assertSame(
-			( new ScanResultsDisplayOptions() )->activeOnly(),
+			$options,
 			$table[ 'action_data' ][ 'results_display_options' ]
 		);
 		$this->assertSame(
@@ -55,7 +50,6 @@ class ActionsQueueScanResultsTableBuilderTest extends BaseUnitTest {
 				) :array {
 					return [
 						'contract'    => 'file_status',
-						'is_empty'    => false,
 						'action_data' => $scanResultsActionData,
 					];
 				}
@@ -63,7 +57,6 @@ class ActionsQueueScanResultsTableBuilderTest extends BaseUnitTest {
 				public function buildMalware( string $fullLogHref, array $scanResultsActionData = [] ) :array {
 					return [
 						'contract'    => 'malware',
-						'is_empty'    => false,
 						'action_data' => $scanResultsActionData,
 					];
 				}

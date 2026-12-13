@@ -16,6 +16,7 @@ class LoadFileScanResultsTableDataCountTest extends BaseUnitTest {
 		$loader->results_display_options = [
 			'include_ignored'  => true,
 			'include_repaired' => true,
+			'include_predicted_clean' => false,
 			'include_deleted'  => false,
 			'ignored_only'     => false,
 		];
@@ -28,6 +29,7 @@ class LoadFileScanResultsTableDataCountTest extends BaseUnitTest {
 			[
 				'include_ignored'  => true,
 				'include_repaired' => true,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => false,
 			],

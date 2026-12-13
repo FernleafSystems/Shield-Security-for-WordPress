@@ -13,6 +13,18 @@ class WpOptions extends Base {
 
 	protected function run() {
 		add_filter( 'pre_update_option', [ $this, 'blockOptionsSaves' ], 1, 3 );
+		// On multisite, Shield keeps its settings as a network option.
+		add_filter( 'pre_update_site_option_'.$this->settingsKey(), [ $this, 'blockSettingsNetworkSaves' ], 1, 3 );
+	}
+
+	/**
+	 * @param mixed  $newValue
+	 * @param mixed  $oldValue
+	 * @param string $key
+	 * @return mixed
+	 */
+	public function blockSettingsNetworkSaves( $newValue, $oldValue, $key ) {
+		return $this->blockOptionsSaves( $newValue, $key, $oldValue );
 	}
 
 	/**
@@ -38,6 +50,10 @@ class WpOptions extends Base {
 	}
 
 	private function isPluginOption( string $key ) :bool {
-		return \preg_match( sprintf( '/^%s_all$/', self::con()->getPluginPrefix( '_' ) ), $key ) > 0;
+		return $key === $this->settingsKey();
+	}
+
+	private function settingsKey() :string {
+		return self::con()->prefix( 'opts_all', '_' );
 	}
 }

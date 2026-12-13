@@ -66,6 +66,18 @@ class ScanResultsScopeResolverTest extends BaseUnitTest {
 		);
 	}
 
+	public function test_only_the_canonical_malware_query_applies_the_malware_filter() :void {
+		$resolver = new ScanResultsScopeResolver();
+		$query = $resolver->queryForActionScope( ' MALWARE ', 'ignored' );
+
+		$this->assertTrue( $query[ 'malware_only' ] );
+		$this->assertSame( [ 'type' => 'malware', 'file' => 'malware' ], $query[ 'scope' ] );
+		$this->assertSame( $resolver->wheresForActionScope( 'malware', 'malware' ), $query[ 'wheres' ] );
+		foreach ( [ 'core', 'wordpress', 'plugin', 'theme' ] as $type ) {
+			$this->assertFalse( $resolver->queryForActionScope( $type, 'malware' )[ 'malware_only' ], $type );
+		}
+	}
+
 	public function test_unsupported_scope_type_is_rejected() :void {
 		$this->expectException( \InvalidArgumentException::class );
 

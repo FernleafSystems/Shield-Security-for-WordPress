@@ -13,8 +13,8 @@ class IsExcludedPhpTranslationFile {
 		$isExcluded = false;
 
 		$normal = wp_normalize_path( $path );
-		if ( $this->isWithinWordpressLangDir( $normal )
-			 && $this->isLanguagePhpTranslationFilename( \basename( $normal ) )
+		if ( $this->isLanguagePhpTranslationFilename( \basename( $normal ) )
+			 && $this->isWithinWordpressLangDir( $normal )
 		) {
 			$content = (string)Services::WpFs()->getFileContent( $normal );
 			$isExcluded = !empty( $content ) && $this->isSafeTranslationPhpPayload( $content );
@@ -80,7 +80,9 @@ class IsExcludedPhpTranslationFile {
 			}
 		}
 
-		return false;
+		$shieldCacheDir = self::con()->cache_dir_handler->dir();
+		return !empty( $shieldCacheDir )
+			   && Services::WpFs()->getPathRelativeToDir( $path, path_join( $shieldCacheDir, 'languages' ) ) !== null;
 	}
 
 	/**
@@ -364,10 +366,6 @@ class IsExcludedPhpTranslationFile {
 		if ( \defined( 'ABSPATH' ) ) {
 			$roots[] = path_join( ABSPATH, 'wp-content/languages' );
 			$roots[] = path_join( ABSPATH, 'wp-includes/languages' );
-		}
-		$shieldCacheDir = self::con()->cache_dir_handler->dir();
-		if ( !empty( $shieldCacheDir ) ) {
-			$roots[] = path_join( $shieldCacheDir, 'languages' );
 		}
 
 		return \array_values( \array_filter( \array_unique( \array_map(

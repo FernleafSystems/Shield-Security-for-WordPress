@@ -4,11 +4,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Config;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\{
+	OptionsCorrections,
 	PluginBadgeMode,
 	WildCardOptions
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Enum\EnumDashboardDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Updates\HandleUpgrade;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\SecurityAdmin\Lib\SecurityAdmin\Restrictions\WpOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\SilentCaptchaComplexity;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
@@ -615,6 +617,36 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		);
 
 		$con->cfg->previous_version = $previousVersion;
+	}
+
+	public function test_legacy_pro_option_migration_is_stored_when_options_are_restricted() :void {
+		$con = $this->requireController();
+		$restriction = [ new WpOptions(), 'blockOptionsSaves' ];
+		$denyPluginAdmin = static fn() :bool => false;
+
+		$this->replaceStoredOptionBuckets(
+			[ 'allow_backupcodes' => 'N' ],
+			[ 'allow_backupcodes' => 'N' ]
+		);
+
+		try {
+			// The scheduled upgrade runs these in cron, where no one is a plugin admin.
+			\add_filter( $con->prefix( 'is_plugin_admin' ), $denyPluginAdmin, 1000 );
+			\add_filter( 'pre_update_option', $restriction, 1, 3 );
+
+			( new OptionsCorrections() )->runUpgradeMigrations( '0.0.1' );
+			$stored = $this->storedOptionsAll();
+
+			$this->assertSame( 'N', $stored[ 'values' ][ OptsHandler::TYPE_FREE ][ 'allow_backupcodes' ] ?? null );
+			$this->assertArrayNotHasKey(
+				'allow_backupcodes',
+				$stored[ 'values' ][ OptsHandler::TYPE_PRO ] ?? []
+			);
+		}
+		finally {
+			\remove_filter( 'pre_update_option', $restriction, 1 );
+			\remove_filter( $con->prefix( 'is_plugin_admin' ), $denyPluginAdmin, 1000 );
+		}
 	}
 
 	public function test_legacy_plugin_badge_enabled_migrates_to_light_during_store() :void {

@@ -75,7 +75,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 			$existingGroupKeys[ $seed[ 'key' ] ] = true;
 		}
 
-		foreach ( $this->buildIgnoredOnlyDirectScanSeedsForBucket( $bucketKey ) as $seed ) {
+		foreach ( $this->buildHiddenDirectScanSeedsForBucket( $bucketKey ) as $seed ) {
 			if ( isset( $existingGroupKeys[ $seed[ 'key' ] ] ) ) {
 				continue;
 			}
@@ -114,13 +114,13 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 	/**
 	 * @return list<GroupSeed>
 	 */
-	private function buildIgnoredOnlyDirectScanSeedsForBucket( string $bucketKey ) :array {
+	private function buildHiddenDirectScanSeedsForBucket( string $bucketKey ) :array {
 		if ( $bucketKey !== 'critical' ) {
 			return [];
 		}
 
 		$seeds = [];
-		foreach ( $this->groupDefinitions->ignoredOnlyDirectTableGroupKeys() as $definitionKey ) {
+		foreach ( $this->groupDefinitions->directTableGroupKeysForHiddenResults() as $definitionKey ) {
 			$availability = $this->scanAvailability->build( $definitionKey );
 			if ( !$availability[ 'is_available' ] || !$availability[ 'show_in_actions_queue' ] ) {
 				continue;
@@ -140,7 +140,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 				continue;
 			}
 
-			if ( (int)$counts[ 'active_count' ] !== 0 || (int)$counts[ 'ignored_count' ] < 1 ) {
+			if ( !ActionsQueueScanResultScopeStateBuilder::hasOnlyHiddenResults( $counts ) ) {
 				continue;
 			}
 
