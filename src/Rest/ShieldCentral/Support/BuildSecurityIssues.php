@@ -6,6 +6,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\LoadFileLocks;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareFinding;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ResultItem as FileResultItem;
 
 class BuildSecurityIssues {
 
@@ -66,9 +68,11 @@ class BuildSecurityIssues {
 			->retrieveActiveProblemFindings( $stateMetaKeys );
 
 		foreach ( $resultsSet->getAllItems() as $item ) {
+			// The plugin hides predicted-clean malware, so Central mustn't raise it either.
+			$predictedClean = $item instanceof FileResultItem && MalwareFinding::isPredictedClean( $item );
 			$states = \array_values( \array_filter(
 				self::STATE_KEYS,
-				static fn( string $state ) :bool => !empty( $item->{$state} )
+				static fn( string $state ) :bool => !empty( $item->{$state} ) && !( $predictedClean && $state === 'is_mal' )
 			) );
 
 			if ( empty( $states ) ) {

@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\{
 	ConnectionStore,
 	PairingTokenStore
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalwareStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
 	SignsCentralRequests,
 	TestDataFactory
@@ -29,6 +30,7 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$this->requireDb( 'scan_result_items' );
 		$this->requireDb( 'scan_result_item_meta' );
 		$this->requireDb( 'file_locker' );
+		$this->requireDb( 'malware' );
 		\delete_option( PairingTokenStore::OPTION_KEY );
 		\delete_option( ConnectionStore::OPTION_KEY );
 		\wp_set_current_user( 0 );
@@ -310,6 +312,33 @@ class ShieldCentralRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		);
 		$this->assertDoesNotContainIssueForAssetKey( $sync[ 'security_issues' ], $ignoredAssetKey );
 		$this->assertDoesNotContainIssueForAssetKey( $sync[ 'security_issues' ], $autoFilteredAssetKey );
+	}
+
+	public function test_sync_collect_leaves_out_predicted_clean_malware_like_the_plugin() :void {
+		$afsId = TestDataFactory::insertCompletedScan( 'afs' );
+		$seed = function ( string $slug, string $status, array $meta = [] ) use ( $afsId ) :void {
+			TestDataFactory::insertAfsFileScanResultTracked( $afsId, $slug.'/file.php', \array_merge( [
+				'is_in_plugin'      => 1,
+				'is_mal'            => 1,
+				'ptg_slug'          => $slug,
+				'malware_record_id' => TestDataFactory::insertMalwareRecord( $slug.'/file.php', $slug, [ 'malai_status' => $status ] ),
+			], $meta ) );
+		};
+		$seed( 'confirmed', MalwareStatus::STATUS_MALWARE );
+		$seed( 'predicted', MalwareStatus::STATUS_PREDICTED_CLEAN );
+		$seed( 'predicted-modified', MalwareStatus::STATUS_PREDICTED_FP, [ 'is_checksumfail' => 1 ] );
+
+		$siteUuid = \wp_generate_uuid4();
+		$connection = ( new ConnectionStore() )->create( $siteUuid );
+		$issues = $this->assertSuccessfulResponse( $this->dispatchSignedRoute( 'sync/collect', [ 'site_uuid' => $siteUuid ], $connection[ 'connection_material' ][ 'shared_secret' ] ) )[ 'security_issues' ];
+
+		$this->assertContainsCanonicalIssue( $issues, 'scans', 'malware', 'critical', 'plugin', 'confirmed' );
+		$this->assertDoesNotContainIssueForAssetKey( $issues, 'predicted' );
+		$this->assertContainsCanonicalIssue( $issues, 'scans', 'plugin_files', 'critical', 'plugin', 'predicted-modified' );
+		$this->assertSame( [ 'confirmed' ], \array_column( \array_filter(
+			$issues,
+			static fn( array $issue ) :bool => ( $issue[ 'issue_key' ] ?? '' ) === 'malware'
+		), 'asset_key' ) );
 	}
 
 	private function dispatchSignedRoute( string $route, array $body, string $sharedSecret ) :\WP_REST_Response {
