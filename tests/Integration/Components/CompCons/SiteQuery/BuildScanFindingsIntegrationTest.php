@@ -40,9 +40,10 @@ class BuildScanFindingsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 1, $query[ 'results' ][ 'wpv' ][ 'total' ] );
 		$this->assertSame( 0, $query[ 'results' ][ 'apc' ][ 'total' ] );
 		$this->assertSame( [
-			'item_id'    => 'plugin-vulnerable',
-			'states'     => [ 'is_vulnerable' ],
-			'is_ignored' => false,
+			'item_id'            => 'plugin-vulnerable',
+			'states'             => [ 'is_vulnerable' ],
+			'is_ignored'         => false,
+			'is_predicted_clean' => false,
 		], $query[ 'results' ][ 'wpv' ][ 'items' ][ 0 ] );
 	}
 
@@ -78,10 +79,11 @@ class BuildScanFindingsIntegrationTest extends ShieldIntegrationTestCase {
 		$item = $query[ 'results' ][ 'afs' ][ 'items' ][ 0 ];
 
 		$this->assertSame( [
-			'item_id'    => 'wp-admin/admin.php',
-			'states'     => [ 'is_checksumfail' ],
-			'is_ignored' => false,
-			'scope'      => 'core',
+			'item_id'            => 'wp-admin/admin.php',
+			'states'             => [ 'is_checksumfail' ],
+			'is_ignored'         => false,
+			'is_predicted_clean' => false,
+			'scope'              => 'core',
 		], $item );
 		$this->assertArrayNotHasKey( 'path_fragment', $item );
 		$this->assertArrayNotHasKey( 'path_full', $item );

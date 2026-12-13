@@ -190,7 +190,7 @@ class Info extends BaseComponent {
 	 * calls clean shouldn't read as malware, and is harmless enough for another finding to lead. A settled outcome
 	 * says it all in its headline; an unsettled one has a note saying where the assessment stands. The aside is what
 	 * a harmless match adds beneath another finding's headline.
-	 * @param array{assessment_key:string,summary:string} $assessment
+	 * @param array{assessment_key:string,label:string,summary:string} $assessment
 	 * @return MalwareOutcome
 	 */
 	private function getMalwareOutcome( array $assessment ) :array {
@@ -219,7 +219,7 @@ class Info extends BaseComponent {
 				return [
 					'title'      => __( 'This file matched a malware pattern, but it is clean', 'wp-simple-firewall' ),
 					'tone'       => 'success',
-					'badge'      => __( 'Pattern match: clean', 'wp-simple-firewall' ),
+					'badge'      => $assessment[ 'label' ],
 					'badge_tone' => 'success',
 					'harmless'   => true,
 					'note'       => '',
@@ -229,7 +229,7 @@ class Info extends BaseComponent {
 				return [
 					'title'      => __( 'This file matched a malware pattern, but is most likely clean', 'wp-simple-firewall' ),
 					'tone'       => 'warning',
-					'badge'      => __( 'Pattern match: likely clean', 'wp-simple-firewall' ),
+					'badge'      => $assessment[ 'label' ],
 					'badge_tone' => 'secondary',
 					'harmless'   => true,
 					'note'       => '',

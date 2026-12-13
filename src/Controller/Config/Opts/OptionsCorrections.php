@@ -392,7 +392,10 @@ class OptionsCorrections {
 		foreach ( $moved as $key => $value ) {
 			$opts->optSet( $key, $value );
 		}
+		// Shield's own write, so Security Admin's options restriction must let it through.
+		add_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
 		Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
+		remove_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
 	}
 
 	/**

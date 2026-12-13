@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons;
 
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -185,12 +186,15 @@ class InstantAlertsCon {
 			return false;
 		}
 
-		return self::con()->email_con->sendVO(
+		$title = $handler->alertTitle();
+		return NotificationEmail::send(
 			EmailVO::Factory(
 				self::con()->comps->opts_lookup->getReportEmail(),
-				sprintf( '%s: %s', __( 'Alert', 'wp-simple-firewall' ), $handler->alertTitle() ),
+				sprintf( '%s: %s', __( 'Alert', 'wp-simple-firewall' ), $title ),
 				self::con()->action_router->render( $handler->alertAction(), [ 'alert_data' => $alertGroupData ] )
-			)
+			),
+			// The firewall response already logs its own success or failure.
+			$handler instanceof InstantAlerts\Handlers\AlertHandlerFirewallBlock ? null : $title
 		);
 	}
 }

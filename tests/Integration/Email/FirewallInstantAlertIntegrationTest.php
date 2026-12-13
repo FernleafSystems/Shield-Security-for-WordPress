@@ -124,6 +124,20 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 1, $successEvents );
 		$this->assertSame( 'firewall-alerts@example.com', $successEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'to' ] ?? '' );
 		$this->assertCount( 0, $this->getCapturedEventsByKey( 'fw_email_fail' ) );
+
+		$throwOnSend = static function () :void {
+			throw new \RuntimeException( 'Test mail transport failure' );
+		};
+		\add_filter( 'pre_wp_mail', $throwOnSend, 20 );
+		try {
+			$method->invoke( $response );
+		}
+		finally {
+			\remove_filter( 'pre_wp_mail', $throwOnSend, 20 );
+		}
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'fw_email_fail' ) );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'fw_email_success' ) );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'notification_email_failed' ) );
 	}
 
 	public function test_scheduled_alert_list_payloads_merge_and_dedupe_on_supported_runtime() :void {

@@ -41,6 +41,7 @@ class BuildScanTableDataResultsDisplayOptionsTest extends BaseUnitTest {
 			[
 				'include_ignored'  => true,
 				'include_repaired' => false,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => true,
 			],
@@ -55,11 +56,25 @@ class BuildScanTableDataResultsDisplayOptionsTest extends BaseUnitTest {
 		);
 	}
 
+	public function testMalwareFilterUsesTheSameCanonicalScopeAsTheQuery() :void {
+		$builder = $this->createBuilder();
+		$builder->type = ' MALWARE ';
+		$builder->file = 'malware';
+
+		$loader = $builder->exposeGetRecordsLoader();
+
+		$this->assertTrue( $loader->malwareOnly );
+		$this->assertSame(
+			( new ScanResultsScopeResolver() )->wheresForActionScope( 'malware', 'malware' ),
+			$loader->custom_record_retriever_wheres
+		);
+	}
+
 	public function testGetRecordsLoaderLeavesDisplayOptionsUnsetWithoutExplicitInput() :void {
 		$builder = $this->createBuilder();
 		$loader = $builder->exposeGetRecordsLoader();
 
-		$this->assertNull( $loader->results_display_options ?? null );
+		$this->assertNull( $loader->results_display_options );
 	}
 
 	public function testBuildExposesCleanupChangeSignalAndResetsScanCountsBeforeCounting() :void {
@@ -99,6 +114,8 @@ class BuildScanTableDataResultsDisplayOptionsTest extends BaseUnitTest {
 				'is_visible'    => false,
 				'mode'          => 'none',
 				'status'        => 'info',
+				'predicted_clean_text' => '',
+				'predicted_clean_toggle' => '',
 				'text'          => '',
 				'ignored_count' => 0,
 			],

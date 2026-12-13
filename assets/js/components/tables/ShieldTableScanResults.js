@@ -6,7 +6,6 @@ import {
 	bindScanResultsRowActions,
 	buildScanResultsActionButtons,
 	buildScanResultsToolbarButtons,
-	normalizeResultsDisplayOptions,
 	syncScanResultsDisplayButtons,
 	syncScanResultsSelectionButtons
 } from "./ScanResultsTableBehavior";
@@ -18,12 +17,8 @@ import {
  */
 export class ShieldTableScanResults extends ShieldTableBase {
 
-	run() {
-		this.resultsDisplayOptions = normalizeResultsDisplayOptions(
-			this.parseResultsDisplayOptionsDataset()
-		);
-		this.applyResultsDisplayOptions( this.resultsDisplayOptions );
-		super.run();
+	get resultsDisplayOptions() {
+		return this._base_data.ajax.table_action.results_display_options;
 	}
 
 	getTableSelector() {
@@ -51,7 +46,15 @@ export class ShieldTableScanResults extends ShieldTableBase {
 			onAction: ( action, rids = [], launcher = null ) => this.bulkTableAction.call( this, action, rids, launcher ),
 			namespace: 'shieldScanResults',
 		} );
+		const toggle = this.predictionNotice()?.querySelector( 'button' );
+		if ( toggle ) {
+			toggle.onclick = () => this.toggleResultsDisplayOption( 'include_predicted_clean' );
+		}
 		this.syncDynamicUi();
+	}
+
+	predictionNotice() {
+		return this.el.closest( '.investigate-table-panel, .shield-card' )?.querySelector( '[data-predicted-clean]' );
 	}
 
 	getButtons() {
@@ -59,6 +62,7 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		return buildScanResultsToolbarButtons( {
 			onReload: () => this.tableReload(),
 			displayFilters: {
+				predictedCleanLabel: this.predictionNotice()?.querySelector( 'button' )?.dataset.show,
 				onToggle: ( optionKey ) => this.toggleResultsDisplayOption( optionKey ),
 			},
 		} ).concat( otherButtons );
@@ -247,7 +251,6 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		const reqData = ObjectOps.ObjClone( this._base_data.ajax.table_action );
 		reqData.sub_action = 'retrieve_table_data';
 		reqData.table_data = data;
-		reqData.results_display_options = ObjectOps.ObjClone( this.resultsDisplayOptions );
 
 		return ( new AjaxService() )
 			.send( reqData, false, true )
@@ -302,25 +305,16 @@ export class ShieldTableScanResults extends ShieldTableBase {
 	}
 
 	toggleResultsDisplayOption( optionKey ) {
-		const nextOptions = {
+		this.applyResultsDisplayOptions( {
 			...this.resultsDisplayOptions,
-			[ optionKey ]: !this.resultsDisplayOptions?.[ optionKey ],
-		};
-
-		if ( this.resultsDisplayOptions.ignored_only ) {
-			nextOptions.ignored_only = false;
-		}
-		if ( optionKey === 'include_ignored' && nextOptions.include_ignored === false ) {
-			nextOptions.ignored_only = false;
-		}
-
-		this.applyResultsDisplayOptions( nextOptions );
+			[ optionKey ]: !this.resultsDisplayOptions[ optionKey ],
+			ignored_only: false,
+		} );
 		this.tableReload();
 	}
 
-	applyResultsDisplayOptions( options = {} ) {
-		this.resultsDisplayOptions = normalizeResultsDisplayOptions( options );
-		this._base_data.ajax.table_action.results_display_options = ObjectOps.ObjClone( this.resultsDisplayOptions );
+	applyResultsDisplayOptions( options ) {
+		this._base_data.ajax.table_action.results_display_options = options;
 
 		if ( this.el instanceof HTMLTableElement ) {
 			this.el.dataset.resultsDisplayOptions = JSON.stringify( this.resultsDisplayOptions );
@@ -334,26 +328,9 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		}
 	}
 
-	syncResultsDisplayState() {
+	syncDynamicUi() {
 		if ( this.$table ) {
 			syncScanResultsDisplayButtons( this.$table, this.resultsDisplayOptions );
-		}
-	}
-
-	syncDynamicUi() {
-		this.syncResultsDisplayState();
-	}
-
-	parseResultsDisplayOptionsDataset() {
-		if ( !( this.el instanceof HTMLTableElement ) ) {
-			return {};
-		}
-
-		try {
-			return JSON.parse( this.el.dataset.resultsDisplayOptions || '{}' );
-		}
-		catch ( e ) {
-			return {};
 		}
 	}
 
@@ -384,21 +361,29 @@ export class ShieldTableScanResults extends ShieldTableBase {
 			return;
 		}
 
-		const status = typeof notice.status === 'string' && notice.status !== '' ? notice.status : 'info';
+		const predictions = this.predictionNotice();
+		if ( predictions ) {
+			predictions.classList.toggle( 'd-none', !notice.predicted_clean_text );
+			predictions.querySelector( 'span' ).textContent = notice.predicted_clean_text;
+			predictions.querySelector( 'button' ).textContent = notice.predicted_clean_toggle;
+		}
+
 		container.classList.forEach( ( className ) => {
 			if ( className.indexOf( 'alert-' ) === 0 ) {
 				container.classList.remove( className );
 			}
 		} );
-		container.classList.add( `alert-${ status }` );
+		container.classList.add( `alert-${ notice.status }` );
 		container.classList.toggle( 'd-none', notice.is_visible !== true );
-		container.dataset.scanResultsDisplayNoticeMode = typeof notice.mode === 'string' ? notice.mode : 'none';
-		container.dataset.scanResultsDisplayNoticeIgnoredCount = String( notice.ignored_count ?? 0 );
-		container.textContent = typeof notice.text === 'string' ? notice.text : '';
+		container.dataset.scanResultsDisplayNoticeMode = notice.mode;
+		container.dataset.scanResultsDisplayNoticeIgnoredCount = String( notice.ignored_count );
+		container.textContent = notice.text;
 	}
 
 	getFilterAwareLanguage() {
-		const message = 'No results match the current display filters. Use Display results to show ignored, repaired, or deleted results.';
+		const message = this.predictionNotice()
+			? 'No results match the current display filters.'
+			: 'No results match the current display filters. Use Display results to show ignored, repaired, or deleted results.';
 		return {
 			emptyTable: message,
 			zeroRecords: message,

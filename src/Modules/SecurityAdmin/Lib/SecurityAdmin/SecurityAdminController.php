@@ -185,7 +185,7 @@ class SecurityAdminController {
 	}
 
 	public function adjustUserAdminPermissions( $isPluginAdmin = true ) :bool {
-		return $isPluginAdmin && ( self::con()->cfg->rebuilt || self::con()->this_req->is_security_admin );
+		return $isPluginAdmin && self::con()->this_req->is_security_admin;
 	}
 
 	/**

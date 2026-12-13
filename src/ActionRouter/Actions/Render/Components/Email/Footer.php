@@ -34,6 +34,7 @@ class Footer extends Base {
 		];
 		\shuffle( $benefits );
 
+		$recipient = $con->comps->opts_lookup->getReportEmail();
 		$isWhitelabelled = $con->comps->whitelabel->isEnabled();
 		return [
 			'flags'   => [
@@ -41,6 +42,7 @@ class Footer extends Base {
 				'is_whitelabelled' => $isWhitelabelled,
 				'email_flags'      => \array_merge( [
 					'is_admin_email' => true,
+					'is_report'      => false,
 				], $this->action_data[ 'email_flags' ] ?? [] )
 			],
 			'hrefs'   => [
@@ -64,13 +66,16 @@ class Footer extends Base {
 					$con->cfg->version(),
 					$WP->getHomeUrl()
 				),
+				'email_settings'         => __( 'Email settings', 'wp-simple-firewall' ),
+				/* translators: %s: email address receiving the report */
+				'report_recipient'       => sprintf( __( 'Sent to %s', 'wp-simple-firewall' ), $recipient ),
 				'delays'                 => __( 'Note: Any email delays or delivery issues are caused by website hosting and email providers.', 'wp-simple-firewall' ),
 				/* translators: %s: date and time the email was sent */
 				'time_sent'              => sprintf( __( 'Time Sent: %s', 'wp-simple-firewall' ), $WP->getTimeStampForDisplay() ),
 				/* translators: %s: current email recipient, such as "currently name@example.com" */
 				'configure_recipient'    => sprintf( __( 'Configure security email recipient (%s)', 'wp-simple-firewall' ),
 					/* translators: %s: email address of the current recipient */
-					sprintf( __( 'currently %s', 'wp-simple-firewall' ), $con->comps->opts_lookup->getReportEmail() )
+					sprintf( __( 'currently %s', 'wp-simple-firewall' ), $recipient )
 				),
 			],
 		];

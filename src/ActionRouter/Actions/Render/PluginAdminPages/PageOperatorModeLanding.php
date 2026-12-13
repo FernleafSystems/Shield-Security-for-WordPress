@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRend
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\ActionsQueueCardDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\DashboardRecentEventsDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops as EventsDB;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\DashboardEventIcons;
@@ -69,6 +70,9 @@ class PageOperatorModeLanding extends BaseRender {
 
 		return [
 			'vars' => [
+				'notification_warning'              => NotificationEmail::hasRepeatedFailures()
+					? __( 'WordPress has repeatedly failed to send security notifications. Check your notification address and site email settings.', 'wp-simple-firewall' )
+					: '',
 				'dashboard_activity_chart_data_json' => \json_encode( $dashboardActivityChartData, \JSON_THROW_ON_ERROR ),
 				'dashboard_activity_charts'         => $this->buildDashboardActivityCharts( $dashboardActivityChartData ),
 				'dashboard_activity_charts_heading' => __( 'Last 7 days', 'wp-simple-firewall' ),

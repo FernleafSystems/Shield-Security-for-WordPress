@@ -324,8 +324,16 @@ class ActionsQueueGroupDefinitions {
 	/**
 	 * @return list<string>
 	 */
-	public function ignoredOnlyDirectTableGroupKeys() :array {
+	public function directTableGroupKeysForHiddenResults() :array {
 		return [ 'wordpress', 'malware' ];
+	}
+
+	/**
+	 * @deprecated Kept for queue builders loaded before an in-place update.
+	 * @return list<string>
+	 */
+	public function ignoredOnlyDirectTableGroupKeys() :array {
+		return $this->directTableGroupKeysForHiddenResults();
 	}
 
 	public function groupKeyForGroupKey( string $groupKey ) :string {

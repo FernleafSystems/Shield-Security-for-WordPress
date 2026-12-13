@@ -137,9 +137,8 @@ class DisplayReportAccessIntegrationTest extends ShieldIntegrationTestCase {
 		$data = ( new EmailReportInfoAdminLinkTestDouble( [
 			'home_url'     => 'https://example.com',
 			'report'       => $report,
-			'detail_level' => 'detailed',
 		] ) )->bodyDataForTest();
-		$query = $this->queryParamsFromUrl( (string)( $data[ 'vars' ][ 'report' ][ 'href' ] ?? '' ) );
+		$query = $this->queryParamsFromUrl( $data[ 'vars' ][ 'report_url' ] );
 
 		$this->assertSame( DisplayReportAdmin::SLUG, $query[ ActionData::FIELD_EXECUTE ] ?? null );
 		$this->assertSame( $report->record->unique_id, $query[ 'report_unique_id' ] ?? null );

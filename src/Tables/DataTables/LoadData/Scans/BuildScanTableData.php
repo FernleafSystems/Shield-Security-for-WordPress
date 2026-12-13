@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retri
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\BaseForScan;
 
 /**
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
  * @phpstan-import-type ScanResultsDisplayNotice from ActionsQueueScanResultScopeStateBuilder
  * @property string                   $type
  * @property string                   $file
@@ -108,14 +109,12 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 	}
 
 	protected function getRecordsLoader(): LoadFileScanResultsTableData {
+		$query = ( new ScanResultsScopeResolver() )->queryForActionScope( $this->type, $this->file );
 		$loader = new LoadFileScanResultsTableData();
-		$loader->custom_record_retriever_wheres = ( new ScanResultsScopeResolver() )
-			->wheresForActionScope( $this->type, $this->file );
+		$loader->malwareOnly = $query[ 'malware_only' ];
+		$loader->custom_record_retriever_wheres = $query[ 'wheres' ];
 
-		$explicitResultsDisplayOptions = $this->getExplicitResultsDisplayOptions();
-		if ( $explicitResultsDisplayOptions !== null ) {
-			$loader->results_display_options = $explicitResultsDisplayOptions;
-		}
+		$loader->results_display_options = $this->getExplicitResultsDisplayOptions();
 
 		$loader->order_dir = $this->getOrderDirection();
 		$loader->order_by = $this->order_by;
@@ -124,7 +123,7 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 	}
 
 	/**
-	 * @return array<string,bool>|null
+	 * @phpstan-return DisplayOptions|null
 	 */
 	private function getExplicitResultsDisplayOptions(): ?array {
 		if ( !\is_array( $this->results_display_options ) ) {
@@ -157,7 +156,7 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 			return $scopeStateBuilder->buildForActionScope(
 				(string)( $this->type ?? '' ),
 				(string)( $this->file ?? '' ),
-				$this->getExplicitResultsDisplayOptions() ?? ( new ScanResultsDisplayOptions() )->activeOnly(),
+				$this->getExplicitResultsDisplayOptions(),
 				true
 			)[ 'display_notice' ];
 		}

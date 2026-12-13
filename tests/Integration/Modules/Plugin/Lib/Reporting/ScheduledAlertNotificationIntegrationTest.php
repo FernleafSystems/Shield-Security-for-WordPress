@@ -128,6 +128,28 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		);
 	}
 
+	public function test_failed_scan_alert_keeps_the_notification_marker_without_recording_success() :void {
+		$this->captureShieldEvents();
+		$tracked = $this->seedPluginVulnerability();
+		$this->resetScanResultCountMemoization();
+		\add_filter( 'pre_wp_mail', '__return_false', 20 );
+		try {
+			$coordinator = new AutoReportCoordinator();
+			$coordinator->run();
+			$coordinator->run();
+		}
+		finally {
+			\remove_filter( 'pre_wp_mail', '__return_false', 20 );
+		}
+
+		$this->assertCount( 1, $this->capturedMails() );
+		$this->assertSame( 1, $this->countAlertReports() );
+		$this->assertGreaterThan( 0, (int)self::con()->db_con->scan_result_items->getQuerySelector()
+			->byId( (int)$tracked[ 'result_item_id' ] )->notified_at );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'report_sent' ) );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'notification_email_failed' ) );
+	}
+
 	public function test_auto_alert_report_suppresses_duplicate_report_in_same_completed_interval() :void {
 		$this->captureShieldEvents();
 		$this->seedPluginVulnerability( 'duplicate-window-first' );
