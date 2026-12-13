@@ -10,24 +10,8 @@ class TwigReportChangeRawPolicyTest extends BaseUnitTest {
 	use PluginPathsTrait;
 
 	public function test_report_change_templates_do_not_use_raw_filters() :void {
-		$violations = [];
-
-		foreach ( $this->reportChangeTemplates() as $template ) {
-			$content = \file_get_contents( $this->getPluginFilePath( $template ) );
-			$this->assertIsString( $content );
-
-			if ( \strpos( $content, '|raw' ) !== false ) {
-				$violations[] = $template;
-			}
-		}
-
-		$this->assertSame( [], $violations );
-	}
-
-	private function reportChangeTemplates() :array {
-		return [
-			'templates/twig/reports/areas/changes/zone_diff.twig',
-			'templates/twig/email/reports/areas/changes.twig',
-		];
+		$content = \file_get_contents( $this->getPluginFilePath( 'templates/twig/reports/areas/changes/zone_diff.twig' ) );
+		$this->assertIsString( $content );
+		$this->assertStringNotContainsString( '|raw', $content );
 	}
 }

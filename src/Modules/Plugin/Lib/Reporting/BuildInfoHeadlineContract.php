@@ -46,6 +46,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  * }
  * @phpstan-type InfoHeadlineContract array{
  *   summary:HeadlineSummary,
+ *   priorities:list<array{key:string,label:string,count:int}>,
  *   cards:list<HeadlineAttentionCard|HeadlineCoverageCard|HeadlineScansCard>
  * }
  */
@@ -76,6 +77,11 @@ class BuildInfoHeadlineContract {
 				'state'    => $attentionState,
 				'total_issues' => $attentionTotal,
 			],
+			'priorities' => \array_map( static fn( array $item ) :array => [
+				'key'   => $item[ 'key' ],
+				'label' => $item[ 'label' ],
+				'count' => $item[ 'count' ],
+			], \array_slice( $overview[ 'attention_items' ], 0, 3 ) ),
 			'cards'   => [
 				$this->buildAttentionCard( $attention ),
 				$this->buildCoverageCard( $posture ),
@@ -85,7 +91,8 @@ class BuildInfoHeadlineContract {
 	}
 
 	protected function buildOverviewQuery() :array {
-		return self::con()->comps->site_query->overview();
+		$query = self::con()->comps->site_query;
+		return $query->overview() + [ 'attention_items' => $query->attention()[ 'items' ] ];
 	}
 
 	protected function buildAttentionCard( array $attention ) :array {

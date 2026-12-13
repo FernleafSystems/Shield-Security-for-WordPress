@@ -20,6 +20,9 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 		$builder = new class extends BuildInfoHeadlineContract {
 			protected function buildOverviewQuery() :array {
 				return [
+					'attention_items'   => [
+						[ 'key' => 'malware', 'label' => 'Malware', 'count' => 2 ],
+					],
 					'attention_summary' => [
 						'total'    => 2,
 						'severity' => 'critical',
@@ -49,6 +52,7 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 
 		$headline = $builder->build();
 
+		$this->assertSame( [ 'malware' ], \array_column( $headline[ 'priorities' ], 'key' ) );
 		$this->assertSame( 'attention', $headline[ 'summary' ][ 'state' ] );
 		$this->assertSame( 2, $headline[ 'summary' ][ 'total_issues' ] );
 		$this->assertNotSame( '', \trim( (string)( $headline[ 'summary' ][ 'title' ] ?? '' ) ) );
@@ -89,6 +93,7 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 		$builder = new class extends BuildInfoHeadlineContract {
 			protected function buildOverviewQuery() :array {
 				return [
+					'attention_items'   => [],
 					'attention_summary' => [
 						'total'    => 0,
 						'severity' => 'unknown',

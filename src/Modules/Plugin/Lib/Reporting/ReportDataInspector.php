@@ -33,46 +33,6 @@ class ReportDataInspector {
 		return $total;
 	}
 
-	public function getStatsForEmailDisplay( string $detailLevel = 'detailed' ) :array {
-		$statsForDisplay = [];
-
-		foreach ( $this->data[ Constants::REPORT_AREA_STATS ] ?? [] as $groupKey => $groupData ) {
-			$groupStats = \array_filter(
-				$groupData[ 'stats' ],
-				static function ( array $stat ) use ( $detailLevel ) :bool {
-					return !$stat[ 'is_zero_stat' ]
-						   && ( $detailLevel === 'detailed' || $stat[ 'count_diff_abs' ] > 0 );
-				}
-			);
-
-			if ( !empty( $groupStats ) ) {
-				$groupData[ 'stats' ] = $groupStats;
-				$groupData[ 'has_non_zero_stat' ] = true;
-				$statsForDisplay[ $groupKey ] = $groupData;
-			}
-		}
-
-		return $statsForDisplay;
-	}
-
-	public function getChangesForEmailDisplay() :array {
-		return \array_filter(
-			$this->data[ Constants::REPORT_AREA_CHANGES ] ?? [],
-			static fn( $changeZone ) :bool => \is_array( $changeZone )
-				&& isset( $changeZone[ 'title' ], $changeZone[ 'total' ], $changeZone[ 'detailed' ] )
-				&& \is_array( $changeZone[ 'detailed' ] )
-				&& (int)$changeZone[ 'total' ] > 0
-				&& !empty( $changeZone[ 'detailed' ] )
-		);
-	}
-
-	public function getScanRepairsForEmailDisplay() :array {
-		return \array_filter(
-			$this->data[ Constants::REPORT_AREA_SCANS ][ 'scan_repairs' ] ?? [],
-			static fn( $repairZone ) :bool => \is_array( $repairZone ) && ( (int)( $repairZone[ 'count' ] ?? 0 ) > 0 )
-		);
-	}
-
 	public function countChangeZonesWithChanges() :int {
 		$total = 0;
 		foreach ( $this->data[ Constants::REPORT_AREA_CHANGES ] ?? [] as $changeZone ) {

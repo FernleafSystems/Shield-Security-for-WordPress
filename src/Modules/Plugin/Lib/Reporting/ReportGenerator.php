@@ -158,9 +158,6 @@ class ReportGenerator {
 		$con = self::con();
 
 		$isAlert = $report->type === Constants::REPORT_TYPE_ALERT;
-		$subjectLabel = $isAlert
-			? __( 'Security Alert', 'wp-simple-firewall' )
-			: __( 'Security Report', 'wp-simple-firewall' );
 		$renderClass = $isAlert
 			? ReportsActions\Contexts\EmailReportAlert::class
 			: ReportsActions\Contexts\EmailReportInfo::class;
@@ -168,13 +165,12 @@ class ReportGenerator {
 		try {
 			$email = EmailVO::Factory(
 				$con->comps->opts_lookup->getReportEmail(),
-				$subjectLabel.' - '.$con->labels->Name,
+				'— '.$renderClass::subject( $report ),
 				$con->action_router->render(
 					$renderClass,
 					[
-						'home_url'     => Services::WpGeneral()->getHomeUrl(),
-						'report'       => $report,
-						'detail_level' => 'detailed',
+						'home_url' => Services::WpGeneral()->getHomeUrl(),
+						'report'   => $report,
 					]
 				)
 			);
