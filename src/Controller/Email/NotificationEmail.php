@@ -8,7 +8,7 @@ class NotificationEmail {
 
 	use PluginControllerConsumer;
 
-	private const FAILURES = 'shield_notification_email_failures';
+	public const FAILURES_TRANSIENT = 'shield_notification_email_failures';
 
 	/**
 	 * Count consecutive failures across reports and instant alerts sent to the report address.
@@ -22,10 +22,10 @@ class NotificationEmail {
 			$sent = false;
 		}
 
-		$failures = (int)\get_transient( self::FAILURES );
+		$failures = (int)\get_transient( self::FAILURES_TRANSIENT );
 		if ( !$sent ) {
 			// Cover two weekly reports even when cron runs late.
-			\set_transient( self::FAILURES, $failures + 1, 2 * \WEEK_IN_SECONDS );
+			\set_transient( self::FAILURES_TRANSIENT, $failures + 1, 2 * \WEEK_IN_SECONDS );
 			if ( $failureLabel !== null ) {
 				self::con()->comps->events->fireEvent( 'notification_email_failed', [
 					'audit_params' => [ 'type' => $failureLabel ],
@@ -33,12 +33,12 @@ class NotificationEmail {
 			}
 		}
 		elseif ( $failures > 0 ) {
-			\delete_transient( self::FAILURES );
+			\delete_transient( self::FAILURES_TRANSIENT );
 		}
 		return $sent;
 	}
 
 	public static function hasRepeatedFailures() :bool {
-		return (int)\get_transient( self::FAILURES ) >= 2;
+		return (int)\get_transient( self::FAILURES_TRANSIENT ) >= 2;
 	}
 }
