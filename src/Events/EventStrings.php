@@ -258,6 +258,12 @@ class EventStrings {
 					__( 'Type: {{type}}; Interval: {{interval}};', 'wp-simple-firewall' ),
 				],
 			],
+			'notification_email_failed'    => [
+				'name'  => __( 'Notification Email Failed', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'WordPress could not send the notification email ({{type}}).', 'wp-simple-firewall' ),
+				],
+			],
 			'report_sent'                  => [
 				'name'  => __( 'Report Sent', 'wp-simple-firewall' ),
 				'audit' => [

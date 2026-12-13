@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\FullPage
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops as ReportsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
@@ -176,7 +177,10 @@ class ReportGenerator {
 			);
 			$email->is_alert = $isAlert;
 
-			$con->email_con->sendVO( $email );
+			$label = $isAlert ? __( 'Scan alert', 'wp-simple-firewall' ) : __( 'Security summary', 'wp-simple-firewall' );
+			if ( !NotificationEmail::send( $email, $label ) ) {
+				return;
+			}
 
 			$con->comps->events->fireEvent( 'report_sent', [
 				'audit_params' => [
