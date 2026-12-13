@@ -134,6 +134,32 @@ PHP
 		);
 	}
 
+	public function testAlertHooksCanLoadWithThePreviousReportCoordinator() :void {
+		$this->runPhp( <<<'PHP'
+namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting {
+	class AutoReportCoordinator {
+		public function run() :void {}
+	}
+}
+
+namespace {
+	require 'vendor/autoload.php';
+
+	$controller = new class extends \FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportingController {
+		protected function setupCronHooks() {}
+
+		public function register() :void {
+			$this->run();
+		}
+	};
+	$controller->register();
+	$legacy = new \FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\InstantAlerts\Handlers\AlertHandlerVulnerabilities();
+	$legacy->collectScanResultAlerts();
+}
+PHP
+		);
+	}
+
 	private function runPhp( string $code ) :string {
 		$process = new Process( [ \PHP_BINARY, '-r', $code ], $this->projectRoot() );
 		$process->run();

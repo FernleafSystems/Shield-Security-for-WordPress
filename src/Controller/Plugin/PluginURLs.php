@@ -33,6 +33,9 @@ class PluginURLs {
 	}
 
 	public function configureHome( string $zone = '' ) :string {
+		if ( $zone === PluginAdminPages\PageReportsLanding::SETTINGS_GOAL ) {
+			return $this->reportsHome( PluginNavs::SUBNAV_REPORTS_SETTINGS );
+		}
 		$url = $this->adminTopNav( PluginNavs::NAV_ZONES, PluginNavs::SUBNAV_ZONES_OVERVIEW );
 		$zone = sanitize_key( $zone );
 		return empty( $zone ) ? $url : URL::Build( $url, [ 'zone' => $zone ] );
@@ -269,6 +272,9 @@ class PluginURLs {
 	 * @return array<string,string>
 	 */
 	private static function topicRouteParams( string $goalKey, string $topicKey ) :array {
+		if ( $goalKey === PluginAdminPages\PageReportsLanding::SETTINGS_GOAL ) {
+			return [ 'nav' => 'reports', 'nav_sub' => 'overview', 'workspace' => 'settings', 'row_key' => 'reports' ];
+		}
 		return [
 			'nav'     => PluginNavs::NAV_ZONES,
 			'nav_sub' => PluginNavs::SUBNAV_ZONES_OVERVIEW,
@@ -397,6 +403,11 @@ class PluginURLs {
 			$subNav = $component;
 		}
 
+		if ( ( $nav === PluginNavs::NAV_ZONES && \in_array( $query[ 'zone' ] ?? '', [ 'alerts', 'reports_alerts' ], true ) )
+			 || ( $nav === PluginNavs::NAV_ZONE_COMPONENTS && \in_array( $subNav, [ 'instant_alerts', 'reporting' ], true ) ) ) {
+			return self::topicRouteParams( 'alerts', 'reports' ) + ( $configItem === '' ? [] : [ 'config_item' => $configItem ] );
+		}
+
 		if ( $nav === PluginNavs::NAV_SCANS ) {
 			switch ( $subNav ) {
 				case PluginNavs::SUBNAV_SCANS_RESULTS:
@@ -425,8 +436,6 @@ class PluginURLs {
 		elseif ( $nav === PluginNavs::NAV_ZONE_COMPONENTS
 				 && isset( self::con()->comps->zones->enumZoneComponents()[ $subNav ] ) ) {
 			switch ( $subNav ) {
-				case 'reporting':
-					return [ 'nav' => 'reports', 'nav_sub' => 'overview', 'workspace' => 'settings' ];
 				case 'activity_logging':
 					return [ 'nav' => 'activity', 'nav_sub' => 'logs' ];
 				case 'request_logging':

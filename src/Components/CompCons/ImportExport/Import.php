@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_Export;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler as IpRulesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\AddRule;
@@ -359,7 +360,7 @@ class Import {
 			}
 		}
 
-		$data[ 'options' ] = $options;
+		$data[ 'options' ] = AlertPreferences::migrate( $options );
 		$data[ 'ip_rules' ] = $ipRules;
 		return $data;
 	}

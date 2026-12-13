@@ -1,0 +1,56 @@
+{% import '/components/config/panel_macros.twig' as panel %}
+<div class="alert-picker" data-alert-picker>
+	<div class="protection-levels" data-picker-controls hidden>
+		<div class="alert-picker__line">
+			<span>{{ alerts.current }} <strong data-current></strong></span>
+			<button type="button" class="btn btn-link p-0" data-restore hidden>{{ alerts.back }}</button>
+		</div>
+		<div class="protection-levels__choices" role="group" aria-label="{{ block.heading }}">
+			{% for key, level in alerts.levels %}
+				<button type="button" class="protection-levels__choice" data-keys="{{ level.keys }}" aria-pressed="false">
+					<span class="protection-levels__name">
+						<span class="protection-levels__dot" aria-hidden="true"></span>
+						<span data-name>{{ level.name }}</span>
+						{% if key == 'recommended' %}<span class="protection-levels__recommended">{{ alerts.default }}</span>{% endif %}
+					</span>
+					<span class="protection-levels__subtitle">{{ level.description }}</span>
+					<span class="protection-levels__changes">{{ level.count }}</span>
+				</button>
+			{% endfor %}
+		</div>
+		<div class="alert-picker__line">
+			<strong aria-live="polite">
+				<span data-title></span>
+				<span class="protection-levels__chip is-stricter" data-count></span>
+			</strong>
+			<button class="btn btn-link p-0" type="button" data-customise aria-expanded="false">
+				<span>{{ alerts.edit }}</span><span hidden>{{ alerts.done }}</span>
+			</button>
+		</div>
+		<div class="protection-levels__list" data-preview data-custom="{{ alerts.custom }}" data-active="{{ alerts.active }}" data-changes="{{ alerts.changes }}">
+			<div data-changed></div>
+			<div class="protection-levels__group-title" data-staying>{{ alerts.unchanged }}</div>
+			<div data-enabled></div>
+			<details>
+				<summary>{{ alerts.disabled }} (<span data-off-count></span>)</summary>
+				<div data-disabled></div>
+			</details>
+		</div>
+		<template>
+			<div class="alert-picker__row">
+				<i aria-hidden="true"></i><span data-label></span>
+				<span class="alert-picker__difference">
+					<span data-from></span><i class="bi bi-arrow-right" aria-hidden="true"></i>
+					<strong class="protection-levels__chip" data-to></strong>
+				</span>
+			</div>
+		</template>
+	</div>
+	<div data-switches data-on="{{ alerts.on }}" data-off="{{ alerts.off }}">
+		{% for item in block.items %}
+			{{ panel.item( item, strings, hrefs ) }}
+		{% endfor %}
+	</div>
+	<div class="alert alert-warning mb-0 mt-2" role="alert" data-firewall-warning hidden>{{ alerts.warning }}</div>
+	<p class="protection-levels__subtitle mt-2 mb-0">{{ alerts.grouped }}</p>
+</div>

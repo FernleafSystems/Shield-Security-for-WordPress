@@ -274,17 +274,17 @@ class StringsSections {
 				];
 				break;
 			case 'section_alerts' :
-				$title = __( 'Instant Alerts', 'wp-simple-firewall' );
-				$short = __( 'Instant Alerts', 'wp-simple-firewall' );
+				$title = __( 'Security Alerts', 'wp-simple-firewall' );
+				$short = __( 'Security Alerts', 'wp-simple-firewall' );
 				$summary = [
-					__( 'Receive instant alerts from the plugin for important events.', 'wp-simple-firewall' ),
+					__( 'Choose which scan findings and site changes trigger an email.', 'wp-simple-firewall' ),
 				];
 				break;
 			case 'section_reporting' :
 				$title = __( 'Reports', 'wp-simple-firewall' );
 				$short = __( 'Reports', 'wp-simple-firewall' );
 				$summary = [
-					__( 'Receive alert digests for critical issues and informational reports for overall site status.', 'wp-simple-firewall' ),
+					__( 'Get alerts for new security issues and a regular summary of site activity.', 'wp-simple-firewall' ),
 					/* translators: %s: email address */
 					sprintf( __( 'Your reporting email address is: %s', 'wp-simple-firewall' ),
 						'<code>'.self::con()->comps->opts_lookup->getReportEmail().'</code>' )
@@ -293,7 +293,7 @@ class StringsSections {
 						self::con()->plugin_urls->cfgForZoneComponent( Reporting::Slug() ),
 						__( 'Update reporting email address', 'wp-simple-firewall' )
 					),
-					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'Set how often critical alert digests and informational status reports should be delivered.', 'wp-simple-firewall' ) ),
+					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'Choose which alerts to receive and how often to get a security summary.', 'wp-simple-firewall' ) ),
 				];
 				break;
 			case 'section_importexport' :

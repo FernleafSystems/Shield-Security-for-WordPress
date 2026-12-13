@@ -1,3 +1,4 @@
+import { setupAlertPicker } from '../options/AlertPicker';
 import { Collapse } from 'bootstrap';
 import { BaseAutoExecComponent } from "../BaseAutoExecComponent";
 import { AjaxService } from "../services/AjaxService";
@@ -96,6 +97,7 @@ export class ConfigureExpandLoader extends BaseAutoExecComponent {
 		form.querySelector( '.shield-options-rail-save' )?.remove();
 
 		placeholder.replaceWith( form );
+		setupAlertPicker( form );
 		form.dispatchEvent( new CustomEvent( 'shield:configure-panel-loaded', { bubbles: true } ) );
 		this.setSaveButtonDisabled( expansion, false );
 		if ( expansion?.classList.contains( 'show' ) ) {
@@ -442,6 +444,12 @@ export class ConfigureExpandLoader extends BaseAutoExecComponent {
 			return;
 		}
 
+		if ( field.closest( '[data-switches][hidden]' ) ) {
+			const customise = field.closest( '[data-alert-picker]' )?.querySelector( '[data-customise]' );
+			if ( customise instanceof HTMLButtonElement ) {
+				customise.click();
+			}
+		}
 		field.closest( 'details' )?.setAttribute( 'open', '' );
 
 		const item = field.closest( '.shield-option-item' );

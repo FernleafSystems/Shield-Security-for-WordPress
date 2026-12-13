@@ -33,6 +33,9 @@ class UnitTestPluginUrls {
 	}
 
 	public function configureHome( string $zone = '' ) :string {
+		if ( $zone === 'alerts' ) {
+			return $this->reportsHome( 'settings' );
+		}
 		$url = '/admin/zones/overview';
 		return empty( $zone ) ? $url : $url.'?zone='.$zone;
 	}

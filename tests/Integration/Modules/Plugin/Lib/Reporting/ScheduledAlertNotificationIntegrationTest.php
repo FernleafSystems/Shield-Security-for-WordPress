@@ -60,6 +60,9 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 			'enabled_scan_apc',
 			'file_scan_areas',
 			'file_locker',
+			'scan_alert_vulnerabilities',
+			'scan_alert_plugins',
+			'scan_alert_abandoned',
 			'frequency_alert',
 			'frequency_info',
 			'block_send_email_address',
@@ -71,6 +74,9 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 			->optSet( 'enabled_scan_apc', 'Y' )
 			->optSet( 'file_scan_areas', [ 'wp', 'plugins', 'themes' ] )
 			->optSet( 'file_locker', [ 'wpconfig' ] )
+			->optSet( 'scan_alert_vulnerabilities', 'email' )
+			->optSet( 'scan_alert_plugins', 'email' )
+			->optSet( 'scan_alert_abandoned', 'disabled' )
 			->optSet( 'frequency_alert', 'daily' )
 			->optSet( 'frequency_info', 'disabled' )
 			->optSet( 'block_send_email_address', 'security-alerts@example.test' )
@@ -92,25 +98,15 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		parent::tear_down();
 	}
 
-	public function test_auto_alert_report_creates_record_email_events_and_marks_digest_targets() :void {
+	public function test_scan_alert_sends_without_storing_a_report_and_marks_digest_targets() :void {
 		$this->captureShieldEvents();
 		$tracked = $this->seedPluginVulnerability();
 		$this->resetScanResultCountMemoization();
 
 		( new AutoReportCoordinator() )->run();
 
-		$this->assertSame( 1, $this->countAlertReports() );
-		$report = $this->latestAlertReport();
-		$this->assertSame( Constants::REPORT_TYPE_ALERT, $report->type );
-		$this->assertSame( 'daily', $report->interval_length );
-		$this->assertTrue( (bool)$report->protected );
-		$this->assertGreaterThan( 0, (int)$report->interval_start_at );
-		$this->assertGreaterThan( (int)$report->interval_start_at, (int)$report->interval_end_at );
-
-		$generatedEvents = $this->getCapturedEventsByKey( 'report_generated_alert' );
-		$this->assertCount( 1, $generatedEvents );
-		$this->assertSame( 'daily', $generatedEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'interval' ] ?? null );
-
+		$this->assertSame( 0, $this->countAlertReports() );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'report_generated_alert' ) );
 		$sentEvents = $this->getCapturedEventsByKey( 'report_sent' );
 		$this->assertCount( 1, $sentEvents );
 		$this->assertSame( 'email', $sentEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'medium' ] ?? null );
@@ -143,34 +139,41 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		}
 
 		$this->assertCount( 1, $this->capturedMails() );
-		$this->assertSame( 1, $this->countAlertReports() );
+		$this->assertSame( 0, $this->countAlertReports() );
 		$this->assertGreaterThan( 0, (int)self::con()->db_con->scan_result_items->getQuerySelector()
 			->byId( (int)$tracked[ 'result_item_id' ] )->notified_at );
 		$this->assertSame( [], $this->getCapturedEventsByKey( 'report_sent' ) );
 		$this->assertCount( 1, $this->getCapturedEventsByKey( 'notification_email_failed' ) );
 	}
 
-	public function test_auto_alert_report_suppresses_duplicate_report_in_same_completed_interval() :void {
-		$this->captureShieldEvents();
-		$this->seedPluginVulnerability( 'duplicate-window-first' );
+	public function test_after_scan_groups_selected_findings_once_without_waiting_for_a_new_calendar_period() :void {
+		$con = self::con();
+		$slug = $con->base_file;
+		$plugin = TestDataFactory::insertAfsFileScanResultTracked(
+			TestDataFactory::insertCompletedScan( 'afs' ), $this->pluginMainPathFragment( $slug ),
+			[ 'is_in_plugin' => 1, 'ptg_slug' => $slug ]
+		);
+		$vulnerability = $this->seedPluginVulnerability( 'first' );
+		$abandoned = TestDataFactory::insertScanResultItemTracked( TestDataFactory::insertCompletedScan( 'apc' ), [
+			'item_id' => $slug, 'is_abandoned' => 1,
+		] );
 		$this->resetScanResultCountMemoization();
-
-		( new AutoReportCoordinator() )->run();
-
-		$this->assertSame( 1, $this->countAlertReports() );
+		$coordinator = new AutoReportCoordinator();
+		$coordinator->afterScan();
+		$coordinator->run();
 		$this->assertCount( 1, $this->capturedMails() );
-		$this->assertCount( 1, $this->getCapturedEventsByKey( 'report_generated_alert' ) );
-		$this->assertCount( 1, $this->getCapturedEventsByKey( 'report_sent' ) );
+		$notified = static fn( array $item ) :int => (int)$con->db_con->scan_result_items
+			->getQuerySelector()->byId( $item[ 'result_item_id' ] )->notified_at;
+		$this->assertGreaterThan( 0, $notified( $plugin ) );
+		$this->assertGreaterThan( 0, $notified( $vulnerability ) );
+		$this->assertSame( 0, $notified( $abandoned ) );
 
-		$this->seedPluginVulnerability( 'duplicate-window-second' );
+		$con->opts->optSet( 'scan_alert_abandoned', 'email' );
 		$this->resetScanResultCountMemoization();
-
-		( new AutoReportCoordinator() )->run();
-
-		$this->assertSame( 1, $this->countAlertReports() );
-		$this->assertCount( 1, $this->capturedMails() );
-		$this->assertCount( 1, $this->getCapturedEventsByKey( 'report_generated_alert' ) );
-		$this->assertCount( 1, $this->getCapturedEventsByKey( 'report_sent' ) );
+		$coordinator->afterScan();
+		$this->assertGreaterThan( 0, $notified( $abandoned ) );
+		$this->assertCount( 2, $this->capturedMails() );
+		$this->assertSame( 0, $this->countAlertReports() );
 	}
 
 	public function test_auto_alert_report_skips_empty_or_already_notified_alert_digest() :void {
@@ -229,7 +232,7 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		CompiledReportAssetFixture::ensureReady( self::con()->getRootDir() );
 		( new AutoReportCoordinator() )->run();
 
-		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
+		$this->assertSame( 0, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
 		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_INFO ) );
 		$this->assertCount( 2, $this->capturedMails() );
 		$this->assertSame(
@@ -272,7 +275,7 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		CompiledReportAssetFixture::ensureReady( self::con()->getRootDir() );
 		( new AutoReportCoordinator() )->run();
 
-		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
+		$this->assertSame( 0, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
 		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_INFO ) );
 		$this->assertCount( 2, $this->capturedMails() );
 	}
@@ -292,7 +295,7 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		CompiledReportAssetFixture::ensureReady( self::con()->getRootDir() );
 		( new AutoReportCoordinator() )->run();
 
-		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
+		$this->assertSame( 0, $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT ) );
 		$this->assertSame( 1, $this->countAutomaticReports( Constants::REPORT_TYPE_INFO ) );
 		$this->assertCount( 2, $this->capturedMails() );
 	}
@@ -570,13 +573,5 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 
 	private function countAlertReports() :int {
 		return $this->countAutomaticReports( Constants::REPORT_TYPE_ALERT );
-	}
-
-	private function latestAlertReport() {
-		return self::con()->db_con->reports->getQuerySelector()
-			->filterByType( Constants::REPORT_TYPE_ALERT )
-			->filterByInterval( 'daily' )
-			->setOrderBy( 'id' )
-			->first();
 	}
 }

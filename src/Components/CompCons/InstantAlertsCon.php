@@ -110,12 +110,20 @@ class InstantAlertsCon {
 			} );
 
 			foreach ( $alertOptions as $alertKey ) {
-				if ( self::con()->opts->optGet( $alertKey ) !== 'disabled' ) {
-					/** @var ?class-string<InstantAlerts\Handlers\AlertHandlerBase> $handler */
-					$handler = $this->enumHandlers()[ \str_replace( 'instant_alert_', '', $alertKey ) ] ?? null;
-					if ( !empty( $handler ) ) {
-						$this->alerts[ $handler ] = new $handler();
+				if ( $alertKey === 'instant_alert_vulnerabilities' ) {
+					// Pre-upgrade alerts already have notified_at set. Drain them once, without collecting again.
+					if ( empty( $this->getAlertsData()[ InstantAlerts\Handlers\AlertHandlerVulnerabilities::class ] )
+						 || !self::con()->opts->optIs( 'scan_alert_vulnerabilities', 'email' ) ) {
+						continue;
 					}
+				}
+				elseif ( !self::con()->opts->optHasAccess( $alertKey ) || !self::con()->opts->optIs( $alertKey, 'email' ) ) {
+					continue;
+				}
+				/** @var ?class-string<InstantAlerts\Handlers\AlertHandlerBase> $handler */
+				$handler = $this->enumHandlers()[ \str_replace( 'instant_alert_', '', $alertKey ) ] ?? null;
+				if ( !empty( $handler ) ) {
+					$this->alerts[ $handler ] = new $handler();
 				}
 			}
 		}

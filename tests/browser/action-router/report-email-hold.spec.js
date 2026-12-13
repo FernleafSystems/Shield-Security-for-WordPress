@@ -105,9 +105,9 @@ test( "Shield's own heading starts open, the others folded, and a heading stays 
 	} );
 } );
 
-test( 'a report email saved in Configure completes the setup guide step on the same page', async ( { page, fixtureApi } ) => {
+test( 'a report email saved in Reports completes the setup guide step on the same page', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withReportEmailHoldFixture( async () => {
-		await openShieldRoute( page, { nav: 'zones', nav_sub: 'overview', zone: 'alerts' } );
+		await openShieldRoute( page, { nav: 'reports', nav_sub: 'overview', workspace: 'settings' } );
 		const guide = page.locator( '#ShieldSetupGuide' );
 		const step = guide.locator( '[data-setup-guide-step="report_email"]' );
 		await expect( step ).not.toHaveClass( /is-done/ );

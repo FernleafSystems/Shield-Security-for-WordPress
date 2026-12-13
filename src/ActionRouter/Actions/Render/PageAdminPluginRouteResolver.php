@@ -112,6 +112,13 @@ class PageAdminPluginRouteResolver {
 		if ( $nav === PluginNavs::NAV_REPORTS && \is_string( $workspace )
 			 && isset( PluginNavs::reportsWorkspaceDefinitions()[ $workspace ] ) ) {
 			$data[ 'workspace' ] = $workspace;
+			if ( $workspace === PluginNavs::SUBNAV_REPORTS_SETTINGS ) {
+				foreach ( [ 'row_key', 'config_item' ] as $key ) {
+					if ( \is_string( $actionData[ $key ] ?? null ) ) {
+						$data[ $key ] = sanitize_key( $actionData[ $key ] );
+					}
+				}
+			}
 		}
 		if ( $nav === PluginNavs::NAV_SCANS ) {
 			foreach ( [ 'zone', 'step' ] as $key ) {

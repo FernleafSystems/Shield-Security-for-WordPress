@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Options;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureGoalPanels;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
@@ -52,7 +53,10 @@ class ConfigurePanelBuilder {
 		foreach ( $topic[ 'blocks' ] as $block ) {
 			$items = $this->buildItems( $block[ 'items' ], $displayOptions );
 			if ( !empty( $items ) ) {
+				// A filtered or partial options form must never claim to apply a complete profile.
+				$picker = $goalKey === 'alerts' && \array_column( $items, 'key' ) === AlertPreferences::keys();
 				$blocks[] = [
+					'alerts'  => $picker ? $this->alertPicker( $items ) : null,
 					// Advanced options head each group of settings with the topic it belongs to.
 					'heading' => $labels[ 'headings' ][ $block[ 'heading' ] ?? '' ]
 								 ?? $labels[ 'topics' ][ $block[ 'heading' ] ?? '' ][ 'label' ] ?? '',
@@ -66,6 +70,55 @@ class ConfigurePanelBuilder {
 			'topic'   => $topicKey,
 			'blocks'  => $blocks,
 			'notices' => $issues[ 'notices' ],
+		];
+	}
+
+	private function alertPicker( array $items ) :array {
+		$available = \array_column( \array_filter( $items, static fn( array $item ) => !$item[ 'option' ][ 'disabled' ] ), 'key' );
+		$levels = [
+			'essential' => [
+				'name' => __( 'Essential', 'wp-simple-firewall' ),
+				'description' => \in_array( 'instant_alert_filelocker', $available, true )
+					? __( 'Malware, vulnerabilities and changes to protected files.', 'wp-simple-firewall' )
+					: __( 'Malware and vulnerabilities.', 'wp-simple-firewall' ),
+			],
+			'recommended' => [
+				'name' => __( 'Recommended', 'wp-simple-firewall' ),
+				'description' => \in_array( 'instant_alert_admins', $available, true )
+					? __( 'Adds hidden plugins, Shield deactivation and changes to files and admin accounts.', 'wp-simple-firewall' )
+					: __( 'Adds hidden plugins, Shield deactivation and changes to WordPress, plugin and theme files.', 'wp-simple-firewall' ),
+			],
+			'comprehensive' => [
+				'name' => __( 'Comprehensive', 'wp-simple-firewall' ),
+				'description' => __( 'Also includes abandoned plugins and administrator logins.', 'wp-simple-firewall' ),
+			],
+		];
+		$keys = [];
+		foreach ( AlertPreferences::GROUPS as $level => $group ) {
+			$keys = \array_merge( $keys, \array_intersect( $group, $available ) );
+			$levels[ $level ][ 'keys' ] = \implode( ' ', $keys );
+			$levels[ $level ][ 'count' ] = \sprintf(
+				/* translators: %s: number of alert types */
+				_n( '%s alert type', '%s alert types', \count( $keys ), 'wp-simple-firewall' ),
+				\count( $keys )
+			);
+		}
+		return [
+			'levels'    => $levels,
+			'default'   => __( 'Default', 'wp-simple-firewall' ),
+			'current'   => __( 'Current profile', 'wp-simple-firewall' ),
+			'custom'    => __( 'Custom', 'wp-simple-firewall' ),
+			'back'      => __( 'Back to my alerts', 'wp-simple-firewall' ),
+			'edit'      => __( 'Customise alerts', 'wp-simple-firewall' ),
+			'done'      => __( 'Done', 'wp-simple-firewall' ),
+			'active'    => __( 'Your selected alerts', 'wp-simple-firewall' ),
+			'changes'   => __( 'What will change', 'wp-simple-firewall' ),
+			'unchanged' => __( 'Staying on', 'wp-simple-firewall' ),
+			'on'        => __( 'On', 'wp-simple-firewall' ),
+			'off'       => __( 'Off', 'wp-simple-firewall' ),
+			'disabled'  => __( 'Alerts turned off', 'wp-simple-firewall' ),
+			'grouped'   => __( 'Shield sends one email for new findings from each scan. Only enabled scans can trigger alerts.', 'wp-simple-firewall' ),
+			'warning'   => __( 'Not recommended. Each firewall block can trigger an email. During an attack, this could fill your inbox quickly.', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -177,6 +230,9 @@ class ConfigurePanelBuilder {
 				$option[ 'value' ] = 'N';
 			}
 			$control = $layoutItem[ 'control' ];
+			if ( $option[ 'unavailable' ] && $control === 'switch' ) {
+				$option[ 'value' ] = 'disabled';
+			}
 			if ( $control === 'segmented' && !$this->segmentsFitOneLine( $option ) ) {
 				$control = 'radios';
 			}

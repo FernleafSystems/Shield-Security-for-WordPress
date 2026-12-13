@@ -185,21 +185,24 @@ test( 'role chips save the ticked roles, including none', async ( { page } ) => 
 	await save( page );
 } );
 
-test( 'a two-choice select shows as a switch and saves either way', async ( { page } ) => {
-	await openGoal( page, 'alerts' );
-	let form = await openTopic( page, 'instant_alerts' );
-	const toggle = form.locator( 'input[type="checkbox"][name="instant_alert_admin_login"]' );
-	const wasOn = await toggle.isChecked();
-
-	await form.locator( '[data-option-key="instant_alert_admin_login"] .form-switch' ).click();
-	await save( page );
-	form = await openTopic( page, 'instant_alerts' );
-	await expect( form.locator( 'input[type="checkbox"][name="instant_alert_admin_login"]' ) ).toBeChecked( { checked: !wasOn } );
-
-	await form.locator( '[data-option-key="instant_alert_admin_login"] .form-switch' ).click();
-	await save( page );
-	form = await openTopic( page, 'instant_alerts' );
-	await expect( form.locator( 'input[type="checkbox"][name="instant_alert_admin_login"]' ) ).toBeChecked( { checked: wasOn } );
+test( 'a custom alert survives saving and reloading Reports settings', async ( { page } ) => {
+	const open = async () => {
+		await openShieldRoute( page, { nav: 'reports', nav_sub: 'overview', workspace: 'settings' } );
+		await diagnosis( page ).locator( '[data-customise]' ).click();
+	};
+	await open();
+	const field = diagnosis( page ).locator( 'input[type="checkbox"][name="instant_alert_admin_login"]' );
+	const initial = await field.isChecked();
+	for ( const next of [ !initial, initial ] ) {
+		await field.click();
+		const saved = waitForShieldAjaxAction( page, 'mod_options_save' );
+		await saveBar( page ).locator( '[data-configure-savebar-save="1"]' ).click();
+		await expectShieldAjaxSuccess( await saved );
+		await expect( saveBar( page ) ).toBeHidden();
+		await expect( diagnosis( page ).locator( '[data-restore]' ) ).toBeHidden();
+		await open();
+		await expect( field ).toBeChecked( { checked: next } );
+	}
 } );
 
 test( 'a link to an advanced setting opens Advanced options, even when it names the topic it came from', async ( { page } ) => {

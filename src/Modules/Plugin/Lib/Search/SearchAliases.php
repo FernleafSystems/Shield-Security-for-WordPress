@@ -47,6 +47,14 @@ class SearchAliases {
 				__( 'user enumeration', 'wp-simple-firewall' ),
 				__( 'author scans', 'wp-simple-firewall' ),
 			],
+			'topic:alerts:reports'                 => [
+				__( 'reports', 'wp-simple-firewall' ),
+				__( 'instant alerts', 'wp-simple-firewall' ),
+				__( 'email alerts', 'wp-simple-firewall' ),
+			],
+			'option:instant_alert_firewall_block' => [
+				__( 'firewall alert', 'wp-simple-firewall' ),
+			],
 			'topic:attacks:firewall'              => [
 				__( 'WAF', 'wp-simple-firewall' ),
 			],

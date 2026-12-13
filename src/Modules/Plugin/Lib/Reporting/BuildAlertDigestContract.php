@@ -2,11 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\{
-	Afs,
-	Apc,
-	Wpv
-};
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -194,14 +190,7 @@ class BuildAlertDigestContract {
 	}
 
 	protected function isCriticalScanSlug( string $slug ) :bool {
-		return \in_array( $slug, [
-			Wpv::SCAN_SLUG,
-			Apc::SCAN_SLUG,
-			Afs::SCAN_SLUG.'_malware',
-			Afs::SCAN_SLUG.'_wp',
-			Afs::SCAN_SLUG.'_plugin',
-			Afs::SCAN_SLUG.'_theme',
-		], true );
+		return isset( AlertPreferences::SCANS[ $slug ] );
 	}
 
 	/**

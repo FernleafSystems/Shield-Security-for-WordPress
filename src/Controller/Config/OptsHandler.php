@@ -100,6 +100,18 @@ class OptsHandler extends DynPropertiesClass {
 				$this->values = \array_merge( $this->values, $this->mod_opts_all[ 'values' ][ self::TYPE_PRO ] );
 			}
 			$this->values = \array_intersect_key( $this->values, self::con()->cfg->configuration->options );
+
+			// Read the old choices before optGet() can supply new-install defaults, even before upgrade cron.
+			if ( isset( $this->values[ 'frequency_alert' ] ) && $this->optExists( 'scan_alert_malware' ) ) {
+				$migrated = Opts\AlertPreferences::migrate( $this->values );
+				foreach ( \array_diff_key( $migrated, $this->values ) as $key => $value ) {
+					$this->optSet( $key, $value );
+				}
+				$excluded = $this->values[ 'xfer_excluded' ] ?? [];
+				if ( \is_array( $excluded ) && \array_intersect( [ 'frequency_alert', 'instant_alert_vulnerabilities' ], $excluded ) ) {
+					$this->optSet( 'xfer_excluded', Opts\AlertPreferences::migrateExclusions( $excluded ) );
+				}
+			}
 		}
 
 		return $this->values;

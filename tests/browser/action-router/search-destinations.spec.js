@@ -59,3 +59,13 @@ test( 'a page found in Configure goes to its own page', async ( { page } ) => {
 
 	await Promise.all( [ page.waitForURL( /nav_sub=loginhide/ ), best.click() ] );
 } );
+
+test( 'both searches open alert switches in Reports settings', async ( { page } ) => {
+	for ( const search of [ configureSearch, dialogSearch ] ) {
+		const results = await search( page, 'firewall blocks' );
+		const alert = results.and( page.locator( '[href*="config_item=instant_alert_firewall_block"]' ) ).first();
+		await expect( alert ).toHaveAttribute( 'href', /workspace=settings/ );
+		await alert.click();
+		await expect( page.locator( '[data-reports-tabpanel="settings"] [name="instant_alert_firewall_block"][role="switch"]' ) ).toBeFocused();
+	}
+} );
