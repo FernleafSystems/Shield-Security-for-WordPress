@@ -11,7 +11,7 @@ class AdminLoginAlertContextBuilder {
 	use PluginControllerConsumer;
 
 	/**
-	 * @return array{role_name:string,username:string,user_email:string,ip:string,ip_identity:string}|null
+	 * @return array{role_name:string,user_id:int,username:string,user_email:string,ip:string,ip_identity:string}|null
 	 */
 	public function build( \WP_User $user ) :?array {
 		$roleToCheck = $this->roleThreshold();
@@ -28,6 +28,7 @@ class AdminLoginAlertContextBuilder {
 
 		return $isUserSignificantEnough ? [
 			'role_name'   => \ucwords( \str_replace( '_', ' ', $roleToCheck ) ).'+',
+			'user_id'     => $user->ID,
 			'username'    => $user->user_login,
 			'user_email'  => $user->user_email,
 			'ip'          => self::con()->this_req->ip,

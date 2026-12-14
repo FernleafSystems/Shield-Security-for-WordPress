@@ -7,12 +7,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\InstantAlerts\Ha
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScanStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Rules\Responses\FirewallBlock;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\LocalEmailCapture;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\PlainTextEmailAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
 
 class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 
 	use LocalEmailCapture;
+	use PlainTextEmailAssertions;
 
 	private array $optionsSnapshot = [];
 	private int $firewallPreBlockCalls = 0;
@@ -69,10 +71,10 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 
 		$duplicateValue = 'dup-marker-77';
 		$con->this_req->ip = '203.0.113.10';
-		$con->rules->getConditionMeta()->match_name = 'Firewall Rule';
-		$con->rules->getConditionMeta()->match_pattern = $duplicateValue;
+		$con->rules->getConditionMeta()->match_name = $duplicateValue;
+		$con->rules->getConditionMeta()->match_pattern = 'private-pattern';
 		$con->rules->getConditionMeta()->match_request_param = $duplicateValue;
-		$con->rules->getConditionMeta()->match_request_value = $duplicateValue;
+		$con->rules->getConditionMeta()->match_request_value = 'private-request-value';
 
 		$this->captureShieldEvents();
 		add_action( 'shield/firewall_pre_block', [ $this, 'captureFirewallPreBlock' ] );
@@ -83,46 +85,46 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$payloadMethod = $reflection->getMethod( 'buildAlertPayload' );
 		$payloadMethod->setAccessible( true );
 		$response = ( new FirewallBlock() )->setThisRequest( $con->this_req );
-		$originalRequestUri = $_SERVER['REQUEST_URI'] ?? null;
-		$_SERVER['REQUEST_URI'] = '/blocked-request';
+		$request = Services::Request();
+		$originalServer = $request->server;
+		$request->server = [ 'REQUEST_URI' => '/blocked-request?query=private-query-value' ] + $originalServer;
 		try {
 			$expectedPayload = $payloadMethod->invoke( $response );
+			$this->assertArrayNotHasKey( 'match_pattern', $expectedPayload );
+			$this->assertArrayNotHasKey( 'match_request_value', $expectedPayload );
 			$method->invoke( $response );
 		}
 		finally {
-			if ( $originalRequestUri === null ) {
-				unset( $_SERVER['REQUEST_URI'] );
-			}
-			else {
-				$_SERVER['REQUEST_URI'] = $originalRequestUri;
-			}
+			$request->server = $originalServer;
 		}
 
 		$this->assertSame( 1, $this->firewallPreBlockCalls );
 		$this->assertCount( 1, $this->capturedMails() );
 
 		$mail = $this->lastCapturedMail();
-		$recipients = \is_array( $mail['to'] ?? null ) ? \implode( ',', $mail['to'] ) : (string)( $mail['to'] ?? '' );
+		$recipients = (array)$mail['to'];
 
-		$this->assertStringContainsString( 'firewall-alerts@example.com', $recipients );
-		$this->assertHtmlContainsMarker( '203.0.113.10', (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
-		$this->assertHtmlContainsMarker( (string)( $expectedPayload['request_path'] ?? '' ), (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
-		$this->assertHtmlContainsMarker( 'Firewall Rule', (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
-		$this->assertGreaterThanOrEqual(
-			3,
-			\substr_count( (string)( $mail['html_body'] ?? '' ), $duplicateValue ),
-			'Duplicate-valued firewall payload fields should survive associative instant-alert merges.'
-		);
-		$this->assertStringNotContainsString( 'queued-admin', (string)( $mail['html_body'] ?? '' ) );
+		$this->assertContains( 'firewall-alerts@example.com', $recipients );
+		$this->assertPlainTextOutputHealthy( $mail['alt_body'], 'Firewall transport alt body' );
+		foreach ( [ $mail['html_body'], $mail['alt_body'] ] as $body ) {
+			$this->assertStringContainsString( '203.0.113.10', $body );
+			$this->assertStringContainsString( '/blocked-request', $body );
+			$this->assertStringNotContainsString( 'private-query-value', $body );
+			$this->assertSame( 2, \substr_count( $body, $duplicateValue ), 'The rule name and parameter must both survive the alert merge.' );
+			$this->assertStringNotContainsString( 'private-pattern', $body );
+			$this->assertStringNotContainsString( 'private-request-value', $body );
+			$this->assertStringContainsString( $con->plugin_urls->investigateByIp( '203.0.113.10' ), \html_entity_decode( $body ) );
+		}
+		$this->assertStringNotContainsString( 'queued-admin', $mail['html_body'] );
 
 		$queuedData = $con->opts->optGet( 'instant_alerts_data' );
 		$this->assertArrayHasKey( AlertHandlerAdmins::class, $queuedData );
-		$this->assertSame( [ 'queued-admin' ], $queuedData[ AlertHandlerAdmins::class ][ 'added' ] ?? [] );
+		$this->assertSame( [ 'queued-admin' ], $queuedData[ AlertHandlerAdmins::class ][ 'added' ] );
 		$this->assertArrayNotHasKey( AlertHandlerFirewallBlock::class, $queuedData );
 
 		$successEvents = $this->getCapturedEventsByKey( 'fw_email_success' );
 		$this->assertCount( 1, $successEvents );
-		$this->assertSame( 'firewall-alerts@example.com', $successEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'to' ] ?? '' );
+		$this->assertSame( 'firewall-alerts@example.com', $successEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'to' ] );
 		$this->assertCount( 0, $this->getCapturedEventsByKey( 'fw_email_fail' ) );
 
 		$throwOnSend = static function () :void {
@@ -161,7 +163,7 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$queuedData = $con->opts->optGet( 'instant_alerts_data' );
 		$this->assertSame(
 			[ 'queued-admin', 'second-admin', 'third-admin' ],
-			$queuedData[ AlertHandlerAdmins::class ][ 'added' ] ?? []
+			$queuedData[ AlertHandlerAdmins::class ][ 'added' ]
 		);
 		$this->assertCount( 0, $this->capturedMails() );
 	}

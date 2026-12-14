@@ -205,13 +205,13 @@ class LegacyEmailMigrationSendVoTest extends ShieldIntegrationTestCase {
 		do_action( 'wp_login', $user->user_login, $user );
 
 		$mail = $this->lastMail();
-		$this->assertStringContainsString( 'Alert: Admin Login Detected', (string)( $mail[ 'subject' ] ?? '' ) );
-		$this->assertStringContainsString( 'successful Administrator+ login', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( 'Login Details', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( 'managedadmin-notify@example.com', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( '147.182.139.163 (iControlWP)', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( 'admin-notify@example.com', (string)( $mail[ 'to' ] ?? '' ) );
-		$this->assertStringContainsString( 'Configure security email recipient', (string)( $mail[ 'message' ] ?? '' ) );
+		$this->assertStringContainsString( $user->user_login, $mail[ 'subject' ] );
+		$body = \html_entity_decode( $mail[ 'message' ] );
+		$this->assertStringContainsString( $con->plugin_urls->investigateByUser( (string)$user->ID ), $body );
+		$this->assertStringContainsString( 'managedadmin-notify@example.com', $body );
+		$this->assertStringContainsString( '147.182.139.163 (iControlWP)', $body );
+		$this->assertContains( 'admin-notify@example.com', $this->mailRecipients( $mail ) );
+		$this->assertStringContainsString( $con->plugin_urls->reportsHome( 'settings' ), $body );
 	}
 
 	public function testAdminLoginAlertContextSuppressesVisitorIpIdentity() :void {
@@ -302,7 +302,7 @@ class LegacyEmailMigrationSendVoTest extends ShieldIntegrationTestCase {
 		do_action( 'wp_login', $user->user_login, $user );
 
 		$this->assertCount( 1, $this->mails );
-		$this->assertStringContainsString( 'Alert: Admin Login Detected', (string)( $this->lastMail()[ 'subject' ] ?? '' ) );
+		$this->assertStringContainsString( $user->user_login, $this->lastMail()[ 'subject' ] );
 	}
 
 	public function testBackupCodeUsedEmailIsUserStyleFooter() :void {

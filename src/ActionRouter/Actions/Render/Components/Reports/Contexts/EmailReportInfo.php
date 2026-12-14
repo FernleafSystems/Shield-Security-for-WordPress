@@ -41,7 +41,7 @@ class EmailReportInfo extends EmailReportBase {
 	/**
 	 * @return array{
 	 *   vars:array{
-	 *     accent:string,site:string,report_url:string,period:string,review_url:string,
+	 *     accent:string,ink:string,button_text:string,site:string,report_url:string,period:string,review_url:string,
 	 *     priorities:list<array{label:string,detail:string}>,
 	 *     metrics:list<array{label:string,current:int,previous:int,current_width:int,previous_width:int}>,
 	 *     activity:list<string>
@@ -63,16 +63,19 @@ class EmailReportInfo extends EmailReportBase {
 			$period .= ' – '.$WP->getTimeStringForDisplay( $report->end_at, false );
 		}
 
+		$accent = '#116341';
 		return [
 			'vars'    => [
-				'accent'     => '#116341',
-				'site'       => $this->siteName(),
-				'report_url' => self::con()->comps->reports->getReportURL( $report->record->unique_id ),
-				'period'     => $period,
-				'review_url' => $headline[ 'summary' ][ 'total_issues' ] > 0 ? self::con()->plugin_urls->actionsQueueScans( '' ) : '',
-				'priorities' => $this->priorities( $headline[ 'priorities' ], $scans[ 'scan_results' ] ),
-				'metrics'    => $this->metrics( $stats ),
-				'activity'   => $this->activity( $stats, $scans[ 'scan_repairs' ] ),
+				'accent'      => $accent,
+				'ink'         => $accent,
+				'button_text' => '#fff',
+				'site'        => $this->siteName(),
+				'report_url'  => self::con()->comps->reports->getReportURL( $report->record->unique_id ),
+				'period'      => $period,
+				'review_url'  => $headline[ 'summary' ][ 'total_issues' ] > 0 ? self::con()->plugin_urls->actionsQueueScans( '' ) : '',
+				'priorities'  => $this->priorities( $headline[ 'priorities' ], $scans[ 'scan_results' ] ),
+				'metrics'     => $this->metrics( $stats ),
+				'activity'    => $this->activity( $stats, $scans[ 'scan_repairs' ] ),
 			],
 			'strings' => [
 				'category'  => self::category( $report ),
@@ -84,7 +87,7 @@ class EmailReportInfo extends EmailReportBase {
 				'vs'        => __( 'vs', 'wp-simple-firewall' ),
 				'review'    => __( 'Review issues', 'wp-simple-firewall' ),
 				'full'      => __( 'View full report', 'wp-simple-firewall' ),
-				'activity'  => __( 'Security activity', 'wp-simple-firewall' ),
+				'activity'   => __( 'Security activity', 'wp-simple-firewall' ),
 				'current'   => $daily ? __( 'Report day', 'wp-simple-firewall' ) : __( 'Report week', 'wp-simple-firewall' ),
 				'previous'  => $daily ? __( 'Previous day', 'wp-simple-firewall' ) : __( 'Previous week', 'wp-simple-firewall' ),
 			],

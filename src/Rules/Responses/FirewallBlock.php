@@ -61,9 +61,7 @@ class FirewallBlock extends Base {
 	 *   ip:string,
 	 *   request_path:string,
 	 *   firewall_rule_name:string,
-	 *   match_pattern:string,
-	 *   match_request_param:string,
-	 *   match_request_value:string
+	 *   match_request_param:string
 	 * }
 	 */
 	private function buildAlertPayload() :array {
@@ -74,9 +72,7 @@ class FirewallBlock extends Base {
 			'ip'                  => $fallback( (string)$this->req->ip ),
 			'request_path'        => $fallback( (string)Services::Request()->getPath() ),
 			'firewall_rule_name'  => $fallback( (string)( $blockMeta[ 'match_name' ] ?? '' ), 'Unknown' ),
-			'match_pattern'       => $fallback( (string)( $blockMeta[ 'match_pattern' ] ?? '' ) ),
 			'match_request_param' => $fallback( (string)( $blockMeta[ 'match_request_param' ] ?? '' ) ),
-			'match_request_value' => $fallback( (string)( $blockMeta[ 'match_request_value' ] ?? '' ) ),
 		];
 	}
 }

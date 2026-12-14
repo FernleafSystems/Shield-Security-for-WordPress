@@ -64,7 +64,8 @@ class OptionSaveSideEffectsIntegrationTest extends ShieldIntegrationTestCase {
 		$con = static::con();
 		if ( $con !== null ) {
 			foreach ( $this->originalOptions as $key => $value ) {
-				if ( \in_array( $key, [ 'auto_integrations_track', NetworkInviteRepository::OPTION_KEY ], true ) ) {
+				// Let rollback restore file_locker. Saving it here can truncate its table and commit the test's changes.
+				if ( \in_array( $key, [ 'file_locker', 'auto_integrations_track', NetworkInviteRepository::OPTION_KEY ], true ) ) {
 					continue;
 				}
 				$con->opts->optSet( $key, $value );
