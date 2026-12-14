@@ -4,7 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\BackupCodeUsed;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertAdminLogin;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertFirewallBlock;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\EmailReportAlert;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\EmailReportInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
@@ -39,6 +39,7 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 			'alert_data' => [
 				'admin_login' => [
 					'role_name'   => 'Administrator+',
+					'user_id'     => 42,
 					'username'    => 'managedadmin',
 					'user_email'  => 'managedadmin@example.com',
 					'ip'          => '198.51.100.23',
@@ -55,7 +56,8 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 
 		$plain = (string)$mail[ 'alt_body' ];
 		$this->assertPlainTextOutputHealthy( $plain, 'Admin transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
+		$this->assertStringContainsString( $con->plugin_urls->investigateByUser( '42' ), $plain );
+		$this->assertStringContainsString( $con->plugin_urls->reportsHome( 'settings' ), $plain );
 	}
 
 	public function test_user_style_email_transport_preserves_user_footer_contract() :void {
@@ -70,28 +72,6 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 
 		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
 		$this->assertPlainTextOutputHealthy( $plain, 'User transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
-	}
-
-	public function test_table_heavy_email_transport_generates_readable_alt_body() :void {
-		$con = $this->requireController();
-		$html = $con->action_router->render( EmailInstantAlertFirewallBlock::class, [
-			'alert_data' => [
-				'firewall_block' => [
-					'ip'                  => '203.0.113.10',
-					'request_path'        => '/wp-login.php',
-					'firewall_rule_name'  => 'SQL Injection',
-					'match_pattern'       => 'select%20from',
-					'match_request_param' => 'query',
-					'match_request_value' => 'select from wp_users',
-				],
-			],
-		] );
-
-		$con->email_con->sendVO( EmailVO::Factory( 'recipient@example.com', 'Firewall block test', $html ) );
-
-		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
-		$this->assertPlainTextOutputHealthy( $plain, 'Firewall transport alt body' );
 		$this->assertNotSame( '', \trim( $plain ) );
 	}
 
@@ -113,12 +93,42 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 
 		$mail = $this->lastCapturedMail();
 		$this->assertPlainTextOutputHealthy( $mail[ 'alt_body' ], 'Alert report transport alt body' );
-		$this->assertStringContainsString( 'malware', $mail[ 'subject' ] );
+		$this->assertStringContainsString( '#c62f3e', $mail[ 'html_body' ] );
+		$this->assertStringContainsString( EmailReportAlert::subject( $report ), $mail[ 'subject' ] );
 		$this->assertStringContainsString( 'malware.php', $mail[ 'alt_body' ] );
 		$this->assertStringContainsString( 'Example plugin 1', $mail[ 'alt_body' ] );
 		$this->assertStringNotContainsString( 'Example plugin 2', $mail[ 'alt_body' ] );
 		$this->assertStringContainsString( $report->alert_digest[ 'summary' ][ 'actions_queue_href' ], $mail[ 'alt_body' ] );
 		$this->assertStringNotContainsString( $report->record->unique_id, $mail[ 'alt_body' ] );
+	}
+
+	public function test_only_new_scan_categories_determine_the_lead_and_colour() :void {
+		$report = $this->buildReportFixture( Constants::REPORT_TYPE_ALERT );
+		$data = $report->areas_data;
+		$scans = $data[ Constants::REPORT_AREA_SCANS ][ 'scan_results' ];
+		$scans[ 0 ][ 'new_count' ] = 0;
+		$scans[ 0 ][ 'notification_target_ids' ] = [];
+		$scans[ 0 ][ 'items' ] = [ [ 'label' => 'old.php', 'is_new' => false ] ];
+		$scans[ 0 ][ 'count' ] = 1;
+		$scans[ 1 ][ 'slug' ] = 'apc';
+		$scans[ 1 ][ 'name' ] = 'Abandoned fixture';
+		$scans[ 2 ] = $scans[ 1 ];
+		$scans[ 2 ][ 'slug' ] = 'afs_plugin';
+		$scans[ 2 ][ 'name' ] = 'Modified fixture';
+		$scans[ 2 ][ 'notification_target_ids' ] = [ 24 ];
+		$scans[ 2 ][ 'items' ] = [ [ 'label' => 'modified.php', 'is_new' => true ] ];
+
+		foreach ( [ '#edb41d' => 'Modified fixture', '#0ea8c7' => 'Abandoned fixture' ] as $accent => $lead ) {
+			$data[ Constants::REPORT_AREA_SCANS ][ 'scan_results' ] = $scans;
+			$report->areas_data = $data;
+			$report->alert_digest = ( new BuildAlertDigestContract() )->build( $report );
+			( new ReportGenerator() )->sendNotificationEmail( $report );
+			$mail = $this->lastCapturedMail();
+			$this->assertStringContainsString( $lead, $mail[ 'subject' ] );
+			$this->assertStringContainsString( $accent, $mail[ 'html_body' ] );
+			$this->assertStringNotContainsString( 'old.php', $mail[ 'alt_body' ] );
+			unset( $scans[ 2 ] );
+		}
 	}
 
 	public function test_info_report_transport_uses_the_snapshot_for_subject_and_body() :void {
@@ -200,6 +210,7 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 			'alert_data' => [
 				'admin_login' => [
 					'role_name'   => 'Administrator+',
+					'user_id'     => 42,
 					'username'    => 'managedadmin',
 					'user_email'  => 'managedadmin@example.com',
 					'ip'          => '198.51.100.23',

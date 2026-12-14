@@ -7,14 +7,14 @@
 			<h2 style="margin: 16px 0 8px; color: #1a2c32; font-size: 16px;">{{ group.heading }}</h2>
 		{% endif %}
 		{% if group.examples %}
-			<div style="background-color: #fcf4f2; border-left: 3px solid #c04a41; padding: 12px 14px;">
+			<div style="background-color: {{ body.vars.background }}; border-left: 3px solid {{ body.vars.accent }}; padding: 12px 14px;">
 				{% for example in group.examples %}
 					<div style="font: 13px/1.7 Consolas, monospace; word-break: break-all; overflow-wrap: anywhere;">{{ example }}</div>
 				{% endfor %}
 			</div>
 		{% endif %}
 	{% endfor %}
-	{% include '/email/reports/button.twig' with { accent: body.vars.accent, href: body.vars.review_url, label: body.strings.review } only %}
+	{% include '/email/reports/button.twig' with { accent: body.vars.button, text_colour: body.vars.button_text, href: body.vars.review_url, label: body.strings.review } only %}
 	{% if body.strings.outstanding %}
 		<p style="font-size: 13px; color: #55656a; border-top: 1px solid #dfe7e3; padding-top: 15px; margin-top: 22px;">{{ body.strings.outstanding }}</p>
 	{% endif %}

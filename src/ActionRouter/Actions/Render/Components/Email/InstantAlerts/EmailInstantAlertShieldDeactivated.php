@@ -2,52 +2,38 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\AlertStyle;
 use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
 
-class EmailInstantAlertShieldDeactivated extends EmailInstantAlertBase {
+class EmailInstantAlertShieldDeactivated extends EmailSecurityAlert {
 
 	public const SLUG = 'email_instant_alert_shield_deactivated';
+	protected const OPTION = 'instant_alert_shield_deactivated';
 
-	protected function getBodyData() :array {
-		return Services::DataManipulation()->mergeArraysRecursive( parent::getBodyData(), [
-			'strings' => [
-				'intro' => [
-					/* translators: %s: plugin name */
-					sprintf( __( 'The %s plugin has just been deactivated.', 'wp-simple-firewall' ), self::con()->labels->Name )
-				],
-				'outro' => [
-				],
-			],
-		] );
+	protected function getEmailFlags() :array {
+		return parent::getEmailFlags() + [ 'is_deactivated' => true ];
 	}
 
-	protected function buildAlertGroups() :array {
-		$alertGroups = [];
-		foreach ( \array_filter( $this->action_data[ 'alert_data' ] ) as $alertKey => $alertItems ) {
-			$items = [];
-			foreach ( $alertItems as $type => $path ) {
-				$items[] = $this->alertItem( [
-					$this->alertLine( $this->titleFor( $type ), $path, self::LINE_STYLE_CODE ),
-				] );
-			}
-			$alertGroups[ $alertKey ] = $this->alertGroup( __( 'Plugin Deactivation Details', 'wp-simple-firewall' ), $items );
-		}
-		return $alertGroups;
-	}
-
-	private function titleFor( string $key ) :string {
-		$labels = CommonDisplayStrings::pick( [
-			'user_label',
-			'ip_address_label',
-			'request_path_label',
-			'timestamp_label'
-		] );
+	protected function buildAlert( array $data ) :array {
+		$event = $data[ 'shield_deactivated' ];
+		$name = self::con()->labels->Name;
+		$time = \strtotime( $event[ 'time' ] );
 		return [
-				   'user' => $labels[ 'user_label' ],
-				   'ip'   => $labels[ 'ip_address_label' ],
-				   'path' => $labels[ 'request_path_label' ],
-				   'time' => $labels[ 'timestamp_label' ],
-			   ][ $key ];
+			'category'   => __( 'Protection off', 'wp-simple-firewall' ),
+			/* translators: %s: plugin name */
+			'title'      => sprintf( __( '%s was deactivated', 'wp-simple-firewall' ), $name ),
+			/* translators: %s: plugin name */
+			'intro'      => sprintf( __( '%s is no longer protecting this site. If you didn’t expect this change, reactivate it on the WordPress Plugins page.', 'wp-simple-firewall' ), $name ),
+			'lines'      => [
+				$this->alertLine( __( 'Account', 'wp-simple-firewall' ), $event[ 'user' ] ),
+				$this->alertLine( __( 'IP address', 'wp-simple-firewall' ), $event[ 'ip' ] ),
+				$this->alertLine( __( 'Deactivated', 'wp-simple-firewall' ), $time === false ? $event[ 'time' ] : AlertStyle::timestamp( $time ) ),
+				$this->alertLine( __( 'Request', 'wp-simple-firewall' ), $event[ 'path' ], self::LINE_STYLE_CODE ),
+			],
+			'review'     => __( 'Open Plugins page', 'wp-simple-firewall' ),
+			'review_url' => Services::WpGeneral()->getAdminUrl_Plugins(),
+			/* translators: %s: plugin name */
+			'note'       => sprintf( __( 'Opening the page won’t reactivate %s automatically.', 'wp-simple-firewall' ), $name ),
+		];
 	}
 }

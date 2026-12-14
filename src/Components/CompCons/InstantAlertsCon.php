@@ -3,9 +3,13 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons;
 
 use FernleafSystems\Utilities\Logic\ExecOnce;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Text\SafeDisplayText;
 use FernleafSystems\Wordpress\Services\Services;
 
 class InstantAlertsCon {
@@ -194,12 +198,29 @@ class InstantAlertsCon {
 			return false;
 		}
 
+		try {
+			$render = self::con()->action_router->action( Render::class, [
+				'render_action_slug' => $handler->alertAction(),
+				'render_action_data' => [ 'alert_data' => $alertGroupData ],
+			] )->payload();
+		}
+		catch ( ActionException $e ) {
+			ErrorLog::write( $e->getMessage() );
+			return false;
+		}
+		if ( $render[ 'render_error' ] || $render[ 'render_output' ] === '' ) {
+			ErrorLog::write( 'Failed to render '.$handler->alertAction() );
+			return false;
+		}
+
 		$title = $handler->alertTitle();
+		// Previously queued vulnerability alerts still use the original template.
+		$subject = $render[ 'render_data' ][ 'body' ][ 'subject' ] ?? $title;
 		return NotificationEmail::send(
 			EmailVO::Factory(
 				self::con()->comps->opts_lookup->getReportEmail(),
-				sprintf( '%s: %s', __( 'Alert', 'wp-simple-firewall' ), $title ),
-				self::con()->action_router->render( $handler->alertAction(), [ 'alert_data' => $alertGroupData ] )
+				'— '.SafeDisplayText::inline( $subject, 200 ),
+				$render[ 'render_output' ]
 			),
 			// The firewall response already logs its own success or failure.
 			$handler instanceof InstantAlerts\Handlers\AlertHandlerFirewallBlock ? null : $title

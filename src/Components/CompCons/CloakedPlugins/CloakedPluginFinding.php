@@ -10,12 +10,8 @@ use FernleafSystems\Wordpress\Services\Services;
  *   type_label:string,
  *   file:string,
  *   name:string,
- *   version:string,
  *   location:string,
- *   status:'must-use'|'network-active'|'active'|'inactive',
- *   hidden_by:list<string>,
- *   hidden_by_labels:list<string>,
- *   detected_at:int
+ *   hidden_by_labels:list<string>
  * }
  */
 class CloakedPluginFinding {
@@ -142,17 +138,14 @@ class CloakedPluginFinding {
 	 * @return CloakedPluginAlertData
 	 */
 	public function toAlertData() :array {
+		// Keep type_label and hidden_by_labels while an in-place update can still run the 22.5.2 email renderer.
 		return [
 			'type'             => $this->entry->type,
 			'type_label'       => PluginType::label( $this->entry->type ),
 			'file'             => $this->entry->file,
 			'name'             => $this->entry->name,
-			'version'          => $this->entry->version,
 			'location'         => $this->relativePath(),
-			'status'           => $this->status(),
-			'hidden_by'        => $this->cloakReasonValues(),
 			'hidden_by_labels' => $this->cloakReasonLabels(),
-			'detected_at'      => $this->detectedAt,
 		];
 	}
 

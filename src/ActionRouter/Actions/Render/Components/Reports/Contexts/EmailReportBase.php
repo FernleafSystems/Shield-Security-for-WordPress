@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\AlertStyle;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\EmailBase;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportVO;
 
@@ -14,7 +15,7 @@ abstract class EmailReportBase extends EmailBase {
 	}
 
 	protected function siteName() :string {
-		return (string)\preg_replace( '#^https?://#i', '', \rtrim( $this->action_data[ 'home_url' ], '/' ) );
+		return AlertStyle::siteName( $this->action_data[ 'home_url' ] );
 	}
 
 	protected function getEmailFlags() :array {

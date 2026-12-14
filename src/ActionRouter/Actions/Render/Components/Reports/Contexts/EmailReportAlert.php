@@ -2,10 +2,9 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\{
-	Afs,
-	Wpv
-};
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\AlertStyle;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Afs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	BuildAlertDigestContract,
 	ReportVO
@@ -27,11 +26,11 @@ class EmailReportAlert extends EmailReportBase {
 	}
 
 	/**
-	 * The saved digest orders by total count, including old findings. Lead the email with new malware or vulnerabilities.
+	 * The saved digest orders by total count, including old findings. Use scan priority for new findings only.
 	 * @return list<AlertDigestRow>
 	 */
 	private static function newFindings( ReportVO $report ) :array {
-		$rows = [ Afs::SCAN_SLUG.'_malware' => null, Wpv::SCAN_SLUG => null ];
+		$rows = \array_fill_keys( \array_keys( AlertPreferences::SCANS ), null );
 		foreach ( $report->alert_digest[ 'rows' ] as $row ) {
 			if ( $row[ 'has_new' ] ) {
 				$rows[ $row[ 'slug' ] ] = $row;
@@ -54,7 +53,7 @@ class EmailReportAlert extends EmailReportBase {
 
 	/**
 	 * @return array{
-	 *   vars:array{accent:string,site:string,groups:list<array{heading:string,examples:list<string>}>,review_url:string},
+	 *   vars:array{site:string,groups:list<array{heading:string,examples:list<string>}>,review_url:string,accent:string,ink:string,background:string,button:string,button_text:string},
 	 *   strings:array{category:string,title:string,intro:string,review:string,outstanding:string}
 	 * }
 	 */
@@ -76,11 +75,10 @@ class EmailReportAlert extends EmailReportBase {
 		$outstanding = $summary[ 'outstanding_total' ];
 		return [
 			'vars'    => [
-				'accent'     => '#ad3032',
 				'site'       => $this->siteName(),
 				'groups'     => $groups,
 				'review_url' => $summary[ 'actions_queue_href' ],
-			],
+			] + AlertStyle::forOption( AlertPreferences::SCANS[ $rows[ 0 ][ 'slug' ] ] ),
 			'strings' => [
 				'category'    => __( 'Scan alert', 'wp-simple-firewall' ),
 				'title'       => self::headline( $rows[ 0 ] ),

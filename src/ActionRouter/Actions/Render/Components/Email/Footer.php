@@ -34,16 +34,19 @@ class Footer extends Base {
 		];
 		\shuffle( $benefits );
 
+		$emailFlags = \array_merge( [
+			'is_admin_email'   => true,
+			'is_report'        => false,
+			'is_instant_alert' => false,
+			'is_deactivated'   => false,
+		], $this->action_data[ 'email_flags' ] ?? [] );
 		$recipient = $con->comps->opts_lookup->getReportEmail();
 		$isWhitelabelled = $con->comps->whitelabel->isEnabled();
 		return [
 			'flags'   => [
 				'is_pro'           => $con->isPremiumActive(),
 				'is_whitelabelled' => $isWhitelabelled,
-				'email_flags'      => \array_merge( [
-					'is_admin_email' => true,
-					'is_report'      => false,
-				], $this->action_data[ 'email_flags' ] ?? [] )
+				'email_flags'      => $emailFlags
 			],
 			'hrefs'   => [
 				'upgrade'             => 'https://clk.shldscrty.com/buyshieldproemailfooter',
@@ -66,6 +69,8 @@ class Footer extends Base {
 					$con->cfg->version(),
 					$WP->getHomeUrl()
 				),
+				'explore_pro'            => __( 'Explore Shield Pro for more ways to protect your site.', 'wp-simple-firewall' ),
+				'alert_time'             => $emailFlags[ 'is_instant_alert' ] && !$emailFlags[ 'is_deactivated' ] ? AlertStyle::timestamp() : '',
 				'email_settings'         => __( 'Email settings', 'wp-simple-firewall' ),
 				/* translators: %s: email address receiving the report */
 				'report_recipient'       => sprintf( __( 'Sent to %s', 'wp-simple-firewall' ), $recipient ),
