@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveCount,
+	ScanResultsQueryBuilder,
 	ScanResultsScopeResolver
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
@@ -113,7 +114,7 @@ class ActionsQueueScanResultScopeStateBuilder {
 	 * @throws \InvalidArgumentException
 	 */
 	public function buildCountsForActionScope( string $type, string $file ) :array {
-		$query = $this->scopeResolver->queryForActionScope( $type, $file );
+		$query = ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver );
 		$counter = $this->buildCounterForScope( $query );
 
 		$counts = [

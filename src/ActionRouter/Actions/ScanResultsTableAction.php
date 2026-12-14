@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGu
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveItems,
+	ScanResultsQueryBuilder,
 	ScanResultsScopeResolver
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\BuildScanTableData;
@@ -152,7 +153,7 @@ class ScanResultsTableAction extends BaseAction {
 			throw new \Exception( __( 'No scan results scope was provided.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ScanResultsTableAction::exec() returns it as the AJAX JSON message.
 		}
 
-		$query = ( new ScanResultsScopeResolver() )->queryForActionScope( $type, $file );
+		$query = ScanResultsQueryBuilder::forActionScope( $type, $file );
 		$retriever = new RetrieveItems();
 		$retriever->malwareOnly = $query[ 'malware_only' ];
 		$results = $retriever->setScanController( self::con()->comps->scans->AFS() )

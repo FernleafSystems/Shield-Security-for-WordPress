@@ -8,7 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 };
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ActivityLogs\LogRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsScopeResolver;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsQueryBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\BaseForScan;
 
 /**
@@ -109,7 +109,7 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 	}
 
 	protected function getRecordsLoader(): LoadFileScanResultsTableData {
-		$query = ( new ScanResultsScopeResolver() )->queryForActionScope( $this->type, $this->file );
+		$query = ScanResultsQueryBuilder::forActionScope( $this->type, $this->file );
 		$loader = new LoadFileScanResultsTableData();
 		$loader->malwareOnly = $query[ 'malware_only' ];
 		$loader->custom_record_retriever_wheres = $query[ 'wheres' ];
