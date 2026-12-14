@@ -1274,16 +1274,6 @@ class CrossSitePairManagerTest extends TestCase {
 	}
 
 	/**
-	 * @param string[] $command
-	 */
-	private function assertMysqlTcpCommand( array $command, string $binary ) :void {
-		$this->assertContains( $binary, $command );
-		$this->assertContains( '--protocol=tcp', $command );
-		$this->assertContains( '-h', $command );
-		$this->assertContains( '127.0.0.1', $command );
-	}
-
-	/**
 	 * @return array{exit_code:int,stdout:string}
 	 */
 	private function helperSuccessProcess( array $data ) :array {
@@ -1292,21 +1282,6 @@ class CrossSitePairManagerTest extends TestCase {
 			'stdout' => \json_encode( [
 				'ok' => true,
 				'data' => $data,
-			], \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR )."\n",
-		];
-	}
-
-	/**
-	 * @return array{exit_code:int,stdout:string}
-	 */
-	private function helperFailureProcess( string $message ) :array {
-		return [
-			'exit_code' => 1,
-			'stdout' => \json_encode( [
-				'ok' => false,
-				'error' => [
-					'message' => $message,
-				],
 			], \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR )."\n",
 		];
 	}

@@ -377,9 +377,6 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 					}
 				}
 			},
-			async inspectIpRulesTableFixture() {
-				return runFixture( 'ip-rules-table', 'inspect' );
-			},
 			async inspectLicenseClearFixture() {
 				return runFixture( 'license-clear', 'inspect' );
 			},

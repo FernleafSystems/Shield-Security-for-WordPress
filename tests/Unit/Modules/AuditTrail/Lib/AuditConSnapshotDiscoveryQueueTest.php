@@ -2,64 +2,62 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\AuditTrail\Lib;
 
+use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Snapshots\Ops\Record;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Auditors;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\AuditCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Queues\SnapshotDiscovery;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
-use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\InvokesNonPublicMethods;
 
 class AuditConSnapshotDiscoveryQueueTest extends BaseUnitTest {
 
-	use InvokesNonPublicMethods;
-
-	public function testNonPrimeDiscoveryQueuesAllAuditorsWithoutSnapshotLookups() :void {
+	public function testDailyCronOnlyQueuesMissingSupportedSnapshots() :void {
 		$subject = new TestAuditCon( [
-			new ExistingSnapshotAuditor(),
-			new MissingSnapshotAuditor(),
-		], [
-			ExistingSnapshotAuditor::Slug(),
-		] );
-		$queue = $this->runSnapshotDiscovery( $subject, false );
+			new Auditors\Pages(),
+			new Auditors\Comments(),
+			new Auditors\Posts(),
+			new Auditors\Emails(),
+		], [ 'pages' ] );
+		$queue = $this->runDailyCron( $subject );
 
-		$this->assertSame( [
-			ExistingSnapshotAuditor::Slug(),
-			MissingSnapshotAuditor::Slug(),
-		], $queue->queued );
-		$this->assertSame( [], $subject->snapshotLookups );
+		$this->assertSame( [ 'pages', 'posts' ], $subject->snapshotLookups );
+		$this->assertSame( [ 'posts' ], $queue->queued );
 		$this->assertSame( 1, $queue->saveCount );
 		$this->assertSame( 1, $queue->dispatchCount );
 	}
 
-	public function testDataPrimeDiscoveryQueuesOnlyAuditorsWithMissingSnapshots() :void {
+	public function testCompleteSnapshotsDoNotDispatchAnEmptyQueue() :void {
 		$subject = new TestAuditCon( [
-			new ExistingSnapshotAuditor(),
-			new MissingSnapshotAuditor(),
-		], [
-			ExistingSnapshotAuditor::Slug(),
-		] );
-		$queue = $this->runSnapshotDiscovery( $subject, true );
+			new Auditors\Pages(),
+			new Auditors\Comments(),
+			new Auditors\Emails(),
+		], [ 'pages' ] );
+		$queue = $this->runDailyCron( $subject );
 
-		$this->assertSame( [
-			MissingSnapshotAuditor::Slug(),
-		], $queue->queued );
-		$this->assertSame( [
-			ExistingSnapshotAuditor::Slug(),
-			MissingSnapshotAuditor::Slug(),
-		], $subject->snapshotLookups );
-		$this->assertSame( 1, $queue->saveCount );
+		$this->assertSame( [ 'pages' ], $subject->snapshotLookups );
+		$this->assertSame( [], $queue->queued );
+		$this->assertSame( 0, $queue->saveCount );
+		$this->assertSame( 0, $queue->dispatchCount );
+	}
+
+	public function testPreviouslySavedBatchCanResumeWithoutNewItems() :void {
+		$queue = $this->runDailyCron( new TestAuditCon( [ new Auditors\Pages() ], [ 'pages' ] ), true );
+
+		$this->assertSame( 0, $queue->saveCount );
 		$this->assertSame( 1, $queue->dispatchCount );
 	}
 
-	private function runSnapshotDiscovery( TestAuditCon $subject, bool $isDataPrime ) :RecordingSnapshotDiscovery {
+	private function runDailyCron( TestAuditCon $subject, bool $savedBatch = false ) :RecordingSnapshotDiscovery {
+		Functions\when( '__' )->returnArg();
 		$queue = ( new \ReflectionClass( RecordingSnapshotDiscovery::class ) )
 			->newInstanceWithoutConstructor();
+		$queue->savedBatch = $savedBatch;
 
 		$queueProperty = new \ReflectionProperty( AuditCon::class, 'snapshotDiscoveryQueue' );
 		$queueProperty->setAccessible( true );
 		$queueProperty->setValue( $subject, $queue );
 
-		$this->invokeNonPublicMethod( $subject, 'runAsyncSnapshotDiscovery', [ $isDataPrime ] );
+		$subject->runDailyCron();
 
 		return $queue;
 	}
@@ -112,6 +110,11 @@ class RecordingSnapshotDiscovery extends SnapshotDiscovery {
 	public array $queued = [];
 	public int $saveCount = 0;
 	public int $dispatchCount = 0;
+	public bool $savedBatch = false;
+
+	public function is_queued() {
+		return $this->savedBatch;
+	}
 
 	public function push_to_queue( $data ) :self {
 		$this->queued[] = $data;
@@ -127,10 +130,4 @@ class RecordingSnapshotDiscovery extends SnapshotDiscovery {
 		$this->dispatchCount++;
 		return $this;
 	}
-}
-
-class ExistingSnapshotAuditor extends Auditors\Base {
-}
-
-class MissingSnapshotAuditor extends Auditors\Base {
 }

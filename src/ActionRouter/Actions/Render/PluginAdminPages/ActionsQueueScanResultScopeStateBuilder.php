@@ -30,7 +30,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *   scope:array{type:string,file:string},
  *   active_count:int,
  *   ignored_count:int,
- *   current_count:int,
  *   display_notice:ScanResultsDisplayNotice
  * }
  */
@@ -77,7 +76,6 @@ class ActionsQueueScanResultScopeStateBuilder {
 	) :array {
 		$options = $this->displayOptions->normalize( $currentOptions );
 		$counts = $this->buildCountsForActionScope( $type, $file );
-		$currentCount = $this->countForCurrentOptions( $counts, $options );
 		$notice = $this->buildDisplayNotice( $options, $counts[ 'ignored_count' ], $displayNotice );
 		if ( $displayNotice && !$options[ 'ignored_only' ] && $counts[ 'predicted_clean_count' ] > 0 ) {
 			$showing = !empty( $options[ 'include_predicted_clean' ] );
@@ -89,7 +87,6 @@ class ActionsQueueScanResultScopeStateBuilder {
 			'scope'          => $counts[ 'scope' ],
 			'active_count'   => $counts[ 'active_count' ],
 			'ignored_count'  => $counts[ 'ignored_count' ],
-			'current_count'  => $currentCount,
 			'display_notice' => $notice,
 		];
 	}
@@ -130,22 +127,6 @@ class ActionsQueueScanResultScopeStateBuilder {
 			$counts[ 'predicted_clean_count' ] = \max( 0, $includingPredictions - $counts[ 'active_count' ] );
 		}
 		return $counts;
-	}
-
-	/**
-	 * @phpstan-param ActionsQueueScopeCounts $counts
-	 * @phpstan-param DisplayOptions $options
-	 */
-	private function countForCurrentOptions( array $counts, array $options ) :int {
-		if ( !$options[ 'include_repaired' ] && !$options[ 'include_deleted' ] ) {
-			return ( $options[ 'ignored_only' ] ? 0 : $counts[ 'active_count' ] )
-				   + ( $options[ 'include_ignored' ] ? $counts[ 'ignored_count' ] : 0 )
-				   + ( !empty( $options[ 'include_predicted_clean' ] ) ? $counts[ 'predicted_clean_count' ] : 0 );
-		}
-
-		$scope = $counts[ 'scope' ];
-		$query = $this->scopeResolver->queryForActionScope( $scope[ 'type' ], $scope[ 'file' ] );
-		return $this->buildCounterForScope( $query )->countForResultsDisplay( $options );
 	}
 
 	/**

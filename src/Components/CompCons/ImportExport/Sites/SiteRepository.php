@@ -78,13 +78,7 @@ class SiteRepository {
 			);
 
 			if ( !$row instanceof Record ) {
-				$insertRows[] = $this->buildActiveInsertData(
-					$url,
-					SitesDB::SOURCE_LEGACY_OPTION,
-					$importID,
-					$markDue,
-					$now
-				);
+				$insertRows[] = $this->withInsertDefaults( $data, $now );
 			}
 			elseif ( $this->rowNeedsUpdate( $row, $data ) ) {
 				$data[ 'updated_at' ] = $now;
@@ -133,9 +127,7 @@ class SiteRepository {
 			return $this->findById( $row->id, true );
 		}
 
-		$this->bulkInsertRows( [
-			$this->buildActiveInsertData( $url, $source, $importID, $markDue, $now ),
-		] );
+		$this->bulkInsertRows( [ $this->withInsertDefaults( $data, $now ) ] );
 		return $this->findByUrl( $url, true );
 	}
 
@@ -162,9 +154,7 @@ class SiteRepository {
 			return $this->findById( $row->id, true );
 		}
 
-		$this->bulkInsertRows( [
-			$this->buildPendingClientSiteInsertData( $url, $source, $sendInvite, $now ),
-		] );
+		$this->bulkInsertRows( [ $this->withInsertDefaults( $data, $now ) ] );
 		return $this->findByUrl( $url, true );
 	}
 
@@ -983,7 +973,7 @@ class SiteRepository {
 		if ( !$row instanceof Record || $row->profile_ref !== $profileRef ) {
 			$data[ 'profile_ref' ] = $profileRef;
 		}
-		if ( !empty( $source ) && ( !$row instanceof Record || empty( $row->source ) ) ) {
+		if ( !$row instanceof Record || ( !empty( $source ) && empty( $row->source ) ) ) {
 			$data[ 'source' ] = $source;
 		}
 		if ( !empty( $importID ) ) {
@@ -1001,14 +991,13 @@ class SiteRepository {
 		string $url,
 		string $source,
 		bool $sendInvite,
-		int $now,
-		?int $profileRef = null
+		int $now
 	) :array {
 		$queueStatus = $sendInvite ? SitesDB::QUEUE_PENDING_INVITE : SitesDB::QUEUE_PENDING_CONNECTION;
 		$data = [
 			'url'                  => $url,
 			'url_hash'             => $this->urlHash( $url ),
-			'profile_ref'          => $profileRef ?? $this->profileRefForRow( $row ),
+			'profile_ref'          => $this->profileRefForRow( $row ),
 			'status'               => SitesDB::STATUS_ACTIVE,
 			'queue_status'         => $queueStatus,
 			'deleted_at'           => 0,
@@ -1023,34 +1012,22 @@ class SiteRepository {
 			$data = \array_merge( $data, $this->buildConnectionResetData() );
 		}
 		$meta = $row instanceof Record && \is_array( $row->meta ) ? $row->meta : [];
+		$invitation = new InvitationMetadata();
 		$data[ 'meta' ] = $sendInvite
-			? ( new InvitationMetadata() )->replace( $meta, ( new InvitationMetadata() )->newCycle() )
-			: ( new InvitationMetadata() )->remove( $meta );
+			? $invitation->replace( $meta, $invitation->newCycle() )
+			: $invitation->remove( $meta );
 
-		if ( !empty( $source ) && ( !$row instanceof Record || empty( $row->source ) ) ) {
+		if ( !$row instanceof Record || ( !empty( $source ) && empty( $row->source ) ) ) {
 			$data[ 'source' ] = $source;
 		}
 
 		return $data;
 	}
 
-	private function buildActiveInsertData(
-		string $url,
-		string $source,
-		string $importID,
-		bool $markDue,
-		int $now
-	) :array {
-		return \array_merge( [
+	private function withInsertDefaults( array $data, int $now ) :array {
+		return $data + [
 			'import_id'               => '',
-			'source'                  => $source,
-			'queue_status'            => SitesDB::QUEUE_QUEUED,
 			'priority'                => 0,
-			'queued_at'               => $now,
-			'picked_at'               => 0,
-			'lock_until'              => 0,
-			'next_ping_at'            => $now,
-			'expected_export_by'      => 0,
 			'last_ping_attempt_at'    => 0,
 			'last_ping_success_at'    => 0,
 			'last_ping_failure_at'    => 0,
@@ -1066,20 +1043,7 @@ class SiteRepository {
 			'meta'                    => [],
 			'created_at'              => $now,
 			'updated_at'              => $now,
-		], $this->buildActiveUpsertData( null, $url, $source, $importID, $markDue, $now ) );
-	}
-
-	private function buildPendingClientSiteInsertData(
-		string $url,
-		string $source,
-		bool $sendInvite,
-		int $now
-	) :array {
-		$base = $this->buildActiveInsertData( $url, $source, '', false, $now );
-		return \array_merge(
-			$base,
-			$this->buildPendingClientSiteUpsertData( null, $url, $source, $sendInvite, $now, $base[ 'profile_ref' ] )
-		);
+		];
 	}
 
 	private function defaultProfileRef() :int {

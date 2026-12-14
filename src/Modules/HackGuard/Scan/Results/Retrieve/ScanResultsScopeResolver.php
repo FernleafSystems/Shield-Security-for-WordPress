@@ -59,6 +59,7 @@ class ScanResultsScopeResolver {
 	}
 
 	/**
+	 * @deprecated 22.5.3 Use queryForActionScope(). Kept for callers loaded before an in-place update.
 	 * @return list<string>
 	 */
 	public function wheresForActionScope(

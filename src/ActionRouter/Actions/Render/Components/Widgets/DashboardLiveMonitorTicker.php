@@ -34,7 +34,6 @@ class DashboardLiveMonitorTicker extends OverviewBase {
 		$loader = new LoadLogs();
 		$loader->limit = $limit;
 		$loader->offset = 0;
-		$loader->order_by = 'id';
 		$loader->order_dir = 'DESC';
 		$loader->wheres = [
 			\sprintf( "`log`.`event_slug` IN ('%s')", \implode( "','", \array_map( 'esc_sql', $eventSlugs ) ) ),
