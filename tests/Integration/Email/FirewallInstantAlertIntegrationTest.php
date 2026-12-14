@@ -69,10 +69,10 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 
 		$duplicateValue = 'dup-marker-77';
 		$con->this_req->ip = '203.0.113.10';
-		$con->rules->getConditionMeta()->match_name = 'Firewall Rule';
-		$con->rules->getConditionMeta()->match_pattern = $duplicateValue;
+		$con->rules->getConditionMeta()->match_name = $duplicateValue;
+		$con->rules->getConditionMeta()->match_pattern = 'private-pattern';
 		$con->rules->getConditionMeta()->match_request_param = $duplicateValue;
-		$con->rules->getConditionMeta()->match_request_value = $duplicateValue;
+		$con->rules->getConditionMeta()->match_request_value = 'private-request-value';
 
 		$this->captureShieldEvents();
 		add_action( 'shield/firewall_pre_block', [ $this, 'captureFirewallPreBlock' ] );
@@ -87,6 +87,8 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$_SERVER['REQUEST_URI'] = '/blocked-request';
 		try {
 			$expectedPayload = $payloadMethod->invoke( $response );
+			$this->assertArrayNotHasKey( 'match_pattern', $expectedPayload );
+			$this->assertArrayNotHasKey( 'match_request_value', $expectedPayload );
 			$method->invoke( $response );
 		}
 		finally {
@@ -107,12 +109,12 @@ class FirewallInstantAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertStringContainsString( 'firewall-alerts@example.com', $recipients );
 		$this->assertHtmlContainsMarker( '203.0.113.10', (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
 		$this->assertHtmlContainsMarker( (string)( $expectedPayload['request_path'] ?? '' ), (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
-		$this->assertHtmlContainsMarker( 'Firewall Rule', (string)( $mail['html_body'] ?? '' ), 'Firewall alert HTML body' );
-		$this->assertGreaterThanOrEqual(
-			3,
-			\substr_count( (string)( $mail['html_body'] ?? '' ), $duplicateValue ),
-			'Duplicate-valued firewall payload fields should survive associative instant-alert merges.'
-		);
+		foreach ( [ $mail['html_body'], $mail['alt_body'] ] as $body ) {
+			$this->assertSame( 2, \substr_count( $body, $duplicateValue ), 'The rule name and parameter must both survive the alert merge.' );
+			$this->assertStringNotContainsString( 'private-pattern', $body );
+			$this->assertStringNotContainsString( 'private-request-value', $body );
+			$this->assertStringContainsString( $con->plugin_urls->investigateByIp( '203.0.113.10' ), \html_entity_decode( $body ) );
+		}
 		$this->assertStringNotContainsString( 'queued-admin', (string)( $mail['html_body'] ?? '' ) );
 
 		$queuedData = $con->opts->optGet( 'instant_alerts_data' );

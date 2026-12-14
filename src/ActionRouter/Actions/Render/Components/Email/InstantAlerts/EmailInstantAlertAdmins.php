@@ -2,50 +2,37 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts;
 
-use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
-
-class EmailInstantAlertAdmins extends EmailInstantAlertBase {
+class EmailInstantAlertAdmins extends EmailSecurityAlert {
 
 	public const SLUG = 'email_instant_alert_admins';
+	protected const OPTION = 'instant_alert_admins';
 
-	protected function getBodyData() :array {
-		return Services::DataManipulation()->mergeArraysRecursive( parent::getBodyData(), [
-			'strings' => [
-				'intro' => [
-					__( 'A change in the constituency of administrators has been detected.', 'wp-simple-firewall' ),
-				],
-				'outro' => [
-					__( 'These changes may be normal and expected, but if anything looks strange, you should review your list of site admins immediately.', 'wp-simple-firewall' )
-				],
-			],
-		] );
-	}
-
-	protected function buildAlertGroups() :array {
-		$alertGroups = [];
-		foreach ( \array_filter( $this->action_data[ 'alert_data' ] ) as $alertKey => $alertItems ) {
-			$alertGroups[ $alertKey ] = $this->alertGroup(
-				sprintf( '%s: %s', __( 'Change Detected', 'wp-simple-firewall' ), $this->titleFor( $alertKey ) ),
-				\array_map(
-					fn( string $item ) :array => $this->alertItem( [
-						$this->alertLine( CommonDisplayStrings::get( 'username' ), $item ),
-					] ),
-					$alertItems
-				)
-			);
+	protected function buildAlert( array $data ) :array {
+		$labels = [
+			'added'      => __( 'New administrator', 'wp-simple-firewall' ),
+			'removed'    => __( 'Account deleted', 'wp-simple-firewall' ),
+			'user_pass'  => __( 'Password changed for', 'wp-simple-firewall' ),
+			'user_email' => __( 'Email changed for', 'wp-simple-firewall' ),
+			'promoted'   => __( 'Gained admin access', 'wp-simple-firewall' ),
+			'demoted'    => __( 'Lost admin access', 'wp-simple-firewall' ),
+		];
+		$lines = [];
+		$accounts = [];
+		foreach ( $data as $change => $usernames ) {
+			foreach ( $usernames as $username ) {
+				$accounts[ $username ] = true;
+				$lines[] = $this->alertLine( $labels[ $change ], $username );
+			}
 		}
-		return $alertGroups;
-	}
-
-	private function titleFor( string $key ) :string {
+		$count = \count( $accounts );
 		return [
-				   'added'      => __( 'New Admin(s)', 'wp-simple-firewall' ),
-				   'removed'    => __( 'Deleted Admin(s)', 'wp-simple-firewall' ),
-				   'user_pass'  => __( 'Password Updated', 'wp-simple-firewall' ),
-				   'user_email' => __( 'Email Updated', 'wp-simple-firewall' ),
-				   'promoted'   => __( 'Promoted To Admin', 'wp-simple-firewall' ),
-				   'demoted'    => __( 'Demoted From Admin', 'wp-simple-firewall' ),
-			   ][ $key ];
+			'category'   => __( 'Administrator changes', 'wp-simple-firewall' ),
+			/* translators: %s: number of distinct WordPress accounts */
+			'title'      => sprintf( _n( '%s administrator account changed', '%s administrator accounts changed', $count, 'wp-simple-firewall' ), $count ),
+			'intro'      => __( 'If you don’t recognise these changes, check who has administrator access now.', 'wp-simple-firewall' ),
+			'lines'      => $lines,
+			'review'     => __( 'Review administrators', 'wp-simple-firewall' ),
+			'review_url' => admin_url( 'users.php?role=administrator' ),
+		];
 	}
 }
