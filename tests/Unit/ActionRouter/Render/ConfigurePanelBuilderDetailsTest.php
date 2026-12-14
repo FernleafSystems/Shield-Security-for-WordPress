@@ -52,15 +52,21 @@ class ConfigurePanelBuilderDetailsTest extends BaseUnitTest {
 			[
 				[ 'key' => 'in_plan', 'control' => 'toggle' ],
 				[ 'key' => 'outside_plan', 'control' => 'toggle' ],
+				[ 'key' => 'alert', 'control' => 'switch' ],
 			],
 			[
 				'in_plan'      => $switchedOn + [ 'key' => 'in_plan', 'unavailable' => false ],
+				'alert'        => [
+					'key' => 'alert', 'unavailable' => true, 'type' => 'select', 'value' => 'email',
+					'value_options' => [ 'disabled' => [], 'email' => [] ], 'summary' => '', 'description' => [],
+				],
 				'outside_plan' => $switchedOn + [ 'key' => 'outside_plan', 'unavailable' => true ],
 			],
 		] );
 
 		$this->assertTrue( $items[ 0 ][ 'is_on' ] );
 		$this->assertFalse( $items[ 1 ][ 'is_on' ] );
+		$this->assertFalse( $items[ 2 ][ 'is_on' ] );
 	}
 
 	private function details( array $option ) :array {

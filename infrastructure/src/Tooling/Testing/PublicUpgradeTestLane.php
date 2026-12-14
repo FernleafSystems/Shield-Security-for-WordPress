@@ -396,6 +396,11 @@ class PublicUpgradeTestLane {
 		$after = \is_array( $report[ 'after_upgrade_cleanup' ] ?? null )
 			? $report[ 'after_upgrade_cleanup' ]
 			: [];
+		foreach ( [ 'malware' => 'disabled', 'vulnerabilities' => 'disabled', 'hidden' => 'disabled', 'login' => 'email' ] as $key => $expected ) {
+			if ( ( $after[ 'alerts' ][ $key ] ?? null ) !== $expected ) {
+				throw new PublicUpgradeTestFailureException( 'Alert choice changed during upgrade: '.$key );
+			}
+		}
 		$afterState = \is_array( $after[ 'coordinator_state' ] ?? null ) ? $after[ 'coordinator_state' ] : [];
 		if ( !isset( $afterState[ 'assets' ][ 'plugin' ][ self::PLUGIN_FILE ] )
 			 || !isset( $afterState[ 'wpv' ] )

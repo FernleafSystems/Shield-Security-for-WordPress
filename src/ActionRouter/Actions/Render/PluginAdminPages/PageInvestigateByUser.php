@@ -315,7 +315,6 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 	protected function buildActivityLogs( \WP_User $subject ) :array {
 		$loader = ( new LoadLogs() )->forUserId( (int)$subject->ID );
 		$loader->limit = self::CONTEXT_ACTIVITY_LOGS_LIMIT;
-		$loader->order_by = 'created_at';
 		$loader->order_dir = 'DESC';
 
 		return \array_values( \array_map(

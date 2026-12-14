@@ -93,18 +93,7 @@ class AuditCon {
 		$primerHook = self::con()->prefix( 'auditcon_prime_snapshots' );
 
 		if ( !wp_next_scheduled( $primerHook ) ) {
-
-			$snapperSlugs = \array_keys( \array_filter(
-				$this->getAuditors(),
-				function ( $auditor ) {
-					try {
-						return (bool)$auditor->getSnapper();
-					}
-					catch ( \Exception $e ) {
-						return false;
-					}
-				}
-			) );
+			$snapperSlugs = $this->snapshotSlugs();
 			$storedSlugs = ( new Ops\Retrieve() )->slugs();
 
 			// Snapshots kept for an area that no longer has one, such as comments before 22.5.3.
@@ -118,7 +107,7 @@ class AuditCon {
 		}
 
 		add_action( $primerHook, function () {
-			$this->runAsyncSnapshotDiscovery( true );
+			$this->runAsyncSnapshotDiscovery();
 		} );
 	}
 
@@ -252,26 +241,46 @@ class AuditCon {
 	}
 
 	public function runDailyCron() {
-		$this->runAsyncSnapshotDiscovery( true );
+		$this->runAsyncSnapshotDiscovery();
 	}
 
-	private function runAsyncSnapshotDiscovery( bool $isDataPrime = false ) {
-		$q = $this->getSnapshotDiscoveryQueue();
+	/**
+	 * @return list<string>
+	 */
+	private function snapshotSlugs() :array {
+		$slugs = [];
 		foreach ( $this->getAuditors() as $auditor ) {
-			$addToQ = !$isDataPrime;
-			if ( $isDataPrime ) {
-				try {
-					$this->getSnapshot( $auditor::Slug() );
-				}
-				catch ( \Exception $e ) {
-					$addToQ = true;
+			try {
+				if ( $auditor->getSnapper() ) {
+					$slugs[] = $auditor::Slug();
 				}
 			}
-			if ( $addToQ ) {
-				$q->push_to_queue( $auditor::Slug() );
+			catch ( \Exception $e ) {
+				// Some auditors only record events and have no snapshot.
 			}
 		}
-		$q->save()->dispatch();
+		return $slugs;
+	}
+
+	private function runAsyncSnapshotDiscovery() :void {
+		$q = $this->getSnapshotDiscoveryQueue();
+		$added = false;
+		foreach ( $this->snapshotSlugs() as $slug ) {
+			try {
+				$this->getSnapshot( $slug );
+			}
+			catch ( \Exception $e ) {
+				$q->push_to_queue( $slug );
+				$added = true;
+			}
+		}
+		if ( $added ) {
+			$q->save();
+		}
+		// A saved batch may still need a wakeup after an interrupted dispatch.
+		if ( $added || $q->is_queued() ) {
+			$q->dispatch();
+		}
 	}
 
 	public function flags(): AuditFlags {

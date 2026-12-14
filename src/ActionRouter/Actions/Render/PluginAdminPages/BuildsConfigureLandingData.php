@@ -172,7 +172,7 @@ trait BuildsConfigureLandingData {
 		$tabs = [];
 		foreach ( ConfigureGoalPanels::goals() as $goalKey => $goal ) {
 			$tile = $view[ 'tile_lookup' ][ $goalKey ] ?? null;
-			if ( $tile === null || $tile[ 'is_disabled' ] ) {
+			if ( $goalKey === PageReportsLanding::SETTINGS_GOAL || $tile === null || $tile[ 'is_disabled' ] ) {
 				continue;
 			}
 			$tabs[] = [

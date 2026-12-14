@@ -619,3 +619,36 @@
 		opacity: 1;
 	}
 }
+
+.alert-picker {
+	&__line, &__row, &__difference {
+		align-items: center;
+		display: flex;
+		gap: 0.65rem;
+	}
+
+	&__line {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		font-size: 13px;
+	}
+
+	&__row, summary {
+		padding: 9px 14px;
+		border-bottom: 1px solid $border-color-neutral-subtle;
+	}
+
+	&__difference {
+		margin-left: auto;
+		color: #50575e;
+	}
+
+	summary {
+		background: #f6f7f7;
+		color: #50575e;
+	}
+
+	[hidden] {
+		display: none !important;
+	}
+}

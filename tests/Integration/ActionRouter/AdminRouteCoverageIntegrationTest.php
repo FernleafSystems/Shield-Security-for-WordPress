@@ -114,6 +114,7 @@ class AdminRouteCoverageIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_every_legacy_configuration_route_has_an_exact_live_destination() :void {
 		$urls = $this->requireController()->plugin_urls;
 		$special = [
+			'instant_alerts' => [ 'reports', 'overview', 'workspace', 'settings' ],
 			'reporting' => [ 'reports', 'overview', 'workspace', 'settings' ],
 			'activity_logging' => [ 'activity', 'logs' ],
 			'request_logging' => [ 'traffic', 'logs' ],

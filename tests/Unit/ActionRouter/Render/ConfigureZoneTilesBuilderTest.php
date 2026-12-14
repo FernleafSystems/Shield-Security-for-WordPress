@@ -95,7 +95,7 @@ class ConfigureZoneTilesBuilderTest extends BaseUnitTest {
 
 	public function test_topics_without_a_status_stay_neutral() :void {
 		$alerts = $this->tile( 'alerts' );
-		$this->assertSame( [ 'reports', 'instant_alerts' ], \array_column( $alerts[ 'panel' ][ 'rows' ], 'key' ) );
+		$this->assertSame( [ 'reports' ], \array_column( $alerts[ 'panel' ][ 'rows' ], 'key' ) );
 		foreach ( $alerts[ 'panel' ][ 'rows' ] as $row ) {
 			$this->assertSame( 'neutral', $row[ 'status' ] );
 		}

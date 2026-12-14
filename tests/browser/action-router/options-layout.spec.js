@@ -1,4 +1,5 @@
 const { test, expect } = require( './support/shield-test' );
+const { expectShieldAjaxSuccess, waitForShieldAjaxAction } = require( './support/security-assertions' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
 const { openShieldRoute } = require( './support/shield-browser' );
 
@@ -28,7 +29,7 @@ test( 'Run Scan opens file areas beneath the file scanning switch', async ( { pa
 		.toEqual( [ 'enable_core_file_integrity_scan', 'file_scan_areas' ] );
 } );
 
-test( 'Reports settings show the Configure panels for reports and instant alerts as a component list', async ( { page } ) => {
+test( 'Reports settings preview and restore real alert switches without changing the summary', async ( { page } ) => {
 	await openShieldRoute( page, {
 		nav: 'reports',
 		nav_sub: 'overview',
@@ -37,9 +38,55 @@ test( 'Reports settings show the Configure panels for reports and instant alerts
 
 	const settings = page.locator( '[data-reports-tabpanel="settings"]' );
 	await expect( settings.locator( '[data-configure-diagnosis="1"]' ) ).toBeVisible();
-	// The list opens on its first component; choosing the other shows it instead.
 	await expect( settings.locator( '[data-configure-row-key="reports"] form.options_form_for--panel' ) ).toBeVisible( { timeout: 20_000 } );
 	await expect( settings.locator( '[data-option-key="block_send_email_address"]' ) ).toBeVisible();
-	await settings.locator( '[data-configure-row-key="instant_alerts"] .shield-detail-row' ).first().click();
-	await expect( settings.locator( '[data-configure-row-key="instant_alerts"] form.options_form_for--panel' ) ).toBeVisible( { timeout: 20_000 } );
+	const picker = settings.locator( '[data-alert-picker]' );
+	const inputs = picker.locator( 'input[role="switch"]:enabled' );
+	const selected = () => inputs.evaluateAll( fields => fields.filter( field => field.checked ).map( field => field.name ) );
+	const before = await selected();
+	const summary = settings.locator( '[name="frequency_info"]:checked' );
+	const frequency = await summary.inputValue();
+	await expect( picker.locator( '[data-enabled] > *' ) ).toHaveCount( before.length );
+	const choices = picker.locator( '[data-keys]' );
+	await choices.first().click();
+	expect( await selected() ).toEqual( ( await inputs.evaluateAll( fields => fields.map( field => field.name ) ) )
+		.filter( key => [ 'scan_alert_malware', 'scan_alert_vulnerabilities', 'instant_alert_filelocker' ].includes( key ) ) );
+	await choices.nth( 1 ).click();
+	expect( await selected() ).toContain( 'instant_alert_hidden_plugins' );
+	expect( await selected() ).toContain( 'instant_alert_shield_deactivated' );
+	expect( await selected() ).not.toContain( 'scan_alert_abandoned' );
+	await choices.last().click();
+	expect( await selected() ).toContain( 'scan_alert_abandoned' );
+	expect( await selected() ).toContain( 'instant_alert_admin_login' );
+	expect( await selected() ).not.toContain( 'instant_alert_firewall_block' );
+	await picker.locator( '[data-customise]' ).click();
+	await picker.locator( '[name="instant_alert_firewall_block"][role="switch"]' ).click();
+	await expect( picker.locator( '[data-firewall-warning]' ) ).toBeVisible();
+	await expect( picker.locator( '[data-keys][aria-pressed="true"]' ) ).toHaveCount( 0 );
+	await picker.locator( '[data-restore]' ).click();
+	expect( await selected() ).toEqual( before );
+	await expect( summary ).toHaveValue( frequency );
+	await expect( settings.locator( '[data-configure-savebar="1"]' ) ).toBeHidden();
+} );
+
+test( 'a custom alert choice survives saving and reloading Reports', async ( { page } ) => {
+	await openShieldRoute( page, { nav: 'reports', nav_sub: 'overview', workspace: 'settings' } );
+	const settings = page.locator( '[data-reports-tabpanel="settings"]' );
+	const picker = settings.locator( '[data-alert-picker]' );
+	const field = picker.locator( '[name="scan_alert_plugins"][role="switch"]' );
+	const before = await field.isChecked();
+	const save = async () => {
+		await picker.locator( '[data-customise]' ).click();
+		await field.click();
+		const saved = waitForShieldAjaxAction( page, 'mod_options_save' );
+		await settings.locator( '[data-configure-savebar-save="1"]' ).click();
+		await expectShieldAjaxSuccess( await saved );
+		await expect( settings.locator( '[data-configure-savebar="1"]' ) ).toBeHidden();
+		await expect( picker.locator( '[data-restore]' ) ).toBeHidden();
+	};
+	await save();
+	await page.reload();
+	await expect( field ).toBeChecked( { checked: !before } );
+	await save();
+	await expect( field ).toBeChecked( { checked: before } );
 } );

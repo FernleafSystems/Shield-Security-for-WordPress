@@ -12,7 +12,6 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property int      $limit
  * @property int      $offset
  * @property string[] $wheres
- * @property string   $order_by
  * @property string   $order_dir
  */
 class LoadLogs extends DynPropertiesClass {

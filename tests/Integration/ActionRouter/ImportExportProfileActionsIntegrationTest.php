@@ -57,6 +57,39 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		parent::tear_down();
 	}
 
+	public function test_upgrade_maps_each_saved_profile_before_filling_from_the_managing_site() :void {
+		$repository = new ProfileRepository();
+		$profile = $repository->ensureDefaultProfile();
+		$profile->config = \wp_json_encode( [
+			'options' => [
+				'frequency_alert' => 'disabled',
+				'instant_alert_vulnerabilities' => 'email',
+				'instant_alert_admin_login' => 'email',
+			],
+			'excluded' => [ 'instant_alert_vulnerabilities', 'frequency_info' ],
+		] );
+		$config = $repository->configForProfile( $profile );
+		$this->assertSame( 'disabled', $config[ 'options' ][ 'scan_alert_core' ] );
+		$this->assertSame( 'email', $config[ 'options' ][ 'scan_alert_vulnerabilities' ] );
+		$this->assertSame( 'email', $config[ 'options' ][ 'instant_alert_admin_login' ] );
+		$this->assertArrayNotHasKey( 'frequency_alert', $config[ 'options' ] );
+		$this->assertArrayNotHasKey( 'instant_alert_vulnerabilities', $config[ 'options' ] );
+		$export = $repository->exportOptionsForProfile( $profile );
+		$this->assertArrayNotHasKey( 'scan_alert_vulnerabilities', $export );
+		$this->assertArrayNotHasKey( 'frequency_info', $export );
+		$this->assertSame( 'disabled', $export[ 'scan_alert_malware' ] );
+
+		$profile->config = \wp_json_encode( [
+			'options' => [ 'frequency_alert' => 'weekly', 'scan_alert_plugins' => 'disabled' ],
+			'excluded' => [ 'frequency_alert' ],
+		] );
+		$mapped = $repository->configForProfile( $profile );
+		$this->assertSame( 'email', $mapped[ 'options' ][ 'scan_alert_themes' ] );
+		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_plugins' ] );
+		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_abandoned' ] );
+		$this->assertArrayNotHasKey( 'scan_alert_themes', $repository->exportOptionsForProfile( $profile ) );
+	}
+
 	public function test_profile_options_form_renders_profile_action_contract() :void {
 		$payload = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG );
 

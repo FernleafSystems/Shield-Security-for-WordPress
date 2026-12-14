@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\PreSetOptSanitize;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportProfiles\Ops\{
 	Handler as ProfilesDB,
@@ -481,6 +482,8 @@ class ProfileRepository {
 	private function normaliseConfig( array $config ) :array {
 		$profileable = ( new ProfileOptionsCatalog() )->profileableKeys();
 		$options = \is_array( $config[ 'options' ] ?? null ) ? $config[ 'options' ] : [];
+		// Migrate the saved profile before missing keys inherit the managing site's values.
+		$options = AlertPreferences::migrate( $options );
 		$normalisedOptions = [];
 		foreach ( $profileable as $key ) {
 			$value = \array_key_exists( $key, $options ) ? $options[ $key ] : self::con()->opts->optGet( $key );
@@ -493,7 +496,7 @@ class ProfileRepository {
 		}
 
 		$excluded = \is_array( $config[ 'excluded' ] ?? null ) ? $config[ 'excluded' ] : [];
-		$excluded = \array_values( \array_intersect( \array_map( '\strval', $excluded ), $profileable ) );
+		$excluded = \array_values( \array_intersect( AlertPreferences::migrateExclusions( \array_map( '\strval', $excluded ) ), $profileable ) );
 
 		return [
 			'schema_version' => self::CONFIG_SCHEMA_VERSION,

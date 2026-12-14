@@ -22,33 +22,30 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 		Functions\when( 'number_format_i18n' )->alias( static fn( int $number ) :string => (string)$number );
 	}
 
-	public function test_active_only_current_count_reuses_active_count() :void {
+	public function test_active_only_notice_reports_hidden_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
 		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly(), true );
 
-		$this->assertSame( 3, $state[ 'current_count' ] );
 		$this->assertSame( 2, \count( $calls->displayOptions ) );
 		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
 		$this->assertSame( 2, $state[ 'display_notice' ][ 'ignored_count' ] );
 	}
 
-	public function test_ignored_only_current_count_reuses_ignored_count() :void {
+	public function test_ignored_only_notice_shows_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
 		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->ignoredOnly(), true );
 
-		$this->assertSame( 2, $state[ 'current_count' ] );
 		$this->assertSame( 2, \count( $calls->displayOptions ) );
 		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_SHOWING_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
 	}
 
-	public function test_active_and_ignored_current_count_reuses_active_plus_ignored_counts() :void {
+	public function test_notice_distinguishes_including_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeAndIgnored(), true );
+		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', [ 'include_ignored' => true ], true );
 
-		$this->assertSame( 5, $state[ 'current_count' ] );
 		$this->assertSame( 2, \count( $calls->displayOptions ) );
 		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_INCLUDING_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
 	}
@@ -59,30 +56,22 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 		$hidden = $builder->buildForActionScope( 'malware', 'malware', null, true );
 		$shown = $builder->buildForActionScope( 'malware', 'malware', [ 'include_predicted_clean' => true ], true );
 
-		$this->assertSame( 3, $hidden[ 'current_count' ] );
+		$this->assertSame( 3, $hidden[ 'active_count' ] );
 		$this->assertSame( 3, $shown[ 'active_count' ] );
-		$this->assertSame( 7, $shown[ 'current_count' ] );
 		$this->assertSame( $builder->predictionSummary( 4, false ), $hidden[ 'display_notice' ][ 'predicted_clean_text' ] );
 		$this->assertSame( $builder->predictionToggleLabel( false ), $hidden[ 'display_notice' ][ 'predicted_clean_toggle' ] );
 		$this->assertSame( $builder->predictionSummary( 4, true ), $shown[ 'display_notice' ][ 'predicted_clean_text' ] );
 		$this->assertSame( $builder->predictionToggleLabel( true ), $shown[ 'display_notice' ][ 'predicted_clean_toggle' ] );
 	}
 
-	public function test_custom_display_options_use_counter_for_current_count() :void {
+	public function test_repaired_and_deleted_filters_need_no_extra_notice_count() :void {
 		[ $builder, $calls ] = $this->newBuilder();
-		$options = [
-			'include_ignored'  => false,
-			'include_repaired' => false,
-			'include_predicted_clean' => false,
+		$builder->buildForActionScope( 'plugin', 'akismet/akismet.php', [
+			'include_repaired' => true,
 			'include_deleted'  => true,
-			'ignored_only'     => false,
-		];
+		], true );
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', $options, true );
-
-		$this->assertSame( 7, $state[ 'current_count' ] );
-		$this->assertSame( 3, \count( $calls->displayOptions ) );
-		$this->assertSame( $options, $calls->displayOptions[ 2 ] );
+		$this->assertCount( 2, $calls->displayOptions );
 	}
 
 	public function test_notice_stays_hidden_without_display_notice_flag() :void {

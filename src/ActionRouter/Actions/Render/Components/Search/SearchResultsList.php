@@ -79,7 +79,7 @@ class SearchResultsList {
 			'href'        => $result[ 'href' ],
 			'is_external' => false,
 			'classes'     => [],
-			'attributes'  => $opensInPlace
+			'attributes'  => $opensInPlace && $result[ 'selection_json' ] !== ''
 				? [
 					'data-configure-search-result' => '1',
 					'data-drill-zone-selection'    => $result[ 'selection_json' ],

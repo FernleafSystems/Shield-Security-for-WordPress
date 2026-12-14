@@ -384,6 +384,9 @@ class ScansResultsViewBuilder {
 		return $items;
 	}
 
+	/**
+	 * @deprecated 22.5.3 The pane uses the vulnerable section status. Kept for subclasses.
+	 */
 	protected function buildVulnerabilitiesRailStatus( array $vulnerabilities ) :string {
 		$statuses = [];
 		foreach ( $this->normalizedVulnerabilitySections( $vulnerabilities ) as $section ) {
@@ -483,7 +486,7 @@ class ScansResultsViewBuilder {
 
 				case 'vulnerabilities':
 					$vulnerabilities = empty( $vulnerabilities ) ? $this->buildVulnerabilities() : $vulnerabilities;
-					$sectionPayload = $this->vulnerabilityPanePayload( $vulnerabilities, 'vulnerable' );
+					$sectionPayload = $this->vulnerabilityPanePayload( $vulnerabilities );
 					$items = $this->buildVulnerabilitiesRailItems( $sectionPayload );
 					$count = $sectionPayload[ 'count' ];
 					$status = $sectionPayload[ 'status' ];
@@ -618,23 +621,15 @@ class ScansResultsViewBuilder {
 	 * @param array{count?:int,status?:string,sections?:array<string,mixed>} $vulnerabilities
 	 * @return array{count:int,status:string,sections:array<string,mixed>}
 	 */
-	private function vulnerabilityPanePayload( array $vulnerabilities, ?string $sectionKey ) :array {
-		if ( $sectionKey === null ) {
-			return [
-				'count'    => (int)( $vulnerabilities[ 'count' ] ?? 0 ),
-				'status'   => (string)( $vulnerabilities[ 'status' ] ?? $this->buildVulnerabilitiesRailStatus( $vulnerabilities ) ),
-				'sections' => $this->normalizedVulnerabilitySections( $vulnerabilities ),
-			];
-		}
-
+	private function vulnerabilityPanePayload( array $vulnerabilities ) :array {
 		$sections = $this->normalizedVulnerabilitySections( $vulnerabilities );
-		$section = $sections[ $sectionKey ] ?? $this->emptyVulnerabilitySection( $sectionKey );
+		$section = $sections[ 'vulnerable' ] ?? $this->emptyVulnerabilitySection();
 
 		return [
 			'count'    => $section[ 'count' ],
 			'status'   => $section[ 'status' ],
 			'sections' => [
-				$sectionKey => $section,
+				'vulnerable' => $section,
 			],
 		];
 	}
@@ -671,11 +666,9 @@ class ScansResultsViewBuilder {
 	 *   items:list<array<string,mixed>>
 	 * }
 	 */
-	private function emptyVulnerabilitySection( string $sectionKey ) :array {
+	private function emptyVulnerabilitySection() :array {
 		return [
-			'label'  => $sectionKey === 'abandoned'
-				? __( 'Abandoned Assets', 'wp-simple-firewall' )
-				: __( 'Known Vulnerabilities', 'wp-simple-firewall' ),
+			'label'  => __( 'Known Vulnerabilities', 'wp-simple-firewall' ),
 			'count'  => 0,
 			'status' => 'good',
 			'items'  => [],

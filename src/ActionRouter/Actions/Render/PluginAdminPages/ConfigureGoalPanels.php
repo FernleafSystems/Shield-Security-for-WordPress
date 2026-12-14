@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
+
 /**
  * Configure is organised by what people want to protect: a few goals, each made of topics, and each
  * topic laid out as its own panel of settings. Every visible option belongs to exactly one panel, or to
@@ -619,28 +621,13 @@ class ConfigureGoalPanels {
 						'icon'   => 'envelope',
 						'blocks' => [
 							[ 'items' => [ [ 'key' => 'block_send_email_address', 'control' => 'field' ] ] ],
-							[
-								'items' => [
-									[ 'key' => 'frequency_alert', 'control' => 'segmented' ],
-									[ 'key' => 'frequency_info', 'control' => 'segmented' ],
-								],
-							],
-						],
-					],
-					'instant_alerts' => [
-						'icon'   => 'bell',
-						'blocks' => [
+							[ 'items' => [ [ 'key' => 'frequency_info', 'control' => 'segmented' ] ] ],
 							[
 								'heading' => 'alert_me_when',
-								'items'   => [
-									[ 'key' => 'instant_alert_shield_deactivated', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_hidden_plugins', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_admin_login', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_admins', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_firewall_block', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_vulnerabilities', 'control' => 'switch' ],
-									[ 'key' => 'instant_alert_filelocker', 'control' => 'switch' ],
-								],
+								'items'   => \array_map(
+									static fn( string $key ) :array => [ 'key' => $key, 'control' => 'switch' ],
+									AlertPreferences::keys()
+								),
 							],
 						],
 					],
@@ -737,15 +724,14 @@ class ConfigureGoalPanels {
 				'csp'             => [ 'label' => __( 'Content Security Policy', 'wp-simple-firewall' ), 'summary' => __( 'Which sources your pages may load.', 'wp-simple-firewall' ) ],
 				'security_admin'  => [ 'label' => __( 'Security Admin', 'wp-simple-firewall' ), 'summary' => __( 'The PIN that protects Shield and key settings.', 'wp-simple-firewall' ) ],
 				'admin_actions'   => [ 'label' => __( 'What the PIN protects', 'wp-simple-firewall' ), 'summary' => __( 'WordPress settings and actions that need the Security Admin PIN.', 'wp-simple-firewall' ) ],
-				'reports'         => [ 'label' => __( 'Reports', 'wp-simple-firewall' ), 'summary' => __( 'Where reports go, and how often.', 'wp-simple-firewall' ) ],
-				'instant_alerts'  => [ 'label' => __( 'Instant alerts', 'wp-simple-firewall' ), 'summary' => __( 'Alerts sent as soon as something happens.', 'wp-simple-firewall' ) ],
+				'reports'         => [ 'label' => __( 'Email notifications', 'wp-simple-firewall' ), 'summary' => __( 'Set the email address, security summary schedule and alert profile.', 'wp-simple-firewall' ) ],
 				'general'         => [ 'label' => __( 'General', 'wp-simple-firewall' ), 'summary' => __( 'How Shield runs on this site.', 'wp-simple-firewall' ) ],
 				'integrations'    => [ 'label' => __( 'Integrations', 'wp-simple-firewall' ), 'summary' => __( 'MainWP and automatic integrations.', 'wp-simple-firewall' ) ],
 				'advanced'        => [ 'label' => __( 'Advanced options', 'wp-simple-firewall' ), 'summary' => __( 'Settings few sites need to change.', 'wp-simple-firewall' ) ],
 			],
 			'headings' => [
 				'verify_methods'    => __( 'Ways people can verify', 'wp-simple-firewall' ),
-				'alert_me_when'     => __( 'Alert me straight away when', 'wp-simple-firewall' ),
+				'alert_me_when'     => __( 'Security alerts', 'wp-simple-firewall' ),
 				'visitor_ip'        => __( 'Visitor IP addresses', 'wp-simple-firewall' ),
 				'on_your_site'      => __( 'On your site', 'wp-simple-firewall' ),
 				'in_your_dashboard' => __( 'In your dashboard', 'wp-simple-firewall' ),

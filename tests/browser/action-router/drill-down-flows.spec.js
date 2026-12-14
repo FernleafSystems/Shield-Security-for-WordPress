@@ -404,10 +404,7 @@ test( 'configure goals are tabs, and the Search tab returns to the search', asyn
 	await expect( page.locator( '[data-configure-tab="control"]' ) ).toHaveAttribute( 'aria-current', 'page' );
 	await expect( page.locator( '[data-configure-search-input="1"]' ) ).toBeHidden();
 
-	// Another goal opens in place.
-	await page.locator( '[data-configure-tab="alerts"]' ).click();
-	await expect( page.locator( '[data-configure-diagnosis="1"][data-configure-zone="alerts"]' ) ).toBeVisible();
-	await expect( page.locator( '[data-configure-tab="alerts"]' ) ).toHaveAttribute( 'aria-current', 'page' );
+	await expect( page.locator( '[data-configure-tab="alerts"]' ) ).toHaveCount( 0 );
 
 	// A filter carries to the next goal, and fades the goals with nothing for it.
 	await page.locator( '[data-configure-diagnosis="1"] [data-configure-zone-filter="1"]' ).fill( 'email' );

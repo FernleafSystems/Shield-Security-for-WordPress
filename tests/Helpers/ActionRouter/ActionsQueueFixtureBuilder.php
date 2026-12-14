@@ -243,24 +243,23 @@ class ActionsQueueFixtureBuilder {
 			case 'configuration':
 				return $this->seedConfiguration();
 			case 'scan_enablement':
-				$definition = $this->seedProUpsell( $state );
+				$definition = $this->seedProUpsell();
 				RuntimeTestState::applyPremiumCapabilities( [ 'scan_file_areas', 'scan_malware_local', 'scan_pluginsthemes_local', 'scan_vulnerabilities', 'scan_file_locker' ] );
 				RuntimeTestState::controller()->cache_dir_handler->buildSubDir( 'browser-fixture' );
 				$definition[ 'scenario' ] = 'scan_enablement';
 				$definition[ 'context' ] = [];
 				return $definition;
 			case 'pro_upsell':
-				return $this->seedProUpsell( $state );
+				return $this->seedProUpsell();
 			default:
 				throw new \RuntimeException( 'Unknown Actions Queue fixture scenario: '.$scenario );
 		}
 	}
 
 	/**
-	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
-	private function seedProUpsell( array &$state ) :array {
+	private function seedProUpsell() :array {
 		RuntimeTestState::disablePremiumCapabilities();
 		RuntimeTestState::controller()->opts
 			->optSet( 'enable_core_file_integrity_scan', 'N' )
