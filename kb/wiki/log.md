@@ -98,3 +98,9 @@ Key notes: The API caps what anonymous reports can store per UTC day, per sender
 Pages created: `wiki/analyses/firewall-rule-evaluation-2026-12.md`
 Pages updated: `wiki/plans/firewall-rules-from-api.md`, `wiki/plans/firewall-rules-hit-data.md`, `wiki/plans/firewall-rules-page.md`, `wiki/plans/firewall-rules-fix-from-log.md`, `wiki/plans/firewall-rules-reports-plugin.md`, `wiki/plans/firewall-rules-reports-api.md`, `wiki/plans/firewall-rules-ops-dashboard.md`, `wiki/index.md`, `wiki/log.md`
 Key notes: The main plan has a Status section: what's built in which repo, the release blockers (no production key or bundled set, the readme's external services, unconfirmed Cloudflare setup) and the tests not yet written. The evaluation's findings, which were only in a git-ignored file, are filed as an analysis. Claims that no longer matched the code were corrected, the API Server section now points to the API's own docs, and each plan lists which of its tests exist.
+
+## [2026-12-14] update | Firewall evaluation archive
+
+Pages created: none
+Pages updated: `wiki/analyses/firewall-rule-evaluation-2026-12.md`, `wiki/plans/firewall-rules-from-api.md`, `wiki/index.md`
+Key notes: The evaluation data and plugin recordings moved to `D:/Work/Dev/Archives/WP_Plugin-Shield/2026-12-14/firewall-tmp/` before the worktree was removed. All 4,293 file hashes matched after the move.

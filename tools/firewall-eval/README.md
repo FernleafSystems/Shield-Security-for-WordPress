@@ -108,7 +108,8 @@ Each script's header gives its usage. They read the results in `tmp/firewall-eva
 
 The findings are in the wiki's `analyses/firewall-rule-evaluation-2026-12.md`. Everything under `tmp/` (the corpus,
 results, `report.md` and the WordPress plugin lab in `tmp/plugin-lab/` that recorded the WordPress traffic) is
-ignored by git and exists only where it was last run: `D:/Work/Dev/Temp/shield-firewall-rules`.
+ignored by git. The December 2026 run is archived under `D:/Work/Dev/Archives/WP_Plugin-Shield/2026-12-14/firewall-tmp/`.
+To reuse the data, copy the required subdirectories into the checkout's `tmp/` directory.
 
 The new firewall rules aren't run here: `run-shield.php` runs only the old `firewall_patterns`. The AptoWeb API's
 publish checks run the shipped rule set against this corpus (`firewall-rules:publish`, see its

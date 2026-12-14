@@ -2,7 +2,7 @@
 title: Firewall Rules From the API
 type: topic
 created: 2026-12-04
-updated: 2026-12-09
+updated: 2026-12-14
 sources: []
 tags: [firewall, waf, crs, aptoweb, reports, performance, plans]
 category: plans
@@ -49,8 +49,8 @@ Before release:
   once `firewall_patterns` leaves `37_defs.json`.
 - **The plugin-lab traffic isn't in the publish checks.** The API's WordPress check covers the corpus's WordPress
   requests and fixtures. The recordings of 56 plugins and two page builders behind Shipped exclusions, with their
-  crawl, replay and fuzz scripts, are only in the git-ignored `tmp/plugin-lab/` of the worktree
-  `D:/Work/Dev/Temp/shield-firewall-rules`. Replay them against a changed rule set by hand, or add them to the
+  crawl, replay and fuzz scripts, are archived outside Git in
+  `D:/Work/Dev/Archives/WP_Plugin-Shield/2026-12-14/firewall-tmp/plugin-lab/`. Replay them by hand or add them to the
   corpus.
 
 ## Why

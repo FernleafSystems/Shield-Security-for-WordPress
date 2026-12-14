@@ -2,7 +2,7 @@
 title: Firewall Rule Evaluation, December 2026
 type: analysis
 created: 2026-12-09
-updated: 2026-12-09
+updated: 2026-12-14
 sources: []
 tags: [firewall, waf, crs, evaluation, performance]
 category: analyses
@@ -14,8 +14,8 @@ Shield's old firewall patterns, OWASP CRS and the kanopi/crs-engine PHP engine, 
 on 3 and 4 December 2026. These results led to [[firewall-rules-from-api]].
 
 The harness is `tools/firewall-eval/`, and its README says how to download the sources and rerun everything. The
-corpus, the per-engine results and the full `report.md` go to `tmp/` (ignored by git), so they exist only where
-the harness was last run: `D:/Work/Dev/Temp/shield-firewall-rules/tmp/firewall-eval/`.
+harness writes the corpus, per-engine results and full `report.md` to `tmp/firewall-eval/` (ignored by git).
+The December run is archived at `D:/Work/Dev/Archives/WP_Plugin-Shield/2026-12-14/firewall-tmp/firewall-eval/`.
 
 ## Attacks blocked
 
