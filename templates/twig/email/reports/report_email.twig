@@ -22,6 +22,6 @@
 {% endblock %}
 
 {% block email_header %}
-	<div style="color: {{ body.vars.ink|default(body.vars.accent) }}; font-size: 11px; font-weight: bold; letter-spacing: 1.4px; text-transform: uppercase;">{{ body.strings.category }}</div>
+	<div style="color: {{ body.vars.ink }}; font-size: 11px; font-weight: bold; letter-spacing: 1.4px; text-transform: uppercase;">{{ body.strings.category }}</div>
 	<h1 style="margin: 8px 0 0; font-size: 26px; line-height: 1.2; color: #1a2c32; word-break: break-word; overflow-wrap: anywhere;">{{ body.strings.title }}</h1>
 {% endblock %}

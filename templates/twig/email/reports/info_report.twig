@@ -7,7 +7,7 @@
 		<p style="margin: 0 0 9px; font-size: 15px; color: #42555b; overflow-wrap: anywhere;"><strong style="color: #172e33;">{{ item.label }}</strong> &ndash; {{ item.detail }}</p>
 	{% endfor %}
 	{% if summary.review_url %}
-		{% include '/email/reports/button.twig' with { accent: summary.accent, href: summary.review_url, label: labels.review } only %}
+		{% include '/email/reports/button.twig' with { accent: summary.accent, text_colour: summary.button_text, href: summary.review_url, label: labels.review } only %}
 	{% endif %}
 
 	<div style="border-top: 1px solid #dfe7e3; margin-top: 20px; padding-top: 16px;">
@@ -51,7 +51,7 @@
 	{% if summary.review_url %}
 		<p><a style="font-weight: bold; color: {{ summary.accent }};" href="{{ summary.report_url }}">{{ labels.full }} &rarr;</a></p>
 	{% else %}
-		{% include '/email/reports/button.twig' with { accent: summary.accent, href: summary.report_url, label: labels.full } only %}
+		{% include '/email/reports/button.twig' with { accent: summary.accent, text_colour: summary.button_text, href: summary.report_url, label: labels.full } only %}
 	{% endif %}
 {% endblock %}
 

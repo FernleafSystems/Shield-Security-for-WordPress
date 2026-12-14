@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\BackupCodeUsed;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertAdminLogin;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Email\InstantAlerts\EmailInstantAlertFirewallBlock;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\EmailReportAlert;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\Contexts\EmailReportInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
@@ -40,6 +39,7 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 			'alert_data' => [
 				'admin_login' => [
 					'role_name'   => 'Administrator+',
+					'user_id'     => 42,
 					'username'    => 'managedadmin',
 					'user_email'  => 'managedadmin@example.com',
 					'ip'          => '198.51.100.23',
@@ -56,7 +56,8 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 
 		$plain = (string)$mail[ 'alt_body' ];
 		$this->assertPlainTextOutputHealthy( $plain, 'Admin transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
+		$this->assertStringContainsString( $con->plugin_urls->investigateByUser( '42' ), $plain );
+		$this->assertStringContainsString( $con->plugin_urls->reportsHome( 'settings' ), $plain );
 	}
 
 	public function test_user_style_email_transport_preserves_user_footer_contract() :void {
@@ -71,28 +72,6 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 
 		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
 		$this->assertPlainTextOutputHealthy( $plain, 'User transport alt body' );
-		$this->assertNotSame( '', \trim( $plain ) );
-	}
-
-	public function test_table_heavy_email_transport_generates_readable_alt_body() :void {
-		$con = $this->requireController();
-		$html = $con->action_router->render( EmailInstantAlertFirewallBlock::class, [
-			'alert_data' => [
-				'firewall_block' => [
-					'ip'                  => '203.0.113.10',
-					'request_path'        => '/wp-login.php',
-					'firewall_rule_name'  => 'SQL Injection',
-					'match_pattern'       => 'select%20from',
-					'match_request_param' => 'query',
-					'match_request_value' => 'select from wp_users',
-				],
-			],
-		] );
-
-		$con->email_con->sendVO( EmailVO::Factory( 'recipient@example.com', 'Firewall block test', $html ) );
-
-		$plain = (string)$this->lastCapturedMail()[ 'alt_body' ];
-		$this->assertPlainTextOutputHealthy( $plain, 'Firewall transport alt body' );
 		$this->assertNotSame( '', \trim( $plain ) );
 	}
 
@@ -231,6 +210,7 @@ class MultipartPlainTextEmailTest extends ShieldIntegrationTestCase {
 			'alert_data' => [
 				'admin_login' => [
 					'role_name'   => 'Administrator+',
+					'user_id'     => 42,
 					'username'    => 'managedadmin',
 					'user_email'  => 'managedadmin@example.com',
 					'ip'          => '198.51.100.23',

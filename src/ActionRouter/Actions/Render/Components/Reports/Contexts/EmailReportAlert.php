@@ -53,7 +53,7 @@ class EmailReportAlert extends EmailReportBase {
 
 	/**
 	 * @return array{
-	 *   vars:array{site:string,groups:list<array{heading:string,examples:list<string>}>,review_url:string,...},
+	 *   vars:array{site:string,groups:list<array{heading:string,examples:list<string>}>,review_url:string,accent:string,ink:string,background:string,button:string,button_text:string},
 	 *   strings:array{category:string,title:string,intro:string,review:string,outstanding:string}
 	 * }
 	 */

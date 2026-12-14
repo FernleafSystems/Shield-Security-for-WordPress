@@ -18,6 +18,13 @@ abstract class EmailSecurityAlert extends EmailInstantAlertBase {
 	 */
 	abstract protected function buildAlert( array $data ) :array;
 
+	/**
+	 * @return array{
+	 *   subject:string,
+	 *   strings:array{category:string,title:string,intro:string,review:string,note:string},
+	 *   vars:array{site:string,lines:list<InstantAlertLine>,review_url:string,accent:string,ink:string,background:string,button:string,button_text:string}
+	 * }
+	 */
 	protected function getBodyData() :array {
 		$alert = $this->buildAlert( $this->action_data[ 'alert_data' ] );
 		return [
@@ -30,7 +37,7 @@ abstract class EmailSecurityAlert extends EmailInstantAlertBase {
 				'note'     => $alert[ 'note' ] ?? '',
 			],
 			'vars'    => [
-				'site'       => (string)\preg_replace( '#^https?://#i', '', \rtrim( Services::WpGeneral()->getHomeUrl(), '/' ) ),
+				'site'       => AlertStyle::siteName( Services::WpGeneral()->getHomeUrl() ),
 				'lines'      => $alert[ 'lines' ],
 				'review_url' => $alert[ 'review_url' ],
 			] + AlertStyle::forOption( static::OPTION ),

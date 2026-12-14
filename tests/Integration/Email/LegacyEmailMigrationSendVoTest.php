@@ -208,9 +208,9 @@ class LegacyEmailMigrationSendVoTest extends ShieldIntegrationTestCase {
 		$this->assertStringContainsString( $user->user_login, $mail[ 'subject' ] );
 		$body = \html_entity_decode( $mail[ 'message' ] );
 		$this->assertStringContainsString( $con->plugin_urls->investigateByUser( (string)$user->ID ), $body );
-		$this->assertStringContainsString( 'managedadmin-notify@example.com', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( '147.182.139.163 (iControlWP)', (string)( $mail[ 'message' ] ?? '' ) );
-		$this->assertStringContainsString( 'admin-notify@example.com', (string)( $mail[ 'to' ] ?? '' ) );
+		$this->assertStringContainsString( 'managedadmin-notify@example.com', $body );
+		$this->assertStringContainsString( '147.182.139.163 (iControlWP)', $body );
+		$this->assertContains( 'admin-notify@example.com', $this->mailRecipients( $mail ) );
 		$this->assertStringContainsString( $con->plugin_urls->reportsHome( 'settings' ), $body );
 	}
 

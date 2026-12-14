@@ -14,6 +14,10 @@ class AlertStyle {
 		'blocked'       => [ 'accent' => '#008000', 'ink' => '#006400', 'background' => '#e6f5e6', 'button' => '#008000', 'button_text' => '#ffffff' ],
 	];
 
+	public static function siteName( string $homeUrl ) :string {
+		return (string)\preg_replace( '#^https?://#i', '', \rtrim( $homeUrl, '/' ) );
+	}
+
 	public static function timestamp( ?int $time = null ) :string {
 		$wp = Services::WpGeneral();
 		return (string)wp_date( $wp->getDateFormat().' '.$wp->getTimeFormat().' T', $time );
