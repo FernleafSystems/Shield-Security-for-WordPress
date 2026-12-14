@@ -60,29 +60,19 @@ class BotTrackFakeWebCrawler extends BuildRuleIpsBase {
 	private function buildCrawlerUserAgentConditionsForSpec( array $crawler ): array {
 		$identityPatterns = $crawler[ 'identity_user_agent_patterns' ] ?? [];
 
-		if ( empty( $identityPatterns ) ) {
-			$conditions = \array_map(
-				fn( string $agent ) => $this->buildUserAgentCondition( Enum\EnumMatchTypes::MATCH_TYPE_CONTAINS_I, $agent ),
-				\array_values( \array_filter( $crawler[ 'agents' ] ?? [], '\is_string' ) )
-			);
-		}
-		else {
-			$conditions = \array_map(
-				fn( string $pattern ) => $this->buildUserAgentCondition( Enum\EnumMatchTypes::MATCH_TYPE_REGEX, $pattern ),
-				$identityPatterns
-			);
-		}
-		return $conditions;
-	}
+		$condition = empty( $crawler[ 'host_pattern' ] )
+			? Conditions\MatchRequestUseragent::class
+			: Conditions\MatchDnsCrawlerUseragent::class;
+		$matchType = empty( $identityPatterns ) ? Enum\EnumMatchTypes::MATCH_TYPE_CONTAINS_I : Enum\EnumMatchTypes::MATCH_TYPE_REGEX;
+		$agents = $identityPatterns ?: \array_values( \array_filter( $crawler[ 'agents' ] ?? [], '\is_string' ) );
 
-	private function buildUserAgentCondition( string $matchType, string $matchUserAgent ): array {
-		return [
-			'conditions' => Conditions\MatchRequestUseragent::class,
+		return \array_map( static fn( string $agent ) => [
+			'conditions' => $condition,
 			'params'     => [
 				'match_type'      => $matchType,
-				'match_useragent' => $matchUserAgent,
+				'match_useragent' => $agent,
 			],
-		];
+		], $agents );
 	}
 
 	protected function getResponses(): array {
