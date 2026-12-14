@@ -77,6 +77,12 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			'enable_tracking',
 			'enable_logger',
 			'frequency_alert',
+			'scan_alert_core',
+			'scan_alert_malware',
+			'scan_alert_vulnerabilities',
+			'scan_alert_abandoned',
+			'scan_alert_plugins',
+			'scan_alert_themes',
 			'frequency_info',
 			'file_locker',
 			'fw_rule_overrides',
@@ -469,15 +475,33 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 1, $this->getCapturedEventsByKey( 'options_imported' ) );
 	}
 
-	public function test_file_import_migrates_hourly_report_frequencies_to_daily() :void {
+	public function test_importing_old_alert_settings_honours_local_exclusions_and_exports_new_choices() :void {
+		$opts = self::con()->opts;
+		$opts->optSet( 'scan_alert_core', 'email' )
+			 ->optSet( 'scan_alert_malware', 'email' )
+			 ->optSet( 'scan_alert_abandoned', 'email' )
+			 ->optSet( 'xfer_excluded', [ 'scan_alert_core' ] )->store();
+		$data = ( new Export() )->getExportData();
+		$data[ 'options' ] = [ 'frequency_alert' => 'disabled', 'instant_alert_vulnerabilities' => 'email' ];
+		$file = $this->writeTempFile( "# legacy alerts\n".\wp_json_encode( $data ) );
+		( new Import() )->fromFile( $file, true );
+		$this->assertSame( 'email', $opts->optGet( 'scan_alert_core' ) );
+		$export = ( new Export() )->getExportData()[ 'options' ];
+		$this->assertSame( 'email', $export[ 'scan_alert_vulnerabilities' ] );
+		$this->assertSame( 'disabled', $export[ 'scan_alert_malware' ] );
+		$this->assertSame( 'disabled', $export[ 'scan_alert_abandoned' ] );
+		$this->assertArrayNotHasKey( 'scan_alert_core', $export );
+		$this->assertArrayNotHasKey( 'frequency_alert', $export );
+		$this->assertArrayNotHasKey( 'instant_alert_vulnerabilities', $export );
+	}
+
+	public function test_file_import_migrates_an_hourly_summary_frequency_to_daily() :void {
 		$con = $this->requireController();
 		$con->opts
-			->optSet( 'frequency_alert', 'weekly' )
 			->optSet( 'frequency_info', 'monthly' )
 			->optSet( 'xfer_excluded', [] )
 			->store();
 		$export = ( new Export() )->getExportData();
-		$export[ 'options' ][ 'frequency_alert' ] = 'hourly';
 		$export[ 'options' ][ 'frequency_info' ] = 'hourly';
 		$file = $this->writeTempFile( \implode( "\n", [
 			'# hourly report migration fixture',
@@ -488,7 +512,6 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		( new Import() )->fromFile( $file, true );
 
 		$this->assertFileDoesNotExist( $file );
-		$this->assertSame( 'daily', $con->opts->optGet( 'frequency_alert' ) );
 		$this->assertSame( 'daily', $con->opts->optGet( 'frequency_info' ) );
 		$this->assertCount( 1, $this->getCapturedEventsByKey( 'options_imported' ) );
 	}

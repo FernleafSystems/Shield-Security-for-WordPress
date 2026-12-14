@@ -160,7 +160,6 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 		$loader->limit = $limit;
 		$loader->offset = $offset;
 		$loader->order_dir = $this->getOrderDirection();
-		$loader->order_by = $this->getOrderBy();
 		return $loader->run();
 	}
 

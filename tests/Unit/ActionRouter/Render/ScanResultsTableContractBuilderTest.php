@@ -238,7 +238,6 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 					],
 					'active_count'   => 1,
 					'ignored_count'  => 2,
-					'current_count'  => 1,
 					'display_notice' => [
 						'is_visible'    => $displayNotice,
 						'mode'          => ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED,

@@ -10,8 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 
 /**
  * Reports is one page with tabs, like Investigate: charts and trends, the security reports, and the reporting
- * and alerts settings. The settings are Configure's "Reports and alerts" goal, so they look and save exactly
- * as they do there.
+ * and alerts settings. The settings reuse the standard option panel and save action.
  *
  * @phpstan-type ReportsTab array{key:string,label:string,icon_class:string,href:string,is_current:bool}
  * @phpstan-type ReportsTabPanel array{key:string,body:string}
@@ -40,8 +39,14 @@ class PageReportsLanding extends PageModeLandingBase {
 		];
 	}
 
+	protected function getRequestedConfigureZoneKey() :string {
+		return self::SETTINGS_GOAL;
+	}
+
 	protected function getLandingVars() :array {
 		return \array_merge( parent::getLandingVars(), [
+			'configure_focus_request_json' => $this->getTextInputFromActionData( 'config_item' ) === ''
+				? '' : $this->buildRequestedConfigureFocusRequestJson(),
 			'reports_current_tab' => $this->getCurrentTab(),
 			'reports_tabs'        => $this->buildTabs(),
 			'reports_panels'      => $this->buildTabPanels(),

@@ -68,6 +68,11 @@ class ConfigureSearchResultsBuilder {
 		}, $destinations );
 	}
 
+	// Reports opens its own page. Only Configure results select a panel in place.
+	private function selectionJson( array $diagnosis ) :string {
+		return $diagnosis[ 'zone_key' ] === PageReportsLanding::SETTINGS_GOAL ? '' : $diagnosis[ 'zone_selection_json' ];
+	}
+
 	/**
 	 * @return ConfigureLandingViewData
 	 */
@@ -98,7 +103,7 @@ class ConfigureSearchResultsBuilder {
 					'path'               => '',
 					'value'              => '',
 					'is_pro_only'        => false,
-					'selection_json'     => $diagnosis[ 'zone_selection_json' ],
+					'selection_json'     => $this->selectionJson( $diagnosis ),
 					'focus_request_json' => '',
 					'href'               => self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
 				]
@@ -160,7 +165,7 @@ class ConfigureSearchResultsBuilder {
 						'path'               => $diagnosis[ 'zone_label' ],
 						'value'              => '',
 						'is_pro_only'        => false,
-						'selection_json'     => $diagnosis[ 'zone_selection_json' ],
+						'selection_json'     => $this->selectionJson( $diagnosis ),
 						'focus_request_json' => OperatorChromeContract::encodeJson( $focusQueryArgs ),
 						'href'               => URL::Build(
 							self::con()->plugin_urls->configureHome( $diagnosis[ 'zone_key' ] ),
@@ -435,7 +440,7 @@ class ConfigureSearchResultsBuilder {
 				'zone_label' => $diagnosis[ 'zone_label' ],
 				'row_key'    => $rowKey,
 				'row_title'  => $row[ 'title' ],
-				'selection_json' => $diagnosis[ 'zone_selection_json' ],
+				'selection_json' => $this->selectionJson( $diagnosis ),
 				'priority'   => $priority,
 			];
 		}

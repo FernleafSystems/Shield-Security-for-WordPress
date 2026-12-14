@@ -25,7 +25,7 @@ class Collate {
 	public function run() :array {
 		$pluginsActive = $this->getPlugins( true );
 		$pluginsInactive = $this->getPlugins( false );
-		$themes = $this->getThemes( true );
+		$themes = $this->getThemes();
 		return [
 			/* translators: %s: plugin name */
 			sprintf( __( '%s Info', 'wp-simple-firewall' ), self::con()->labels->Name )    => [
@@ -153,7 +153,7 @@ class Collate {
 		return $data;
 	}
 
-	private function getThemes( bool $filterByActive ) :array {
+	private function getThemes() :array {
 		$WPT = Services::WpThemes();
 
 		$data = [];
@@ -163,7 +163,7 @@ class Collate {
 			$tActive = $T->active ||
 					   ( $WPT->isActiveThemeAChild() && ( $T->is_child || $T->is_parent ) );
 
-			if ( $filterByActive == $tActive ) {
+			if ( $tActive ) {
 				$line = sprintf(
 					'%s / %s / %s',
 					$T->Version,
@@ -317,13 +317,7 @@ class Collate {
 
 	private function getWordPressSummary() :array {
 		$WP = Services::WpGeneral();
-		$data = [
-			__( 'URL - Home', 'wp-simple-firewall' ) => $WP->getHomeUrl(),
-			__( 'URL - Site', 'wp-simple-firewall' ) => $WP->getWpUrl(),
-			__( 'WP', 'wp-simple-firewall' )         => $WP->getVersion(),
-		];
-
-		return \array_merge( $data, [
+		return [
 			__( 'URL - Home', 'wp-simple-firewall' )  => $WP->getHomeUrl(),
 			__( 'URL - Site', 'wp-simple-firewall' )  => $WP->getWpUrl(),
 			__( 'WP', 'wp-simple-firewall' )          => $WP->getVersion(),
@@ -341,7 +335,7 @@ class Collate {
 				/* translators: %s: database table prefix */
 				sprintf( __( 'Prefix: <code>%s</code>', 'wp-simple-firewall' ), Services::WpDb()->getPrefix() ),
 			],
-		] );
+		];
 	}
 
 	private function yesNo( bool $value ) :string {

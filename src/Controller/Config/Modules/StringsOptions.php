@@ -1138,13 +1138,40 @@ class StringsOptions {
 				];
 				break;
 
+			case 'scan_alert_malware':
+				$name = __( 'Potential malware', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds potential malware.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
+			case 'scan_alert_vulnerabilities':
+				$name = __( 'Vulnerable plugins or themes', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds a vulnerable plugin or theme.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
+			case 'scan_alert_core':
+				$name = __( 'Modified WordPress core files', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds changes to WordPress core files.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
+			case 'scan_alert_plugins':
+				$name = __( 'Modified plugin files', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds changed plugin files.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
+			case 'scan_alert_themes':
+				$name = __( 'Modified theme files', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds changed theme files.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
+			case 'scan_alert_abandoned':
+				$name = __( 'Abandoned plugins', 'wp-simple-firewall' );
+				$summary = __( 'Email me when a scan finds an abandoned plugin.', 'wp-simple-firewall' );
+				$desc = [];
+				break;
 			case 'frequency_info':
-				$name = __( 'Info Reports Frequency', 'wp-simple-firewall' );
-				$summary = __( 'How Often Informational Reports Will Be Sent To You', 'wp-simple-firewall' );
-				$desc = [
-					__( 'Choose when you should be sent informational status reports about your site security.', 'wp-simple-firewall' ),
-					__( 'Information reports lead with current alert status and then include broader reporting detail such as statistics and changes.', 'wp-simple-firewall' )
-				];
+				$name = __( 'Security summary', 'wp-simple-firewall' );
+				$summary = __( 'A round-up of site activity and outstanding issues.', 'wp-simple-firewall' );
+				$desc = [ __( 'Choose how often to receive a security summary. This does not change your alerts.', 'wp-simple-firewall' ) ];
 				break;
 
 			case 'instant_alert_admins':
@@ -1182,7 +1209,7 @@ class StringsOptions {
 				];
 				break;
 			case 'instant_alert_hidden_plugins':
-				$name = __( 'Cloaked Plugins', 'wp-simple-firewall' );
+				$name = __( 'Hidden plugins', 'wp-simple-firewall' );
 				$summary = __( 'Be alerted when a plugin is cloaked from the WordPress admin list', 'wp-simple-firewall' );
 				$desc = [
 					__( 'This alert compares raw plugin files on disk against the plugins visible in the WordPress admin area.', 'wp-simple-firewall' ),
@@ -1197,10 +1224,10 @@ class StringsOptions {
 				];
 				break;
 			case 'instant_alert_filelocker':
-				$name = __( 'FileLocker Changes', 'wp-simple-firewall' );
+				$name = __( 'Changes to files protected by File Locker', 'wp-simple-firewall' );
 				$summary = __( 'Be alerted to any changes to FileLocker items', 'wp-simple-firewall' );
 				$desc = [
-					__( "FileLocker must be active to enable this option.", 'wp-simple-firewall' ),
+					__( "File Locker must be active to send these alerts.", 'wp-simple-firewall' ),
 				];
 				break;
 			case 'admin_access_key':

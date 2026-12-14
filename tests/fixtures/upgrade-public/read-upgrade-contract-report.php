@@ -17,7 +17,14 @@ $scheduled = static function ( string $hook ) :array {
 
 $key = 'icwp-wpsf-asset_coordinator_state';
 $state = \is_multisite() ? \get_site_option( $key, [] ) : \get_option( $key, [] );
+$opts = shield_security_get_plugin()->getController()->opts;
 $report[ 'after_upgrade_cleanup' ] = [
+	'alerts' => [
+		'malware' => $opts->optGet( 'scan_alert_malware' ),
+		'vulnerabilities' => $opts->optGet( 'scan_alert_vulnerabilities' ),
+		'hidden' => $opts->optGet( 'instant_alert_hidden_plugins' ),
+		'login' => $opts->optGet( 'instant_alert_admin_login' ),
+	],
 	'coordinator_state'   => \is_array( $state ) ? $state : [],
 	'legacy_crons'        => [
 		'afs'   => $scheduled( 'icwp-wpsf-afs_asset_change_cleanup' ),

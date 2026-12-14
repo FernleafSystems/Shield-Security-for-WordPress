@@ -126,11 +126,11 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'description'     => [ 'Detect bot-style access to the XML-RPC endpoint.' ],
 				'zone_comp_slugs' => [ 'bot_actions', 'module_ips' ],
 			],
-			'frequency_alert' => [
+			'frequency_info' => [
 				'section'         => 'section_reporting',
-				'name'            => 'Alert Reporting Frequency',
-				'summary'         => 'How often alert reports are sent',
-				'description'     => [ 'Configure how frequently alert reports are delivered.' ],
+				'name'            => 'Summary Frequency',
+				'summary'         => 'How often summaries are sent',
+				'description'     => [ 'Configure how frequently security summaries are delivered.' ],
 				'zone_comp_slugs' => [ 'reporting', 'instant_alerts' ],
 			],
 			'instant_alert_admins' => [
@@ -375,8 +375,8 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 			\json_decode( (string)( $optionResults[ 'Aggressive Rules' ][ 'focus_request_json' ] ?? '' ), true )
 		);
 		$this->assertResultHrefQueryMatches( $optionResults[ 'Firewall Blocks' ], [
-			'zone'        => 'reports_alerts',
-			'row_key'     => 'instant_alerts',
+			'workspace'   => 'settings',
+			'row_key'     => 'reports',
 			'config_item' => 'instant_alert_firewall_block',
 		] );
 		$this->assertArrayNotHasKey(
@@ -434,61 +434,21 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 		] );
 	}
 
-	public function test_reports_and_alert_option_queries_route_to_scoped_rows() :void {
-		$reportResult = $this->findOptionResultByConfigItem(
-			$this->search( 'alert reporting frequency' ),
-			'frequency_alert'
-		);
-		$alertResult = $this->findOptionResultByConfigItem(
-			$this->search( 'instant admins alert' ),
-			'instant_alert_admins'
-		);
-		$firewallAlertResult = $this->findOptionResultByConfigItem(
-			$this->search( 'firewall blocks alert' ),
-			'instant_alert_firewall_block'
-		);
-
-		$this->assertNotNull( $reportResult );
-		$this->assertSame(
-			[
-				'row_key'     => 'reporting',
-				'config_item' => 'frequency_alert',
-			],
-			\json_decode( (string)( $reportResult[ 'focus_request_json' ] ?? '' ), true )
-		);
-		$this->assertResultHrefQueryMatches( $reportResult, [
-			'zone'        => 'reports_alerts',
-			'row_key'     => 'reporting',
-			'config_item' => 'frequency_alert',
-		] );
-
-		$this->assertNotNull( $alertResult );
-		$this->assertSame(
-			[
-				'row_key'     => 'instant_alerts',
-				'config_item' => 'instant_alert_admins',
-			],
-			\json_decode( (string)( $alertResult[ 'focus_request_json' ] ?? '' ), true )
-		);
-		$this->assertResultHrefQueryMatches( $alertResult, [
-			'zone'        => 'reports_alerts',
-			'row_key'     => 'instant_alerts',
-			'config_item' => 'instant_alert_admins',
-		] );
-
-		$this->assertNotNull( $firewallAlertResult );
-		$this->assertSame(
-			[
-				'row_key'     => 'instant_alerts',
-				'config_item' => 'instant_alert_firewall_block',
-			],
-			\json_decode( (string)( $firewallAlertResult[ 'focus_request_json' ] ?? '' ), true )
-		);
-		$this->assertResultHrefQueryMatches( $firewallAlertResult, [
-			'zone'        => 'reports_alerts',
-			'row_key'     => 'instant_alerts',
-			'config_item' => 'instant_alert_firewall_block',
-		] );
+	public function test_summary_and_alert_queries_leave_configure_and_focus_the_shared_reports_panel() :void {
+		foreach ( [
+			'summary frequency' => 'frequency_info',
+			'instant admins alert' => 'instant_alert_admins',
+			'firewall blocks alert' => 'instant_alert_firewall_block',
+		] as $query => $key ) {
+			$result = $this->findOptionResultByConfigItem( $this->search( $query ), $key );
+			$this->assertNotNull( $result, $key );
+			$this->assertSame( '', $result[ 'selection_json' ] );
+			$this->assertResultHrefQueryMatches( $result, [
+				'workspace'   => 'settings',
+				'row_key'     => 'reports',
+				'config_item' => $key,
+			] );
+		}
 	}
 
 	public function test_two_factor_option_queries_route_to_split_rows() :void {
@@ -734,7 +694,7 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 				'security' => [
 					'summary' => 'Stable security summary.',
 				],
-				'reports_alerts' => [
+				'alerts' => [
 					'summary' => 'Stable reports and alerts summary.',
 				],
 				'login' => [
@@ -882,12 +842,12 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 					],
 					'healthy_rows'  => [],
 				],
-				'reports_alerts' => [
-					'zone_key'      => 'reports_alerts',
+				'alerts' => [
+					'zone_key'      => 'alerts',
 					'zone_label'    => 'Reports & Alerts',
 					'zone_icon_class' => 'bi bi-bell-fill',
 					'zone_selection_json' => \json_encode( [
-						'key'        => 'reports_alerts',
+						'key'        => 'alerts',
 						'label'      => 'Reports & Alerts',
 						'status'     => 'neutral',
 						'icon_class' => 'bi bi-bell-fill',
@@ -900,30 +860,16 @@ class ConfigureSearchResultsBuilderTest extends BaseUnitTest {
 					'problem_rows'  => [],
 					'review_rows'   => [
 						[
-							'key'           => 'reporting',
+							'key'           => 'reports',
 							'title'         => 'Reports',
 							'summary'       => 'Configure report delivery settings.',
 							'explanations'  => [ 'Control scheduled reporting frequency.' ],
 							'expand_action' => [
-								'id'              => 'configure-diagnosis-reports_alerts-reporting',
+								'id'              => 'configure-diagnosis-alerts-reports',
 								'is_expandable'   => true,
 								'data_attributes' => [
 									'zone_component_slug' => 'reporting',
-									'option_keys'         => 'frequency_alert',
-								],
-							],
-						],
-						[
-							'key'           => 'instant_alerts',
-							'title'         => 'Instant Alerts',
-							'summary'       => 'Configure immediate alert delivery.',
-							'explanations'  => [ 'Send high-signal alerts to admins right away.' ],
-							'expand_action' => [
-								'id'              => 'configure-diagnosis-reports_alerts-instant_alerts',
-								'is_expandable'   => true,
-								'data_attributes' => [
-									'zone_component_slug' => 'instant_alerts',
-									'option_keys'         => 'instant_alert_admins,instant_alert_admin_login,instant_alert_firewall_block',
+									'option_keys'         => 'frequency_info,instant_alert_admins,instant_alert_admin_login,instant_alert_firewall_block',
 								],
 							],
 						],

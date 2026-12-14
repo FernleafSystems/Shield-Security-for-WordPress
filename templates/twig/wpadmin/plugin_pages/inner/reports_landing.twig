@@ -12,7 +12,7 @@
 		{% for panel in vars.reports_panels %}
 			<div class="reports-landing__tabpanel"
 				 data-reports-tabpanel="{{ panel.key }}"
-				 {% if panel.key == 'settings' %}data-configure-embed="1"{% endif %}
+				 {% if panel.key == 'settings' %}data-configure-embed="1" data-configure-focus-request="{{ vars.configure_focus_request_json|e('html_attr') }}"{% endif %}
 				 {% if current_tab != panel.key %}hidden{% endif %}>
 				{{ panel.body|raw }}
 			</div>

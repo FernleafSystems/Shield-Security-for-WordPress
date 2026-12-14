@@ -20,7 +20,7 @@ const CONFIGURE = { nav: 'zones', nav_sub: 'overview' };
 const INVESTIGATE = { nav: 'activity', nav_sub: 'overview' };
 const REPORTS = { nav: 'reports', nav_sub: 'overview' };
 
-const CONFIGURE_GOALS = [ 'control', 'accounts', 'login', 'attacks', 'code', 'spam', 'harden', 'shield', 'integrations', 'alerts' ];
+const CONFIGURE_GOALS = [ 'control', 'accounts', 'login', 'attacks', 'code', 'spam', 'harden', 'shield', 'integrations' ];
 
 /**
  * Screens wait for the page's requests to finish rather than for a fixed time. The limit keeps

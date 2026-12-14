@@ -28,9 +28,13 @@
 				{% if block.heading is not empty %}
 					<div class="shield-panel-heading">{{ block.heading }}</div>
 				{% endif %}
-				{% for item in block.items %}
-					{{ panel.item( item, strings, hrefs ) }}
-				{% endfor %}
+				{% if block.alerts %}
+					{% include '/components/config/alert_picker.twig' with { 'alerts': block.alerts } %}
+				{% else %}
+					{% for item in block.items %}
+						{{ panel.item( item, strings, hrefs ) }}
+					{% endfor %}
+				{% endif %}
 			</div>
 		{% endfor %}
 
