@@ -20,7 +20,7 @@ class ImportExportNetworkInvite extends Base {
 			'type'        => 'warning',
 			'text'        => [
 				sprintf(
-					'%s %s: <code>%s</code>. <a href="%s">%s</a>',
+					'%s %s: <code>%s</code>. <a class="text-reset text-decoration-underline" href="%s">%s</a>',
 					esc_html__( 'You have been invited to join a network.', 'wp-simple-firewall' ),
 					esc_html__( 'Site URL', 'wp-simple-firewall' ),
 					esc_html( (string)$invite[ 'master_url' ] ),

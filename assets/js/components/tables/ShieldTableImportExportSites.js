@@ -186,7 +186,7 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 				}
 			}
 		}, {
-			text: 'Queue Sync',
+			text: Html.Escape( this._base_data.strings.queue_label ),
 			name: 'queue-sync',
 			className: 'action selected-action queue-sync btn-outline-primary mb-2',
 			action: () => this.bulkTableAction( 'queue_sync' )
@@ -197,7 +197,7 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 			className: 'action selected-action retry-invitation btn-outline-primary mb-2',
 			action: () => this.bulkTableAction( 'retry_invitation' )
 		}, {
-			text: 'Bulk Remove',
+			text: Html.Escape( this._base_data.strings.remove_label ),
 			name: 'bulk-remove',
 			className: 'action selected-action bulk-remove btn-outline-warning mb-2',
 			action: async ( e, dt, node ) => this.bulkRemoveManagedSites( this.resolveButtonLauncher( node ) )
@@ -207,6 +207,10 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 
 	bindEvents() {
 		super.bindEvents();
+		shieldEventsHandler_Main.add_Click( '[data-import-export-site-action]', ( targetEl ) => {
+			const button = targetEl.closest( '[data-import-export-site-action]' );
+			this.bulkTableAction( button.dataset.importExportSiteAction, [ button.dataset.rid ], { launcher: button } );
+		} );
 		shieldEventsHandler_Main.add_Click( '[data-import-export-site-delete]', async ( targetEl ) => {
 			await this.deleteManagedSite( targetEl );
 		} );
@@ -356,14 +360,10 @@ export class ShieldTableImportExportSites extends ShieldTableBase {
 		toggle.text( Html.Escape( this.isEverythingSelected() ? strings.deselect_all_label : strings.select_all_label ) );
 		toggle.enable( this.$table.rows().count() > 0 );
 
-		const hasSelection = this.$table.rows( { selected: true } ).count() > 0;
-		[ 'queue-sync:name', 'retry-invitation:name', 'bulk-remove:name' ].forEach( ( selector ) => {
-			if ( hasSelection ) {
-				this.$table.buttons( selector ).enable();
-			}
-			else {
-				this.$table.buttons( selector ).disable();
-			}
-		} );
+		const rows = this.$table.rows( { selected: true } ).nodes().toArray();
+		const eligible = action => rows.some( row => row.querySelector( '[data-import-export-site-action="' + action + '"]' ) );
+		this.$table.button( 'queue-sync:name' ).enable( eligible( 'queue_sync' ) );
+		this.$table.button( 'retry-invitation:name' ).enable( eligible( 'retry_invitation' ) );
+		this.$table.button( 'bulk-remove:name' ).enable( rows.length > 0 );
 	}
 }

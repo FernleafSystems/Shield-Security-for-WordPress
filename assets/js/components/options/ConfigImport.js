@@ -9,29 +9,29 @@ export class ConfigImport extends BaseComponent {
 
 	init() {
 		shieldEventsHandler_Main.add_Submit( 'form#ImportSiteForm', ( form ) => {
-			this.syncConnectionFormState( form );
-			( new AjaxService() )
-			.send( ObjectOps.Merge( this._base_data.ajax.import_from_site, { form_params: Forms.Serialize( form ) } ) )
-			.finally();
+			if ( form.querySelector( '[data-import-review]' ).hidden ) {
+				this.showReview( form, true );
+				return;
+			}
+			this.submitImport( form, this._base_data.ajax.import_from_site, Forms.Serialize( form ) );
 		} );
-		shieldEventsHandler_Main.add_Submit( 'form#ImportExportNetworkInviteAcceptForm', ( form ) => {
-			( new AjaxService() )
-			.send( ObjectOps.Merge( this._base_data.ajax.network_invite_accept, { form_params: Forms.Serialize( form ) } ) )
-			.finally();
+		shieldEventsHandler_Main.add_Click( '[data-import-back]', ( button ) => {
+			this.showReview( button.closest( 'form' ), false );
 		} );
-		shieldEventsHandler_Main.add_Submit( 'form#ImportExportNetworkInviteRejectForm', ( form ) => {
-			( new AjaxService() )
-			.send( ObjectOps.Merge( this._base_data.ajax.network_invite_reject, { form_params: Forms.Serialize( form ) } ) )
-			.finally();
+		shieldEventsHandler_Main.add_Submit( '#ImportExportNetworkInviteAcceptForm, #ImportExportNetworkInviteRejectForm', ( form ) => {
+			const action = form.id === 'ImportExportNetworkInviteAcceptForm'
+				? this._base_data.ajax.network_invite_accept : this._base_data.ajax.network_invite_reject;
+			this.submitImport( form.closest( '[data-import-export-network-invite-review]' ), action, Forms.Serialize( form ) );
 		} );
 		shieldEventsHandler_Main.add_Click( '[data-import-export-task]', ( targetEl ) => {
 			this.selectNetworkTask( targetEl );
 		} );
-		shieldEventsHandler_Main.add_Click( '[data-import-export-connect-reveal]', ( targetEl ) => {
-			this.revealConnectionForm( targetEl );
+		shieldEventsHandler_Main.add_Click( '[data-import-export-copy-key]', ( button ) => {
+			this.copyMasterKey( button );
 		} );
-		shieldEventsHandler_Main.add_Change( '[data-import-export-link-choice]', ( targetEl ) => {
-			this.updatePrimaryActionLabel( targetEl );
+		shieldEventsHandler_Main.add_Change( '#ImportExportSitesSendInvites', ( checkbox ) => {
+			checkbox.form.querySelector( '[data-invite]' ).hidden = !checkbox.checked;
+			checkbox.form.querySelector( '[data-add]' ).hidden = checkbox.checked;
 		} );
 		shieldEventsHandler_Main.add_Change( '[data-import-export-auth-choice]', ( targetEl ) => {
 			this.syncConnectionFormState( targetEl );
@@ -39,8 +39,8 @@ export class ConfigImport extends BaseComponent {
 		shieldEventsHandler_Main.add_Change( '[data-import-export-sync-toggle]', ( targetEl ) => {
 			this.setSyncEnabled( targetEl );
 		} );
-		shieldEventsHandler_Main.add_Click( '[data-import-export-disconnect]', () => {
-			this.disconnectMasterSite();
+		shieldEventsHandler_Main.add_Click( '[data-import-export-disconnect]', ( targetEl ) => {
+			this.disconnectMasterSite( targetEl );
 		} );
 		shieldEventsHandler_Main.add_Click( '[data-import-export-sync-now]', ( targetEl ) => {
 			this.syncNowFromConnectedMaster( targetEl );
@@ -59,28 +59,43 @@ export class ConfigImport extends BaseComponent {
 		document.querySelectorAll( 'form#ImportSiteForm' ).forEach( ( form ) => this.syncConnectionFormState( form ) );
 	}
 
-	revealConnectionForm( targetEl ) {
-		const button = targetEl instanceof Element ? targetEl.closest( '[data-import-export-connect-reveal]' ) : null;
-		if ( !( button instanceof HTMLButtonElement ) ) {
+	showReview( form, reviewing ) {
+		const setup = form.querySelector( '[data-import-setup]' );
+		const review = form.querySelector( '[data-import-review]' );
+		setup.hidden = reviewing;
+		review.hidden = !reviewing;
+		review.disabled = !reviewing;
+		if ( reviewing ) {
+			const mode = form.querySelector( '[data-import-export-link-choice]:checked' );
+			const address = review.querySelector( 'legend' );
+			address.textContent = form.elements.MasterSiteUrl.value;
+			review.querySelector( '[data-import-summary]' ).textContent = mode.dataset.summary;
+			review.querySelector( '[data-import-export-primary-action] span' ).textContent = mode.dataset.actionLabel;
+			address.focus();
+		}
+		else {
+			form.elements.trust.checked = false;
+			form.elements.confirm.checked = false;
+			review.querySelector( '[data-import-result]' ).textContent = '';
+			form.elements.MasterSiteUrl.focus();
+		}
+	}
+
+	async submitImport( container, action, params ) {
+		if ( container.getAttribute( 'aria-busy' ) === 'true' ) {
 			return;
 		}
-
-		const panelID = button.getAttribute( 'aria-controls' ) || '';
-		const panel = panelID.length > 0 ? document.getElementById( panelID ) : null;
-		if ( !( panel instanceof HTMLElement ) ) {
-			return;
-		}
-
-		panel.hidden = false;
-		button.setAttribute( 'aria-expanded', 'true' );
-
-		const form = panel.querySelector( 'form#ImportSiteForm' );
-		if ( form instanceof HTMLFormElement ) {
-			this.syncConnectionFormState( form );
-		}
-		const masterUrl = panel.querySelector( '#MasterSiteUrl' );
-		if ( masterUrl instanceof HTMLInputElement ) {
-			masterUrl.focus();
+		const status = container.querySelector( '[data-import-result]' );
+		const buttons = container.querySelectorAll( 'button' );
+		container.setAttribute( 'aria-busy', 'true' );
+		buttons.forEach( button => button.disabled = true );
+		const response = await ( new AjaxService() ).send(
+			ObjectOps.Merge( action, { form_params: params } ), false, true
+		);
+		status.textContent = response?.data?.message || status.dataset.error;
+		container.removeAttribute( 'aria-busy' );
+		if ( !response?.data?.page_reload ) {
+			buttons.forEach( button => button.disabled = false );
 		}
 	}
 
@@ -96,10 +111,11 @@ export class ConfigImport extends BaseComponent {
 			return;
 		}
 
+		workbench.querySelector( '.import-export-detail' ).hidden = false;
 		workbench.querySelectorAll( '[data-import-export-task]' ).forEach( ( taskButton ) => {
 			const isActive = taskButton === button;
 			taskButton.classList.toggle( 'active', isActive );
-			taskButton.setAttribute( 'aria-selected', isActive ? 'true' : 'false' );
+			taskButton.setAttribute( 'aria-expanded', isActive ? 'true' : 'false' );
 		} );
 
 		workbench.querySelectorAll( '[data-import-export-pane]' ).forEach( ( pane ) => {
@@ -107,23 +123,11 @@ export class ConfigImport extends BaseComponent {
 				return;
 			}
 			const isActive = pane.dataset.importExportPane === key;
-			pane.classList.toggle( 'active', isActive );
 			pane.hidden = !isActive;
+			if ( isActive ) {
+				pane.querySelector( '[data-import-review]:not([hidden]) legend, [data-import-setup]:not([hidden]) #MasterSiteUrl' )?.focus();
+			}
 		} );
-	}
-
-	updatePrimaryActionLabel( targetEl ) {
-		const input = targetEl instanceof Element ? targetEl.closest( '[data-import-export-link-choice]' ) : null;
-		if ( !( input instanceof HTMLInputElement ) ) {
-			return;
-		}
-		const form = input.closest( 'form#ImportSiteForm' );
-		const button = form?.querySelector( '[data-import-export-primary-action]' );
-		const labelTarget = button instanceof HTMLElement ? button.querySelector( 'span' ) : null;
-
-		if ( labelTarget instanceof HTMLElement && typeof input.dataset.actionLabel === 'string' ) {
-			labelTarget.textContent = input.dataset.actionLabel;
-		}
 	}
 
 	syncConnectionFormState( targetEl ) {
@@ -146,11 +150,6 @@ export class ConfigImport extends BaseComponent {
 				secretInput.value = '';
 			}
 		}
-
-		const selectedImportMode = form.querySelector( '[data-import-export-link-choice]:checked' );
-		if ( selectedImportMode instanceof HTMLInputElement ) {
-			this.updatePrimaryActionLabel( selectedImportMode );
-		}
 	}
 
 	setSyncEnabled( targetEl ) {
@@ -170,39 +169,28 @@ export class ConfigImport extends BaseComponent {
 		} );
 	}
 
-	disconnectMasterSite() {
-		( new AjaxService() )
-		.send( this._base_data.ajax.disconnect_master )
-		.finally();
+	async disconnectMasterSite( targetEl ) {
+		const button = targetEl.closest( '[data-import-export-disconnect]' );
+		if ( button instanceof HTMLButtonElement && button.dataset.confirmMessage && await shieldServices.dialog().confirm( {
+			message: button.dataset.confirmMessage,
+			confirmLabel: button.textContent.trim(),
+			launcher: button,
+		} ) ) {
+			await ( new AjaxService() ).send( this._base_data.ajax.disconnect_master );
+		}
 	}
 
 	syncNowFromConnectedMaster( targetEl ) {
 		const button = targetEl instanceof Element ? targetEl.closest( '[data-import-export-sync-now]' ) : null;
-		if ( !( button instanceof HTMLButtonElement ) || this.syncNowRequestRunning ) {
-			return;
+		if ( button instanceof HTMLButtonElement ) {
+			this.submitImport( button.closest( '[data-import-export-connected-master]' ), this._base_data.ajax.import_from_site, {
+				trust: 'Y',
+				confirm: 'Y',
+				MasterSiteUrl: '',
+				MasterSiteSecretKey: '',
+				ShieldNetwork: 'NC',
+			} );
 		}
-
-		this.syncNowRequestRunning = true;
-		button.disabled = true;
-		button.setAttribute( 'aria-busy', 'true' );
-
-		( new AjaxService() )
-		.send( ObjectOps.Merge(
-			this._base_data.ajax.import_from_site,
-			{
-				form_params: {
-					confirm: 'Y',
-					MasterSiteUrl: '',
-					MasterSiteSecretKey: '',
-					ShieldNetwork: 'NC',
-				}
-			}
-		) )
-		.finally( () => {
-			this.syncNowRequestRunning = false;
-			button.disabled = false;
-			button.removeAttribute( 'aria-busy' );
-		} );
 	}
 
 	openAddClientSites( targetEl ) {
@@ -211,6 +199,31 @@ export class ConfigImport extends BaseComponent {
 			this._base_data.ajax.render_authorise_urls_offcanvas,
 			{ launcher: button instanceof HTMLElement ? button : null }
 		).finally();
+	}
+
+	async copyMasterKey( button ) {
+		const input = button.form.querySelector( '#ImportExportMasterSecretKey' );
+		const result = button.form.querySelector( '[data-copy-result]' );
+		let copied = false;
+		try {
+			await navigator.clipboard.writeText( input.value );
+			copied = true;
+		}
+		catch {
+			// On HTTP or when clipboard access is denied, leave the key selected if copying fails.
+			input.focus();
+			input.select();
+			try {
+				copied = document.execCommand( 'copy' );
+			}
+			catch {
+				copied = false;
+			}
+			if ( copied ) {
+				button.focus();
+			}
+		}
+		result.textContent = copied ? button.dataset.copied : button.dataset.manual;
 	}
 
 	async copyProfileFromMaster( targetEl ) {
@@ -271,10 +284,18 @@ export class ConfigImport extends BaseComponent {
 		.send( ObjectOps.Merge(
 			this._base_data.ajax.authorise_urls_submit,
 			{ 'form_data': Object.fromEntries( new FormData( form ) ) }
-		) )
+		), false, true )
 		.then( ( resp ) => {
 			if ( resp?.success ) {
 				OffCanvasService.CloseCanvas();
+				shieldServices.notification().showMessage( resp.data.message, true );
+			}
+			else {
+				const status = form.querySelector( '[data-import-result]' );
+				status.textContent = resp?.data?.message || status.dataset.error;
+				form.querySelector( 'textarea' ).oninput = () => {
+					status.textContent = '';
+				};
 			}
 		} )
 		.finally( () => {

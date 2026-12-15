@@ -224,8 +224,8 @@ class SiteRepository {
 		return $deleted;
 	}
 
-	public function queueAllActive() :int {
-		return $this->queueRows( $this->selectActiveRows() );
+	public function queueAllActive( int $delay = 0 ) :int {
+		return $this->queueRows( $this->selectActiveRows(), false, $delay );
 	}
 
 	public function selectNextInterruptedNotification( ?int $now = null ) :?Record {
@@ -1080,12 +1080,22 @@ class SiteRepository {
 		return $this->defaultProfileRef();
 	}
 
-	private function queueRows( array $rows, bool $retryNow = false ) :int {
+	private function queueRows( array $rows, bool $retryNow = false, int $delay = 0 ) :int {
 		if ( empty( $rows ) ) {
 			return 0;
 		}
 
 		$now = Services::Request()->ts();
+		$due = $this->buildQueueDueData( $now );
+		$due[ 'next_ping_at' ] += $delay;
+		$where = '`queue_status`=%s';
+		$states = [ SitesDB::QUEUE_IDLE ];
+		if ( $delay > 0 ) {
+			// Restart only the profile save delay. Leave manual requests, retries and in-flight work alone.
+			$where = '('.$where.' OR (`queue_status`=%s AND `consecutive_failures`=0 AND `next_ping_at`=`queued_at`+%d))';
+			$states[] = SitesDB::QUEUE_QUEUED;
+			$states[] = $delay;
+		}
 		$count = 0;
 		foreach ( $rows as $row ) {
 			if ( !$row instanceof Record ) {
@@ -1093,9 +1103,9 @@ class SiteRepository {
 			}
 
 			$result = $this->conditionalRowUpdate(
-				$this->buildQueueDueData( $now ),
-				'`id`=%d AND `status`=%s AND `deleted_at`=0 AND `queue_status`=%s',
-				[ $row->id, SitesDB::STATUS_ACTIVE, SitesDB::QUEUE_IDLE ]
+				$due,
+				'`id`=%d AND `status`=%s AND `deleted_at`=0 AND '.$where,
+				\array_merge( [ $row->id, SitesDB::STATUS_ACTIVE ], $states )
 			);
 			if ( $result === false ) {
 				continue;

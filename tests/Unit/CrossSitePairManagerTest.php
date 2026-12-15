@@ -61,7 +61,7 @@ class CrossSitePairManagerTest extends TestCase {
 		$after[ 'master' ][ 'row' ][ 'export' ] = [ 'result' => 'export_served' ];
 		$after[ 'client' ][ 'client_import' ] = [
 			'result' => 'network_import_completed',
-			'http_status' => 403,
+			'http_status' => 200,
 		];
 
 		$evidence = $this->invokePrivate( $manager, 'buildB2StoredIdEvidence', [ $before, $after ] );
@@ -90,7 +90,7 @@ class CrossSitePairManagerTest extends TestCase {
 		$after[ 'master' ][ 'row' ][ 'export' ] = [ 'result' => 'export_served' ];
 		$after[ 'client' ][ 'client_import' ] = [
 			'result' => 'network_import_completed',
-			'http_status' => 403,
+			'http_status' => 200,
 		];
 		$after[ 'client' ][ 'callback_observer' ][ 'count' ] = 1;
 		$evidence = $this->invokePrivate( $manager, 'buildB2StoredIdEvidence', [ $before, $after ] );
@@ -152,7 +152,7 @@ class CrossSitePairManagerTest extends TestCase {
 		$after[ 'master' ][ 'row' ][ 'export' ] = [ 'result' => 'export_served' ];
 		$after[ 'client' ][ 'client_import' ] = [
 			'result' => 'network_import_completed',
-			'http_status' => 403,
+			'http_status' => 200,
 		];
 		$action = [
 			'success' => true,

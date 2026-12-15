@@ -21,13 +21,15 @@ class ImportExportNetworkInviteReject extends BaseAction {
 
 	protected function exec() {
 		$form = $this->formParams();
-		( new NetworkInviteRepository() )->reject( (string)( $form[ 'invite_id' ] ?? '' ) );
+		$rejected = ( new NetworkInviteRepository() )->reject( (string)( $form[ 'invite_id' ] ?? '' ) );
 
 		$this->response()->setPayload( [
-			'message'      => __( 'Network invite rejected.', 'wp-simple-firewall' ),
+			'message'      => $rejected
+				? __( 'Invitation rejected. New invitations are paused for one hour.', 'wp-simple-firewall' )
+				: __( 'This invitation is no longer available.', 'wp-simple-firewall' ),
 			'page_reload'  => true,
 			'redirect_url' => $this->importExportUrl(),
-		] )->setPayloadSuccess( true );
+		] )->setPayloadSuccess( $rejected );
 	}
 
 	private function importExportUrl() :string {

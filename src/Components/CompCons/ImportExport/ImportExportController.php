@@ -48,12 +48,17 @@ class ImportExportController {
 			$this->ensureSitesRegistryImported();
 		}
 		if ( self::con()->cfg->rebuilt ) {
+			( new NetworkInviteRepository() )->shortenLegacyCooldown();
 			$this->scheduleQueueSoonIfSyncEnabled();
 		}
 		if ( $this->isSyncEnabled() ) {
 			$this->setupHooks();
 		}
 		$this->setupCronHooks();
+	}
+
+	public function runHourlyCron() :void {
+		( new NetworkInviteRepository() )->clearExpired();
 	}
 
 	private function setupHooks() {
@@ -136,8 +141,7 @@ class ImportExportController {
 		$this->assertSyncEnabled();
 
 		$repo = new SiteRepository();
-		// A site still waiting to connect is invited again, and pinged, which connects a site already linked here.
-		$count = $repo->queueSiteIds( $ids ) + $repo->restartInvitationsByIds( $ids )[ 'queued_count' ];
+		$count = $repo->queueSiteIds( $ids );
 		if ( $count > 0 ) {
 			$this->scheduleQueueSoonIfSyncEnabled();
 		}
@@ -173,13 +177,13 @@ class ImportExportController {
 		return $result;
 	}
 
-	public function queueAllActiveSitesForSync() :int {
+	public function queueAllActiveSitesForSync( int $delay = 0 ) :int {
 		$this->assertSyncEnabled();
 
 		$this->ensureSitesRegistryImported();
-		$count = ( new SiteRepository() )->queueAllActive();
+		$count = ( new SiteRepository() )->queueAllActive( $delay );
 		if ( $count > 0 ) {
-			$this->scheduleQueueSoonIfSyncEnabled();
+			$this->scheduleQueueSoonIfSyncEnabled( $delay ?: 30 );
 		}
 		return $count;
 	}
@@ -200,8 +204,8 @@ class ImportExportController {
 		$repo = new SiteRepository();
 		$validator = new SyncSiteUrlValidator();
 		$validUrls = [];
-		$invalidUrls = [];
-		foreach ( $rawUrls as $rawUrl ) {
+		$invalidLines = [];
+		foreach ( \array_values( $rawUrls ) as $index => $rawUrl ) {
 			$rawUrl = \trim( (string)$rawUrl );
 			if ( $rawUrl === '' ) {
 				continue;
@@ -211,7 +215,7 @@ class ImportExportController {
 				$url = $validator->validateTrustedSyncUrl( $rawUrl );
 			}
 			catch ( \Throwable $e ) {
-				$invalidUrls[] = $rawUrl;
+				$invalidLines[] = $index + 1;
 				continue;
 			}
 
@@ -219,20 +223,17 @@ class ImportExportController {
 		}
 
 		$validUrls = \array_values( \array_unique( $validUrls ) );
-		$invalidUrls = \array_values( \array_unique( $invalidUrls ) );
-		if ( !empty( $invalidUrls ) ) {
-			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: the authorise-URLs AJAX action returns it as JSON text.
+		if ( !empty( $invalidLines ) ) {
 			throw new \RuntimeException( sprintf(
-				/* translators: %s: number of URLs */
+				/* translators: %s: line numbers containing invalid client addresses */
 				_n(
-					'%s URL is invalid. Please provide normal HTTP or HTTPS site URLs only; localhost and private IP addresses are not allowed.',
-					'%s URLs are invalid. Please provide normal HTTP or HTTPS site URLs only; localhost and private IP addresses are not allowed.',
-					\count( $invalidUrls ),
+					'Check line %s. Enter a public HTTP or HTTPS site address.',
+					'Check lines %s. Enter one public HTTP or HTTPS site address per line.',
+					\count( $invalidLines ),
 					'wp-simple-firewall'
 				),
-				\count( $invalidUrls )
+				\implode( ', ', $invalidLines )
 			) );
-			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 		if ( empty( $validUrls ) ) {
 			throw new \RuntimeException( __( 'Please provide at least one valid URL.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: AJAX actions return it as JSON text, background callers swallow it.
@@ -286,13 +287,16 @@ class ImportExportController {
 		( new SiteRepository() )->softDeleteUrl( $url );
 	}
 
-	public function getImportExportSecretKey(): string {
+	public function getImportExportSecretKey( bool $forDisplay = false ) :string {
 		$opts = self::con()->opts;
 		$ID = $opts->optGet( 'importexport_secretkey' );
-		if ( empty( $ID ) || Services::Request()->ts() > $opts->optGet( 'importexport_secretkey_expires_at' ) ) {
+		$now = Services::Request()->ts();
+		$expiresAt = (int)$opts->optGet( 'importexport_secretkey_expires_at' );
+		// Only renew early when handing the key to an administrator, never when verifying a request.
+		if ( empty( $ID ) || $now > $expiresAt || ( $forDisplay && $expiresAt <= $now + 5 * \MINUTE_IN_SECONDS ) ) {
 			$ID = \hash( 'sha1', ( new InstallationID() )->id().wp_rand( 0, \PHP_INT_MAX ) );
 			$opts->optSet( 'importexport_secretkey', $ID )
-			     ->optSet( 'importexport_secretkey_expires_at', Services::Request()->ts() + \DAY_IN_SECONDS );
+			     ->optSet( 'importexport_secretkey_expires_at', $now + \DAY_IN_SECONDS );
 		}
 		return $ID;
 	}
