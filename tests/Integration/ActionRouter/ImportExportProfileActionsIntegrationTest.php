@@ -74,7 +74,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( 'email', $config[ 'options' ][ 'instant_alert_admin_login' ] );
 		$this->assertArrayNotHasKey( 'frequency_alert', $config[ 'options' ] );
 		$this->assertArrayNotHasKey( 'instant_alert_vulnerabilities', $config[ 'options' ] );
-		$export = $repository->exportOptionsForProfile( $profile );
+		$export = $repository->exportForProfile( $profile )[ 'options' ];
 		$this->assertArrayNotHasKey( 'scan_alert_vulnerabilities', $export );
 		$this->assertArrayNotHasKey( 'frequency_info', $export );
 		$this->assertSame( 'disabled', $export[ 'scan_alert_malware' ] );
@@ -87,7 +87,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( 'email', $mapped[ 'options' ][ 'scan_alert_themes' ] );
 		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_plugins' ] );
 		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_abandoned' ] );
-		$this->assertArrayNotHasKey( 'scan_alert_themes', $repository->exportOptionsForProfile( $profile ) );
+		$this->assertArrayNotHasKey( 'scan_alert_themes', $repository->exportForProfile( $profile )[ 'options' ] );
 	}
 
 	public function test_profile_options_form_renders_profile_action_contract() :void {
@@ -256,6 +256,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'form_enc'    => [ FormParams::ENC_BASE64, FormParams::ENC_JSON ],
 			'form_params' => \base64_encode( \wp_json_encode( [
 				'all_opts_keys'          => 'display_plugin_badge,visitor_address_source,enable_tracking',
+				'include_ip_rules'       => 'Y',
 				'display_plugin_badge'   => 'disabled',
 				'visitor_address_source' => 'AUTO_DETECT_IP',
 				'enable_tracking'        => 'N',
@@ -265,6 +266,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
+		$this->assertTrue( $config[ 'include_ip_rules' ] );
 		$this->assertSame( 'disabled', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'AUTO_DETECT_IP', $config[ 'options' ][ 'visitor_address_source' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );

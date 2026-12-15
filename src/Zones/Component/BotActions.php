@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
+use FernleafSystems\Wordpress\Services\Utilities\Net\DNS;
 
 class BotActions extends Base {
 
@@ -17,6 +18,13 @@ class BotActions extends Base {
 	}
 
 	public function attentionGuidance() :array {
+		$signals = $this->botSignalStates();
+		if ( $signals[ 'track_fakewebcrawler' ] && $this->hasPrimaryPenalty( $signals ) && $this->crawlerDnsIssue() !== '' ) {
+			return [
+				'action' => __( 'Ask your host to enable crawler DNS verification', 'wp-simple-firewall' ),
+				'why'    => __( 'Shield skips the fake crawler penalty when it cannot perform the required DNS checks.', 'wp-simple-firewall' ),
+			];
+		}
 		return [
 			'action' => __( 'Penalise bots that attack your login', 'wp-simple-firewall' ),
 			'why'    => sprintf(
@@ -27,24 +35,39 @@ class BotActions extends Base {
 		];
 	}
 
-	/**
-	 * Only the main penalties being off is Important. Which others are on is tuning, and the offense limit being 0
-	 * is raised by automatic IP blocking itself, so both are only said.
-	 */
+	public function crawlerDnsNote() :string {
+		return self::con()->opts->optGet( 'track_fakewebcrawler' ) === 'log' ? $this->crawlerDnsIssue() : '';
+	}
+
+	private function crawlerDnsIssue() :string {
+		$ipv4 = DNS::MissingVerificationFunctions( 4 );
+		$ipv6 = DNS::MissingVerificationFunctions( 6 );
+		if ( empty( $ipv4 ) && empty( $ipv6 ) ) {
+			return '';
+		}
+
+		return sprintf(
+			/* translators: %1$s: affected IP versions, %2$s: PHP functions to enable */
+			__( 'Fake crawler detection is limited for %1$s. Published IP ranges still work. Ask your host to enable %2$s for DNS verification.', 'wp-simple-firewall' ),
+			empty( $ipv4 ) ? 'IPv6' : ( empty( $ipv6 ) ? 'IPv4' : 'IPv4/IPv6' ),
+			\implode( ', ', \array_unique( \array_merge( $ipv4, $ipv6 ) ) )
+		);
+	}
+
 	protected function status() :array {
 		$signalStates = $this->botSignalStates();
 		$status = parent::status();
 		$status[ 'level' ] = EnumEnabledStatus::GOOD;
 
-		if ( \count( \array_filter( \array_intersect_key(
-			$signalStates,
-			\array_filter(
-				$this->botSignalDefinitions(),
-				static fn( array $definition ) :bool => !empty( $definition[ 'primary' ] )
-			)
-		) ) ) === 0 ) {
+		if ( !$this->hasPrimaryPenalty( $signalStates ) ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = __( 'No primary bot penalties are enabled for login abuse or XML-RPC attacks.', 'wp-simple-firewall' );
+		}
+
+		$issue = $signalStates[ 'track_fakewebcrawler' ] ? $this->crawlerDnsIssue() : '';
+		if ( $issue !== '' ) {
+			$status[ 'level' ] = EnumEnabledStatus::OKAY;
+			$status[ 'exp' ][] = $this->fixedByNoSetting( $issue );
 		}
 
 		$definitions = $this->botSignalDefinitions();
@@ -72,6 +95,16 @@ class BotActions extends Base {
 			__( "Visitors that repeatedly trigger the signal '%s' aren't penalised.", 'wp-simple-firewall' ),
 			$this->botSignalDefinitions()[ $signalKey ][ 'name' ]
 		), $signalKey );
+	}
+
+	/** @param array<string,bool> $signals */
+	private function hasPrimaryPenalty( array $signals ) :bool {
+		foreach ( $this->botSignalDefinitions() as $key => $definition ) {
+			if ( $definition[ 'primary' ] && $signals[ $key ] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -67,6 +67,13 @@ class PluginURLs {
 		] );
 	}
 
+	public function syncProfile() :string {
+		return URL::Build(
+			$this->adminTopNav( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_IMPORT ),
+			[ PluginAdminPages\PageImportExport::PROFILE_QUERY_KEY => '1' ]
+		);
+	}
+
 	public function investigateHome() :string {
 		return $this->adminTopNav( PluginNavs::NAV_ACTIVITY, PluginNavs::SUBNAV_ACTIVITY_OVERVIEW );
 	}

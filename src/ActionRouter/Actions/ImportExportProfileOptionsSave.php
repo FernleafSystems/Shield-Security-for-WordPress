@@ -37,7 +37,7 @@ class ImportExportProfileOptionsSave extends BaseAction {
 			}
 
 			$resolved = ( new ResolveSubmittedOptionValues() )->resolve( $form );
-			$success = $repo->saveOptionValues( $profile, $resolved[ 'values' ] );
+			$success = $repo->saveOptionValues( $profile, $resolved[ 'values' ], ( $form[ 'include_ip_rules' ] ?? '' ) === 'Y' );
 		}
 		catch ( \Throwable $e ) {
 			$success = false;

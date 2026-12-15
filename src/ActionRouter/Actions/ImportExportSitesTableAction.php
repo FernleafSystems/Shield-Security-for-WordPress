@@ -54,7 +54,9 @@ class ImportExportSitesTableAction extends TableActionBase {
 			'success'      => true,
 			'table_reload' => true,
 			/* translators: %s: number of sites */
-			'message'      => sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count ),
+			'message'      => $count > 0
+				? sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count )
+				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -79,23 +81,34 @@ class ImportExportSitesTableAction extends TableActionBase {
 			'success'      => true,
 			'table_reload' => true,
 			/* translators: %s: number of sites */
-			'message'      => sprintf( _n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ), $count ),
+			'message'      => $count > 0
+				? sprintf( _n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ), $count )
+				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}
 
 	protected function retryInvitation() :array {
 		$result = self::con()->comps->import_export->restartSiteInvitationsByIds( $this->ridsFromActionData() );
 
+		$queued = $result[ 'queued_count' ];
+		$message = $queued > 0
+			? sprintf(
+				/* translators: %s: number of invitations */
+				_n( '%s invitation queued.', '%s invitations queued.', $queued, 'wp-simple-firewall' ),
+				$queued
+			)
+			: __( 'No invitations were queued.', 'wp-simple-firewall' );
+		if ( $result[ 'skipped_count' ] > 0 ) {
+			$message .= ' '.__( 'Only sites waiting to connect can be invited again.', 'wp-simple-firewall' );
+		}
+		if ( $result[ 'failed_count' ] > 0 ) {
+			$message .= ' '.__( 'Some invitations could not be queued. Check the site list and try again.', 'wp-simple-firewall' );
+		}
+
 		return \array_merge( $result, [
 			'success'      => true,
 			'table_reload' => true,
-			'message'      => \sprintf(
-				/* translators: %1$s: number of invitations queued, %2$s: number of invitations skipped, %3$s: number of invitations that failed */
-				__( 'Invitation recovery handled: %1$s queued, %2$s skipped, %3$s failed.', 'wp-simple-firewall' ),
-				$result[ 'queued_count' ],
-				$result[ 'skipped_count' ],
-				$result[ 'failed_count' ]
-			),
+			'message'      => $message,
 		] );
 	}
 

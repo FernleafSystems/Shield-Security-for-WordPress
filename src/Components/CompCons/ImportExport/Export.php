@@ -90,9 +90,7 @@ class Export {
 
 		try {
 			$code = 0;
-			$data = $this->shouldUseProfileExport( $row, $networkOpt )
-				? $this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $row ) )
-				: $this->getExportData();
+			$data = $this->getExportDataForProfile( ( new ProfileRepository() )->profileForSite( $operationRow ) );
 			$success = true;
 			$msg = 'Options Exported Successfully';
 
@@ -136,8 +134,8 @@ class Export {
 			$code = 4;
 			$success = false;
 			$data = [];
-			$msg = $e->getMessage();
-			$repo->recordExportFailure( $url, ImportExportSitesDB::EXPORT_RESULT_EXCEPTION, $msg );
+			$msg = 'Unable to prepare settings.';
+			$repo->recordExportFailure( $url, ImportExportSitesDB::EXPORT_RESULT_EXCEPTION, $e->getMessage() );
 			if ( $diagnosticRow instanceof ImportExportSiteRecord ) {
 				$this->saveRowObservation( $repo, $diagnosticRow, SyncObservation::PHASE_EXPORT,
 					SyncObservation::RESULT_EXPORT_EXCEPTION,
@@ -147,15 +145,20 @@ class Export {
 			}
 		}
 
-		/**
-		 * Use 403 to help break caches.
-		 */
+		if ( !\defined( 'DONOTCACHEPAGE' ) ) {
+			\define( 'DONOTCACHEPAGE', true );
+		}
+		if ( !\headers_sent() ) {
+			nocache_headers();
+			// Older WordPress versions omit no-store on anonymous requests.
+			\header( 'Cache-Control: no-store, private, no-cache, must-revalidate, max-age=0' );
+		}
 		wp_send_json( [
 			'success' => $success,
 			'code'    => $code,
 			'message' => $msg,
 			'data'    => $data,
-		], 403 );
+		], $success ? 200 : 500 );
 	}
 
 	/**
@@ -189,18 +192,18 @@ class Export {
 	}
 
 	public function getExportData() :array {
-		return $this->buildExportData( $this->getRawOptionsExport() );
+		return $this->buildExportData( $this->getRawOptionsExport(), true );
 	}
 
 	public function getExportDataForProfile( ?ImportExportProfileRecord $profile ) :array {
-		return $this->buildExportData(
-			$profile instanceof ImportExportProfileRecord
-				? ( new ProfileRepository() )->exportOptionsForProfile( $profile )
-				: $this->getRawOptionsExport()
-		);
+		if ( !$profile instanceof ImportExportProfileRecord ) {
+			throw new \RuntimeException( 'Sync profile unavailable.' );
+		}
+		$config = ( new ProfileRepository() )->exportForProfile( $profile );
+		return $this->buildExportData( $config[ 'options' ], $config[ 'include_ip_rules' ] );
 	}
 
-	public function buildExportData( array $options ) :array {
+	private function buildExportData( array $options, bool $includeIpRules ) :array {
 		$all = [
 			'site_url'      => Services::WpGeneral()->getHomeUrl(),
 			'exported_at'   => Services::Request()->ts(),
@@ -210,7 +213,7 @@ class Export {
 			'options'       => $options,
 		];
 
-		if ( apply_filters( 'shield/export_include_ip_rules', true ) ) {
+		if ( apply_filters( 'shield/export_include_ip_rules', $includeIpRules ) && $includeIpRules ) {
 			$loader = new LoadIpRules();
 			$loader->wheres = [
 				sprintf( "`ir`.`type`='%s'", self::con()->db_con->ip_rules::T_MANUAL_BYPASS ),
@@ -246,10 +249,6 @@ class Export {
 	 */
 	public function getRawOptionsExport() :array {
 		return \array_diff_key( $this->getFullTransferableOptionsExport(), \array_flip( self::con()->comps->opts_lookup->getXferExcluded() ) );
-	}
-
-	private function shouldUseProfileExport( ?ImportExportSiteRecord $row, $networkOpt ) :bool {
-		return $row instanceof ImportExportSiteRecord || $networkOpt === 'Y';
 	}
 
 	/**

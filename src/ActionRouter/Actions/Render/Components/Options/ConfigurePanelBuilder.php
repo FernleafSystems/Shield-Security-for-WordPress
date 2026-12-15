@@ -252,9 +252,14 @@ class ConfigurePanelBuilder {
 				'details'  => $this->details( $option ),
 			];
 
+			$item[ 'issues_id' ] = empty( $item[ 'issues' ] ) ? '' : 'Issues-'.$option[ 'key' ];
+			$descriptions = $item[ 'issues_id' ] === '' ? [] : [ $item[ 'issues_id' ] ];
 			switch ( $control ) {
 				case 'slider':
 					$item = \array_merge( $item, $this->sliderData( $option, $layoutItem[ 'stops' ] ?? [], (bool)( $layoutItem[ 'zero_disables' ] ?? false ) ) );
+					if ( $item[ 'slider_note' ] !== null ) {
+						$descriptions[] = $item[ 'slider_note' ][ 'id' ];
+					}
 					break;
 				case 'switch':
 					$item[ 'on_value' ] = (string)\current( \array_diff( \array_keys( $option[ 'value_options' ] ), [ 'disabled' ] ) );
@@ -266,6 +271,7 @@ class ConfigurePanelBuilder {
 					break;
 			}
 
+			$item[ 'described_by' ] = \implode( ' ', $descriptions );
 			$items[] = $item;
 		}
 		return $items;
@@ -330,7 +336,11 @@ class ConfigurePanelBuilder {
 	 * A select's choices in spec order, or an integer's chosen stops with the current value added if it
 	 * isn't one of them, so saving never changes a value the user didn't touch. Where 0 turns the setting
 	 * off rather than meaning nothing at all, its stop says so.
-	 * @return array{stops:list<array{value:string,label:string,is_available:bool}>,current_index:int,current_label:string}
+	 * @return array{
+	 *   stops:list<array{value:string,label:string,is_available:bool}>,
+	 *   current_index:int,
+	 *   slider_note:array{id:string,severity:'info',text:string}|null
+	 * }
 	 */
 	private function sliderData( array $option, array $integerStops, bool $zeroDisables = false ) :array {
 		$stops = [];
@@ -369,10 +379,15 @@ class ConfigurePanelBuilder {
 			}
 		}
 
+		$note = $option[ 'key' ] === 'track_fakewebcrawler' ? ( new Component\BotActions() )->crawlerDnsNote() : '';
 		return [
 			'stops'         => $stops,
 			'current_index' => $currentIndex,
-			'current_label' => $stops[ $currentIndex ][ 'label' ] ?? '',
+			'slider_note'   => $note === '' ? null : [
+				'id'       => 'Note-'.$option[ 'key' ],
+				'severity' => 'info',
+				'text'     => $note,
+			],
 		];
 	}
 

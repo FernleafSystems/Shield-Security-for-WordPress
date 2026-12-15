@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rules\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\OffenseTracker;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Net\DNS;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 
 class BotTrackFakeWebCrawlerRuleBehaviorTest extends ShieldIntegrationTestCase {
@@ -87,6 +88,32 @@ class BotTrackFakeWebCrawlerRuleBehaviorTest extends ShieldIntegrationTestCase {
 		$this->prepareAnonymousRequest( 'facebookexternalhit/1.1', 'log' );
 		\wp_set_current_user( $userId );
 		$this->assertFalse( $this->evaluateFullRule() );
+	}
+
+	/**
+	 * @dataProvider crawlerAddresses
+	 */
+	public function test_crawler_dns_gate_uses_the_request_address_family( string $ip, int $version ) :void {
+		$this->prepareAnonymousRequest( 'facebookexternalhit/1.1', 'block' );
+		$this->requireController()->this_req->ip = $ip;
+		$this->assertSame( DNS::MissingVerificationFunctions( $version ) === [], $this->evaluateFullRule() );
+	}
+
+	public static function crawlerAddresses() :array {
+		return [ [ '192.0.2.1', 4 ], [ '2001:db8::1', 6 ] ];
+	}
+
+	public function test_ip_only_crawler_claim_is_still_checked_without_dns() :void {
+		$providers = $this->crawlerProviders();
+		$providers[ 'crawlers' ][ 'ip_only' ] = [
+			'name'   => 'IP only',
+			'agents' => [ 'IpOnlyBot' ],
+			'ips'    => [ 4 => [ '192.0.2.1' ] ],
+		];
+		$this->seedCrawlerProviders( $providers );
+		$this->prepareAnonymousRequest( 'IpOnlyBot/1.0', 'block' );
+		$this->requireController()->this_req->ip = '192.0.2.2';
+		$this->assertTrue( $this->evaluateFullRule() );
 	}
 
 	public static function fakeCrawlerUserAgentProvider() :array {
@@ -166,7 +193,7 @@ class BotTrackFakeWebCrawlerRuleBehaviorTest extends ShieldIntegrationTestCase {
 
 	private function crawlerProviders() :array {
 		return [
-			'services' => [],
+			'services' => [ 'example' => [ 'name' => 'Example' ] ],
 			'crawlers' => [
 				'ahrefs'   => [
 					'name'         => 'Ahrefs',

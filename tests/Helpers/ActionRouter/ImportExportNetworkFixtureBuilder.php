@@ -70,8 +70,17 @@ class ImportExportNetworkFixtureBuilder {
 				$this->seedProfileClient( $state );
 			}
 
+			$contract = [];
+			if ( \in_array( 'invitation', $args, true ) ) {
+				$invite = ( new NetworkInviteRepository() )->receive( 'https://93.184.216.42/review-master' );
+				if ( $invite === null ) {
+					throw new \RuntimeException( 'Unable to create the network invitation fixture.' );
+				}
+				$contract[ 'invite_id' ] = $invite[ 'id' ];
+			}
+
 			return [
-				'contract' => [],
+				'contract' => $contract,
 				'state'    => $state,
 			];
 		}

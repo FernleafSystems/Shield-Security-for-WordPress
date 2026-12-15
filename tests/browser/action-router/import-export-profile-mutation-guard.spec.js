@@ -172,7 +172,7 @@ async function openProfileSurface( page ) {
 		nav_sub: 'importexport',
 	} );
 
-	await page.locator( '[data-import-export-task="profile"]' ).click();
+	await page.locator( '[data-import-export-pane="clients"] a[href*="sync_profile"]' ).click();
 	const pane = page.locator( '[data-import-export-pane="profile"]' );
 	const form = pane.locator( 'form.import-export-profile-options-form' );
 	const save = form.locator( 'button[type="submit"]' );
@@ -294,6 +294,22 @@ async function expectNoAdditionalMutation( page, gate, attempt ) {
 	expect( await unexpectedRequest ).toBe( false );
 	expect( gate.seen ).toHaveLength( beforeCount );
 }
+
+test( 'profile sharing of manual IP rules must be explicitly saved and can be switched off', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async () => {
+		const { form, save } = await openProfileSurface( page );
+		const sharing = form.locator( 'input[name="include_ip_rules"]' );
+		await expect( sharing ).not.toBeChecked();
+		for ( const enabled of [ true, false ] ) {
+			await sharing.setChecked( enabled );
+			const saved = page.waitForResponse( response => profileMutationSlug( response.request() ) === PROFILE_MUTATION_SLUG.save );
+			await save.click();
+			await saved;
+			await page.reload();
+			await expect( sharing ).toBeChecked( { checked: enabled } );
+		}
+	}, PROFILE_CLIENT_FIXTURE_ARGS );
+} );
 
 for ( const originCase of ORIGIN_CASES ) {
 	test( originCase.name, async ( { page, fixtureApi } ) => {

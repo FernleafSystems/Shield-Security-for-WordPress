@@ -489,7 +489,7 @@ class Import {
 			);
 			if ( $observation !== null ) {
 				$this->latestObservation = $observation;
-				( new ObservationStore() )->saveClientImport( $observation );
+				( new ObservationStore() )->saveClientImport( $observation, Services::WpGeneral()->isCron() );
 			}
 		}
 		catch ( \Throwable $e ) {
