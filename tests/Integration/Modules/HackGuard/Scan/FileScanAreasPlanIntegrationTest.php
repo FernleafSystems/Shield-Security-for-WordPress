@@ -3,7 +3,9 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\HackGuard\Scan;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
+use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\FileScanning;
 
 /**
  * File scan areas are a setting on every plan: WordPress core files can be chosen on Free, and the other
@@ -52,10 +54,51 @@ class FileScanAreasPlanIntegrationTest extends ShieldIntegrationTestCase {
 		$this->requireController()->opts->optSet( 'file_scan_areas', [ 'wp', 'plugins', 'wproot' ] )->store();
 
 		$option = $this->displayedAreas();
+		$groups = \array_column( $option[ 'scan_groups' ], 'areas' );
+		$this->assertSame( [ [ 'wp', 'plugins', 'themes' ], [ 'malware_php' ], [ 'wpcontent', 'wproot' ] ], $groups );
+		$this->assertEqualsCanonicalizing( \array_keys( $option[ 'value_options' ] ), \array_merge( ...$groups ) );
 		foreach ( $option[ 'value_options' ] as $area => $choice ) {
 			$this->assertTrue( $choice[ 'is_available' ], $area );
 		}
 		$this->assertSame( [ 'wp', 'plugins', 'wproot' ], $this->requireController()->comps->scans->AFS()->getFileScanAreas() );
+	}
+
+	public function test_free_plan_only_recommends_core_when_no_scans_are_selected() :void {
+		$this->disablePremiumCapabilities();
+		$this->requireController()->opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [] )->store();
+
+		$this->assertRecommendedAreas( [ 'wp' ] );
+	}
+
+	public function test_only_missing_primary_scans_in_the_plan_are_recommended() :void {
+		$this->enablePremiumCapabilities( [ 'scan_malware_local', 'scan_files_everywhere' ] );
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [ 'wp' ] )->store();
+
+		$scanning = new FileScanning();
+		$this->assertRecommendedAreas( [ 'malware_php' ] );
+		$recommendation = $scanning->attentionGuidance()[ 'action' ];
+		$this->assertContains( $recommendation, $scanning->explanation() );
+		$opts->optSet( 'file_scan_areas', [ 'wp', 'malware_php' ] )->store();
+		$this->assertNotContains( $recommendation, $scanning->explanation() );
+		$this->assertSame( '', $scanning->attentionGuidance()[ 'action' ] );
+	}
+
+	public function test_discovery_alone_does_not_replace_primary_scans() :void {
+		$this->enablePremiumCapabilities( [ 'scan_pluginsthemes_local', 'scan_files_everywhere' ] );
+		$this->requireController()->opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [ 'wpcontent' ] )->store();
+		$this->assertRecommendedAreas( [ 'wp', 'plugins', 'themes' ] );
+	}
+
+	/** @param list<string> $expected */
+	private function assertRecommendedAreas( array $expected ) :void {
+		$action = ( new FileScanning() )->attentionGuidance()[ 'action' ];
+		$labels = FileScanAreas::labels();
+		$expectedLabels = \array_map( static fn( string $area ) :string => $labels[ $area ], $expected );
+		$this->assertStringContainsString( wp_sprintf( '%l', $expectedLabels ), $action );
+		foreach ( \array_diff( $labels, $expectedLabels ) as $excluded ) {
+			$this->assertStringNotContainsString( $excluded, $action );
+		}
 	}
 
 	private function displayedAreas() :array {

@@ -418,7 +418,7 @@ class ConfigurePanelBuilder {
 	 * Editable WordPress roles, plus any saved role no longer registered so saving keeps it.
 	 * Labels are escaped here: the chips template prints a label as HTML, as it does for choices from the spec.
 	 * Every role can be chosen, so each carries the same availability a choice from the spec does.
-	 * @return list<array{value:string,label:string,is_on:bool,is_available:true,unavailable_title:''}>
+	 * @return list<array{value:string,name:string,is_on:bool,is_available:true,unavailable_title:''}>
 	 */
 	private function roleChoices( string $optionKey ) :array {
 		$selected = \array_map( 'strval', (array)self::con()->opts->optGet( $optionKey ) );
@@ -427,7 +427,7 @@ class ConfigurePanelBuilder {
 		foreach ( $names as $role => $name ) {
 			$choices[] = [
 				'value'             => (string)$role,
-				'label'             => esc_html( translate_user_role( $name ) ),
+				'name'              => esc_html( translate_user_role( $name ) ),
 				'is_on'             => \in_array( (string)$role, $selected, true ),
 				'is_available'      => true,
 				'unavailable_title' => '',
@@ -436,7 +436,7 @@ class ConfigurePanelBuilder {
 		foreach ( \array_diff( $selected, \array_keys( $names ) ) as $role ) {
 			$choices[] = [
 				'value'             => $role,
-				'label'             => esc_html( $role ),
+				'name'              => esc_html( $role ),
 				'is_on'             => true,
 				'is_available'      => true,
 				'unavailable_title' => '',

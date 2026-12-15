@@ -396,12 +396,16 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	}
 
 	public function test_profile_save_resolves_supported_option_types_without_mutating_live_options() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2', 'scan_pluginsthemes_local', 'scan_malware_local', 'scan_files_everywhere' ] );
 		$con = $this->requireController();
+		$liveAreas = $con->opts->optGet( 'file_scan_areas' );
+		$profileAreas = [ 'plugins', 'malware_php', 'wpcontent' ];
 		$profileKeys = [
 			'admin_access_timeout',
 			'bot_protection_locations',
 			'display_plugin_badge',
 			'enable_tracking',
+			'file_scan_areas',
 			'page_params_whitelist',
 		];
 		$this->assertSame(
@@ -428,6 +432,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 				'admin_access_timeout'     => '45',
 				'bot_protection_locations' => [ 'login', 'register' ],
 				'display_plugin_badge'     => 'dark',
+				'file_scan_areas'          => $profileAreas,
 				'page_params_whitelist'    => "alpha,beta\n\n gamma,delta \n",
 			] ) ),
 		] );
@@ -441,12 +446,20 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( 'dark', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
 		$this->assertSame( [ 'alpha,beta', 'gamma,delta' ], $config[ 'options' ][ 'page_params_whitelist' ] );
+		// The grouped UI moves malware below plugins. The saved array keeps the original option order.
+		$this->assertSame( [ 'malware_php', 'plugins', 'wpcontent' ], $config[ 'options' ][ 'file_scan_areas' ] );
+		$this->assertSame( $liveAreas, $con->opts->optGet( 'file_scan_areas' ) );
 
 		$this->assertSame( 30, $con->opts->optGet( 'admin_access_timeout' ) );
 		$this->assertSame( [ 'password' ], $con->opts->optGet( 'bot_protection_locations' ) );
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
 		$this->assertSame( [ 'admin.php,existing_param' ], $con->opts->optGet( 'page_params_whitelist' ) );
+
+		$render = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG );
+		$sections = \array_merge( ...\array_column( $render[ 'render_data' ][ 'vars' ][ 'groups' ], 'sections' ) );
+		$options = \array_column( \array_merge( ...\array_column( $sections, 'options' ) ), null, 'key' );
+		$this->assertSame( $config[ 'options' ][ 'file_scan_areas' ], $options[ 'file_scan_areas' ][ 'value' ] );
 	}
 
 	public function test_profile_catalog_excludes_sync_internal_state_and_hidden_options() :void {

@@ -132,8 +132,8 @@
 {% macro multiple_select_control(option, strings) %}
 	{% import _self as option_control_macros %}
 	{% set choice_count = option.value_options|length %}
-	{% if choice_count <= 6 %}
-		{{ option_control_macros.multiple_select_chips( option, strings ) }}
+	{% if option.scan_groups is defined or choice_count <= 6 %}
+		{{ option_control_macros.multiple_select_chips( option, '', false ) }}
 	{% elseif choice_count > 8 %}
 		{{ option_control_macros.multiple_select_long_list( option, strings ) }}
 	{% else %}
@@ -142,22 +142,66 @@
 {% endmacro %}
 
 {# A handful of choices reads best as a row of toggle chips; each chip is still a native checkbox. #}
-{% macro multiple_select_chips(option, strings) %}
-	<div class="shield-option-chipset" role="group" aria-labelledby="Label-{{ option.key }}">
-		{% for option_value, option_value_settings in option.value_options %}
-			<label class="shield-option-chip{% if not option_value_settings.is_available or option.disabled %} is-disabled{% endif %}"
-				   for="Opt-{{ option.key }}_{{ option_value }}">
-				<input type="checkbox"
-					   class="shield-option-chip__input"
-					   id="Opt-{{ option.key }}_{{ option_value }}"
-					   name="{{ option.key }}[]"
-					   value="{{ option_value }}"
-					   {% if not option_value_settings.is_available or option.disabled %}disabled="disabled"{% endif %}
-					   {% if option_value in option.value %}checked="checked"{% endif %} />
-				<span class="shield-option-chip__text">{{ option_value_settings.name|raw }}</span>
-			</label>
-		{% endfor %}
+{% macro multiple_select_chips(option, described_by, panel) %}
+	{% import _self as controls %}
+	{% if option.scan_groups is defined %}
+		<div class="shield-scan-areas" role="group" aria-labelledby="Label-{{ option.key }}"
+			 {% if described_by %}aria-describedby="{{ described_by }}"{% endif %}>
+			{% for group in option.scan_groups %}
+				<fieldset class="shield-scan-areas__group" aria-describedby="Description-{{ option.key }}-{{ loop.index }}">
+					<legend>
+						<i class="bi {{ group.icon }}" aria-hidden="true"></i>{{ group.title }}
+						{% if group.optional %}<span class="badge text-bg-light">{{ group.optional }}</span>{% endif %}
+					</legend>
+					<div class="shield-scan-areas__description" id="Description-{{ option.key }}-{{ loop.index }}">{{ group.description }}</div>
+					<div class="shield-option-chipset">
+						{% for area in group.areas %}
+							{% set choice = option.value_options[area] %}
+							<div class="shield-scan-areas__choice">
+								{{ controls.chip( option, area, choice, area in option.value, choice.note ) }}
+								{% if choice.note %}<div id="Note-{{ option.key }}_{{ area }}">{{ choice.note }}</div>{% endif %}
+							</div>
+						{% endfor %}
+					</div>
+				</fieldset>
+			{% endfor %}
+		</div>
+	{% else %}
+		<div class="shield-option-chipset{{ panel ? ' shield-panel-chips' : '' }}" role="group" aria-labelledby="Label-{{ option.key }}"
+			 {% if described_by %}aria-describedby="{{ described_by }}"{% endif %}>
+			{% for value, choice in option.value_options %}
+				{{ controls.chip( option, value, choice, value in option.value ) }}
+			{% endfor %}
+		</div>
+	{% endif %}
+{% endmacro %}
+
+{% macro pro_only_button(title, name, placement = '') %}
+	<button type="button" class="shield-pro-only-button{{ placement ? ' '~placement : '' }}"
+			data-pro-upsell="1" aria-haspopup="dialog" aria-controls="ShieldModalContainer"
+			aria-label="{{ title }}: {{ name }}">
+		<i class="bi bi-lock-fill" aria-hidden="true"></i>{{ title }}
+	</button>
+{% endmacro %}
+
+{% macro chip(option, value, choice, checked, note = '') %}
+	{% import _self as controls %}
+	{% set disabled = option.disabled or not choice.is_available %}
+	{% set pro_only = not option.disabled and choice.unavailable_title %}
+	{% if pro_only %}<div class="shield-option-chip-lock">{% endif %}
+	<label class="shield-option-chip{{ disabled ? ' is-disabled' : '' }}" for="Opt-{{ option.key }}_{{ value }}">
+		<input type="checkbox" class="shield-option-chip__input"
+			   id="Opt-{{ option.key }}_{{ value }}"
+			   name="{{ option.key }}[]" value="{{ value }}"
+			   {% if note %}aria-describedby="Note-{{ option.key }}_{{ value }}"{% endif %}
+			   {% if disabled %}disabled="disabled"{% endif %}
+			   {% if checked %}checked="checked"{% endif %} />
+		<span class="shield-option-chip__text">{{ choice.name|raw }}</span>
+	</label>
+	{% if pro_only %}
+		{{ controls.pro_only_button( choice.unavailable_title, choice.name ) }}
 	</div>
+	{% endif %}
 {% endmacro %}
 
 {# Long lists stay collapsed behind a summary of what's selected, with selected choices listed first. #}
