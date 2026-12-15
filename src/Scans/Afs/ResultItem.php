@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -20,6 +21,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property bool   $is_missing
  * @property bool   $is_mal
  * @property int    $malware_record_id
+ * @property int    $malware_detected_at
  * @property string $malware_storage_error
  * @property string $ptg_slug
  * @property string $asset_version
@@ -34,23 +36,35 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 
 	private bool $recordLoaded = false;
 
+	/**
+	 * The independent file finding for the table and the file overview. Keep the raw
+	 * discovery flag for rescans, even while a malware assessment owns the result.
+	 * @return 'unrecognised'|'missing'|'modified'|'unidentified'|''
+	 */
+	public function getFileFinding() :string {
+		if ( $this->is_unrecognised ) {
+			return 'unrecognised';
+		}
+		if ( $this->is_missing ) {
+			return 'missing';
+		}
+		if ( $this->is_checksumfail ) {
+			return 'modified';
+		}
+		if ( $this->is_mal && WpContentFindings::isDiscovery( $this->getRawData() ) ) {
+			return '';
+		}
+		return $this->is_unidentified ? 'unidentified' : '';
+	}
+
 	public function getStatuses() :array {
 		$statuses = [];
-
-		if ( $this->is_unrecognised ) {
-			$statuses[] = 'unrecognised';
-		}
-		elseif ( $this->is_mal && !MalwareFinding::isPredictedClean( $this ) ) {
+		$finding = $this->getFileFinding();
+		if ( $finding !== 'unrecognised' && $this->is_mal && !MalwareFinding::isPredictedClean( $this ) ) {
 			$statuses[] = 'malware';
 		}
-		elseif ( $this->is_missing ) {
-			$statuses[] = 'missing';
-		}
-		elseif ( $this->is_checksumfail ) {
-			$statuses[] = 'modified';
-		}
-		elseif ( $this->is_unidentified ) {
-			$statuses[] = 'unidentified';
+		elseif ( $finding !== '' ) {
+			$statuses[] = $finding;
 		}
 		elseif ( $this->is_mal ) {
 			$statuses[] = 'predicted_clean';

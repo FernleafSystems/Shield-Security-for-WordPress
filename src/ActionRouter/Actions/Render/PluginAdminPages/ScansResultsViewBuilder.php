@@ -167,6 +167,7 @@ class ScansResultsViewBuilder {
 
 	private const RESULT_AREA_KEYS = [
 		'wordpress',
+		'wpcontent',
 		'plugins',
 		'themes',
 		'vulnerabilities',
@@ -176,6 +177,7 @@ class ScansResultsViewBuilder {
 	];
 	private const DIRECT_TABLE_AREA_KEYS = [
 		'wordpress',
+		'wpcontent',
 		'malware',
 	];
 
@@ -578,6 +580,9 @@ class ScansResultsViewBuilder {
 		$tableBuilder = $this->buildScanResultsTableBuilder();
 
 		switch ( $areaKey ) {
+			case 'wpcontent':
+				return $tableBuilder->buildWpContentTable( $resultsDisplayOptions );
+
 			case 'wordpress':
 				return $tableBuilder->buildWordpressTable( $resultsDisplayOptions );
 

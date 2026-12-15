@@ -11,6 +11,7 @@ class RetrieveCount extends RetrieveBase {
 	public const CONTEXT_RESULTS_DISPLAY = 2;
 
 	public bool $malwareOnly = false;
+	public bool $wpContentOnly = false;
 
 	public function buildQuery( array $selectFields = [] ) :string {
 		$wheres = $this->getWheres();
@@ -22,7 +23,7 @@ class RetrieveCount extends RetrieveBase {
 	}
 
 	public function count( int $context = self::CONTEXT_ACTIVE_PROBLEMS ) :int {
-		$wheresBuilder = new LatestScanResultWheresBuilder( $this->malwareOnly );
+		$wheresBuilder = new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly );
 		return $this->countForSpecificWheres( $wheresBuilder->forContext( $this->getScanController()->getSlug(), $context ) );
 	}
 
@@ -31,7 +32,8 @@ class RetrieveCount extends RetrieveBase {
 	 */
 	public function countForResultsDisplay( array $options = [] ) :int {
 		return $this->countForSpecificWheres(
-			( new LatestScanResultWheresBuilder( $this->malwareOnly ) )->forResultsDisplayWithOptions( $this->getScanController()->getSlug(), $options )
+			( new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly ) )
+				->forResultsDisplayWithOptions( $this->getScanController()->getSlug(), $options )
 		);
 	}
 

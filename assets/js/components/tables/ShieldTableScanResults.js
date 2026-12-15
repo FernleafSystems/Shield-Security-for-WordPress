@@ -271,8 +271,6 @@ export class ShieldTableScanResults extends ShieldTableBase {
 
 		if ( RIDs.length > 0 ) {
 			const data = ObjectOps.ObjClone( this._base_data.ajax.table_action );
-			delete data.file;
-			delete data.type;
 			data.sub_action = action;
 			data.rids = RIDs;
 

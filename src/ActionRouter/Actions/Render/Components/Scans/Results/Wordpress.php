@@ -19,7 +19,7 @@ class Wordpress extends Base {
 	protected function getRenderData() :array {
 		if ( $this->isActionsQueueDisplayContext() ) {
 			return $this->buildScansResultsViewBuilder()->buildActionsQueueDirectTablePane(
-				'wordpress',
+				( $this->action_data[ 'scan_area' ] ?? '' ) === 'wpcontent' ? 'wpcontent' : 'wordpress',
 				$this->getActionsQueueExplicitResultsDisplayOptions()
 			);
 		}
@@ -28,7 +28,7 @@ class Wordpress extends Base {
 
 		return Services::DataManipulation()->mergeArraysRecursive( parent::getRenderData(), [
 			'strings' => [
-				// The WP root and wp-content areas file their findings here too, so core files are named only when scanned.
+				// Root findings also appear here, so name core files only when scanned.
 				'no_issues' => self::con()->comps->scans->AFS()->isScanEnabledWpCore()
 					? __( "Previous scans didn't detect any modified or missing WordPress core files.", 'wp-simple-firewall' )
 					: __( "Previous scans didn't find anything that needs review.", 'wp-simple-firewall' ),

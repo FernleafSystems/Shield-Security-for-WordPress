@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Actions\ScanResultsTableAction
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsScopeResolver;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\{
 	ForMalware,
@@ -75,6 +76,7 @@ class ScanResultsTableContractBuilder {
 
 		switch ( $scope[ 'type' ] ) {
 			case ScanResultsScopeResolver::SCOPE_TYPE_WORDPRESS:
+			case WpContentFindings::SCOPE_TYPE:
 				$datatablesInit = ( new ForWordpress() )->buildRaw();
 				break;
 			case ScanResultsScopeResolver::SCOPE_TYPE_PLUGIN:
@@ -253,11 +255,10 @@ class ScanResultsTableContractBuilder {
 			return $this->scopeStateBuilder->hiddenDisplayNotice();
 		}
 
-		return $this->scopeStateBuilder->buildForActionScope(
+		return $this->scopeStateBuilder->buildNoticeForActionScope(
 			$scope[ 'type' ],
 			$scope[ 'file' ],
-			$tableActionData[ 'results_display_options' ],
-			true
-		)[ 'display_notice' ];
+			$tableActionData[ 'results_display_options' ]
+		);
 	}
 }

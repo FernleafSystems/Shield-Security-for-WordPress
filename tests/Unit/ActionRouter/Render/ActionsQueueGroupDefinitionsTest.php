@@ -67,7 +67,7 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 		$this->assertSame( 'asset_cards', $definitions[ 'plugins' ][ 'detail_shell' ] );
 		$this->assertSame( 'asset_cards', $definitions[ 'themes' ][ 'detail_shell' ] );
 		$this->assertSame(
-			[ 'wordpress', 'malware' ],
+			[ 'wordpress', 'malware', 'wpcontent' ],
 			( new ActionsQueueGroupDefinitions() )->directTableGroupKeysForHiddenResults()
 		);
 		$this->assertNull( $definitions[ 'vulnerabilities' ][ 'render_action_class' ] );

@@ -23,6 +23,11 @@ class ActionsQueueScanResultScopeResolver {
 					ScanResultsScopeResolver::SCOPE_TYPE_WORDPRESS,
 					ScanResultsScopeResolver::SCOPE_FILE_WORDPRESS
 				);
+			case 'wpcontent':
+				return $this->scopeResolver->normalizeActionScope(
+					ScanResultsScopeResolver::SCOPE_TYPE_WPCONTENT,
+					ScanResultsScopeResolver::SCOPE_TYPE_WPCONTENT
+				);
 			case 'malware':
 				return $this->scopeResolver->normalizeActionScope(
 					ScanResultsScopeResolver::SCOPE_TYPE_MALWARE,

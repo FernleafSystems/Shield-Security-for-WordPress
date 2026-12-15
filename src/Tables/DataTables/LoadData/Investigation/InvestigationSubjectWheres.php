@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Inv
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveBase;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 
 class InvestigationSubjectWheres {
 
@@ -34,6 +35,7 @@ class InvestigationSubjectWheres {
 
 	public static function forCoreResults( string $metaTableAbbr = RetrieveBase::ABBR_RESULTITEMMETA ) :array {
 		return [
+			'NOT '.WpContentFindings::discovery(),
 			\sprintf( "%s.`meta_key`='is_in_core'", $metaTableAbbr ),
 			\sprintf( "%s.`meta_value`=1", $metaTableAbbr ),
 		];
