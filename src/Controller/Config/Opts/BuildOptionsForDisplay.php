@@ -268,6 +268,10 @@ class BuildOptionsForDisplay {
 	}
 
 	private function optionValue( string $key ) {
+		if ( $this->valuesAreThisSite && $key === 'importexport_secretkey' ) {
+			// Renew before the option description reads the expiry time.
+			return self::con()->comps->import_export->getImportExportSecretKey( true );
+		}
 		return \array_key_exists( $key, $this->values ) ? $this->values[ $key ] : self::con()->opts->optGet( $key );
 	}
 
@@ -295,11 +299,6 @@ class BuildOptionsForDisplay {
 						}
 					}
 				}
-				break;
-
-			case 'importexport_secretkey':
-				// need to dynamically regenerate the key for display if it's required.
-				$option[ 'value' ] = self::con()->comps->import_export->getImportExportSecretKey();
 				break;
 
 			case 'user_auto_recover':

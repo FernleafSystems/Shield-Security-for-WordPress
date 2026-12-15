@@ -2,14 +2,16 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\ImportExportSites;
 
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Record;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
+	Handler as SitesDB,
+	Record
+};
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 
 class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\BaseBuildTableData {
 
 	private ?SiteSyncStatusBuilder $statusBuilder = null;
-	private ?ImportIDPresenter $importIDPresenter = null;
 
 	protected function getSearchPanesDataBuilder() :BuildSearchPanesData {
 		return new BuildSearchPanesData();
@@ -45,10 +47,7 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 	 * @return list<array{
 	 *   rid:int,
 	 *   url:string,
-	 *   url_display:string,
 	 *   profile:string,
-	 *   status:string,
-	 *   queue_status:string,
 	 *   sync_status:string,
 	 *   actions:string,
 	 *   updated_at:int
@@ -64,27 +63,12 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 			return [
 				'rid'          => $record->id,
 				'url'          => esc_html( $record->url ),
-				'url_display'  => $this->urlDisplayHtml( $record ),
 				'profile'      => $this->profileLabelForRecord( $record, $profileLabels ),
-				'status'       => $statusBuilder->registrationHtml( $record->status ),
-				'queue_status' => $statusBuilder->queueHtml( $record->queue_status ),
 				'sync_status'  => $syncStatus[ 'summary_html' ],
-				'actions'      => $this->actionsHtml( $record->id, $syncStatus[ 'state_key' ] ),
+				'actions'      => $this->actionsHtml( $record, $syncStatus[ 'state_key' ], $syncStatus[ 'show_repair' ] ),
 				'updated_at'   => $record->updated_at,
 			];
 		}, $records ) );
-	}
-
-	private function urlDisplayHtml( Record $record ) :string {
-		$importID = $this->importIDPresenter()->displayValue( $record->import_id );
-
-		return sprintf(
-			'<div class="import-export-site-url"><div>%s</div><small class="text-muted" data-import-export-site-import-id="%s">[%s: %s]</small></div>',
-			esc_html( $record->url ),
-			esc_attr( $importID ),
-			esc_html( __( 'ID', 'wp-simple-firewall' ) ),
-			esc_html( $importID )
-		);
 	}
 
 	/**
@@ -153,16 +137,22 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 		return $this->statusBuilder ??= new SiteSyncStatusBuilder();
 	}
 
-	private function importIDPresenter() :ImportIDPresenter {
-		return $this->importIDPresenter ??= new ImportIDPresenter();
-	}
-
-	private function actionsHtml( int $id, string $syncState ) :string {
+	private function actionsHtml( Record $record, string $syncState, bool $showRepair ) :string {
+		$id = $record->id;
 		$actions = [];
-		if ( $syncState === SiteSyncStatusBuilder::STATE_PROBLEM ) {
-			$label = esc_attr( __( 'Repair Connection', 'wp-simple-firewall' ) );
+		if ( $record->status === SitesDB::STATUS_ACTIVE ) {
+			if ( $record->queue_status === SitesDB::QUEUE_PENDING_CONNECTION ) {
+				$actions[] = $this->actionButton( $id, 'retry_invitation', __( 'Send invitation', 'wp-simple-firewall' ) );
+			}
+			elseif ( $record->queue_status === SitesDB::QUEUE_IDLE
+					 || ( $record->queue_status === SitesDB::QUEUE_QUEUED && $syncState === SiteSyncStatusBuilder::STATE_PROBLEM ) ) {
+				$actions[] = $this->actionButton( $id, 'queue_sync', __( 'Request sync', 'wp-simple-firewall' ) );
+			}
+		}
+		if ( $showRepair ) {
+			$label = esc_attr( __( 'Repair connection', 'wp-simple-firewall' ) );
 			$actions[] = sprintf(
-				'<button type="button" class="btn btn-link text-warning p-0 import-export-site-repair" title="%1$s" aria-label="%1$s" data-rid="%2$d" data-import-export-site-repair="1"><i class="bi bi-wrench" aria-hidden="true"></i></button>',
+				'<button type="button" class="btn btn-link p-0 import-export-site-repair" title="%1$s" aria-label="%1$s" data-rid="%2$d" data-import-export-site-repair="1"><i class="bi bi-wrench" aria-hidden="true"></i></button>',
 				$label,
 				$id
 			);
@@ -178,6 +168,15 @@ class BuildImportExportSitesTableData extends \FernleafSystems\Wordpress\Plugin\
 		return sprintf(
 			'<div class="d-inline-flex align-items-center gap-2">%s</div>',
 			\implode( '', $actions )
+		);
+	}
+
+	private function actionButton( int $id, string $action, string $label ) :string {
+		return sprintf(
+			'<button type="button" class="btn btn-outline-primary btn-sm" data-rid="%d" data-import-export-site-action="%s">%s</button>',
+			$id,
+			esc_attr( $action ),
+			esc_html( $label )
 		);
 	}
 

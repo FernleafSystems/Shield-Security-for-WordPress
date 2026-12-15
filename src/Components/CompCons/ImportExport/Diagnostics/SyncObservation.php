@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExpo
 class SyncObservation {
 
 	public const MAX_ENCODED_BYTES = 1024;
+	public const FAILURES_BEFORE_ATTENTION = 3;
 
 	public const PHASE_NOTIFICATION = 'notification';
 	public const PHASE_CLIENT_IMPORT = 'client_import';
@@ -168,6 +169,9 @@ class SyncObservation {
 				return null;
 			}
 			$normalized[ 'target_fingerprint' ] = $fingerprint;
+			if ( \is_int( $raw[ 'automatic_failures' ] ?? null ) && $raw[ 'automatic_failures' ] > 0 && $result !== self::RESULT_NETWORK_IMPORT_COMPLETED ) {
+				$normalized[ 'automatic_failures' ] = \min( self::FAILURES_BEFORE_ATTENTION, $raw[ 'automatic_failures' ] );
+			}
 		}
 
 		$encoded = \json_encode( $normalized, \JSON_UNESCAPED_SLASHES );

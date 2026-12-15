@@ -38,7 +38,7 @@
 				<div class="options-summary">{{ option.summary }}</div>
 			{% endif %}
 			{% if item.issues is not empty %}
-				<ul class="shield-panel-issues" id="Issues-{{ option.key }}">
+				<ul class="shield-panel-issues" id="{{ item.issues_id }}">
 					{% for issue in item.issues %}
 						{{ panel.issue( issue ) }}
 					{% endfor %}
@@ -100,7 +100,7 @@
 {% macro control( item, strings ) %}
 	{% set option = item.option %}
 	{% set is_disabled = option.disabled %}
-	{% set described_by = item.issues is not empty ? 'Issues-'~option.key : '' %}
+	{% set described_by = item.described_by %}
 
 	{% if item.control == 'switch' %}
 		{# A two-choice select shown as a switch: when off, the hidden field sends "disabled". #}
@@ -151,6 +151,11 @@
 			<output class="shield-range__value{{ current.value in [ '0', 'disabled' ] ? ' is-off' : '' }}"
 					for="Opt-{{ option.key }}" data-range-value="1">{{ current.label }}</output>
 			<input type="hidden" name="{{ option.key }}" value="{{ current.value }}" />
+			{% if item.slider_note is not null %}
+				<ul class="shield-panel-issues" id="{{ item.slider_note.id }}">
+					{{ _self.issue( item.slider_note ) }}
+				</ul>
+			{% endif %}
 		</div>
 
 	{% elseif item.control in [ 'segmented', 'radios' ] %}

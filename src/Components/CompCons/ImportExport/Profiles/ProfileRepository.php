@@ -15,6 +15,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
+/**
+ * @phpstan-type ProfileConfig array{schema_version:int,options:array<string,mixed>,excluded:string[],include_ip_rules:bool}
+ */
 class ProfileRepository {
 
 	use PluginControllerConsumer;
@@ -25,13 +28,14 @@ class ProfileRepository {
 	public const CONFIG_SCHEMA_VERSION = 1;
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	public function emptyConfig() :array {
 		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => [],
-			'excluded'       => [],
+			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
+			'include_ip_rules' => false,
+			'options'          => [],
+			'excluded'         => [],
 		];
 	}
 
@@ -186,24 +190,27 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	public function configForProfile( ProfileRecord $profile ) :array {
 		return $this->normaliseConfig( $this->decodeConfig( $profile->config ) );
 	}
 
 	/**
-	 * @return array<string,mixed>
+	 * @return array{options:array<string,mixed>,include_ip_rules:bool}
 	 */
-	public function exportOptionsForProfile( ProfileRecord $profile ) :array {
+	public function exportForProfile( ProfileRecord $profile ) :array {
 		$config = $this->configForProfile( $profile );
-		return \array_diff_key( $config[ 'options' ], \array_flip( $config[ 'excluded' ] ) );
+		return [
+			'options'          => \array_diff_key( $config[ 'options' ], \array_flip( $config[ 'excluded' ] ) ),
+			'include_ip_rules' => $config[ 'include_ip_rules' ],
+		];
 	}
 
 	/**
 	 * Client sites receive the sync profile, so a change to it is synced to every active client site.
 	 *
-	 * @param array{schema_version:int,options:array<string,mixed>,excluded:string[]} $config
+	 * @param ProfileConfig $config
 	 */
 	public function saveConfig( ProfileRecord $profile, array $config ) :bool {
 		$dbh = $this->dbOrNull();
@@ -223,7 +230,7 @@ class ProfileRepository {
 			$profile->updated_at = $updatedAt;
 			if ( $changed ) {
 				try {
-					self::con()->comps->import_export->queueAllActiveSitesForSync();
+					self::con()->comps->import_export->queueAllActiveSitesForSync( \MINUTE_IN_SECONDS );
 				}
 				catch ( \Throwable $e ) {
 				}
@@ -261,8 +268,11 @@ class ProfileRepository {
 	/**
 	 * @param array<string,mixed> $values
 	 */
-	public function saveOptionValues( ProfileRecord $profile, array $values ) :bool {
+	public function saveOptionValues( ProfileRecord $profile, array $values, ?bool $includeIpRules = null ) :bool {
 		$config = $this->configForProfile( $profile );
+		if ( $includeIpRules !== null ) {
+			$config[ 'include_ip_rules' ] = $includeIpRules;
+		}
 		$profileableKeys = ( new ProfileOptionsCatalog() )->profileableKeys();
 		foreach ( $values as $key => $value ) {
 			if ( \in_array( $key, $profileableKeys, true ) ) {
@@ -320,6 +330,15 @@ class ProfileRepository {
 		catch ( \Throwable $e ) {
 			return 0;
 		}
+	}
+
+	public function defaultProfileSharesIpRules() :bool {
+		$profile = $this->findDefaultProfile();
+		return $profile instanceof ProfileRecord && $this->includesIpRules( $this->decodeConfig( $profile->config ) );
+	}
+
+	private function includesIpRules( array $config ) :bool {
+		return ( $config[ 'include_ip_rules' ] ?? false ) === true;
 	}
 
 	private function findDefaultProfile() :?ProfileRecord {
@@ -447,7 +466,7 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	private function initialConfigFromCurrentSite() :array {
 		$options = $this->currentSiteOptionValues();
@@ -459,9 +478,10 @@ class ProfileRepository {
 		) );
 
 		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => $options,
-			'excluded'       => $excluded,
+			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
+			'include_ip_rules' => false,
+			'options'          => $options,
+			'excluded'         => $excluded,
 		];
 	}
 
@@ -477,7 +497,7 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	private function normaliseConfig( array $config ) :array {
 		$profileable = ( new ProfileOptionsCatalog() )->profileableKeys();
@@ -499,9 +519,10 @@ class ProfileRepository {
 		$excluded = \array_values( \array_intersect( AlertPreferences::migrateExclusions( \array_map( '\strval', $excluded ) ), $profileable ) );
 
 		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => $normalisedOptions,
-			'excluded'       => $excluded,
+			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
+			'include_ip_rules' => $this->includesIpRules( $config ),
+			'options'          => $normalisedOptions,
+			'excluded'         => $excluded,
 		];
 	}
 

@@ -34,9 +34,10 @@ class ImportExportSitesAuthoriseUrlsSubmit extends BaseAction {
 			}
 
 			$activeClientCountBefore = ( new SiteRepository() )->countActiveRows();
+			$sendInvites = $form->string( 'send_invites', 'Y' ) === 'Y';
 			$result = self::con()->comps->import_export->authoriseUrlsForSyncSites(
 				\preg_split( '#\R#', $form->string( 'urls', '' ) ) ?: [],
-				$form->string( 'send_invites', 'Y' ) === 'Y'
+				$sendInvites
 			);
 
 			foreach ( $result[ 'authorised_urls' ] as $url ) {
@@ -50,20 +51,23 @@ class ImportExportSitesAuthoriseUrlsSubmit extends BaseAction {
 				? sprintf(
 					/* translators: %s: number of URLs */
 					_n(
-						'%s URL authorised.',
-						'%s URLs authorised.',
+						'%s site added.',
+						'%s sites added.',
 						$result[ 'authorised_count' ],
 						'wp-simple-firewall'
 					),
 					$result[ 'authorised_count' ]
 				)
-				: __( 'No new URLs were authorised.', 'wp-simple-firewall' );
+				: __( 'No new sites were added.', 'wp-simple-firewall' );
+			if ( $sendInvites && $result[ 'authorised_count' ] > 0 ) {
+				$message .= ' '.__( 'Invitations queued for new sites.', 'wp-simple-firewall' );
+			}
 			if ( $result[ 'already_authorised_count' ] > 0 ) {
 				$message .= ' '.sprintf(
 					/* translators: %s: number of URLs */
 					_n(
-						'%s URL was already authorised.',
-						'%s URLs were already authorised.',
+						'%s site was already on the list.',
+						'%s sites were already on the list.',
 						$result[ 'already_authorised_count' ],
 						'wp-simple-firewall'
 					),

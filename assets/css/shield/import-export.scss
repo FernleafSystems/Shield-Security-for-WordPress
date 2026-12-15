@@ -190,7 +190,10 @@
 }
 
 .import-export-sync-toggle .form-check-input {
-	margin-left: 0;
+	width: 2em;
+	height: 1em;
+	flex-shrink: 0;
+	margin: 0;
 }
 
 .import-export-network-disabled {
@@ -217,6 +220,30 @@
 	grid-template-columns: minmax(220px, 0.34fr) minmax(0, 1fr);
 	min-width: 0;
 	overflow: hidden;
+}
+
+.import-export-network-sync .import-export-workbench {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.import-export-network-sync .import-export-task-list {
+	background: $surface-color-neutral-raised;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	padding: 0.8rem;
+}
+
+.import-export-network-sync .import-export-task {
+	background: var(--bs-white);
+	border-color: $border-color-neutral-subtle;
+	padding: 1rem;
+
+	&:hover, &:focus-visible, &.active {
+		border-color: $mode-configure-border;
+	}
+}
+
+.import-export-connect-form [data-import-setup] fieldset + fieldset {
+	margin-top: 1rem;
 }
 
 .import-export-rail {
@@ -407,19 +434,11 @@
 	min-width: 0;
 }
 
-.import-export-connect-form-panel {
-	margin-top: 1rem;
-}
-
 .import-export-network-state {
 	align-items: center;
 	display: flex;
 	gap: 1rem;
 	min-width: 0;
-}
-
-.import-export-network-state.is-standalone {
-	flex-wrap: wrap;
 }
 
 .import-export-network-state__graphic {
@@ -429,11 +448,6 @@
 	flex: 0 0 auto;
 	grid-template-columns: 0.9rem 3rem 0.9rem;
 	justify-items: center;
-}
-
-.import-export-network-state.is-standalone .import-export-network-state__graphic {
-	grid-template-columns: 2.2rem;
-	width: 4.8rem;
 }
 
 .import-export-network-state__node {
@@ -448,14 +462,6 @@
 
 .import-export-network-state__node.is-master {
 	background: $mode-configure;
-}
-
-.import-export-network-state__node.is-standalone {
-	background: $surface-color-neutral-raised;
-	border-color: $border-color-neutral-strong;
-	box-shadow: 0 0 0 0.25rem $surface-color-neutral-raised;
-	height: 1.2rem;
-	width: 1.2rem;
 }
 
 .import-export-network-state__line {
@@ -497,11 +503,6 @@
 	margin-top: 0.35rem;
 	// Avoid a transient low-contrast colour interpolation when this action is re-enabled.
 	transition: none;
-}
-
-.import-export-network-state [data-import-export-connect-reveal] {
-	flex: 0 0 auto;
-	margin-left: auto;
 }
 
 .import-export-empty-state {
@@ -552,29 +553,14 @@
 	width: 2.25rem;
 }
 
-.import-export-network-invite-review__master {
-	background: $surface-color-neutral-raised;
-	border: 1px solid $border-color-neutral-subtle;
-	border-radius: 8px;
-	display: grid;
-	gap: 0.28rem;
-	margin-bottom: 0.9rem;
-	padding: 0.85rem;
+// The review already identifies the inviting site and offers both responses.
+#PageContainer-Apto:has(.import-export-network-invite-review) [data-notice_id="importexport_network_invite"] {
+	display: none;
 }
 
-.import-export-network-invite-review__master span {
-	color: var(--bs-secondary-color);
-	font-size: 0.76rem;
-	font-weight: 700;
-	line-height: 1.35;
-	text-transform: uppercase;
-}
-
-.import-export-network-invite-review__master code {
-	color: var(--bs-body-color);
-	font-size: 0.82rem;
-	overflow-wrap: anywhere;
-	white-space: normal;
+// The theme swaps text and background colours on hover. Fading both loses contrast mid-transition.
+.import-export-page .btn-primary {
+	transition: none;
 }
 
 .import-export-network-invite-review__notice {
@@ -610,6 +596,10 @@
 
 .import-export-network-invite-review__reject-form {
 	margin: 0;
+}
+
+.import-export-sites-table td.url {
+	overflow-wrap: anywhere;
 }
 
 .import-export-sites-table {
@@ -676,11 +666,54 @@
 
 .import-export-sites-table td.actions,
 .import-export-sites-table th.actions {
-	max-width: 3rem;
 	min-width: 3rem;
 	white-space: nowrap;
 	text-align: right;
-	width: 3rem;
+}
+
+.import-export-pane .shield-section-datatable {
+	container-type: inline-size;
+}
+
+@container (max-width: 600px) {
+	.import-export-sites-table {
+		&, thead, tbody, tr, td {
+			display: block;
+		}
+
+		thead tr {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		th.dt-orderable-none, colgroup {
+			display: none;
+		}
+
+		th {
+			flex: 1 0 auto;
+		}
+
+		tbody tr {
+			margin-top: 0.75rem;
+		}
+
+		td.url {
+			font-weight: 600;
+		}
+
+		td.actions {
+			width: 100% !important;
+			max-width: none;
+			text-align: left !important;
+			white-space: normal;
+
+			> div {
+				flex-wrap: wrap;
+				max-width: 100%;
+			}
+		}
+	}
 }
 
 .import-export-site-delete {
@@ -1059,10 +1092,6 @@
 	.import-export-network-state,
 	.import-export-connect-form__footer {
 		flex-direction: column;
-	}
-
-	.import-export-network-state [data-import-export-connect-reveal] {
-		margin-left: 0;
 	}
 
 	.import-export-network-state__copy [data-import-export-sync-now] {

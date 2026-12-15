@@ -233,6 +233,8 @@ class ImportExportSitesAuthoriseUrlsActionIntegrationTest extends ShieldIntegrat
 
 		$this->assertArrayHasKey( 'success', $payload );
 		$this->assertFalse( $payload[ 'success' ] );
+		$this->assertStringContainsString( '2', $payload[ 'message' ] );
+		$this->assertStringNotContainsString( 'not-a-url', $payload[ 'message' ] );
 		$this->assertNoSite( self::VALID_MIXED_WITH_INVALID );
 		$this->assertFalse( \wp_next_scheduled( $this->queueHook() ) );
 		$this->assertCount( 0, $this->inviteHttp->requests );

@@ -281,19 +281,22 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$export = new Export();
 		$profile = ( new ProfileRepository() )->ensureDefaultProfile();
 		$this->assertNotNull( $profile );
-		foreach ( [ $profile, null ] as $source ) {
-			$options = $export->getExportDataForProfile( $source )[ 'options' ];
-			$this->assertSame( 'dark', $options[ 'display_plugin_badge' ] );
-			$this->assertArrayNotHasKey( 'fw_rule_overrides', $options );
-			$this->assertArrayNotHasKey( 'fw_rule_allows', $options );
-			$this->assertArrayNotHasKey( 'fw_rules_state', $options );
-		}
+		$options = $export->getExportDataForProfile( $profile )[ 'options' ];
+		$this->assertSame( 'dark', $options[ 'display_plugin_badge' ] );
+		$this->assertArrayNotHasKey( 'fw_rule_overrides', $options );
+		$this->assertArrayNotHasKey( 'fw_rule_allows', $options );
+		$this->assertArrayNotHasKey( 'fw_rules_state', $options );
 
 		$file = $this->writeTempFile( \implode( "\n", $export->toStandardArray() ) );
 		$opts->optSet( 'fw_rule_overrides', [] )->optSet( 'fw_rule_allows', [] )->store();
 		( new Import() )->fromFile( $file );
 		$this->assertSame( $overrides, $opts->optGet( 'fw_rule_overrides' ) );
 		$this->assertSame( $allows, $opts->optGet( 'fw_rule_allows' ) );
+	}
+
+	public function test_missing_sync_profile_does_not_fall_back_to_local_settings() :void {
+		$this->expectException( \RuntimeException::class );
+		( new Export() )->getExportDataForProfile( null );
 	}
 
 	public function test_network_export_uses_default_profile_values_and_profile_exclusions() :void {
@@ -329,6 +332,28 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'REMOTE_ADDR', $con->opts->optGet( 'visitor_address_source' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
+	}
+
+	public function test_network_bypass_sharing_requires_a_saved_profile_opt_in() :void {
+		$con = $this->requireController();
+		$con->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
+		$ip = '10.22.33.45';
+		( new AddRule() )->setIP( $ip )->toManualWhitelist( 'network test' );
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$this->seedActiveSyncSite( self::PROFILE_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
+		$pull = fn() => $this->captureExportJson( [
+			'url' => self::PROFILE_PUBLIC_URL,
+			'id'  => self::SLAVE_IMPORT_ID,
+		] )[ 'data' ];
+
+		$this->assertArrayNotHasKey( 'ip_rules', $pull() );
+		$this->assertTrue( $repo->saveOptionValues( $profile, [], true ) );
+		$shared = $pull();
+		$this->assertContains( $ip, \array_column( $shared[ 'ip_rules' ], 'ip' ) );
+		$this->assertArrayNotHasKey( 'include_ip_rules', $shared[ 'options' ] );
+		$this->assertTrue( $repo->saveOptionValues( $profile, [], false ) );
+		$this->assertArrayNotHasKey( 'ip_rules', $pull() );
 	}
 
 	public function test_first_network_enrollment_uses_default_profile_values_and_assigns_profile_ref() :void {
@@ -808,8 +833,8 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		] );
 
 		$this->assertExportJsonPayload( $payload );
-		$this->assertArrayHasKey( 'fw_rule_overrides', $payload[ 'data' ][ 'options' ] );
-		$this->assertArrayHasKey( 'fw_rule_allows', $payload[ 'data' ][ 'options' ] );
+		$this->assertArrayNotHasKey( 'fw_rule_overrides', $payload[ 'data' ][ 'options' ] );
+		$this->assertArrayNotHasKey( 'fw_rule_allows', $payload[ 'data' ][ 'options' ] );
 		$fresh = $repo->findById( $row->id, true );
 		$this->assertInstanceOf( SiteRecord::class, $fresh );
 		$this->assertSame( $priorObservation,
@@ -822,6 +847,11 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$con = $this->requireController();
 		$con->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$url = 'https://93.184.216.71/secret-rowless';
+		$con->opts->optSet( 'display_plugin_badge', 'light' )->store();
+		$profiles = new ProfileRepository();
+		$profile = $profiles->ensureDefaultProfile();
+		$this->assertTrue( $profiles->saveOptionValues( $profile, [ 'display_plugin_badge' => 'disabled' ] ) );
+		$this->assertTrue( $profiles->setOptionIncluded( $profile, 'enable_tracking', false ) );
 
 		$payload = $this->captureExportJson( [
 			'url'    => $url,
@@ -829,6 +859,9 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		] );
 
 		$this->assertExportJsonPayload( $payload );
+		$this->assertSame( 'disabled', $payload[ 'data' ][ 'options' ][ 'display_plugin_badge' ] );
+		$this->assertArrayNotHasKey( 'enable_tracking', $payload[ 'data' ][ 'options' ] );
+		$this->assertArrayNotHasKey( 'ip_rules', $payload[ 'data' ] );
 		$this->assertNull( ( new SiteRepository() )->findByUrl( $url, true ) );
 	}
 
@@ -1560,7 +1593,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			( new SiteRepository() )->readObservation( $row, SyncObservation::PHASE_VERIFICATION )[ 'result' ] ?? null );
 	}
 
-	public function test_export_json_records_bounded_export_exception_without_changing_response_contract() :void {
+	public function test_export_json_records_bounded_export_exception_without_leaking_details() :void {
 		$this->requireController()->opts->optSet( 'importexport_sites_migrated_at', 1 )->store();
 		$row = $this->seedActiveSyncSite( self::MANUAL_PUBLIC_URL, SitesDB::SOURCE_MANUAL, self::SLAVE_IMPORT_ID );
 		$filter = static function () :bool {
@@ -1592,6 +1625,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertCapturedExportStatus( $attempt );
 		$this->assertFalse( (bool)( $attempt[ 'payload' ][ 'success' ] ?? true ) );
 		$this->assertSame( 4, $attempt[ 'payload' ][ 'code' ] ?? null );
+		$this->assertStringNotContainsString( 'bounded export failure', $attempt[ 'payload' ][ 'message' ] );
 		$fresh = ( new SiteRepository() )->findById( $row->id, true );
 		$this->assertSame( SyncObservation::RESULT_VERIFICATION_PASSED,
 			( new SiteRepository() )->readObservation( $fresh, SyncObservation::PHASE_VERIFICATION )[ 'result' ] ?? null );
@@ -1763,7 +1797,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertTrue( \headers_sent(), 'status_header must only be unavailable after the test runner has sent headers.' );
 		}
 		else {
-			$this->assertSame( 403, $attempt[ 'status' ] );
+			$this->assertSame( $attempt[ 'payload' ][ 'success' ] ? 200 : 500, $attempt[ 'status' ] );
 		}
 	}
 

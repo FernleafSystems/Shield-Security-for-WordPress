@@ -185,6 +185,16 @@ try {
 				throw new \RuntimeException( 'Default import/export profile did not refresh from the generated corpus.' );
 			}
 
+			// Advance only work the profile save queued. The integration tests exercise the delay itself.
+			$repo = new SiteRepository();
+			foreach ( $repo->selectActiveRows() as $row ) {
+				if ( $row->queue_status === ImportExportSitesDB::QUEUE_QUEUED
+					 && $row->next_ping_at > Services::Request()->ts()
+					 && $row->consecutive_failures === 0 ) {
+					$repo->queueSiteIds( [ $row->id ] );
+				}
+			}
+
 			$stored = ( new Export() )->getRawOptionsExport();
 			$uncovered = \array_values( \array_diff(
 				\array_keys( $stored ),

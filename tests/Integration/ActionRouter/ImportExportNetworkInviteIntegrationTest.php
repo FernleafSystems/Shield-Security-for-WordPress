@@ -170,6 +170,24 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( '', (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
 	}
 
+	public function test_expired_invites_stop_blocking_new_ones_and_are_removed_hourly() :void {
+		$this->enableSync();
+		$con = $this->requireController();
+		$repo = new NetworkInviteRepository();
+		$invite = $repo->receive( self::MASTER_INVITE_URL );
+		$con->comps->import_export->runHourlyCron();
+		$this->assertSame( $invite, $repo->first() );
+
+		$stored = $con->opts->optGet( NetworkInviteRepository::OPTION_KEY );
+		$stored[ $invite[ 'id' ] ][ 'created_at' ] = Services::Request()->ts() - \WEEK_IN_SECONDS;
+		$con->opts->optSet( NetworkInviteRepository::OPTION_KEY, $stored )->store();
+		$this->assertNull( $repo->find( $invite[ 'id' ] ) );
+		$this->assertTrue( $repo->canReceiveInvite() );
+		$con->comps->import_export->runHourlyCron();
+		$this->assertSame( [], $con->opts->optGet( NetworkInviteRepository::OPTION_KEY ) );
+		$this->assertNotNull( $repo->receive( self::SECOND_MASTER_URL ) );
+	}
+
 	public function test_pending_invites_are_single_and_ignore_followup_requests() :void {
 		$this->enableSync();
 		$repo = new NetworkInviteRepository();
@@ -252,7 +270,17 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 'Y', (string)$this->requireController()->opts->optGet( 'importexport_enable' ) );
 	}
 
-	public function test_rejected_invite_blocks_future_invites_for_one_week() :void {
+	public function test_upgrading_shortens_a_week_long_invite_pause_without_restarting_it() :void {
+		$repo = new NetworkInviteRepository();
+		$rejectedAt = Services::Request()->ts() - 1800;
+		$this->requireController()->opts->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, $rejectedAt + \WEEK_IN_SECONDS )->store();
+		$repo->shortenLegacyCooldown();
+		$this->assertSame( $rejectedAt + \HOUR_IN_SECONDS, $repo->blockUntil() );
+		$repo->shortenLegacyCooldown();
+		$this->assertSame( $rejectedAt + \HOUR_IN_SECONDS, $repo->blockUntil() );
+	}
+
+	public function test_rejected_invite_blocks_future_invites_for_one_hour() :void {
 		$this->enableSync();
 		$repo = new NetworkInviteRepository();
 		$invite = $repo->receive( self::REJECT_MASTER_URL );
@@ -262,6 +290,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			],
 		] ) );
 
+		$this->assertSame( Services::Request()->ts() + \HOUR_IN_SECONDS, $repo->blockUntil() );
 		$blockedPayload = $this->submitAnonymousInvite( self::COOLDOWN_MASTER_URL );
 		$this->assertSame( [], $blockedPayload );
 		$this->assertSame( [], $repo->pending() );
@@ -275,19 +304,41 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( self::COOLDOWN_MASTER_URL, $repo->first()[ 'master_url' ] );
 	}
 
-	public function test_accept_requires_checkbox_and_keeps_invite_on_failure() :void {
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'incompleteConsentProvider' )]
+	public function test_accept_requires_both_checkboxes_and_keeps_invite_on_failure( string $checked ) :void {
 		$this->enableSync();
 		$invite = ( new NetworkInviteRepository() )->receive( self::CONFIRM_MASTER_URL );
 
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				$checked    => 'Y',
 			],
 		] ) )->payload();
 
 		$this->assertFalse( $payload[ 'success' ] );
 		$this->assertNotNull( ( new NetworkInviteRepository() )->find( $invite[ 'id' ] ) );
 		$this->assertSame( '', (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
+	}
+
+	public static function incompleteConsentProvider() :array {
+		return [ 'trust only' => [ 'trust' ], 'overwrite only' => [ 'confirm' ] ];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'incompleteConsentProvider' )]
+	public function test_manual_import_requires_both_checkboxes_before_contacting_master( string $checked ) :void {
+		$this->enableSync();
+		$payload = ( new ActionProcessor() )->processAction( PluginImportFromSite::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
+			'form_params' => [
+				'MasterSiteUrl' => self::ACCEPT_MASTER_URL,
+				'ShieldNetwork' => 'Y',
+				$checked        => 'Y',
+			],
+		] ) )->payload();
+
+		$this->assertFalse( $payload[ 'success' ] );
+		$this->assertSame( '', $this->requireController()->comps->import_export->getImportExportMasterImportUrl() );
+		$this->assertFalse( \get_option( $this->clientObservationOptionKey() ) );
 	}
 
 	public function test_accept_requires_enabled_import_export_and_keeps_invite_on_failure() :void {
@@ -298,6 +349,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -316,6 +368,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -334,6 +387,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -376,6 +430,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		\add_filter( 'pre_update_option_'.$optionKey, $rejectUpdate, 10, 2 );
 		$this->applyCurrentRequestState( [], [], [
 			'form_params' => [
+				'trust'               => 'Y',
 				'confirm'             => 'Y',
 				'MasterSiteUrl'       => self::HOSTILE_REJECTION_MASTER_URL,
 				'MasterSiteSecretKey' => '',
@@ -412,6 +467,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$hostile = '<script>remote secret</script>';
 		$this->applyCurrentRequestState( [], [], [
 			'form_params' => [
+				'trust'               => 'Y',
 				'confirm'             => 'Y',
 				'MasterSiteUrl'       => self::HOSTILE_REJECTION_MASTER_URL,
 				'MasterSiteSecretKey' => '',
@@ -443,6 +499,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -462,6 +519,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 				'form_params' => [
 					'invite_id' => $invite[ 'id' ],
+					'trust'     => 'Y',
 					'confirm'   => 'Y',
 				],
 			] ) )->payload();
@@ -493,6 +551,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 				'form_params' => [
 					'invite_id' => $invite[ 'id' ],
+					'trust'     => 'Y',
 					'confirm'   => 'Y',
 				],
 			] ) )->payload();
@@ -514,6 +573,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -531,6 +591,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -557,6 +618,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $id,
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -576,6 +638,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
+				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) );

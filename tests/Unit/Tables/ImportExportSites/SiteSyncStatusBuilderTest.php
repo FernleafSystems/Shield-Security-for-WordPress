@@ -62,7 +62,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $this->builder()->stateForRecord( $record ) );
 	}
 
-	public function test_expired_waiting_export_is_problem() :void {
+	public function test_first_expired_wait_is_pending() :void {
 		$record = $this->record( [
 			'queue_status'         => SitesDB::QUEUE_WAITING_EXPORT,
 			'expected_export_by'   => self::NOW - 1,
@@ -71,7 +71,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 
 		$status = $this->builder()->build( $record );
 
-		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, $status[ 'state_key' ] );
+		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $status[ 'state_key' ] );
 	}
 
 	#[DataProvider( 'waitingExportBoundaryProvider' )]
@@ -84,6 +84,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$record = $this->record( [
 			'queue_status'           => SitesDB::QUEUE_WAITING_EXPORT,
 			'expected_export_by'     => $deadline,
+			'consecutive_failures'   => 2,
 			'last_ping_success_at'   => $pingSuccess,
 			'last_export_success_at' => $exportSuccess,
 		] );
@@ -103,16 +104,12 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		];
 	}
 
-	public function test_summary_uses_explicit_last_export_request_label() :void {
-		$status = $this->builder()->build( $this->record( [
-			'queue_status'            => SitesDB::QUEUE_IDLE,
-			'last_export_success_at'  => self::NOW - 20,
-			'last_export_request_at'  => self::NOW - 25,
-			'last_export_result_code' => SitesDB::EXPORT_RESULT_SUCCESS,
-		] ) );
-
-		$this->assertStringContainsString( 'Last export request', $status[ 'summary_html' ] );
-		$this->assertStringNotContainsString( 'Last request:', $status[ 'summary_html' ] );
+	public function test_a_week_without_an_export_is_overdue_and_not_a_repair_condition() :void {
+		$recent = $this->record( [ 'last_export_success_at' => self::NOW - \WEEK_IN_SECONDS + 1 ] );
+		$older = $this->record( [ 'last_export_success_at' => self::NOW - \WEEK_IN_SECONDS ] );
+		$this->assertSame( '', $this->reasonOf( $recent ) );
+		$this->assertNotSame( '', $this->reasonOf( $older ) );
+		$this->assertSame( SiteSyncStatusBuilder::STATE_OVERDUE, $this->builder()->stateForRecord( $older ) );
 	}
 
 	public function test_queued_first_sync_is_pending() :void {
@@ -146,7 +143,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertSame( $expectedState, $this->builder()->invitationStateForRecord( $record ) );
 	}
 
-	public function test_invitation_details_include_bounded_attempt_and_http_values() :void {
+	public function test_invitation_details_keep_attempts_without_exposing_http_codes() :void {
 		$status = $this->builder()->build( $this->record( [
 			'queue_status' => SitesDB::QUEUE_PENDING_CONNECTION,
 			'meta'         => [ InvitationMetadata::META_KEY => [
@@ -159,10 +156,10 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] ) );
 
 		$this->assertStringContainsString( '2 / 3', $status[ 'details_html' ] );
-		$this->assertStringContainsString( '204', $status[ 'details_html' ] );
+		$this->assertStringNotContainsString( '204', $status[ 'details_html' ] );
 	}
 
-	public function test_queued_after_failure_is_problem() :void {
+	public function test_automatic_retries_stay_pending_until_three_consecutive_failures() :void {
 		$record = $this->record( [
 			'queue_status'          => SitesDB::QUEUE_QUEUED,
 			'last_ping_failure_at'  => self::NOW - 20,
@@ -171,6 +168,10 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			'last_export_success_at' => 0,
 		] );
 
+		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $this->builder()->stateForRecord( $record ) );
+		$record->consecutive_failures = 2;
+		$this->assertSame( SiteSyncStatusBuilder::STATE_PENDING, $this->builder()->stateForRecord( $record ) );
+		$record->consecutive_failures = 3;
 		$this->assertSame( SiteSyncStatusBuilder::STATE_PROBLEM, $this->builder()->stateForRecord( $record ) );
 	}
 
@@ -218,19 +219,11 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertStringContainsString( 'secret-import-id', $status[ 'details_html' ] );
 	}
 
-	public function test_diagnostic_contract_exposes_three_independent_empty_slots() :void {
-		$status = $this->builder()->build( $this->record() );
-
-		$this->assertSame( [ 'notification', 'verification', 'export' ], \array_keys( $status[ 'diagnostics' ] ) );
-		foreach ( $status[ 'diagnostics' ] as $diagnostic ) {
-			$this->assertFalse( $diagnostic[ 'has_result' ] );
-		}
-	}
-
-	public function test_diagnostic_contract_preserves_machine_results_and_qualifies_failed_claim() :void {
+	public function test_successful_export_hides_http_status_and_earlier_unverified_claim() :void {
 		$status = $this->builder()->build( $this->record( [
-			'queue_status' => SitesDB::QUEUE_IDLE,
-			'meta'         => [
+			'queue_status'           => SitesDB::QUEUE_IDLE,
+			'last_export_success_at' => self::NOW - 10,
+			'meta'                   => [
 				'sync_observations' => [
 					'notification' => SyncObservation::create(
 						self::NOW - 30,
@@ -256,18 +249,9 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 			],
 		] ) );
 
-		$this->assertSame( SiteSyncStatusBuilder::STATE_NEVER_SYNCED, $status[ 'state_key' ] );
-		$this->assertSame(
-			[
-				SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED,
-				SyncObservation::RESULT_MISMATCHED_ID,
-				SyncObservation::RESULT_EXPORT_SERVED,
-			],
-			\array_column( $status[ 'diagnostics' ], 'result' )
-		);
-		$this->assertNotEmpty( $status[ 'diagnostics' ][ 'verification' ][ 'qualification' ] );
-		$this->assertSame( 202, $status[ 'diagnostics' ][ 'notification' ][ 'http_status' ] );
-		$this->assertSame( 403, $status[ 'diagnostics' ][ 'export' ][ 'http_status' ] );
+		$this->assertSame( SiteSyncStatusBuilder::STATE_WORKING, $status[ 'state_key' ] );
+		$this->assertStringNotContainsString( '403', $status[ 'summary_html' ] );
+		$this->assertStringNotContainsString( 'mismatch', $status[ 'summary_html' ] );
 	}
 
 	public function test_a_master_asking_this_site_to_wait_has_its_own_guidance() :void {
@@ -287,27 +271,15 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_a_cooldown_recorded_before_the_update_reads_as_no_result() :void {
-		$status = $this->builder()->build( $this->record( [
-			'meta' => [ 'sync_observations' => [
-				'export'       => [
-					'observed_at'  => self::NOW - 60,
-					'phase'        => SyncObservation::PHASE_EXPORT,
-					'result'       => SyncObservation::RESULT_EXPORT_COOLDOWN,
-					'verification' => SyncObservation::VERIFICATION_ESTABLISHED,
-					'eligible_at'  => self::NOW + 60,
-				],
-				'verification' => [
-					'observed_at'  => self::NOW - 60,
-					'phase'        => SyncObservation::PHASE_VERIFICATION,
-					'result'       => SyncObservation::RESULT_CALLBACK_COOLDOWN,
-					'verification' => SyncObservation::VERIFICATION_FAILED,
-					'eligible_at'  => self::NOW + 60,
-				],
-			] ],
-		] ) );
-
-		$this->assertFalse( $status[ 'diagnostics' ][ 'export' ][ 'has_result' ] );
-		$this->assertFalse( $status[ 'diagnostics' ][ 'verification' ][ 'has_result' ] );
+		foreach ( [ SyncObservation::RESULT_EXPORT_COOLDOWN, SyncObservation::RESULT_CALLBACK_COOLDOWN ] as $result ) {
+			$this->assertFalse( ( new ObservationPresenter() )->present( [
+				'observed_at'  => self::NOW - 60,
+				'phase'        => $result === SyncObservation::RESULT_EXPORT_COOLDOWN ? SyncObservation::PHASE_EXPORT : SyncObservation::PHASE_VERIFICATION,
+				'result'       => $result,
+				'verification' => $result === SyncObservation::RESULT_EXPORT_COOLDOWN ? SyncObservation::VERIFICATION_ESTABLISHED : SyncObservation::VERIFICATION_FAILED,
+				'eligible_at'  => self::NOW + 60,
+			] )[ 'has_result' ] );
+		}
 	}
 
 	public function test_unanswered_notification_is_explained_differently_when_the_wait_ran_out() :void {
@@ -464,6 +436,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 	public static function exportNotServedProvider() :array {
 		return [
 			'wait expired'         => [ [
+				'consecutive_failures' => 2,
 				'queue_status'       => SitesDB::QUEUE_WAITING_EXPORT,
 				'expected_export_by' => self::NOW - 100,
 			] ],
@@ -473,7 +446,7 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 				'last_export_failure_at'  => self::NOW - 100,
 				'last_export_result_code' => SitesDB::EXPORT_RESULT_TIMEOUT,
 				'last_export_error'       => 'export_not_requested_before_grace_window',
-				'consecutive_failures'    => 1,
+				'consecutive_failures'    => 3,
 			] ],
 		];
 	}
@@ -530,39 +503,10 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		] );
 
 		$row = $rows[ 0 ];
-		$expectedKeys = [
-			'actions',
-			'profile',
-			'queue_status',
-			'rid',
-			'status',
-			'sync_status',
-			'updated_at',
-			'url',
-			'url_display',
-		];
-		$actualKeys = \array_keys( $row );
-		\sort( $actualKeys );
-
-		$this->assertSame( $expectedKeys, $actualKeys );
-		foreach ( [
-			'last_ping_attempt',
-			'last_ping_success',
-			'last_ping_failure',
-			'last_export_request',
-			'last_export_success',
-			'last_export_failure',
-			'last_ping_http_code',
-			'last_export_result_code',
-			'consecutive_failures',
-			'details',
-		] as $removedKey ) {
-			$this->assertArrayNotHasKey( $removedKey, $row );
-		}
+		$this->assertArrayNotHasKey( 'queue_status', $row );
+		$this->assertArrayNotHasKey( 'status', $row );
 		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_WORKING, $row );
 		$this->assertSame( 'https://contract.example.com', $row[ 'url' ] );
-		$this->assertStringContainsString( 'https://contract.example.com', $row[ 'url_display' ] );
-		$this->assertStringContainsString( 'data-import-export-site-import-id="secret-import-id"', $row[ 'url_display' ] );
 		$this->assertSame( 'Default Profile', $row[ 'profile' ] );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		$this->assertStringNotContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
@@ -572,13 +516,14 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		$this->assertStringContainsString( 'secret-import-id', $row[ 'sync_status' ] );
 	}
 
-	public function test_sync_details_popover_keeps_stored_error_text_escaped() :void {
+	public function test_sync_details_popover_keeps_import_id_escaped_and_omits_raw_errors() :void {
 		$markup = '<img src=x onerror=alert(1)>';
 		$rows = ( new BuildImportExportSitesTableData() )->exportBuildTableRowsFromRawRecords( [
 			$this->record( [
 				'id'              => 7,
 				'queue_status'    => SitesDB::QUEUE_QUEUED,
-				'last_ping_error' => $markup,
+				'import_id'       => $markup,
+				'last_ping_error' => 'private server error',
 			] ),
 		] );
 
@@ -586,10 +531,24 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 		// The browser decodes the attribute once, and the popover inserts the result as HTML.
 		$popoverHtml = \html_entity_decode( $matches[ 1 ], \ENT_QUOTES, 'UTF-8' );
 		$this->assertStringNotContainsString( $markup, $popoverHtml );
+		$this->assertStringNotContainsString( 'private server error', $popoverHtml );
 		$this->assertStringContainsString( \htmlspecialchars( $markup, \ENT_QUOTES, 'UTF-8' ), $popoverHtml );
 	}
 
-	public function test_problem_table_row_includes_repair_action() :void {
+	public function test_row_actions_target_only_eligible_sites() :void {
+		$rows = ( new BuildImportExportSitesTableData() )->exportBuildTableRowsFromRawRecords( [
+			$this->record( [ 'queue_status' => SitesDB::QUEUE_IDLE ] ),
+			$this->record( [ 'queue_status' => SitesDB::QUEUE_PENDING_CONNECTION ] ),
+			$this->record( [ 'queue_status' => SitesDB::QUEUE_PENDING_INVITE ] ),
+			$this->record( [ 'queue_status' => SitesDB::QUEUE_PROCESSING ] ),
+		] );
+		$this->assertStringContainsString( 'queue_sync', $rows[ 0 ][ 'actions' ] );
+		$this->assertStringContainsString( 'retry_invitation', $rows[ 1 ][ 'actions' ] );
+		$this->assertStringNotContainsString( 'data-import-export-site-action', $rows[ 2 ][ 'actions' ] );
+		$this->assertStringNotContainsString( 'data-import-export-site-action', $rows[ 3 ][ 'actions' ] );
+	}
+
+	public function test_current_id_mismatch_allows_repair_after_first_timeout() :void {
 		$rows = ( new BuildImportExportSitesTableData() )->exportBuildTableRowsFromRawRecords( [
 			$this->record( [
 				'id'                      => 123,
@@ -598,12 +557,14 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 				'last_export_failure_at'  => self::NOW - 10,
 				'last_export_error'       => 'verify failed',
 				'consecutive_failures'    => 1,
+				'last_ping_attempt_at'    => self::NOW - 60,
+				'meta'                    => $this->withVerification( $this->verificationObservation( self::NOW - 20, SyncObservation::RESULT_MISMATCHED_ID ) )[ 'meta' ],
 			] ),
 		] );
 
 		$row = $rows[ 0 ];
 
-		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_PROBLEM, $row );
+		$this->assertRowSyncState( SiteSyncStatusBuilder::STATE_PENDING, $row );
 		$this->assertStringContainsString( 'data-import-export-site-repair="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-import-export-site-delete="1"', $row[ 'actions' ] );
 		$this->assertStringContainsString( 'data-rid="123"', $row[ 'actions' ] );
@@ -804,19 +765,20 @@ class SiteSyncStatusBuilderTest extends BaseUnitTest {
 					'queue_status'          => SitesDB::QUEUE_QUEUED,
 					'last_ping_failure_at'  => self::NOW - 20,
 					'last_ping_error'       => 'service unavailable',
-					'consecutive_failures'  => 1,
+					'consecutive_failures'  => 3,
 				],
 				SiteSyncStatusBuilder::STATE_PROBLEM,
-				true,
+				false,
 			],
 			'problem expired waiting export' => [
 				[
+					'consecutive_failures'  => 2,
 					'queue_status'         => SitesDB::QUEUE_WAITING_EXPORT,
 					'expected_export_by'   => self::NOW - 1,
 					'last_ping_success_at' => self::NOW - 60,
 				],
 				SiteSyncStatusBuilder::STATE_PROBLEM,
-				true,
+				false,
 			],
 		];
 	}

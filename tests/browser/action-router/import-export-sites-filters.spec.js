@@ -67,7 +67,9 @@ test( 'managed client sites are filtered by sync state from the statuses sites h
 		const selectLabel = ( await selectAll.innerText() ).trim();
 		await selectAll.click();
 		await expect( siteRows.first() ).toHaveClass( /selected/ );
-		await expect( clients.locator( 'button.queue-sync' ) ).toBeEnabled();
+		await expect( clients.locator( 'button.bulk-remove' ) ).toBeEnabled();
+		await expect( clients.locator( 'button.retry-invitation' ) ).toBeDisabled();
+		await expect( clients.locator( 'button.queue-sync' ) ).toBeEnabled( { enabled: await siteRows.locator( '[data-import-export-site-action="queue_sync"]' ).count() > 0 } );
 		await expect( selectAll ).not.toHaveText( selectLabel );
 		await selectAll.click();
 		await expect( siteRows.first() ).not.toHaveClass( /selected/ );

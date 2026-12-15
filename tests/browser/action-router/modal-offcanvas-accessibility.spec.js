@@ -240,7 +240,47 @@ for ( const scenario of [
 	} );
 }
 
-test( 'site authorization uses an accessible loaded offcanvas without submitting', async ( { page, fixtureApi } ) => {
+test( 'master key copies the displayed value and supports manual copying without submitting', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async () => {
+		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport' } );
+		await page.locator( '[data-import-export-task="clients"]' ).click();
+		await page.locator( '[data-import-export-add-clients]' ).click();
+		const form = page.locator( '#ImportExportSitesAuthoriseUrlsForm' );
+		await form.locator( 'summary' ).click();
+		const key = form.locator( '#ImportExportMasterSecretKey' );
+		const copy = form.locator( '[data-import-export-copy-key]' );
+		await expect( key ).toHaveAccessibleDescription( /\d+/ );
+		await expect( copy ).toHaveAccessibleName( /\S/ );
+		await expectNoAxeViolations( page, '#AptoOffcanvas' );
+
+		// Keep the test key out of the system clipboard and the test output.
+		await key.evaluate( ( input ) => {
+			Object.defineProperty( navigator, 'clipboard', {
+				configurable: true,
+				value: { writeText: async ( value ) => {
+					window.copiedDisplayedKey = value === input.value && value.length === 40;
+				} },
+			} );
+		} );
+		await copy.click();
+		const result = form.locator( '[data-copy-result]' );
+		await expect( result ).toHaveText( await copy.getAttribute( 'data-copied' ) );
+		expect( await page.evaluate( () => window.copiedDisplayedKey ) ).toBe( true );
+
+		await page.evaluate( () => {
+			navigator.clipboard.writeText = async () => { throw new Error( 'Access denied' ); };
+			document.execCommand = () => false;
+		} );
+		await copy.click();
+		await expect( result ).toHaveText( await copy.getAttribute( 'data-manual' ) );
+		await expect( key ).toBeFocused();
+		expect( await key.evaluate( ( input ) =>
+			input.selectionStart === 0 && input.selectionEnd === input.value.length
+		) ).toBe( true );
+	} );
+} );
+
+test( 'site authorization preserves the draft and identifies invalid lines in the offcanvas', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withImportExportNetworkFixture( async () => {
 		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport' } );
 		await page.locator( '[data-import-export-task="clients"]' ).click();
@@ -253,6 +293,18 @@ test( 'site authorization uses an accessible loaded offcanvas without submitting
 		await expect( offcanvas.locator( 'textarea' ) ).toHaveAccessibleName( /\S/ );
 		await expect( offcanvas.locator( 'textarea' ) ).toHaveAccessibleDescription( /\S/ );
 		await expectNoAxeViolations( page, '#AptoOffcanvas' );
+		await offcanvas.locator( 'textarea' ).fill( 'https://client.example.com' );
+		const opened = page.waitForEvent( 'popup' );
+		await offcanvas.locator( 'a[href*="sync_profile"]' ).click();
+		const profile = await opened;
+		await expect( profile.locator( 'form.import-export-profile-options-form' ) ).toBeVisible();
+		await profile.close();
+		await expect( offcanvas.locator( 'textarea' ) ).toHaveValue( 'https://client.example.com' );
+		await offcanvas.locator( 'textarea' ).fill( 'https://93.184.216.42/client\ninvalid-address' );
+		await offcanvas.locator( '#ImportExportSitesAuthoriseConfirm' ).check();
+		await offcanvas.locator( 'button[type="submit"]' ).click();
+		await expect( offcanvas.getByRole( 'status' ) ).toContainText( '2' );
+		await expect( offcanvas.locator( 'textarea' ) ).toHaveValue( /invalid-address/ );
 		await offcanvas.press( 'Escape' );
 		await expect( launcher ).toBeFocused();
 	} );

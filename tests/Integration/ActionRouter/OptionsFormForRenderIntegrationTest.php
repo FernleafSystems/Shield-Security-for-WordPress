@@ -6,7 +6,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 	ConfigurePanelBuilder,
 	OptionsFormFor
 };
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureAttention;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureGoalPanels;
+use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\BotActions;
+use FernleafSystems\Wordpress\Services\Utilities\Net\DNS;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\PluginAdminRouteRenderAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -123,6 +126,62 @@ class OptionsFormForRenderIntegrationTest extends ShieldIntegrationTestCase {
 				\array_intersect_key( ( new ConfigurePanelBuilder() )->raisedReasonsByOption( 'accounts', 'two_factor' ), \array_flip( $shown ) ),
 				$onSettings
 			);
+		}
+		finally {
+			$this->restoreSelectedOptions( $snapshot );
+		}
+	}
+
+	public function test_crawler_dns_note_and_login_guidance_priority() :void {
+		$primary = [ 'track_loginfailed', 'track_logininvalid', 'track_xmlrpc' ];
+		$snapshot = $this->snapshotSelectedOptions( \array_merge( $primary, [ 'track_fakewebcrawler' ] ) );
+		try {
+			$opts = $this->requireController()->opts;
+			$opts->optSet( 'track_loginfailed', 'block' );
+			$missing = \array_merge( DNS::MissingVerificationFunctions( 4 ), DNS::MissingVerificationFunctions( 6 ) );
+			foreach ( [ 'disabled', 'log' ] as $mode ) {
+				$opts->optSet( 'track_fakewebcrawler', $mode );
+				$panel = $this->renderPanel( [ 'track_fakewebcrawler' ], 'attacks:bot_signals' );
+				$html = (string)$panel[ 'render_output' ];
+				$slider = $panel[ 'render_data' ][ 'vars' ][ 'panel' ][ 'blocks' ][ 0 ][ 'items' ][ 0 ];
+				$this->assertNull( ( new ConfigureAttention() )->topic( 'attacks', 'bot_signals' ) );
+				if ( $mode === 'log' && !empty( $missing ) ) {
+					$this->assertSame( 'info', $slider[ 'slider_note' ][ 'severity' ] );
+					$this->assertStringContainsString( 'id="Note-track_fakewebcrawler"', $html );
+					$this->assertStringContainsString( 'aria-describedby="Issues-track_fakewebcrawler Note-track_fakewebcrawler"', $html );
+					foreach ( $missing as $function ) {
+						$this->assertStringContainsString( $function, $html );
+					}
+				}
+				else {
+					$this->assertNull( $slider[ 'slider_note' ] );
+					$this->assertStringNotContainsString( 'id="Note-track_fakewebcrawler"', $html );
+				}
+			}
+
+			$opts->optSet( 'track_fakewebcrawler', 'block' );
+			$topic = ( new ConfigureAttention() )->topic( 'attacks', 'bot_signals' );
+			if ( empty( $missing ) ) {
+				$this->assertNull( $topic );
+			}
+			else {
+				$this->assertSame( 'warning', $topic[ 'status' ] );
+				$dns = $topic[ 'callouts' ][ 0 ];
+				$this->assertNotContains( $dns[ 'why' ], $dns[ 'reasons' ] );
+				foreach ( $missing as $function ) {
+					$this->assertStringContainsString( $function, $topic[ 'summary' ] );
+				}
+			}
+
+			foreach ( $primary as $key ) {
+				$opts->optSet( $key, 'disabled' );
+			}
+			$both = ( new ConfigureAttention() )->topic( 'attacks', 'bot_signals' );
+			if ( !empty( $missing ) ) {
+				$this->assertContains( $topic[ 'summary' ], $both[ 'callouts' ][ 0 ][ 'reasons' ] );
+			}
+			$opts->optSet( 'track_fakewebcrawler', 'disabled' );
+			$this->assertSame( ( new BotActions() )->attentionGuidance()[ 'action' ], $both[ 'callouts' ][ 0 ][ 'action' ] );
 		}
 		finally {
 			$this->restoreSelectedOptions( $snapshot );
