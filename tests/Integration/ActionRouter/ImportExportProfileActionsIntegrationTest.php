@@ -243,6 +243,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	public function test_profile_save_and_include_toggle_update_default_profile_only() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'display_plugin_badge', 'light' )
 			->optSet( 'visitor_address_source', 'REMOTE_ADDR' )
 			->optSet( 'enable_tracking', 'Y' )
@@ -257,16 +258,19 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'form_params' => \base64_encode( \wp_json_encode( [
 				'all_opts_keys'          => 'display_plugin_badge,visitor_address_source,enable_tracking',
 				'include_ip_rules'       => 'Y',
+				'include_shortcuts'      => 'Y',
 				'display_plugin_badge'   => 'disabled',
 				'visitor_address_source' => 'AUTO_DETECT_IP',
 				'enable_tracking'        => 'N',
 			] ) ),
 		] );
-		$this->assertTrue( (bool)( $savePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $savePayload[ 'success' ] );
+		$this->assertFalse( $savePayload[ 'share_shortcuts' ], 'Saving the preference does not enable Network Sync.' );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
 		$this->assertTrue( $config[ 'include_ip_rules' ] );
+		$this->assertTrue( $config[ 'include_shortcuts' ] );
 		$this->assertSame( 'disabled', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'AUTO_DETECT_IP', $config[ 'options' ][ 'visitor_address_source' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );

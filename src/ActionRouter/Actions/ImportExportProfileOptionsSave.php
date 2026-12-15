@@ -49,9 +49,10 @@ class ImportExportProfileOptionsSave extends BaseAction {
 		}
 
 		$this->response()->setPayload( [
-			'html'        => '',
-			'page_reload' => false,
-			'message'     => $success
+			'html'            => '',
+			'page_reload'     => false,
+			'share_shortcuts' => $success && self::con()->comps->import_export->sharesSidebarShortcuts(),
+			'message'         => $success
 				? __( 'Import/Export profile updated successfully.', 'wp-simple-firewall' )
 				: __( 'Failed to update Import/Export profile.', 'wp-simple-firewall' ),
 		] )->setPayloadSuccess( $success );

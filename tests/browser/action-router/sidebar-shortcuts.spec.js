@@ -18,20 +18,19 @@ test( 'sidebar saves the page and current tab once, restores the tab and confirm
 		await expect( tabChoice ).toContainText( 'Import/Export File' );
 		await expect( pageChoice ).toBeVisible();
 		await expectNoAxeViolations( page, '#NavSideBar' );
+		await page.keyboard.press( 'Escape' );
+		await expect( add ).toBeFocused();
+		await add.click();
 		await tabChoice.click();
 		await expect( fileLink ).toBeVisible();
-		await add.click();
-		await expect( tabChoice ).toHaveCount( 0 );
-		await pageChoice.click();
+		await expect( add ).toHaveAccessibleName( 'Add shortcut to Import / Export' );
+		await expect( add ).not.toHaveAttribute( 'aria-expanded' );
+		await add.press( 'Enter' );
 		await expect( remove ).toHaveCount( 2 );
 		await expect( add ).toHaveCount( 0 );
 
 		await network.click();
-		await add.click();
-		await expect( tabChoice ).toContainText( 'Network Sync' );
-		await expect( pageChoice ).toHaveCount( 0 );
-		await page.keyboard.press( 'Escape' );
-		await expect( add ).toBeFocused();
+		await expect( add ).toHaveAccessibleName( 'Add shortcut to Network Sync' );
 		await fileLink.click();
 		await expect( file ).toHaveAttribute( 'aria-selected', 'true' );
 
@@ -62,9 +61,9 @@ test( 'a managed shortcut is announced and cannot be removed or added again', as
 		await sidebar.getByRole( 'link', { name: /Import\/Export File.*Managed by your master site/ } ).click();
 		await expect( page.getByRole( 'tab', { name: 'Import/Export File' } ) ).toHaveAttribute( 'aria-selected', 'true' );
 		await expect( sidebar.getByRole( 'button', { name: /Remove shortcut/ } ) ).toHaveCount( 0 );
-		await sidebar.getByRole( 'button', { name: 'Add shortcut' } ).click();
-		await expect( sidebar.getByRole( 'button', { name: /Whole page/ } ) ).toBeVisible();
-		await expect( sidebar.getByRole( 'button', { name: /Current tab/ } ) ).toHaveCount( 0 );
+		await sidebar.getByRole( 'button', { name: 'Add shortcut to Import / Export' } ).click();
+		await expect( sidebar.getByRole( 'button', { name: /Remove shortcut/ } ) ).toHaveCount( 1 );
+		await expect( sidebar.getByRole( 'button', { name: /Add shortcut/ } ) ).toHaveCount( 0 );
 	}, [ 'connected-master', 'managed-shortcuts' ] );
 } );
 
@@ -72,7 +71,6 @@ test( 'shortcut choices follow the visible mode tab and survive a new page load'
 	await fixtureApi.withImportExportNetworkFixture( async () => {
 		const sidebar = page.locator( '#NavSideBar' );
 		const add = sidebar.getByRole( 'button', { name: 'Add shortcut' } );
-		const choice = sidebar.getByRole( 'button', { name: /Current tab/ } );
 		const remove = sidebar.getByRole( 'button', { name: /Remove shortcut/ } );
 		for ( const [ nav, mode, role, label ] of [
 			[ 'activity', 'Investigate', 'link', 'WP Activity Log' ],
@@ -83,9 +81,8 @@ test( 'shortcut choices follow the visible mode tab and survive a new page load'
 			const tab = page.getByRole( 'navigation', { name: mode, exact: true } )
 			.getByRole( role, { name: label, exact: true } );
 			await tab.click();
+			await expect( add ).toHaveAccessibleName( 'Add shortcut to ' + label );
 			await add.click();
-			await expect( choice ).toContainText( label );
-			await choice.click();
 			await expect( remove ).toHaveCount( 1 );
 			await expect( add ).toHaveCount( 0 );
 			await openShieldRoute( page );

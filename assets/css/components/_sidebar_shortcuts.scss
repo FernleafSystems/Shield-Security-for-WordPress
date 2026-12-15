@@ -107,6 +107,19 @@
 		font-weight: 400;
 	}
 
+	#ShieldShortcutSharing {
+		margin: 0.15rem 0.25rem 0.4rem 0.62rem;
+		line-height: 1.35;
+	}
+
+	.shortcut-confirm #ShieldShortcutSharing {
+		margin-left: 0;
+	}
+
+	.shortcut-icon {
+		font-size: 0.95rem;
+	}
+
 	@media (hover: hover) and (pointer: fine) {
 		.shortcut-row:not(:hover):not(:focus-within) .shortcut-remove[aria-expanded='false'] {
 			opacity: 0;

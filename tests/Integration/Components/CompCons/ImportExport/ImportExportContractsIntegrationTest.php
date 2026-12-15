@@ -311,6 +311,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$view = $menu->build( 'tools', 'importexport' );
 		$this->assertSame( [], $view[ 'choices' ] );
 		$this->assertSame( '', $view[ 'action' ] );
+		$this->assertFalse( $view[ 'sharing' ] );
 		$items = \json_decode( $view[ 'items' ], true, 512, \JSON_THROW_ON_ERROR );
 		$this->assertSame( [ false, true ], \array_column( $items, 'synced' ) );
 
@@ -318,6 +319,20 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [ 'tools:debug' ], \array_keys( $menu->build( 'tools', 'debug' )[ 'choices' ] ) );
 		$this->assertSame( [ 'tools:importexport', 'import:network_sync', 'import:file' ],
 			\array_keys( $menu->build( 'tools', 'importexport' )[ 'choices' ] ) );
+	}
+
+	public function test_shortcut_icons_distinguish_pages_from_tabs_before_and_after_saving() :void {
+		$this->setSecurityAdminContext();
+		$menu = new SidebarShortcutMenu();
+		$choices = $menu->build( 'tools', 'importexport' )[ 'choices' ];
+		$icons = [ $choices[ 'tools:importexport' ][ 'icon' ], $choices[ 'import:file' ][ 'icon' ] ];
+		$this->assertNotSame( $icons[ 0 ], $icons[ 1 ] );
+
+		$store = new SidebarShortcuts();
+		$destinations = $menu->destinations();
+		$store->change( 'add', 'tools:importexport', $destinations );
+		$store->replaceSynced( [ 'import:file' ] );
+		$this->assertSame( $icons, \array_column( $menu->items( $destinations ), 'icon' ) );
 	}
 
 	public function test_sidebar_shortcuts_are_opt_in_for_network_only_and_do_not_relay_another_master() :void {

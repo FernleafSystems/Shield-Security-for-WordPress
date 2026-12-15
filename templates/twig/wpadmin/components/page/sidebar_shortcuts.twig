@@ -7,18 +7,20 @@
 	<div class="sidebar-sep"></div>
 	<div class="shortcut-heading">
 		<span>{{ strings.title|e }}</span>
-		<button type="button" class="shortcut-add" aria-label="{{ strings.add|e('html_attr') }}"
-				title="{{ strings.add|e('html_attr') }}" aria-controls="ShieldShortcutChoices" aria-expanded="false">
+		<button type="button" class="shortcut-add">
 			<span>{{ strings.add|e }}</span>
 			<i class="bi bi-plus-lg" aria-hidden="true"></i>
 		</button>
 	</div>
+	<small id="ShieldShortcutSharing" {% if not shortcuts.sharing %}hidden{% endif %}>
+		<i class="bi bi-broadcast" aria-hidden="true"></i> {{ strings.sharing|e }}
+	</small>
 	<div id="ShieldShortcutChoices" class="shortcut-panel" hidden>
-		{% for id,label in shortcuts.choices %}
-			{% set is_page = id == shortcuts.page %}
-			<button type="button" data-shortcut-add="{{ id|e('html_attr') }}" hidden>
-				<i class="bi {{ is_page ? 'bi-window' : 'bi-folder2-open' }}" aria-hidden="true"></i>
-				<span><small>{{ (is_page ? strings.page : strings.tab)|e }}</small> {{ label|e }}</span>
+		{% for id,choice in shortcuts.choices %}
+			<button type="button" data-shortcut-add="{{ id|e('html_attr') }}"
+					data-add-label="{{ choice.add_label|e('html_attr') }}" hidden>
+				<i class="bi {{ choice.icon|e('html_attr') }}" aria-hidden="true"></i>
+				<span><small>{{ choice.kind_label|e }}</small> {{ choice.label|e }}</span>
 			</button>
 		{% endfor %}
 	</div>
@@ -26,7 +28,7 @@
 	<template>
 		<div class="shortcut-row">
 			<a class="shortcut-link">
-				<i class="bi bi-bookmark" aria-hidden="true"></i>
+				<i class="bi shortcut-icon" aria-hidden="true"></i>
 				<span><span class="shortcut-name"></span> <small></small></span>
 				<i class="shortcut-synced bi bi-link-45deg" title="{{ strings.synced|e('html_attr') }}"
 				   role="img" aria-label="{{ strings.synced|e('html_attr') }}"></i>

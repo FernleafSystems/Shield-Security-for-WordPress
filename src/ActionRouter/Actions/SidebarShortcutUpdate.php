@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
-use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcutMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 
@@ -29,7 +28,7 @@ class SidebarShortcutUpdate extends BaseAction {
 		if ( $success ) {
 			try {
 				$sync = self::con()->comps->import_export;
-				if ( $sync->isSyncEnabled() && ( new ProfileRepository() )->defaultProfileSharesShortcuts() ) {
+				if ( $sync->sharesSidebarShortcuts() ) {
 					$sync->queueAllActiveSitesForSync( \MINUTE_IN_SECONDS );
 				}
 			}

@@ -24,7 +24,15 @@ class SidebarShortcutMenu {
 	use PluginControllerConsumer;
 
 	/**
-	 * @return array{items:string,choices:array<string,string>,page:string,group:string,action:string,strings:array<string,string>}
+	 * @return array{
+	 *   items:string,
+	 *   choices:array<string,array{label:string,kind_label:string,icon:string,add_label:string}>,
+	 *   sharing:bool,
+	 *   page:string,
+	 *   group:string,
+	 *   action:string,
+	 *   strings:array<string,string>
+	 * }
 	 */
 	public function build( string $nav, string $subNav ) :array {
 		$destinations = $this->destinations();
@@ -41,22 +49,28 @@ class SidebarShortcutMenu {
 		if ( $canEdit ) {
 			foreach ( $destinations as $id => $item ) {
 				if ( $id === $page || ( $item[ 'parent' ] !== '' && \strpos( $id, $group.':' ) === 0 ) ) {
-					$choices[ $id ] = $item[ 'label' ];
+					$choices[ $id ] = [
+						'label'      => $item[ 'label' ],
+						'kind_label' => $id === $page ? __( 'Whole page', 'wp-simple-firewall' ) : __( 'Current tab', 'wp-simple-firewall' ),
+						'icon'       => $this->icon( $item ),
+						/* translators: %s is the page or tab name. */
+						'add_label'  => \sprintf( __( 'Add shortcut to %s', 'wp-simple-firewall' ), $item[ 'label' ] ),
+					];
 				}
 			}
 		}
 		return [
 			'items'   => (string)\wp_json_encode( $this->items( $destinations ) ),
 			'choices' => $choices,
+			'sharing' => $canEdit && self::con()->comps->import_export->sharesSidebarShortcuts(),
 			'page'    => $page,
 			'group'   => $group,
 			'action'  => $canEdit ? ActionData::BuildJson( SidebarShortcutUpdate::class ) : '',
 			'strings' => [
 				'title'   => __( 'Shortcuts', 'wp-simple-firewall' ),
 				'add'     => __( 'Add shortcut', 'wp-simple-firewall' ),
-				'page'    => __( 'Whole page', 'wp-simple-firewall' ),
-				'tab'     => __( 'Current tab', 'wp-simple-firewall' ),
 				'synced'  => __( 'Managed by your master site', 'wp-simple-firewall' ),
+				'sharing' => __( 'Shared with connected sites', 'wp-simple-firewall' ),
 				'remove'  => __( 'Remove shortcut', 'wp-simple-firewall' ),
 				'confirm' => __( 'Remove this shortcut?', 'wp-simple-firewall' ),
 				'cancel'  => __( 'Cancel', 'wp-simple-firewall' ),
@@ -67,7 +81,7 @@ class SidebarShortcutMenu {
 
 	/**
 	 * @param array<string,Destination> $destinations
-	 * @return list<array{id:string,label:string,href:string,parent:string,synced:bool}>
+	 * @return list<array{id:string,label:string,href:string,parent:string,icon:string,synced:bool}>
 	 */
 	public function items( array $destinations ) :array {
 		$store = new SidebarShortcuts();
@@ -77,11 +91,17 @@ class SidebarShortcutMenu {
 			if ( isset( $destinations[ $id ] ) ) {
 				$items[] = $destinations[ $id ] + [
 					'id'     => $id,
+					'icon'   => $this->icon( $destinations[ $id ] ),
 					'synced' => \in_array( $id, $synced, true ),
 				];
 			}
 		}
 		return $items;
+	}
+
+	/** @param Destination $destination */
+	private function icon( array $destination ) :string {
+		return $destination[ 'parent' ] === '' ? 'bi-window' : 'bi-segmented-nav';
 	}
 
 	/** @return array<string,Destination> */
@@ -105,11 +125,11 @@ class SidebarShortcutMenu {
 		}
 
 		$import = $items[ PluginNavs::NAV_TOOLS.':'.PluginNavs::SUBNAV_TOOLS_IMPORT ];
-		foreach ( PageImportExport::tabLabels() as $key => $label ) {
-			if ( $key === 'file' ? $con->caps->canImportExportFile() : $con->comps->import_export->isSyncAvailable() ) {
+		foreach ( PageImportExport::tabs() as $key => $tab ) {
+			if ( $tab[ 'is_available' ] ) {
 				$items[ 'import:'.$key ] = [
-					'label'  => $label,
-					'href'   => $import[ 'href' ].'#'.PageImportExport::tabId( $key ),
+					'label'  => $tab[ 'label' ],
+					'href'   => $import[ 'href' ].'#'.$tab[ 'tab_id' ],
 					'parent' => $import[ 'label' ],
 				];
 			}

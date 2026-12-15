@@ -106,6 +106,15 @@ export class OptionsFormSubmit extends BaseComponent {
 
 		request
 		.then( ( resp ) => {
+			if ( form.dataset.context === 'import_export_profile' && !resp.data.page_reload ) {
+				if ( resp.success ) {
+					form.dispatchEvent( new CustomEvent( 'shield:import-export-profile-saved', {
+						bubbles: true,
+						detail: { shareShortcuts: resp.data.share_shortcuts },
+					} ) );
+				}
+				return;
+			}
 			setTimeout( () => {
 				if ( form.dataset[ 'context' ] === 'expansion' && !resp.data.page_reload ) {
 					form.dispatchEvent( new CustomEvent( 'shield:expansion-form-saved', {
@@ -124,11 +133,6 @@ export class OptionsFormSubmit extends BaseComponent {
 					else {
 						OffCanvasService.CloseCanvas();
 					}
-				}
-				else if ( form.dataset[ 'context' ] === 'import_export_profile' && !resp.data.page_reload ) {
-					form.dispatchEvent( new CustomEvent( 'shield:import-export-profile-saved', {
-						bubbles: true
-					} ) );
 				}
 				else {
 					window.location.reload();

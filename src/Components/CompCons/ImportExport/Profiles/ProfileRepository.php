@@ -339,12 +339,16 @@ class ProfileRepository {
 
 	public function defaultProfileSharesShortcuts() :bool {
 		$profile = $this->findDefaultProfile();
-		return $profile instanceof ProfileRecord && $this->configForProfile( $profile )[ 'include_shortcuts' ];
+		return $profile instanceof ProfileRecord && $this->includesShortcuts( $this->decodeConfig( $profile->config ) );
 	}
 
 	public function defaultProfileSharesIpRules() :bool {
 		$profile = $this->findDefaultProfile();
 		return $profile instanceof ProfileRecord && $this->includesIpRules( $this->decodeConfig( $profile->config ) );
+	}
+
+	private function includesShortcuts( array $config ) :bool {
+		return ( $config[ 'include_shortcuts' ] ?? false ) === true;
 	}
 
 	private function includesIpRules( array $config ) :bool {
@@ -529,7 +533,7 @@ class ProfileRepository {
 		return [
 			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
 			'include_ip_rules' => $this->includesIpRules( $config ),
-			'include_shortcuts' => ( $config[ 'include_shortcuts' ] ?? false ) === true,
+			'include_shortcuts' => $this->includesShortcuts( $config ),
 			'options'          => $normalisedOptions,
 			'excluded'         => $excluded,
 		];

@@ -8,6 +8,12 @@ export class SidebarShortcuts {
 		this.add = root.querySelector( '.shortcut-add' );
 		this.choices = root.querySelector( '#ShieldShortcutChoices' );
 		this.action = root.dataset.shortcutAction;
+		this.hint = root.querySelector( '#ShieldShortcutSharing' );
+		this.sharing = !this.hint.hidden;
+		document.addEventListener( 'shield:import-export-profile-saved', evt => {
+			this.sharing = evt.detail.shareShortcuts;
+			this.refreshSharing();
+		} );
 		this.busy = false;
 		this.group = root.dataset.shortcutGroup;
 		// Configure can report the same tab again as its settings finish loading. Keep an open
@@ -28,7 +34,14 @@ export class SidebarShortcuts {
 			}
 		}
 		this.render( JSON.parse( root.dataset.shortcutItems ) );
-		this.add.addEventListener( 'click', () => this.toggle( this.add, this.choices ) );
+		this.add.addEventListener( 'click', () => {
+			if ( this.directChoice ) {
+				this.update( 'add', this.directChoice.dataset.shortcutAdd );
+			}
+			else {
+				this.toggle( this.add, this.choices );
+			}
+		} );
 		this.choices.addEventListener( 'click', evt => {
 			const choice = evt.target.closest( '[data-shortcut-add]' );
 			if ( choice && !choice.hidden ) {
@@ -57,6 +70,7 @@ export class SidebarShortcuts {
 			const row = this.root.querySelector( 'template' ).content.firstElementChild.cloneNode( true );
 			const link = row.querySelector( 'a' );
 			link.href = item.href;
+			link.querySelector( '.shortcut-icon' ).classList.add( item.icon );
 			link.dataset.shortcut = item.id;
 			link.querySelector( '.shortcut-name' ).textContent = item.label;
 			link.querySelector( 'small' ).textContent = item.parent;
@@ -90,11 +104,42 @@ export class SidebarShortcuts {
 			const id = choice.dataset.shortcutAdd;
 			choice.hidden = this.ids.has( id ) || ( id !== page && id !== tab );
 		}
-		this.add.hidden = !this.choices.querySelector( 'button:not([hidden])' );
+		const available = this.choices.querySelectorAll( 'button:not([hidden])' );
+		this.directChoice = available.length === 1 ? available[ 0 ] : null;
+		this.add.hidden = available.length === 0;
+		this.add.title = this.directChoice ? this.directChoice.dataset.addLabel : this.add.querySelector( 'span' ).textContent;
+		this.add.setAttribute( 'aria-label', this.add.title );
+		if ( available.length > 1 ) {
+			this.add.setAttribute( 'aria-controls', this.choices.id );
+			this.add.setAttribute( 'aria-expanded', 'false' );
+		}
+		else {
+			this.add.removeAttribute( 'aria-controls' );
+			this.add.removeAttribute( 'aria-expanded' );
+		}
+		this.refreshSharing();
 		this.root.classList.toggle( 'is-empty', this.ids.size === 0 );
 		this.root.hidden = this.ids.size === 0 && this.add.hidden;
 		for ( const link of this.list.querySelectorAll( 'a' ) ) {
 			link.classList.toggle( 'is-current', link.dataset.shortcut === ( this.ids.has( tab ) ? tab : page ) );
+		}
+	}
+
+	refreshSharing() {
+		const removing = this.trigger && this.trigger !== this.add;
+		const target = removing ? this.panel : this.add;
+		this.hint.hidden = !this.sharing || ( !removing && this.add.hidden );
+		if ( removing ) {
+			this.panel.querySelector( 'span' ).after( this.hint );
+		}
+		else {
+			this.choices.before( this.hint );
+		}
+		if ( this.sharing ) {
+			target.setAttribute( 'aria-describedby', this.hint.id );
+		}
+		else {
+			target.removeAttribute( 'aria-describedby' );
 		}
 	}
 
@@ -106,6 +151,7 @@ export class SidebarShortcuts {
 			this.panel = panel;
 			trigger.setAttribute( 'aria-expanded', 'true' );
 			panel.hidden = false;
+			this.refreshSharing();
 			panel.querySelector( 'button:not([hidden])' ).focus();
 		}
 	}
@@ -114,10 +160,12 @@ export class SidebarShortcuts {
 		if ( this.trigger ) {
 			this.panel.hidden = true;
 			this.trigger.setAttribute( 'aria-expanded', 'false' );
-			if ( focus ) {
-				this.trigger.focus();
-			}
+			const trigger = this.trigger;
 			this.trigger = null;
+			this.refreshSharing();
+			if ( focus ) {
+				trigger.focus();
+			}
 		}
 	}
 

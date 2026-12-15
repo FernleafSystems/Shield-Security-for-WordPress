@@ -171,13 +171,13 @@ class PageImportExport extends PageModeLandingBase {
 		$con = self::con();
 		$importExport = $con->comps->import_export;
 		$importMasterURL = $importExport->getImportExportMasterImportUrl();
-		$canImportExportFile = $con->caps->canImportExportFile();
-		$canImportExportSync = $importExport->isSyncAvailable();
+		$tabs = self::tabs();
+		$fileTransfer = $this->buildFileTransfer( $tabs[ 'file' ][ 'summary' ] );
+		$canImportExportFile = $tabs[ 'file' ][ 'is_available' ];
+		$canImportExportSync = $tabs[ 'network_sync' ][ 'is_available' ];
 		$networkSyncState = $importExport->networkSyncState();
 		$activeClientCount = ( new SiteRepository() )->countActiveRows();
 		$networkInviteReview = $this->buildNetworkInviteReview();
-		$activeTab = $canImportExportSync ? 'network_sync' : 'file';
-		$fileTransfer = $this->buildFileTransfer();
 
 		return \array_replace_recursive( parent::getRenderData(), [
 			'flags'   => [
@@ -188,7 +188,7 @@ class PageImportExport extends PageModeLandingBase {
 				'network_sync_state'        => $networkSyncState,
 			],
 			'vars'    => [
-				'import_export_tabs'    => $this->buildImportExportTabs( $activeTab, $canImportExportFile, $canImportExportSync, $fileTransfer[ 'import' ][ 'summary' ] ),
+				'import_export_tabs'    => \array_values( $tabs ),
 				'file_transfer'         => $fileTransfer,
 				'network_sync'          => $this->buildNetworkSync( $networkSyncState, $importMasterURL, $activeClientCount ),
 				'network_consent'       => [
@@ -229,26 +229,18 @@ class PageImportExport extends PageModeLandingBase {
 		return true;
 	}
 
-	/** @return array<string,string> */
-	public static function tabLabels() :array {
+	/** @return array{network_sync:ImportExportTab,file:ImportExportTab} */
+	public static function tabs() :array {
+		$sync = self::con()->comps->import_export->isSyncAvailable();
 		return [
-			'network_sync' => __( 'Network Sync', 'wp-simple-firewall' ),
-			'file'         => __( 'Import/Export File', 'wp-simple-firewall' ),
-		];
-	}
-
-	public static function tabId( string $key ) :string {
-		return 'ImportExportTab-'.\str_replace( '_', '-', $key );
-	}
-
-	/**
-	 * @return list<ImportExportTab>
-	 */
-	private function buildImportExportTabs( string $activeTab, bool $canImportExportFile, bool $canImportExportSync, string $fileSummary ) :array {
-		$labels = self::tabLabels();
-		return [
-			$this->buildTab( 'network_sync', $labels[ 'network_sync' ], 'bi bi-diagram-3', __( 'Synchronize settings between Shield sites.', 'wp-simple-firewall' ), $activeTab === 'network_sync', $canImportExportSync ),
-			$this->buildTab( 'file', $labels[ 'file' ], 'bi bi-arrow-down-up', $fileSummary, $activeTab === 'file', $canImportExportFile ),
+			'network_sync' => self::buildTab(
+				'network_sync', __( 'Network Sync', 'wp-simple-firewall' ), 'bi bi-diagram-3',
+				__( 'Synchronize settings between Shield sites.', 'wp-simple-firewall' ), $sync, $sync
+			),
+			'file'         => self::buildTab(
+				'file', __( 'Import/Export File', 'wp-simple-firewall' ), 'bi bi-arrow-down-up',
+				__( 'Upload a Shield export file.', 'wp-simple-firewall' ), !$sync, self::con()->caps->canImportExportFile()
+			),
 		];
 	}
 
@@ -256,14 +248,14 @@ class PageImportExport extends PageModeLandingBase {
 	 * @param 'network_sync'|'file' $key
 	 * @return ImportExportTab
 	 */
-	private function buildTab( string $key, string $label, string $iconClass, string $summary, bool $active, bool $available ) :array {
+	private static function buildTab( string $key, string $label, string $iconClass, string $summary, bool $active, bool $available ) :array {
 		return [
 			'key'          => $key,
 			'label'        => $label,
 			'icon_class'   => $iconClass,
 			'summary'      => $summary,
 			'panel_id'     => 'ImportExportPanel-'.\str_replace( '_', '-', $key ),
-			'tab_id'       => self::tabId( $key ),
+			'tab_id'       => 'ImportExportTab-'.\str_replace( '_', '-', $key ),
 			'is_active'    => $active,
 			'is_available' => $available,
 		];
@@ -272,7 +264,7 @@ class PageImportExport extends PageModeLandingBase {
 	/**
 	 * @return FileTransferContract
 	 */
-	private function buildFileTransfer() :array {
+	private function buildFileTransfer( string $fileSummary ) :array {
 		$con = self::con();
 		return [
 			'section_id' => 'SectionImportExportFile',
@@ -285,7 +277,7 @@ class PageImportExport extends PageModeLandingBase {
 			],
 			'import'     => [
 				'title'        => __( 'Import settings', 'wp-simple-firewall' ),
-				'summary'      => __( 'Upload a Shield export file.', 'wp-simple-firewall' ),
+				'summary'      => $fileSummary,
 				'form_id'      => 'ImportExportFileForm',
 				'form_action'  => '#',
 				'action_data'  => ActionData::Build( PluginImportFromFileUpload::class, false, [

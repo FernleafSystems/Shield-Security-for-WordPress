@@ -56,6 +56,7 @@ function mutationResponse( success ) {
 			message: success ? 'Profile mutation completed.' : 'Profile mutation rejected.',
 			page_reload: false,
 			show_toast: false,
+			share_shortcuts: false,
 		},
 	};
 }
@@ -300,17 +301,36 @@ test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved
 		const { form, save } = await openProfileSurface( page );
 		const sharing = form.locator( 'input[name="include_ip_rules"]' );
 		const shortcuts = form.locator( 'input[name="include_shortcuts"]' );
+		const sidebar = page.locator( '#NavSideBar' );
+		const add = sidebar.getByRole( 'button', { name: /Add shortcut/ } );
+		const reminder = sidebar.getByText( 'Shared with connected sites' );
 		await expect( shortcuts ).not.toBeChecked();
 		await expect( sharing ).not.toBeChecked();
 		for ( const enabled of [ true, false ] ) {
 			await sharing.setChecked( enabled );
 			await shortcuts.setChecked( enabled );
+			await expect( reminder ).toBeVisible( { visible: !enabled } );
 			const saved = page.waitForResponse( response => profileMutationSlug( response.request() ) === PROFILE_MUTATION_SLUG.save );
 			await save.click();
 			await saved;
+			await expect( reminder ).toBeVisible( { visible: enabled } );
 			await page.reload();
+			await expect( reminder ).toBeVisible( { visible: enabled } );
 			await expect( sharing ).toBeChecked( { checked: enabled } );
 			await expect( shortcuts ).toBeChecked( { checked: enabled } );
+			if ( enabled ) {
+				await expect( add ).toHaveAccessibleDescription( 'Shared with connected sites' );
+				await add.click();
+				await sidebar.getByRole( 'button', { name: /Whole page/ } ).click();
+				await expect( add ).toHaveAccessibleName( 'Add shortcut to Network Sync' );
+				await expect( add ).toHaveAccessibleDescription( 'Shared with connected sites' );
+				await sidebar.getByRole( 'button', { name: /Remove shortcut/ } ).click();
+				await expect( sidebar.getByRole( 'group', { name: /Remove this shortcut/ } ) )
+					.toHaveAccessibleDescription( 'Shared with connected sites' );
+				await expect( reminder ).toBeVisible();
+				await sidebar.getByRole( 'button', { name: 'Remove', exact: true } ).click();
+				await expect( add ).toHaveAccessibleName( 'Add shortcut' );
+			}
 		}
 	}, PROFILE_CLIENT_FIXTURE_ARGS );
 } );
