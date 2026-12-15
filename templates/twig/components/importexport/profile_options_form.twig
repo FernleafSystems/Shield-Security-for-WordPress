@@ -48,6 +48,14 @@
 				<div class="form-text" id="ShareIpRulesHelp-{{ unique_render_id }}">{{ strings.include_ip_rules_help }}</div>
 			</div>
 
+			<div class="form-check">
+				<input class="form-check-input" type="checkbox" name="include_shortcuts" value="Y"
+					   id="ShareShortcuts-{{ unique_render_id }}" aria-describedby="ShareShortcutsHelp-{{ unique_render_id }}"
+					   {% if flags.include_shortcuts %}checked{% endif %}>
+				<label class="form-check-label" for="ShareShortcuts-{{ unique_render_id }}">{{ strings.include_shortcuts|e }}</label>
+				<div class="form-text" id="ShareShortcutsHelp-{{ unique_render_id }}">{{ strings.include_shortcuts_help|e }}</div>
+			</div>
+
 			<div class="import-export-profile-options__empty"
 				 data-import-export-profile-empty="1"
 				 hidden>{{ strings.profile_empty_search }}</div>

@@ -10,6 +10,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcutMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Core\General;
@@ -53,6 +55,51 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		ServicesState::restore( $this->servicesSnapshot );
 		parent::tear_down();
+	}
+
+	public function test_connected_sidebar_shortcuts_replace_only_the_managed_list_and_clear_on_disconnect() :void {
+		$store = new SidebarShortcuts();
+		$menu = new SidebarShortcutMenu();
+		$destinations = $menu->destinations();
+		$this->assertTrue( $store->change( 'add', 'reports:list', $destinations ) );
+		$reply = function ( array $ids ) :void {
+			$this->stubRawImportResponse( \wp_json_encode( [
+				'success' => true,
+				'data'    => [
+					'options'           => [ 'importexport_masterurl' => 'https://other.example.com' ],
+					'sidebar_shortcuts' => $ids,
+				],
+			] ) );
+		};
+		$reply( [ 'tools:importexport', 'reports:list', 'tools:importexport' ] );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL );
+		$this->assertSame( [], $store->synced(), 'A one-time import must not leave locked shortcuts.' );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( [ 'tools:importexport', 'reports:list' ], $store->synced() );
+		$this->assertCount( 2, $menu->items( $destinations ) );
+		$reply( [ 'configure:login' ] );
+		( new Import() )->fromSite( self::CONFIGURED_MASTER_URL );
+		$this->assertSame( [ 'tools:importexport', 'reports:list' ], $store->synced() );
+		( new Import() )->fromSite();
+		$this->assertSame( [ 'configure:login' ], $store->synced() );
+		$this->stubRawImportResponse( \wp_json_encode( [ 'success' => false, 'code' => 3, 'message' => 'retry later' ] ), 429 );
+		( new Import() )->autoImportFromMaster();
+		$this->assertSame( [ 'configure:login' ], $store->synced(), 'A failed sync must keep the last successful list.' );
+		$reply( [] );
+		( new Import() )->fromSite();
+		$this->assertSame( [], $store->synced() );
+		$reply( [ 'investigate:activity' ] );
+		( new Import() )->fromSite();
+		$this->requireController()->comps->import_export->disconnectMasterSite();
+		$this->assertSame( [], $store->synced() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( [ 'investigate:activity' ], $store->synced() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', false );
+		$this->assertSame( [], $store->synced() );
+		$this->assertSame( [ 'reports:list' ], $store->local() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->requireController()->opts->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )->store();
+		$this->assertSame( [], $store->synced(), 'Changing master outside Network Sync must also release shortcuts.' );
 	}
 
 	public function test_explicit_url_import_restores_local_master_url_and_enables_sync() :void {

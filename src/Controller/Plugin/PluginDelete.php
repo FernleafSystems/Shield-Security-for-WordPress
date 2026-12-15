@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\FileLockerController;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 use FernleafSystems\Wordpress\Services\Services;
@@ -30,6 +31,7 @@ class PluginDelete {
 		// After the settings: on a reset, deleting them marks the site's status as changed.
 		self::con()->comps->site_query->deleteState();
 		( new ObservationStore() )->deleteAll();
+		( new SidebarShortcuts() )->deleteAll();
 		// Each person's settings and two-factor details kept in WordPress's own user meta, for every user.
 		\delete_metadata( 'user', 0, self::con()->prefix( 'meta' ), '', true );
 		// The legacy version marker that older releases kept beside it.

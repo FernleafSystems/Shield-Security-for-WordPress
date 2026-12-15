@@ -295,18 +295,22 @@ async function expectNoAdditionalMutation( page, gate, attempt ) {
 	expect( gate.seen ).toHaveLength( beforeCount );
 }
 
-test( 'profile sharing of manual IP rules must be explicitly saved and can be switched off', async ( { page, fixtureApi } ) => {
+test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved and can be switched off', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withImportExportNetworkFixture( async () => {
 		const { form, save } = await openProfileSurface( page );
 		const sharing = form.locator( 'input[name="include_ip_rules"]' );
+		const shortcuts = form.locator( 'input[name="include_shortcuts"]' );
+		await expect( shortcuts ).not.toBeChecked();
 		await expect( sharing ).not.toBeChecked();
 		for ( const enabled of [ true, false ] ) {
 			await sharing.setChecked( enabled );
+			await shortcuts.setChecked( enabled );
 			const saved = page.waitForResponse( response => profileMutationSlug( response.request() ) === PROFILE_MUTATION_SLUG.save );
 			await save.click();
 			await saved;
 			await page.reload();
 			await expect( sharing ).toBeChecked( { checked: enabled } );
+			await expect( shortcuts ).toBeChecked( { checked: enabled } );
 		}
 	}, PROFILE_CLIENT_FIXTURE_ARGS );
 } );

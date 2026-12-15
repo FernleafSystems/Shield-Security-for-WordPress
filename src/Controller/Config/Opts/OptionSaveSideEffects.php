@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Delete;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\EmailDeliveryVerification;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\NetworkInviteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 class OptionSaveSideEffects {
@@ -39,8 +40,11 @@ class OptionSaveSideEffects {
 		if ( $opts->optChanged( 'importexport_enable' ) && $opts->optIs( 'importexport_enable', 'N' ) ) {
 			( new NetworkInviteRepository() )->clearAll( false );
 		}
-		if ( $opts->optChanged( 'importexport_masterurl' ) && \trim( (string)$opts->optGet( 'importexport_masterurl' ) ) !== '' ) {
-			( new NetworkInviteRepository() )->clearAll( false );
+		if ( $opts->optChanged( 'importexport_masterurl' ) ) {
+			( new SidebarShortcuts() )->replaceSynced( [] );
+			if ( \trim( (string)$opts->optGet( 'importexport_masterurl' ) ) !== '' ) {
+				( new NetworkInviteRepository() )->clearAll( false );
+			}
 		}
 	}
 

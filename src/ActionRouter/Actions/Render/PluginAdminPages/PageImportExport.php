@@ -229,13 +229,26 @@ class PageImportExport extends PageModeLandingBase {
 		return true;
 	}
 
+	/** @return array<string,string> */
+	public static function tabLabels() :array {
+		return [
+			'network_sync' => __( 'Network Sync', 'wp-simple-firewall' ),
+			'file'         => __( 'Import/Export File', 'wp-simple-firewall' ),
+		];
+	}
+
+	public static function tabId( string $key ) :string {
+		return 'ImportExportTab-'.\str_replace( '_', '-', $key );
+	}
+
 	/**
 	 * @return list<ImportExportTab>
 	 */
 	private function buildImportExportTabs( string $activeTab, bool $canImportExportFile, bool $canImportExportSync, string $fileSummary ) :array {
+		$labels = self::tabLabels();
 		return [
-			$this->buildTab( 'network_sync', __( 'Network Sync', 'wp-simple-firewall' ), 'bi bi-diagram-3', __( 'Synchronize settings between Shield sites.', 'wp-simple-firewall' ), $activeTab === 'network_sync', $canImportExportSync ),
-			$this->buildTab( 'file', __( 'Import/Export File', 'wp-simple-firewall' ), 'bi bi-arrow-down-up', $fileSummary, $activeTab === 'file', $canImportExportFile ),
+			$this->buildTab( 'network_sync', $labels[ 'network_sync' ], 'bi bi-diagram-3', __( 'Synchronize settings between Shield sites.', 'wp-simple-firewall' ), $activeTab === 'network_sync', $canImportExportSync ),
+			$this->buildTab( 'file', $labels[ 'file' ], 'bi bi-arrow-down-up', $fileSummary, $activeTab === 'file', $canImportExportFile ),
 		];
 	}
 
@@ -250,7 +263,7 @@ class PageImportExport extends PageModeLandingBase {
 			'icon_class'   => $iconClass,
 			'summary'      => $summary,
 			'panel_id'     => 'ImportExportPanel-'.\str_replace( '_', '-', $key ),
-			'tab_id'       => 'ImportExportTab-'.\str_replace( '_', '-', $key ),
+			'tab_id'       => self::tabId( $key ),
 			'is_active'    => $active,
 			'is_available' => $available,
 		];

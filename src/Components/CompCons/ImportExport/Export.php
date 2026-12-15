@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Handler as
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Record as ImportExportSiteRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\LoadIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
 	HttpOutcome,
 	ObservationStore,
@@ -200,7 +201,10 @@ class Export {
 			throw new \RuntimeException( 'Sync profile unavailable.' );
 		}
 		$config = ( new ProfileRepository() )->exportForProfile( $profile );
-		return $this->buildExportData( $config[ 'options' ], $config[ 'include_ip_rules' ] );
+		$data = $this->buildExportData( $config[ 'options' ], $config[ 'include_ip_rules' ] );
+		// An explicit empty list withdraws previously shared shortcuts on the next sync.
+		$data[ 'sidebar_shortcuts' ] = $config[ 'include_shortcuts' ] ? ( new SidebarShortcuts() )->local() : [];
+		return $data;
 	}
 
 	private function buildExportData( array $options, bool $includeIpRules ) :array {

@@ -49,14 +49,17 @@ class ProfileOptionsForm extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 				'sync_exclude_group_label'    => __( 'Click to exclude this group from sync', 'wp-simple-firewall' ),
 				'include_ip_rules'            => __( 'Share manual IP bypass rules with client sites', 'wp-simple-firewall' ),
 				'include_ip_rules_help'       => __( 'Sites importing this profile receive these IP addresses and labels, including on one-time imports. Turning sharing off leaves previously imported rules in place.', 'wp-simple-firewall' ),
+				'include_shortcuts'           => __( 'Share sidebar shortcuts with client sites', 'wp-simple-firewall' ),
+				'include_shortcuts_help'      => __( 'Connected sites receive this site’s local shortcuts. Turning sharing off removes the shared shortcuts on the next sync. Each site keeps its own shortcuts.', 'wp-simple-firewall' ),
 				'sync_profile_settings_title' => __( 'Sync Profile Settings', 'wp-simple-firewall' ),
-				'sync_profile_settings_meta'  => __( 'Inclusion changes save automatically. Use Save Settings for values and IP sharing. Shield waits at least a minute after the last change before notifying clients.', 'wp-simple-firewall' ),
+				'sync_profile_settings_meta'  => __( 'Inclusion changes save automatically. Use Save Settings for values and sharing options. Shield waits at least a minute after the last change before notifying clients.', 'wp-simple-firewall' ),
 				'opt_edit'                    => __( 'Edit', 'wp-simple-firewall' ),
 				'opt_none_selected'           => __( 'None selected', 'wp-simple-firewall' ),
 			],
 			'flags'   => [
 				'profile_available' => true,
 				'include_ip_rules'  => $config[ 'include_ip_rules' ],
+				'include_shortcuts' => $config[ 'include_shortcuts' ],
 			],
 			'imgs'    => [
 				'svgs' => [
