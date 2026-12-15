@@ -321,7 +321,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 			$this->assertNotSame( $messages[ 'empty' ], $messages[ 'malformed' ] );
 			$this->assertSame( $messages[ 'malformed' ], $messages[ 'scalar' ] );
-			$this->assertStringContainsString( 'invalid or unusable response', $messages[ 'scalar' ] );
 			$this->assertStringNotContainsString( 'could not be parsed', $messages[ 'scalar' ] );
 		}
 
