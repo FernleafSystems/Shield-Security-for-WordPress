@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferen
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_Export;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler as IpRulesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\AddRule;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\HttpOutcome;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
@@ -274,6 +275,7 @@ class Import {
 			// Restore local sync state after imported options have been applied.
 			if ( $enableNetwork === true ) {
 				$optsCon->optSet( 'importexport_masterurl', $masterURL );
+				( new SetupGuideState() )->dismiss();
 				$con->comps->events->fireEvent(
 					'master_url_set',
 					[ 'audit_params' => [ 'site' => $masterURL ] ]

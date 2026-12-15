@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Imp
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Core\General;
@@ -35,6 +36,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			'import_id',
 			'importexport_secretkey',
 			'importexport_secretkey_expires_at',
+			SetupGuideState::OPT_KEY,
 		] );
 		$this->notifyCronHook = $this->requireController()->prefix( PluginImportExport_UpdateNotified::SLUG );
 		\wp_clear_scheduled_hook( $this->notifyCronHook );
@@ -56,6 +58,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 	public function test_explicit_url_import_restores_local_master_url_and_enables_sync() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( SetupGuideState::OPT_KEY, [] )
 			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'importexport_masterurl', 'https://current-master.example.com' )
 			->store();
@@ -69,11 +72,13 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertSame( 'Y', (string)$con->opts->optGet( 'importexport_enable' ) );
 		$this->assertSame( 'https://current-master.example.com', (string)$con->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 	}
 
 	public function test_cron_import_preserves_local_sync_state_and_master_url() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( SetupGuideState::OPT_KEY, [] )
 			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )
 			->store();
@@ -88,6 +93,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertSame( 'N', (string)$con->opts->optGet( 'importexport_enable' ) );
 		$this->assertSame( self::CONFIGURED_MASTER_URL, (string)$con->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 	}
 
 	public function test_explicit_network_add_sets_requested_master_url() :void {

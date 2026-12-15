@@ -31,6 +31,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SyncSiteInviteSender;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SyncSiteUrlValidator;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\InvitationMetadata;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	PluginControllerInstaller,
@@ -126,6 +127,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 			'importexport_masterurl'            => '',
 			'importexport_handshake_expires_at' => 0,
 			'import_id'                         => '',
+			SetupGuideState::OPT_KEY            => [],
 		] );
 		$this->events = new ImportExportEventsRecorderStub();
 		$this->httpRequest = new ImportExportHttpRequestStub();
@@ -370,6 +372,7 @@ class ImportExportSyncHardeningTest extends BaseUnitTest {
 		$this->assertSame( 'Y', (string)$this->opts->optGet( 'importexport_enable' ) );
 		$this->assertSame( 'https://source-master.example.com', (string)$this->opts->optGet( 'importexport_masterurl' ) );
 		$this->assertCount( 1, $this->events->byKey( 'master_url_set' ) );
+		$this->assertTrue( ( new SetupGuideState() )->isDismissed() );
 	}
 
 	public function test_explicit_network_remove_clears_master_url() :void {

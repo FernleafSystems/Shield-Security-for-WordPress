@@ -23,6 +23,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\PluginNotices\ImportExportNetworkInvite;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Services\Services;
@@ -75,11 +76,13 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			'importexport_handshake_expires_at',
 			'import_id',
 			'xfer_excluded',
+			SetupGuideState::OPT_KEY,
 		] );
 		$this->requireController()->opts
 								  ->optSet( 'importexport_enable', 'N' )
 								  ->optSet( 'importexport_masterurl', '' )
 								  ->optSet( 'importexport_whitelist', [] )
+								  ->optSet( SetupGuideState::OPT_KEY, [] )
 								  ->optSet( NetworkInviteRepository::OPTION_KEY, [] )
 								  ->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, 0 )
 								  ->optSet( 'importexport_sites_migrated_at', 1 )
@@ -380,6 +383,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertTrue( $payload[ 'success' ], (string)\wp_json_encode( $payload ) );
 		$this->assertSame( [], ( new NetworkInviteRepository() )->pending() );
 		$this->assertSame( $master, (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertTrue( ( new SetupGuideState() )->isDismissed() );
 		$this->assertSame( 'Y', (string)$this->requireController()->opts->optGet( 'importexport_enable' ) );
 	}
 
@@ -399,6 +403,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertFalse( $payload[ 'success' ] );
 		$this->assertNotSame( '', $payload[ 'message' ] );
 		$this->assertNotSame( '<script>remote secret</script>', $payload[ 'message' ] );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 		$this->assertStringNotContainsString( 'remote secret', $payload[ 'message' ] );
 		$observation = \get_option( $this->clientObservationOptionKey(), [] );
 		$this->assertIsArray( $observation );
