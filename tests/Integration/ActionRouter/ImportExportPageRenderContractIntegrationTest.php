@@ -134,7 +134,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertArrayHasKey( 'form', $connect );
 		$this->assertArrayNotHasKey( 'connected', $connect );
 		$this->assertArrayNotHasKey( 'sync_now', $connect );
-		$this->assertSame( [ 'NC', 'Y' ], \array_column( $connect[ 'form' ][ 'import_mode_options' ], 'value' ) );
+		$this->assertSame( [ 'Y', 'NC' ], \array_column( $connect[ 'form' ][ 'import_mode_options' ], 'value' ) );
 		foreach ( $connect[ 'form' ][ 'import_mode_options' ] as $option ) {
 			$this->assertArrayHasKey( 'action_label', $option );
 			$this->assertNotSame( '', $option[ 'action_label' ] );

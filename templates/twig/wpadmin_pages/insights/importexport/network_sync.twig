@@ -123,7 +123,7 @@
 						<form id="{{ network_sync.connect.form.id }}" class="import-export-connect-form" autocomplete="off">
 							<div data-import-setup>
 								<div class="mb-3">
-									<label class="form-label" for="{{ network_sync.connect.form.master_site_url_id }}">
+									<label class="form-label fw-bold" for="{{ network_sync.connect.form.master_site_url_id }}">
 										{{ network_sync.connect.form.master_site_url_label }}
 									</label>
 									<input class="form-control"
@@ -138,7 +138,7 @@
 									<legend>{{ network_sync.connect.form.import_mode_label }}</legend>
 									<div class="import-export-choice-group__options">
 										{% for option in network_sync.connect.form.import_mode_options %}
-											<label class="import-export-choice" for="{{ option.id }}">
+											<div class="import-export-choice">
 												<input class="form-check-input"
 													   type="radio"
 													   id="{{ option.id }}"
@@ -148,11 +148,11 @@
 													   data-summary="{{ option.summary }}"
 													   data-action-label="{{ option.action_label }}"
 													   {% if option.is_checked %}checked{% endif %}>
-												<span>
+												<label for="{{ option.id }}">
 													<strong>{{ option.label }}</strong>
 													<small>{{ option.summary }}</small>
-												</span>
-											</label>
+												</label>
+											</div>
 										{% endfor %}
 									</div>
 								</fieldset>
@@ -161,7 +161,7 @@
 									<legend>{{ network_sync.connect.form.verification_label }}</legend>
 									<div class="import-export-choice-group__options">
 										{% for option in network_sync.connect.form.verification_options %}
-											<label class="import-export-choice" for="{{ option.id }}">
+											<div class="import-export-choice">
 												<input class="form-check-input"
 													   type="radio"
 													   id="{{ option.id }}"
@@ -169,23 +169,25 @@
 													   value="{{ option.value }}"
 													   data-import-export-auth-choice="{{ option.value }}"
 													   {% if option.is_checked %}checked{% endif %}>
-												<span>
+												<label for="{{ option.id }}">
 													<strong>{{ option.label }}</strong>
 													<small>{{ option.summary }}</small>
-												</span>
-											</label>
+												</label>
+												{% if option.value == 'key' %}
+													<div class="import-export-secret-field d-none" data-import-export-secret-field="1">
+														<label class="visually-hidden" for="{{ network_sync.connect.form.secret_key_id }}">
+															{{ network_sync.connect.form.secret_key_label }}
+														</label>
+														<input class="form-control"
+															   id="{{ network_sync.connect.form.secret_key_id }}"
+															   name="{{ network_sync.connect.form.secret_key_name }}"
+															   type="password" autocomplete="new-password" required
+															   placeholder="{{ network_sync.connect.form.secret_key_placeholder }}"
+															   disabled>
+													</div>
+												{% endif %}
+											</div>
 										{% endfor %}
-									</div>
-									<div class="import-export-secret-field d-none" data-import-export-secret-field="1">
-										<label class="form-label" for="{{ network_sync.connect.form.secret_key_id }}">
-											{{ network_sync.connect.form.secret_key_label }}
-										</label>
-										<input class="form-control"
-											   id="{{ network_sync.connect.form.secret_key_id }}"
-											   name="{{ network_sync.connect.form.secret_key_name }}"
-											   type="password" autocomplete="new-password" required
-											   placeholder="{{ network_sync.connect.form.secret_key_placeholder }}"
-											   disabled>
 									</div>
 								</fieldset>
 								<button type="submit" class="btn btn-primary mt-3">{{ network_sync.connect.form.continue_label }}</button>

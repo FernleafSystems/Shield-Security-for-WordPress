@@ -190,8 +190,6 @@ test( 'network verification radios reveal and clear master key field', async ( {
 		await expect( secretField ).toBeHidden();
 		await expect( secretInput ).toBeDisabled();
 
-		await expect( page.locator( '[data-import-export-link-choice][value="NC"]' ) ).toBeChecked();
-		await page.locator( '[data-import-export-link-choice][value="Y"]' ).check();
 		await expect( page.locator( '[data-import-export-link-choice][value="Y"]' ) ).toBeChecked();
 
 		await page.locator( '[data-import-export-auth-choice="key"]' ).check();
