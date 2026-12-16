@@ -40,7 +40,10 @@ export class OffCanvasService extends BaseComponent {
 
 		// Closing leaves the drawers altogether, however it's closed: Back is the way to the one this was opened from.
 		// It's settled as the drawer starts to close, so a drawer opened while it closes is the one that counts.
-		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', () => {
+		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', ( event ) => {
+			if ( event.defaultPrevented ) {
+				return;
+			}
 			OffCanvasService.canvasTracker = [];
 			OffCanvasService.renderToken++;
 		} );
@@ -169,6 +172,9 @@ export class OffCanvasService extends BaseComponent {
 				if ( OffCanvasService.HasPrevious() ) {
 					OffCanvasService.addBackButton();
 				}
+				if ( transition === 'back' ) {
+					OffCanvasService.offCanvasEl.dispatchEvent( new CustomEvent( 'shield:offcanvas-return' ) );
+				}
 				if ( transition !== '' ) {
 					OffCanvasService.offCanvasEl.querySelector( '.offcanvas-body' )
 						?.classList.add( transition === 'back' ? 'offcanvas-body--back' : 'offcanvas-body--forward' );
@@ -210,7 +216,11 @@ export class OffCanvasService extends BaseComponent {
 			back.setAttribute( 'aria-label', label );
 			back.title = label;
 			back.innerHTML = '<i class="bi bi-arrow-left" aria-hidden="true"></i>';
-			back.addEventListener( 'click', () => OffCanvasService.Back().finally() );
+			back.addEventListener( 'click', ( event ) => {
+				if ( !event.defaultPrevented ) {
+					OffCanvasService.Back().finally();
+				}
+			} );
 			header.prepend( back );
 		}
 	}

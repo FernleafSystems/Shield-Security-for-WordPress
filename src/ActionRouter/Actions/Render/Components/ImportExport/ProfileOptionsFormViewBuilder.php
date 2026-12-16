@@ -4,6 +4,23 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\StringsModules;
 
+/**
+ * @phpstan-type ProfileGroup array{
+ *   slug:string,
+ *   title:string,
+ *   subtitle:string,
+ *   option_count:int,
+ *   included_count:int,
+ *   excluded_count:int,
+ *   is_sync_included:bool,
+ *   sync_next_status:string,
+ *   keys_csv:string,
+ *   sections:array<int,array{
+ *     title_short:string,
+ *     options:array<int,array>
+ *   }>
+ * }
+ */
 class ProfileOptionsFormViewBuilder {
 
 	private const PROFILE_GROUP_ORDER = [
@@ -21,92 +38,67 @@ class ProfileOptionsFormViewBuilder {
 	/**
 	 * @param string[] $profileableKeys
 	 * @param string[] $excludedKeys
-	 * @return array<int,array{
-	 *   slug:string,
-	 *   title:string,
-	 *   subtitle:string,
-	 *   option_count:int,
-	 *   included_count:int,
-	 *   excluded_count:int,
-	 *   is_sync_included:bool,
-	 *   sync_next_status:string,
-	 *   sync_toggle_label:string,
-	 *   sync_status_label:string,
-	 *   keys_csv:string,
-	 *   search_text:string,
-	 *   sections:array<int,array{
-	 *     slug:string,
-	 *     title:string,
-	 *     title_short:string,
-	 *     option_count:int,
-	 *     search_text:string,
-	 *     options:array<int,array>
-	 *   }>
-	 * }>
+	 * @return list<ProfileGroup>
 	 */
-	public function build( array $sections, array $profileableKeys, array $excludedKeys ) :array {
-		$profileableLookup = \array_flip( \array_map( '\strval', $profileableKeys ) );
-		$excludedLookup = \array_flip( \array_map( '\strval', $excludedKeys ) );
-		$emitted = [];
+	public function build( array $sections, array $profileableKeys, array $excludedKeys, bool $local ) :array {
+		$remaining = \array_flip( $profileableKeys );
+		$excludedLookup = \array_flip( $excludedKeys );
 		$groups = [];
 
 		foreach ( $sections as $section ) {
-			$section = \is_array( $section ) ? $section : [];
 			$module = (string)( $section[ 'module' ] ?? '' );
-			$options = $this->buildSectionOptions( $section, $profileableLookup, $excludedLookup, $emitted );
-			if ( $module === '' || empty( $options ) ) {
+			if ( $module === '' ) {
 				continue;
 			}
-
-			if ( !isset( $groups[ $module ] ) ) {
-				$groups[ $module ] = $this->buildEmptyGroup( $module );
-			}
-			$options = \array_map(
-				fn( array $option ) :array => \array_merge( $option, [
-					'search_text' => $this->searchText( [
-						$option[ 'search_text' ],
-						$groups[ $module ][ 'title' ],
-						$groups[ $module ][ 'subtitle' ],
-					] ),
-				] ),
-				$options
-			);
-
+			$options = [];
 			$sectionTitle = (string)( $section[ 'title' ] ?? $section[ 'slug' ] ?? '' );
 			$sectionTitleShort = (string)( $section[ 'title_short' ] ?? $sectionTitle );
-			$sectionSearchText = $this->searchText( [
-				$groups[ $module ][ 'title' ],
-				$groups[ $module ][ 'subtitle' ],
-				$sectionTitle,
-				$sectionTitleShort,
-				\array_map(
-					static fn( array $option ) :string => $option[ 'search_text' ],
-					$options
-				),
-			] );
-
-			$groups[ $module ][ 'sections' ][] = [
-				'slug'         => (string)( $section[ 'slug' ] ?? '' ),
-				'title'        => $sectionTitle,
-				'title_short'  => $sectionTitleShort,
-				'option_count' => \count( $options ),
-				'search_text'  => $sectionSearchText,
-				'options'      => $options,
-			];
-
-			foreach ( $options as $option ) {
-				$groups[ $module ][ 'option_keys' ][] = (string)$option[ 'key' ];
+			foreach ( $section[ 'options' ] as $option ) {
+				$key = $option[ 'key' ];
+				if ( !isset( $remaining[ $key ] ) ) {
+					continue;
+				}
+				unset( $remaining[ $key ] );
+				$groups[ $module ] ??= $this->buildEmptyGroup( $module );
+				$option += [ 'name' => '', 'summary' => '' ];
+				if ( $local ) {
+					$option = [
+						'key'           => $key,
+						'name'          => $option[ 'name' ],
+						'summary'       => $option[ 'summary' ],
+						'current_value' => $this->currentValue( $option ),
+					];
+				}
+				$option[ 'is_sync_included' ] = !isset( $excludedLookup[ $key ] );
+				$option[ 'sync_next_status' ] = $option[ 'is_sync_included' ] ? 'exclude' : 'include';
+				$option[ 'search_text' ] = $this->searchText( [
+					$option[ 'key' ],
+					$option[ 'name' ],
+					$option[ 'summary' ],
+					$sectionTitle,
+					$sectionTitleShort,
+					$groups[ $module ][ 'title' ],
+					$groups[ $module ][ 'subtitle' ],
+				] );
+				$options[] = $option;
+				$groups[ $module ][ 'option_keys' ][] = $key;
 				$groups[ $module ][ 'option_count' ]++;
 				if ( $option[ 'is_sync_included' ] ) {
 					$groups[ $module ][ 'included_count' ]++;
 				}
+			}
+			if ( !empty( $options ) ) {
+				$groups[ $module ][ 'sections' ][] = [
+					'title_short' => $sectionTitleShort,
+					'options'     => $options,
+				];
 			}
 		}
 
 		$groups = $this->orderGroups( $groups );
 
 		return \array_values( \array_map(
-			fn( array $group ) :array => $this->finaliseGroup( $group ),
+			fn( array $group ) :array => $this->finaliseGroup( $group, $local ),
 			$groups
 		) );
 	}
@@ -128,48 +120,6 @@ class ProfileOptionsFormViewBuilder {
 		return $ordered + $groups;
 	}
 
-	/**
-	 * @param array<string,int> $profileableLookup
-	 * @param array<string,int> $excludedLookup
-	 * @param array<string,bool> $emitted
-	 * @return array<int,array>
-	 */
-	private function buildSectionOptions( array $section, array $profileableLookup, array $excludedLookup, array &$emitted ) :array {
-		$options = [];
-		$sectionTitle = (string)( $section[ 'title' ] ?? '' );
-		$sectionTitleShort = (string)( $section[ 'title_short' ] ?? $sectionTitle );
-
-		foreach ( (array)( $section[ 'options' ] ?? [] ) as $option ) {
-			if ( !\is_array( $option ) ) {
-				continue;
-			}
-
-			$key = (string)( $option[ 'key' ] ?? '' );
-			if ( $key === '' || !isset( $profileableLookup[ $key ] ) || isset( $emitted[ $key ] ) ) {
-				continue;
-			}
-
-			$isIncluded = !isset( $excludedLookup[ $key ] );
-			$option[ 'is_sync_included' ] = $isIncluded;
-			$option[ 'sync_next_status' ] = $isIncluded ? 'exclude' : 'include';
-			$option[ 'sync_toggle_label' ] = $isIncluded
-				? __( 'Click to exclude from sync', 'wp-simple-firewall' )
-				: __( 'Click to include in sync', 'wp-simple-firewall' );
-			$option[ 'search_text' ] = $this->searchText( [
-				$key,
-				$option[ 'name' ] ?? '',
-				$option[ 'summary' ] ?? '',
-				$sectionTitle,
-				$sectionTitleShort,
-			] );
-
-			$options[] = $option;
-			$emitted[ $key ] = true;
-		}
-
-		return $options;
-	}
-
 	private function buildEmptyGroup( string $module ) :array {
 		$strings = ( new StringsModules() )->getFor( $module );
 		return [
@@ -183,55 +133,58 @@ class ProfileOptionsFormViewBuilder {
 		];
 	}
 
-	private function finaliseGroup( array $group ) :array {
+	private function finaliseGroup( array $group, bool $local ) :array {
 		$optionCount = $group[ 'option_count' ];
 		$includedCount = $group[ 'included_count' ];
-		$excludedCount = \max( 0, $optionCount - $includedCount );
+		$excludedCount = $optionCount - $includedCount;
 		$isIncluded = $excludedCount === 0;
 
 		$group[ 'excluded_count' ] = $excludedCount;
 		$group[ 'is_sync_included' ] = $isIncluded;
-		$group[ 'sync_next_status' ] = $isIncluded ? 'exclude' : 'include';
-		$group[ 'sync_toggle_label' ] = $isIncluded
-			? __( 'Click to exclude this group from sync', 'wp-simple-firewall' )
-			: __( 'Click to include this group in sync', 'wp-simple-firewall' );
-		$group[ 'sync_status_label' ] = sprintf(
-			/* translators: %1$d: number of included options, %2$d: total number of options */
-			__( '%1$d/%2$d included', 'wp-simple-firewall' ),
-			$includedCount,
-			$optionCount
-		);
+		$group[ 'sync_next_status' ] = ( $local ? $includedCount > 0 : $isIncluded ) ? 'exclude' : 'include';
 		$group[ 'keys_csv' ] = \implode( ',', $group[ 'option_keys' ] );
-		$group[ 'search_text' ] = $this->searchText( [
-			$group[ 'title' ],
-			$group[ 'subtitle' ],
-			\array_map(
-				static fn( array $section ) :string => $section[ 'search_text' ],
-				$group[ 'sections' ]
-			),
-		] );
 
 		unset( $group[ 'option_keys' ] );
 		return $group;
 	}
 
+	/** BuildOptionsForDisplay escapes controls for HTML. Give the read-only view plain text to escape once. */
+	private function currentValue( array $option ) :string {
+		if ( !empty( $option[ 'sensitive' ] ) || $option[ 'type' ] === 'password' ) {
+			return __( 'Hidden', 'wp-simple-firewall' );
+		}
+
+		$value = $option[ 'value' ];
+		switch ( $option[ 'type' ] ) {
+			case 'checkbox':
+				return $value === 'Y' ? __( 'Enabled', 'wp-simple-firewall' ) : __( 'Disabled', 'wp-simple-firewall' );
+			case 'multiple_select':
+				if ( empty( $value ) ) {
+					return __( 'None selected', 'wp-simple-firewall' );
+				}
+				$value = \implode( ', ', \array_map(
+					static fn( $key ) => $option[ 'value_options' ][ $key ][ 'name' ] ?? $key,
+					$value
+				) );
+				break;
+			case 'select':
+				$value = $option[ 'value_options' ][ $value ][ 'name' ] ?? $value;
+				break;
+			default:
+				if ( $value === '' ) {
+					return __( 'Blank', 'wp-simple-firewall' );
+				}
+				if ( $option[ 'unit_label' ] !== '' ) {
+					$value .= ' '.$option[ 'unit_label' ];
+				}
+		}
+		return \html_entity_decode( (string)$value, ENT_QUOTES, 'UTF-8' );
+	}
+
 	private function searchText( array $parts ) :string {
-		$text = \implode( ' ', $this->flattenSearchParts( $parts ) );
+		$text = \implode( ' ', $parts );
 		$text = \html_entity_decode( \wp_strip_all_tags( $text ), ENT_QUOTES, 'UTF-8' );
 		$text = \preg_replace( '#\s+#', ' ', $text );
 		return \strtolower( \trim( (string)$text ) );
-	}
-
-	private function flattenSearchParts( array $parts ) :array {
-		$flattened = [];
-		foreach ( $parts as $part ) {
-			if ( \is_array( $part ) ) {
-				$flattened = \array_merge( $flattened, $this->flattenSearchParts( $part ) );
-			}
-			elseif ( \is_scalar( $part ) ) {
-				$flattened[] = (string)$part;
-			}
-		}
-		return $flattened;
 	}
 }

@@ -220,6 +220,8 @@ class AssetsCustomizer {
 						'network_invite_reject'  => ActionData::Build( Actions\ImportExportNetworkInviteReject::class ),
 						'profile_copy_from_master' => ActionData::Build( Actions\ImportExportProfileCopyFromMaster::class ),
 						'authorise_urls_submit'  => ActionData::Build( Actions\ImportExportSitesAuthoriseUrlsSubmit::class ),
+						'render_sync_profile'     => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSettings::class ),
+						'render_sync_exclusions'  => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSettings::class, [ 'editor' => 'exclusions' ] ),
 						'render_authorise_urls_offcanvas' => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSitesAuthoriseUrls::class ),
 						'set_enabled'            => ActionData::Build( Actions\PluginImportExport_SetEnabled::class ),
 					],
@@ -324,6 +326,7 @@ class AssetsCustomizer {
 				'data'    => fn() => [
 					'ajax' => [
 						'form_save'                         => ActionData::Build( Actions\ModuleOptionsSave::class ),
+						'local_exclusions'                  => ActionData::Build( Actions\ImportExportLocalExclusions::class ),
 						'profile_form_save'                 => ActionData::Build( Actions\ImportExportProfileOptionsSave::class ),
 						'profile_xfer_include_toggle'       => ActionData::Build( Actions\ImportExportProfileOptionIncludeToggle::class ),
 						'profile_xfer_group_include_toggle' => ActionData::Build( Actions\ImportExportProfileOptionsIncludeToggle::class ),

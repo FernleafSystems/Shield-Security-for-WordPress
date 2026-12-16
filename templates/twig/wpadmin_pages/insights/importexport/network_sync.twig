@@ -30,28 +30,6 @@
 				<p>{{ network_sync.disabled.summary }}</p>
 			</div>
 		</div>
-	{% elseif network_sync.active_task == 'profile' %}
-		<div class="import-export-detail" data-import-export-pane="profile">
-			<a class="d-inline-block mb-3" href="{{ network_sync.profile.back_url|e }}">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i> {{ network_sync.profile.back_label }}
-			</a>
-			<header class="import-export-pane__header">
-				<div>
-					<h3 class="h5">{{ network_sync.profile.title }}</h3>
-					<p>{{ network_sync.profile.summary }}</p>
-				</div>
-				<button type="button"
-						id="{{ network_sync.profile.copy_from_master.id }}"
-						class="btn btn-outline-primary btn-sm"
-						data-import-export-profile-copy-from-master="1"
-						data-confirm-message="{{ network_sync.profile.copy_from_master.confirm_message }}"
-						data-confirm-label="{{ network_sync.profile.copy_from_master.confirm_label }}">
-					<i class="{{ network_sync.profile.copy_from_master.icon_class }}" aria-hidden="true"></i>
-					<span>{{ network_sync.profile.copy_from_master.label }}</span>
-				</button>
-			</header>
-			{{ network_sync.profile.form_html|raw }}
-		</div>
 	{% elseif network_sync.is_enabled %}
 		<div class="import-export-workbench" data-import-export-workbench="1">
 			<div class="import-export-task-list">
@@ -110,6 +88,7 @@
 								</div>
 								<small data-import-export-local-import-id="{{ network_sync.connect.connected.import_id.value }}">{{ network_sync.connect.connected.import_id.label }}: {{ network_sync.connect.connected.import_id.value }}</small>
 								<small>{{ network_sync.connect.disconnect.summary }}</small>
+								{% include '/components/importexport/exclusions_link.twig' with { consent: consent } only %}
 								<button type="button"
 										id="{{ network_sync.connect.sync_now.id }}"
 										class="btn btn-primary btn-sm import-export-primary-action"
@@ -215,7 +194,8 @@
 						<div>
 							<h3 class="h5">{{ network_sync.clients.title }}</h3>
 							<p>{{ network_sync.clients.summary }}</p>
-							<a class="small" href="{{ network_sync.profile.url|e }}"><i class="bi bi-sliders" aria-hidden="true"></i> {{ network_sync.profile.title }}</a>
+							<a class="small" href="{{ network_sync.profile.url|e }}" data-sync-profile aria-haspopup="dialog"
+							   {% if network_sync.profile.open %}data-open-profile{% endif %}><i class="bi bi-sliders" aria-hidden="true"></i> {{ network_sync.profile.title }}</a>
 						</div>
 						<button type="button"
 								class="btn btn-primary btn-sm"

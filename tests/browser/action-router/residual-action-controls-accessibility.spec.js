@@ -150,6 +150,7 @@ test( 'import file submit control stays usable without an invalid href', async (
 
 		await expect( page.locator( '[data-import-export-panel="file"]' ) ).toBeVisible();
 		await expect( page.locator( '[data-import-export-sync-toggle]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '[data-sync-exclusions]' ) ).toHaveCount( 0 );
 		await expectSubmitControlWithoutHref(
 			page.locator( '#ImportExportFileForm #SubmitForm[type="submit"]' )
 		);
@@ -214,6 +215,12 @@ test( 'network verification radios reveal and clear master key field', async ( {
 		await formPanel.locator( '[data-import-setup] button' ).click();
 		const review = formPanel.locator( '[data-import-review]' );
 		await expect( review ).toContainText( 'https://master.example.com' );
+		await review.locator( '[data-sync-exclusions]' ).click();
+		const drawer = page.locator( '#AptoOffcanvas' );
+		await expect( drawer.getByRole( 'searchbox' ) ).toBeVisible();
+		await drawer.locator( '.btn-close' ).click();
+		await expect( review.locator( '[data-sync-exclusions]' ) ).toBeFocused();
+		await expect( masterUrlInput ).toHaveValue( 'https://master.example.com' );
 		const checks = review.getByRole( 'checkbox' );
 		await checks.first().check();
 		await review.locator( 'button[type=submit]' ).click();
@@ -239,6 +246,15 @@ test( 'network invitation requires both confirmations and keeps failures beside 
 		const review = page.locator( '[data-import-export-network-invite-review]' );
 		const accept = review.locator( 'button[form="ImportExportNetworkInviteAcceptForm"]' );
 		await expect( review.getByRole( 'link' ) ).toHaveAttribute( 'href', /plugin_export/ );
+		await page.setViewportSize( { width: 375, height: 760 } );
+		await review.locator( '[data-sync-exclusions]' ).click();
+		const drawer = page.locator( '#AptoOffcanvas' );
+		await drawer.getByRole( 'searchbox' ).fill( 'enable_tracking' );
+		await expect( drawer.locator( '[data-key="enable_tracking"]' ) ).toBeVisible();
+		expect( await drawer.locator( '.offcanvas-body' ).evaluate( body => body.scrollWidth <= body.clientWidth ) ).toBe( true );
+		await drawer.locator( '.btn-close' ).click();
+		await expect( drawer ).toBeHidden();
+		await page.setViewportSize( { width: 1280, height: 720 } );
 		await accept.click();
 		await expect( review.getByRole( 'checkbox' ).first() ).toBeFocused();
 		await expectNoAxeViolations( page, '#PageContainer-Apto' );

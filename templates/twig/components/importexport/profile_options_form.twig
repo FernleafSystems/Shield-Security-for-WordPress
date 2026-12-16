@@ -7,17 +7,36 @@
 		  data-options-save-action="{{ vars.options_save_action }}"
 		  data-transfer-action="{{ vars.transfer_action }}"
 		  data-transfer-group-action="{{ vars.transfer_group_action }}"
-		  data-included-label="{{ strings.profile_included_label }}"
+		  data-discard-message="{{ strings.discard_message|e('html_attr') }}"
+		  data-discard-label="{{ strings.discard_label|e('html_attr') }}"
+		  data-request-failed="{{ strings.request_failed|e('html_attr') }}"
 	>
-		<input type="hidden" name="all_opts_keys" value="{{ vars.all_opts_keys|join(',') }}" />
+		{% if not flags.local %}
+			<input type="hidden" name="all_opts_keys" value="{{ vars.all_opts_keys|join(',') }}" />
+		{% endif %}
 
 		<div class="import-export-profile-options">
-			<div class="import-export-profile-options__toolbar">
+			{% if flags.local %}
 				<div class="import-export-profile-options__heading">
-					<h4 class="h6">{{ strings.sync_profile_settings_title }}</h4>
-					<p>{{ strings.sync_profile_settings_meta }}</p>
+					<p>{{ strings.local_help|e }}</p>
+					<p>{{ strings.local_resume|e }}</p>
 				</div>
+			{% else %}
+				<div class="d-flex align-items-start gap-3 flex-wrap">
+					<div class="import-export-profile-options__heading">
+						<h3 class="h6">{{ strings.sync_profile_settings_title|e }}</h3>
+						<p>{{ strings.sync_profile_settings_meta|e }}</p>
+					</div>
+					<button type="button" class="btn btn-outline-primary btn-sm"
+							data-import-export-profile-copy-from-master="1"
+							data-confirm-message="{{ strings.copy_confirm|e('html_attr') }}"
+							data-confirm-label="{{ strings.copy_confirm_label|e('html_attr') }}">
+						<i class="bi bi-copy" aria-hidden="true"></i> {{ strings.copy_label|e }}
+					</button>
+				</div>
+			{% endif %}
 
+			<div class="import-export-profile-options__toolbar">
 				<div class="import-export-profile-options__actions">
 					<label class="screen-reader-text" for="ImportExportProfileSearch-{{ unique_render_id }}">
 						{{ strings.profile_search_label }}
@@ -29,32 +48,42 @@
 						<input type="search"
 							   class="form-control"
 							   id="ImportExportProfileSearch-{{ unique_render_id }}"
-							   placeholder="{{ strings.profile_search_placeholder }}"
+							   placeholder="{{ strings.profile_search_label }}"
 							   data-import-export-profile-search="1"
 							   aria-controls="ImportExportProfileGroups-{{ unique_render_id }}" />
 					</div>
 
-					<button type="submit"
-							class="btn btn-primary btn-sm icwp-form-button"
-							name="submit">{{ strings.save_all_settings }}</button>
+					{% if flags.local %}
+						<label class="form-check mb-0">
+							<input type="checkbox" class="form-check-input" data-excluded-only>
+							{{ strings.excluded_only|e }}
+						</label>
+						<strong aria-live="polite"><span data-excluded-count>{{ vars.excluded_count }}</span> {{ strings.count_label|e }}</strong>
+					{% else %}
+						<button type="submit"
+								class="btn btn-primary btn-sm icwp-form-button"
+								name="submit">{{ strings.save_all_settings }}</button>
+					{% endif %}
 				</div>
 			</div>
 
-			<div class="form-check">
-				<input class="form-check-input" type="checkbox" name="include_ip_rules" value="Y"
-					   id="ShareIpRules-{{ unique_render_id }}" aria-describedby="ShareIpRulesHelp-{{ unique_render_id }}"
-					   {% if flags.include_ip_rules %}checked{% endif %}>
-				<label class="form-check-label" for="ShareIpRules-{{ unique_render_id }}">{{ strings.include_ip_rules }}</label>
-				<div class="form-text" id="ShareIpRulesHelp-{{ unique_render_id }}">{{ strings.include_ip_rules_help }}</div>
-			</div>
+			{% if not flags.local %}
+				<div class="form-check">
+					<input class="form-check-input" type="checkbox" name="include_ip_rules" value="Y"
+						   id="ShareIpRules-{{ unique_render_id }}" aria-describedby="ShareIpRulesHelp-{{ unique_render_id }}"
+						   {% if flags.include_ip_rules %}checked{% endif %}>
+					<label class="form-check-label" for="ShareIpRules-{{ unique_render_id }}">{{ strings.include_ip_rules }}</label>
+					<div class="form-text" id="ShareIpRulesHelp-{{ unique_render_id }}">{{ strings.include_ip_rules_help }}</div>
+				</div>
 
-			<div class="form-check">
-				<input class="form-check-input" type="checkbox" name="include_shortcuts" value="Y"
-					   id="ShareShortcuts-{{ unique_render_id }}" aria-describedby="ShareShortcutsHelp-{{ unique_render_id }}"
-					   {% if flags.include_shortcuts %}checked{% endif %}>
-				<label class="form-check-label" for="ShareShortcuts-{{ unique_render_id }}">{{ strings.include_shortcuts|e }}</label>
-				<div class="form-text" id="ShareShortcutsHelp-{{ unique_render_id }}">{{ strings.include_shortcuts_help|e }}</div>
-			</div>
+				<div class="form-check">
+					<input class="form-check-input" type="checkbox" name="include_shortcuts" value="Y"
+						   id="ShareShortcuts-{{ unique_render_id }}" aria-describedby="ShareShortcutsHelp-{{ unique_render_id }}"
+						   {% if flags.include_shortcuts %}checked{% endif %}>
+					<label class="form-check-label" for="ShareShortcuts-{{ unique_render_id }}">{{ strings.include_shortcuts|e }}</label>
+					<div class="form-text" id="ShareShortcutsHelp-{{ unique_render_id }}">{{ strings.include_shortcuts_help|e }}</div>
+				</div>
+			{% endif %}
 
 			<div class="import-export-profile-options__empty"
 				 data-import-export-profile-empty="1"
@@ -64,10 +93,7 @@
 				 class="accordion import-export-profile-options__groups">
 				{% for group in vars.groups %}
 					<section class="accordion-item import-export-profile-group"
-							 data-import-export-profile-group="1"
-							 data-option-count="{{ group.option_count }}"
-							 data-included-count="{{ group.included_count }}"
-							 data-search-text="{{ group.search_text|e('html_attr') }}">
+							 data-import-export-profile-group="1">
 						<header id="ImportExportProfileGroupHeader-{{ unique_render_id }}-{{ group.slug }}"
 								class="accordion-header import-export-profile-group__header">
 							<button type="button"
@@ -78,30 +104,44 @@
 									aria-controls="ImportExportProfileGroup-{{ unique_render_id }}-{{ group.slug }}">
 								<i class="bi bi-chevron-down" aria-hidden="true"></i>
 								<span class="import-export-profile-group__copy">
-									<span class="import-export-profile-group__title">{{ group.title }}</span>
+									<span class="import-export-profile-group__title" id="GroupTitle-{{ unique_render_id }}-{{ group.slug }}">{{ group.title }}</span>
 									{% if group.subtitle is not empty %}
 										<span class="import-export-profile-group__subtitle">{{ group.subtitle }}</span>
 									{% endif %}
 								</span>
-								<span class="import-export-profile-group__count"
-									  data-import-export-profile-group-count="1">{{ group.sync_status_label }}</span>
+								<span class="import-export-profile-group__count">
+									<span data-import-export-profile-group-count>{{ flags.local ? group.excluded_count : group.included_count }}</span>/{{ group.option_count }} {{ strings.count_label|e }}
+								</span>
 							</button>
 
-							<button type="button"
-									class="import-export-profile-sync import-export-profile-sync--group{% if group.is_sync_included %} is-included{% else %} is-excluded{% endif %}"
-									data-import-export-profile-group-sync-toggle="1"
-									data-keys="{{ group.keys_csv|e('html_attr') }}"
-									data-status="{{ group.sync_next_status }}"
-									data-sync-included="{{ group.is_sync_included ? '1' : '0' }}"
-									data-include-label="{{ strings.sync_include_group_label }}"
-									data-exclude-label="{{ strings.sync_exclude_group_label }}"
-									aria-label="{{ group.sync_toggle_label }}"
-									data-bs-toggle="tooltip"
-									data-bs-trigger="hover"
-									data-bs-placement="top"
-									data-bs-title="{{ group.sync_toggle_label }}">
-								<i class="{{ imgs.svgs.sync }}" aria-hidden="true"></i>
-							</button>
+							{% set group_action = group.sync_next_status == 'include' ? strings.sync_include_group_label : strings.sync_exclude_group_label %}
+							{% if flags.local %}
+								<button type="button" class="btn btn-sm btn-outline-secondary me-2"
+										id="ExcludeGroup-{{ unique_render_id }}-{{ group.slug }}"
+										aria-labelledby="ExcludeGroup-{{ unique_render_id }}-{{ group.slug }} GroupTitle-{{ unique_render_id }}-{{ group.slug }}"
+										data-import-export-profile-group-sync-toggle="1"
+										data-keys="{{ group.keys_csv|e('html_attr') }}"
+										data-status="{{ group.sync_next_status }}"
+										data-include-label="{{ strings.sync_include_group_label|e('html_attr') }}"
+										data-exclude-label="{{ strings.sync_exclude_group_label|e('html_attr') }}">
+									{{ group_action|e }}
+								</button>
+							{% else %}
+								<button type="button"
+										class="import-export-profile-sync import-export-profile-sync--group{% if group.is_sync_included %} is-included{% else %} is-excluded{% endif %}"
+										data-import-export-profile-group-sync-toggle="1"
+										data-keys="{{ group.keys_csv|e('html_attr') }}"
+										data-status="{{ group.sync_next_status }}"
+										data-include-label="{{ strings.sync_include_group_label|e('html_attr') }}"
+										data-exclude-label="{{ strings.sync_exclude_group_label|e('html_attr') }}"
+										aria-label="{{ group_action|e('html_attr') }}"
+										data-bs-toggle="tooltip"
+										data-bs-trigger="hover"
+										data-bs-placement="top"
+										data-bs-title="{{ group_action|e('html_attr') }}">
+									<i class="{{ imgs.svgs.sync }}" aria-hidden="true"></i>
+								</button>
+							{% endif %}
 						</header>
 
 						<div id="ImportExportProfileGroup-{{ unique_render_id }}-{{ group.slug }}"
@@ -109,45 +149,47 @@
 							 aria-labelledby="ImportExportProfileGroupHeader-{{ unique_render_id }}-{{ group.slug }}">
 							{% for section in group.sections %}
 								<section class="import-export-profile-section"
-										 data-import-export-profile-section="1"
-										 data-search-text="{{ section.search_text|e('html_attr') }}">
+										 data-import-export-profile-section="1">
 									<div class="import-export-profile-section__title">{{ section.title_short }}</div>
 
 									<div class="import-export-profile-section__options">
 										{% for option in section.options %}
-											<div class="import-export-profile-option{% if not option.is_sync_included %} is-sync-excluded{% endif %}"
+											<div class="import-export-profile-option{% if not flags.local and not option.is_sync_included %} is-sync-excluded{% endif %}"
 												 data-import-export-profile-option="1"
 												 data-option-key="{{ option.key }}"
 												 data-sync-included="{{ option.is_sync_included ? '1' : '0' }}"
 												 data-search-text="{{ option.search_text|e('html_attr') }}">
-												<button type="button"
-														class="import-export-profile-sync import-export-profile-sync--option{% if option.is_sync_included %} is-included{% else %} is-excluded{% endif %}"
-														data-import-export-profile-sync-toggle="1"
-														data-key="{{ option.key }}"
-														data-status="{{ option.sync_next_status }}"
-														data-sync-included="{{ option.is_sync_included ? '1' : '0' }}"
-														data-include-label="{{ strings.sync_include_option_label }}"
-														data-exclude-label="{{ strings.sync_exclude_option_label }}"
-														aria-label="{{ option.sync_toggle_label }}"
-														data-bs-toggle="tooltip"
-														data-bs-trigger="hover"
-														data-bs-placement="top"
-														data-bs-title="{{ option.sync_toggle_label }}">
-													<i class="{{ imgs.svgs.sync }}" aria-hidden="true"></i>
-												</button>
+												{% if flags.local %}
+													{% include '/components/importexport/local_exclusion.twig' with { option: option, strings: strings } only %}
+												{% else %}
+													{% set option_action = option.is_sync_included ? strings.sync_exclude_option_label : strings.sync_include_option_label %}
+													<button type="button"
+															class="import-export-profile-sync import-export-profile-sync--option{% if option.is_sync_included %} is-included{% else %} is-excluded{% endif %}"
+															data-import-export-profile-sync-toggle="1"
+															data-key="{{ option.key }}"
+															data-status="{{ option.sync_next_status }}"
+															data-include-label="{{ strings.sync_include_option_label|e('html_attr') }}"
+															data-exclude-label="{{ strings.sync_exclude_option_label|e('html_attr') }}"
+															aria-label="{{ option_action|e('html_attr') }}"
+															data-bs-toggle="tooltip"
+															data-bs-trigger="hover"
+															data-bs-placement="top"
+															data-bs-title="{{ option_action|e('html_attr') }}">
+														<i class="{{ imgs.svgs.sync }}" aria-hidden="true"></i>
+													</button>
 
-												<div class="import-export-profile-option__copy">
-													<span class="import-export-profile-option__title"
-														  id="Label-{{ option.key }}">{{ option.name }}</span>
-													<span class="import-export-profile-option__summary">{{ option.summary }}</span>
-												</div>
+													<div class="import-export-profile-option__copy">
+														<span class="import-export-profile-option__title" id="Label-{{ option.key }}">{{ option.name }}</span>
+														<span class="import-export-profile-option__summary">{{ option.summary }}</span>
+													</div>
 
-												<div class="import-export-profile-option__control">
-													{% include '/components/config/option_control.twig' with {
-														option: option,
-														strings: strings
-													} only %}
-												</div>
+													<div class="import-export-profile-option__control">
+														{% include '/components/config/option_control.twig' with {
+															option: option,
+															strings: strings
+														} only %}
+													</div>
+												{% endif %}
 											</div>
 										{% endfor %}
 									</div>
@@ -159,4 +201,6 @@
 			</div>
 		</div>
 	</form>
+{% else %}
+	<p role="alert">{{ strings.unavailable|e }}</p>
 {% endif %}

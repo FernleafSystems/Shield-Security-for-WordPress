@@ -10,9 +10,8 @@
 	</div>
 
 	<div class="mb-3">
-		<a href="{{ vars.profile_url|e }}" target="_blank" rel="noopener" aria-describedby="ImportExportProfileHelp">
+		<a href="{{ vars.profile_url|e }}" data-sync-profile aria-haspopup="dialog" aria-describedby="ImportExportProfileHelp">
 			<i class="bi bi-sliders" aria-hidden="true"></i> {{ strings.profile }}
-			<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
 		</a>
 		<div id="ImportExportProfileHelp" class="form-text">{{ strings.profile_help }}</div>
 	</div>
