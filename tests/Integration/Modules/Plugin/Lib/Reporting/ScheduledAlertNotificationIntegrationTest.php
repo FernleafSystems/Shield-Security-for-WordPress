@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	AutoReportCoordinator,
 	BuildAlertDigestContract,
 	Constants,
+	CreateReportVO,
 	ReportGenerator,
 	ReportVO
 };
@@ -62,6 +63,8 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 			'file_locker',
 			'scan_alert_vulnerabilities',
 			'scan_alert_plugins',
+			'scan_alert_core',
+			'scan_alert_malware',
 			'scan_alert_abandoned',
 			'frequency_alert',
 			'frequency_info',
@@ -174,6 +177,120 @@ class ScheduledAlertNotificationIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertGreaterThan( 0, $notified( $abandoned ) );
 		$this->assertCount( 2, $this->capturedMails() );
 		$this->assertSame( 0, $this->countAlertReports() );
+	}
+
+	public function test_wp_content_review_is_summarised_but_never_in_a_core_alert() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere', 'scan_malware_local' ] );
+		$con = self::con();
+		$con->opts->optSet( 'scan_alert_core', 'email' )->optSet( 'file_scan_areas', [ 'wp', 'wpcontent', 'malware_php' ] )->store();
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$content = TestDataFactory::insertAfsFileScanResultTracked( $scan, 'wp-content/generated.php', [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+		] );
+		$coordinator = new AutoReportCoordinator();
+		$coordinator->afterScan();
+		$this->assertCount( 0, $this->capturedMails() );
+
+		$prediction = 'wp-content/likely-clean.php';
+		TestDataFactory::insertAfsFileScanResult( $scan, $prediction, [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1, 'is_mal' => 1,
+			'malware_record_id' => TestDataFactory::insertMalwareRecord( $prediction, 'prediction', [ 'malai_status' => 'predicted_clean' ] ),
+		] );
+		$coordinator->afterScan();
+		$this->assertCount( 0, $this->capturedMails() );
+
+		// A quiet hourly run must stop before loading the full report, even with a hidden prediction.
+		$pending = new \ReflectionMethod( AutoReportCoordinator::class, 'hasPendingFindings' );
+		$pending->setAccessible( true );
+		$this->assertFalse( $pending->invoke( $coordinator, [ 'afs_wp' => true, 'afs_malware' => true ] ) );
+
+		$report = $this->buildAlertReport();
+		$report->type = Constants::REPORT_TYPE_INFO;
+		$rows = \array_column( ( new BuildForScans( $report ) )->build()[ 'scan_results' ], null, 'slug' );
+		$this->assertSame( 1, $rows[ 'afs_wpcontent' ][ 'count' ] );
+		$this->assertSame( 0, $rows[ 'afs_wp' ][ 'count' ] );
+		$this->assertSame( 0, $rows[ 'afs_malware' ][ 'count' ] );
+
+		$core = TestDataFactory::insertAfsFileScanResultTracked( $scan, 'wp-admin/admin.php', [ 'is_in_core' => 1, 'is_checksumfail' => 1 ] );
+		$this->resetScanResultCountMemoization();
+		$coordinator->afterScan();
+		$this->assertCount( 1, $this->capturedMails() );
+		$items = $con->db_con->scan_result_items;
+		$this->assertSame( 0, (int)$items->getQuerySelector()->byId( $content[ 'result_item_id' ] )->notified_at );
+		$this->assertGreaterThan( 0, (int)$items->getQuerySelector()->byId( $core[ 'result_item_id' ] )->notified_at );
+	}
+
+	public function test_wp_content_review_counts_match_in_the_saved_report_and_scheduled_email() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere' ] );
+		$con = self::con();
+		$con->opts->optSet( 'frequency_info', 'daily' )->optSet( 'file_scan_areas', [ 'wp', 'wpcontent' ] )->store();
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->resetScanResultCountMemoization();
+		$before = $con->comps->site_query->attentionCounts();
+		foreach ( [ 'one.php', 'two.php' ] as $file ) {
+			TestDataFactory::insertAfsFileScanResult( $scan, 'wp-content/'.$file, [
+				'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+			] );
+		}
+		$this->resetScanResultCountMemoization();
+		CompiledReportAssetFixture::ensureReady( $con->getRootDir() );
+		$report = ( new CreateReportVO() )->create( Constants::REPORT_TYPE_INFO );
+		$generator = new ReportGenerator();
+		$report->record = $generator->buildAndStore( $report );
+		$rows = \array_column( $report->areas_data[ Constants::REPORT_AREA_SCANS ][ 'scan_results' ], null, 'slug' );
+		$review = $rows[ 'afs_wpcontent' ];
+		$this->assertSame( 1, $review[ 'count' ] );
+		$this->assertSame( 0, $review[ 'new_count' ] );
+		$this->assertSame( [], $review[ 'notification_target_ids' ] );
+		$this->assertSame( 0, $rows[ 'afs_wp' ][ 'count' ] );
+		$title = \sprintf( 'Fix now (%d) · Review next (%d)', $before[ 'critical' ], $before[ 'todo' ] + 1 );
+		$this->assertSame( $title, $report->info_headline[ 'summary' ][ 'title' ] );
+		$this->assertStringContainsString( $title, $report->content );
+		$this->assertStringContainsString( '2 unidentified files in Review next', $report->content );
+
+		$generator->sendNotificationEmail( $report );
+		$this->assertCount( 1, $this->capturedMails() );
+		$mail = $this->lastCapturedMail();
+		foreach ( [ 'subject', 'html_body', 'alt_body' ] as $field ) {
+			$this->assertStringContainsString( $title, $mail[ $field ], $field );
+		}
+	}
+
+	public function test_visible_malware_in_wp_content_is_an_alert_target_only_for_malware() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere', 'scan_malware_local' ] );
+		self::con()->opts
+			->optSet( 'file_scan_areas', [ 'wp', 'wpcontent', 'malware_php' ] )
+			->optSet( 'scan_alert_core', 'email' )
+			->optSet( 'scan_alert_malware', 'disabled' )
+			->store();
+		$path = 'wp-content/flagged.php';
+		$tracked = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), $path, [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1, 'is_mal' => 1,
+			'malware_record_id' => TestDataFactory::insertMalwareRecord( $path, 'flagged', [ 'malai_status' => 'malware' ] ),
+		] );
+		$rows = \array_column( ( new BuildForScans( $this->buildAlertReport() ) )->build()[ 'scan_results' ], null, 'slug' );
+		$this->assertSame( [ $tracked[ 'result_item_id' ] ], $rows[ 'afs_malware' ][ 'notification_target_ids' ] );
+		$this->assertSame( [], $rows[ 'afs_wp' ][ 'notification_target_ids' ] );
+		$this->assertSame( 0, $rows[ 'afs_wp' ][ 'count' ] );
+		$this->assertArrayNotHasKey( 'afs_wpcontent', $rows );
+
+		$coordinator = new AutoReportCoordinator();
+		$pending = new \ReflectionMethod( AutoReportCoordinator::class, 'hasPendingFindings' );
+		$pending->setAccessible( true );
+		$this->assertFalse( $pending->invoke( $coordinator, [ 'afs_wp' => true ] ) );
+		$this->assertTrue( $pending->invoke( $coordinator, [ 'afs_malware' => true ] ) );
+		$coordinator->afterScan();
+		$this->assertCount( 0, $this->capturedMails() );
+		self::con()->opts->optSet( 'scan_alert_malware', 'email' );
+		$coordinator->afterScan();
+		$coordinator->run();
+		$this->assertCount( 1, $this->capturedMails() );
+		$mail = $this->lastCapturedMail();
+		$this->assertStringContainsString( '1 file may contain malware', $mail[ 'subject' ] );
+		$this->assertStringContainsString( $path, $mail[ 'alt_body' ] );
+		$this->assertStringNotContainsString( $rows[ 'afs_wp' ][ 'name' ], $mail[ 'alt_body' ] );
+		$this->assertGreaterThan( 0, (int)self::con()->db_con->scan_result_items->getQuerySelector()
+			->byId( $tracked[ 'result_item_id' ] )->notified_at );
 	}
 
 	public function test_auto_alert_report_skips_empty_or_already_notified_alert_digest() :void {

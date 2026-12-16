@@ -8,6 +8,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 	ScansResultsRailTabAvailability
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansEnable;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Admin\AdminBarMenu;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\{
 	BuildFileFromFileKey,
 	GetFileLockCandidateDisplays
@@ -84,6 +86,110 @@ class ActionsQueueScanStateIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, $rows[ 'wp_files' ][ 'count' ] );
 		$this->assertContains( 'wp_files', $this->passingKeys() );
 		$this->assertNotContains( 'wp_files', $this->attentionKeys() );
+	}
+
+	public function test_wp_content_is_one_review_task_even_with_critical_files_and_hidden_predictions() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere', 'scan_malware_local' ] );
+		$this->requireController()->opts->optSet( 'file_scan_areas', [ 'wp', 'wpcontent', 'malware_php' ] )->store();
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->refreshState();
+		$before = self::con()->comps->site_query->attentionCounts();
+		$bar = new AdminBarMenu();
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		foreach ( [ 'one', 'two' ] as $name ) {
+			TestDataFactory::insertAfsFileScanResult( $scan, 'wp-content/'.$name.'.php', $flags );
+		}
+		$this->refreshState();
+		$rows = $this->scanRows();
+		$this->assertSame( 0, $rows[ 'wp_files' ][ 'count' ] );
+		$this->assertSame( 1, $rows[ 'wpcontent' ][ 'count' ] );
+		$this->assertSame( 'warning', $rows[ 'wpcontent' ][ 'severity' ] );
+		$this->assertSame( [ 'critical' => $before[ 'critical' ], 'todo' => $before[ 'todo' ] + 1 ], self::con()->comps->site_query->attentionCounts() );
+		$this->assertSame( '0', $bar->scanCounterLabels()[ 'total' ] );
+		$this->assertNotContains( 'wp_files', $this->attentionKeys() );
+		$counts = self::con()->comps->scans->getScanResultsCount();
+		$this->assertSame( 2, $counts->countWpContentFiles() );
+		$this->assertSame( 0, \array_sum( $counts->all() ), 'A cached review count must not leak into the legacy scan export.' );
+
+		TestDataFactory::insertAfsFileScanResult( $scan, 'wp-admin/admin.php', [ 'is_in_core' => 1, 'is_checksumfail' => 1 ] );
+		foreach ( [ 'predicted_clean', 'malware' ] as $status ) {
+			$path = 'wp-content/'.$status.'.php';
+			TestDataFactory::insertAfsFileScanResult( $scan, $path, $flags + [
+				'is_mal' => 1,
+				'malware_record_id' => TestDataFactory::insertMalwareRecord( $path, $status, [ 'malai_status' => $status ] ),
+			] );
+		}
+		$this->refreshState();
+		$this->assertSame( 1, $this->scanRows()[ 'malware' ][ 'count' ] );
+		$this->assertSame( [ 'critical' => $before[ 'critical' ] + 2, 'todo' => $before[ 'todo' ] + 1 ], self::con()->comps->site_query->attentionCounts() );
+		$this->assertSame( '2', $bar->scanCounterLabels()[ 'total' ] );
+		$this->assertSame( 1, self::con()->comps->scans->getScanResultsCount()->countWPFiles() );
+		$this->assertSame( 2, self::con()->comps->scans->getScanResultsCount()->countWpContentFiles() );
+		$layer = ( new ActionsQueueGroupsBuilder() )->build(
+			'review', self::con()->comps->site_query->attention(), [ 'scans' => [], 'maintenance' => [] ]
+		);
+		$groups = \array_column( \array_merge( ...\array_column( $layer[ 'active_sections' ], 'groups' ) ), null, 'key' );
+		$this->assertSame( 1, $groups[ 'wpcontent' ][ 'queue_count' ] );
+		$this->assertSame( 2, $groups[ 'wpcontent' ][ 'item_count' ] );
+		$this->assertSame( 'wpcontent', $groups[ 'wpcontent' ][ 'render_action_data' ][ 'scan_area' ] );
+		$this->assertArrayNotHasKey( 'wordpress', $groups );
+		$critical = ( new ActionsQueueGroupsBuilder() )->build(
+			'critical', self::con()->comps->site_query->attention(), [ 'scans' => [], 'maintenance' => [] ]
+		);
+		$keys = \array_column( \array_merge( ...\array_column( $critical[ 'active_sections' ], 'groups' ) ), 'key' );
+		$this->assertContains( 'wordpress', $keys );
+		$this->assertContains( 'malware', $keys );
+		$this->assertNotContains( 'wpcontent', $keys );
+	}
+
+	public function test_disabled_wp_content_does_not_move_previous_discoveries_into_fix_now() :void {
+		TestDataFactory::insertAfsFileScanResult( TestDataFactory::insertCompletedScan( 'afs' ), 'wp-content/cache.php', [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+		] );
+		$this->refreshState();
+		$rows = $this->scanRows();
+		$this->assertArrayNotHasKey( 'wpcontent', $rows );
+		$this->assertSame( 0, $rows[ 'wp_files' ][ 'count' ] );
+		$this->assertNotContains( 'wpcontent', $this->attentionKeys() );
+		$this->assertNotContains( 'wp_files', $this->attentionKeys() );
+	}
+
+	public function test_wp_content_classification_preserves_independent_findings_and_root_files() :void {
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$flags = [ 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		foreach ( [
+			'wp-content/cleared.php' => $flags + [ 'is_in_core' => 1, 'is_mal' => 0 ],
+			'wp-content/changed.php' => $flags + [ 'is_in_core' => 1, 'is_checksumfail' => 1 ],
+			'wp-content/plugins/a/new.php' => $flags + [ 'is_in_plugin' => 1, 'is_unrecognised' => 1 ],
+			'wp-content/themes/b/missing.php' => $flags + [ 'is_in_theme' => 1, 'is_missing' => 1 ],
+			'root.php' => [ 'is_in_core' => 1, 'is_in_wproot' => 1, 'is_unidentified' => 1 ],
+		] as $path => $meta ) {
+			TestDataFactory::insertAfsFileScanResult( $scan, $path, $meta );
+		}
+		$this->refreshState();
+		$counts = self::con()->comps->scans->getScanResultsCount();
+		$this->assertSame( 1, $counts->countWpContentFiles() );
+		$this->assertSame( 2, $counts->countWPFiles() );
+		$this->assertSame( 1, $counts->countPluginFiles() );
+		$this->assertSame( 1, $counts->countThemeFiles() );
+		$this->assertSame( 0, $counts->countMalware() );
+	}
+
+	public function test_predicted_clean_content_is_hidden_from_active_findings_unless_integrity_also_failed() :void {
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		foreach ( [ 'discovery', 'changed' ] as $kind ) {
+			$path = 'wp-content/'.$kind.'.php';
+			$record = TestDataFactory::insertMalwareRecord( $path, $kind, [ 'malai_status' => 'predicted_clean' ] );
+			TestDataFactory::insertAfsFileScanResult( $scan, $path, [
+				'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+				'is_mal' => 1, 'malware_record_id' => $record, 'is_checksumfail' => (int)( $kind === 'changed' ),
+			] );
+		}
+		$retriever = ( new RetrieveItems() )->setScanController( self::con()->comps->scans->AFS() );
+		$active = \array_values( $retriever->retrieveActiveProblems()->getAllItems() );
+		$this->assertCount( 1, $active );
+		$this->assertSame( 'wp-content/changed.php', $active[ 0 ]->path_fragment );
+		$this->assertCount( 2, $retriever->retrieveActiveProblemFindings( [ 'is_mal' ] )->getAllItems() );
 	}
 
 	public function test_a_kind_with_findings_needs_attention_and_does_not_pass() :void {

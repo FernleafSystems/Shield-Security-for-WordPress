@@ -1,4 +1,4 @@
-import { Modal } from "bootstrap";
+import { Modal, Offcanvas } from "bootstrap";
 import { focusElement } from "./ShieldA11y";
 
 export class BootstrapModals {
@@ -78,6 +78,20 @@ export class BootstrapModals {
 		const opener = activeEl instanceof HTMLElement && !modalEl.contains( activeEl ) ? activeEl : null;
 		if ( opener === null ) {
 			return null;
+		}
+
+		// Bootstrap shares one document focus trap. Pause the drawer without closing its unsaved form.
+		const drawer = opener.closest( '.offcanvas.show' );
+		if ( drawer instanceof HTMLElement ) {
+			const drawerTrap = Offcanvas.getInstance( drawer )?._focustrap;
+			drawerTrap?.deactivate();
+			drawer.inert = true;
+			modalEl.addEventListener( 'hidden.bs.modal', () => {
+				drawer.inert = false;
+				if ( drawer.classList.contains( 'show' ) ) {
+					drawerTrap?.activate();
+				}
+			}, { once: true } );
 		}
 
 		BootstrapModals.openerElements.set( modalEl, opener );

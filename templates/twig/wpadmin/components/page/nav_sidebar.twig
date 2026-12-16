@@ -24,6 +24,10 @@
 		{% endfor %}
 	</div>
 
+	{% if vars.sidebar_shortcuts is not empty %}
+		{% include '/wpadmin/components/page/sidebar_shortcuts.twig' with { shortcuts: vars.sidebar_shortcuts } only %}
+	{% endif %}
+
 	{# One way to guidance: the setup guide while setup is unfinished, otherwise Guide Me. A divider goes
 	   above each group only, so groups that aren't shown leave no lines behind. #}
 	<div class="sidebar-guidance">

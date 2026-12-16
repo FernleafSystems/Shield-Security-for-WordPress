@@ -63,6 +63,16 @@ class ActionsQueueGroupDefinitions {
 			'render_action_class'      => Wordpress::class,
 			'render_action_data'       => 'scan_results',
 		],
+		'wpcontent' => [
+			'sort_order'               => 3,
+			'section_key'              => 'wpcontent',
+			'section_order'            => 0,
+			'detail_shell'             => 'direct_table',
+			'card_type'                => 'expandable',
+			'healthy_interaction_mode' => 'none',
+			'render_action_class'      => Wordpress::class,
+			'render_action_data'       => 'scan_results',
+		],
 		'plugins' => [
 			'sort_order'               => 3,
 			'section_key'              => 'wordpress',
@@ -254,7 +264,8 @@ class ActionsQueueGroupDefinitions {
 				'summary_keys'             => $scanDefinition[ 'summary_keys' ],
 				'healthy_interaction_mode' => $metadata[ 'healthy_interaction_mode' ],
 				'render_action_class'      => $metadata[ 'render_action_class' ],
-				'render_action_data'       => $this->renderActionDataForMode( $metadata[ 'render_action_data' ] ),
+				'render_action_data'       => $this->renderActionDataForMode( $metadata[ 'render_action_data' ] )
+					+ ( $key === 'wpcontent' ? [ 'scan_area' => 'wpcontent' ] : [] ),
 			];
 		}
 
@@ -315,17 +326,29 @@ class ActionsQueueGroupDefinitions {
 	}
 
 	/**
+	 * WP Content uses the same key for its scan row and group. Keep its destination
+	 * consistent when the last active file is ignored and the row becomes healthy.
+	 * @return 'critical'|'review'
+	 */
+	public static function scanBucketForKey( string $key ) :string {
+		return $key === 'wpcontent' ? 'review' : 'critical';
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	public function criticalScanGroupKeys() :array {
-		return \array_keys( PluginNavs::actionsQueueScanDefinitions() );
+		return \array_values( \array_filter(
+			\array_keys( PluginNavs::actionsQueueScanDefinitions() ),
+			static fn( string $key ) :bool => self::scanBucketForKey( $key ) === 'critical'
+		) );
 	}
 
 	/**
 	 * @return list<string>
 	 */
 	public function directTableGroupKeysForHiddenResults() :array {
-		return [ 'wordpress', 'malware' ];
+		return [ 'wordpress', 'malware', 'wpcontent' ];
 	}
 
 	/**
@@ -379,6 +402,9 @@ class ActionsQueueGroupDefinitions {
 		switch ( $this->sectionKeyForGroupKey( $groupKey ) ) {
 			case 'wordpress':
 				return 'bi bi-file-earmark-check';
+
+			case 'wpcontent':
+				return 'bi bi-folder2-open';
 
 			case 'vulnerabilities':
 				return 'bi bi-shield-exclamation';
@@ -475,6 +501,9 @@ class ActionsQueueGroupDefinitions {
 
 	private function sectionLabelOverrideForGroupKey( string $groupKey ) :string {
 		switch ( $groupKey ) {
+			case 'wpcontent':
+				return __( 'Unidentified files in wp-content', 'wp-simple-firewall' );
+
 			case 'wordpress':
 				return __( 'File Integrity', 'wp-simple-firewall' );
 

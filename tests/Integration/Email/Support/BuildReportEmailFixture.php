@@ -120,17 +120,17 @@ trait BuildReportEmailFixture {
 					[ 'key' => 'admin_two_factor', 'label' => 'Admin two-factor authentication', 'count' => 1 ],
 				],
 				'summary' => [
-					'title'    => '2 issues need attention',
-					'subtitle' => 'Current alert status across your site.',
+					'title'    => 'Fix now (1) · Review next (1)',
+					'subtitle' => 'Current priorities in your Actions Queue.',
 					'state'    => 'attention',
 					'total_issues' => 2,
 				],
 				'cards'   => [
 					[
 						'key'    => 'attention',
-						'label'  => 'Alert Status',
+						'label'  => 'Actions Queue',
 						'value'  => '2 issues need attention',
-						'meta'   => 'Current issues requiring attention.',
+						'meta'   => 'Includes both Fix now and Review next.',
 						'state'  => 'attention',
 						'severity' => 'critical',
 						'total_issues' => 2,

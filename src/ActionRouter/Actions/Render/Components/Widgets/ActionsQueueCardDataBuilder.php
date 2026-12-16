@@ -299,6 +299,10 @@ class ActionsQueueCardDataBuilder {
 		}
 
 		if ( $id === 'scans' ) {
+			if ( $criticalCount > 0 && $criticalCount < $count ) {
+				/* translators: %s: number of critical security findings */
+				return \sprintf( _n( '%s needs action in Fix now. See Review next for the rest.', '%s need action in Fix now. See Review next for the rest.', $criticalCount, 'wp-simple-firewall' ), $criticalCount );
+			}
 			return $status === 'critical'
 				? __( 'Critical security findings need review.', 'wp-simple-firewall' )
 				: __( 'Security items need review.', 'wp-simple-firewall' );

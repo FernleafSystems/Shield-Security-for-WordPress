@@ -4,10 +4,12 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Store;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveItems,
 	ScanResultsQueryBuilder,
-	ScanResultsScopeResolver
+	ScanResultsScopeResolver,
+	WpContentFindings
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\BuildScanTableData;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\RetrieveMalwareMalaiStatus;
@@ -43,7 +45,7 @@ class ScanResultsTableAction extends BaseAction {
 					$response = $this->doAction( $subAction, $this->getItemIDs() );
 					break;
 				case 'ignore_all':
-					$response = $this->doScopedAction( 'ignore', ( new ScanResultsDisplayOptions() )->activeOnly() );
+					$response = $this->ignoreAll();
 					break;
 				default:
 					throw new \Exception( 'Not a supported scan tables sub_action: '.$subAction );
@@ -120,6 +122,9 @@ class ScanResultsTableAction extends BaseAction {
 	 * @throws \Exception
 	 */
 	private function doAction( string $action, array $items ) :array {
+		if ( $action === 'ignore' && $this->fields()->string( 'type', '' ) === WpContentFindings::SCOPE_TYPE ) {
+			return $this->ignoreWpContent( $items );
+		}
 		$itemCount = \count( $items );
 		$successfulItemCount = 0;
 		foreach ( $items as $itemID ) {
@@ -136,17 +141,7 @@ class ScanResultsTableAction extends BaseAction {
 	/**
 	 * @throws \Exception
 	 */
-	private function doScopedAction( string $action, array $resultsDisplayOptions ) :array {
-		$itemIDs = $this->getScopedItemIDs( $resultsDisplayOptions );
-		return empty( $itemIDs )
-			? $this->buildNoMatchingItemsResponse()
-			: $this->doAction( $action, $itemIDs );
-	}
-
-	/**
-	 * @throws \Exception
-	 */
-	private function getScopedItemIDs( array $resultsDisplayOptions ) :array {
+	private function ignoreAll() :array {
 		$type = \trim( $this->fields()->string( 'type', '' ) );
 		$file = \trim( $this->fields()->string( 'file', '' ) );
 		if ( $type === '' || $file === '' ) {
@@ -154,16 +149,26 @@ class ScanResultsTableAction extends BaseAction {
 		}
 
 		$query = ScanResultsQueryBuilder::forActionScope( $type, $file );
+		if ( $query[ 'scope' ][ 'type' ] === WpContentFindings::SCOPE_TYPE ) {
+			return $this->ignoreWpContent();
+		}
+
 		$retriever = new RetrieveItems();
 		$retriever->malwareOnly = $query[ 'malware_only' ];
 		$results = $retriever->setScanController( self::con()->comps->scans->AFS() )
 			->addWheres( $query[ 'wheres' ] )
-			->retrieveForResultsTables( $resultsDisplayOptions );
+			->retrieveForResultsTables( ( new ScanResultsDisplayOptions() )->activeOnly() );
 
-		return \array_values( \array_unique( \array_map(
+		$itemIDs = \array_values( \array_unique( \array_map(
 			static fn( $item ) :int => (int)$item->VO->resultitem_id,
 			$results->getAllItems()
 		) ) );
+		return empty( $itemIDs ) ? $this->buildNoMatchingItemsResponse() : $this->doAction( 'ignore', $itemIDs );
+	}
+
+	private function ignoreWpContent( ?array $itemIDs = null ) :array {
+		$count = ( new Store() )->ignoreWpContentDiscoveries( $itemIDs );
+		return $count === 0 ? $this->buildNoMatchingItemsResponse() : $this->buildActionResponse( 'ignore', $count, $count );
 	}
 
 	private function buildActionResponse( string $action, int $itemCount, int $successfulItemCount ) :array {

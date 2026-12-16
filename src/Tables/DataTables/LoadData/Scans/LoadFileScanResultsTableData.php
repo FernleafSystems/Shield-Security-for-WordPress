@@ -32,6 +32,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 	use PluginControllerConsumer;
 
 	public bool $malwareOnly = false;
+	public bool $wpContentOnly = false;
 
 	/** @var DisplayOptions|null */
 	public ?array $results_display_options = null;
@@ -132,6 +133,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 		$retriever = $this->getRecordRetriever();
 		$counter = new RetrieveCount();
 		$counter->malwareOnly = $this->malwareOnly;
+		$counter->wpContentOnly = $this->wpContentOnly;
 		return $counter->setScanController( $retriever->getScanController() )
 			->addWheres( $retriever->getWheres() );
 	}
@@ -139,6 +141,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 	protected function getRecordRetriever(): RetrieveItems {
 		$retriever = ( new RetrieveItems() )->setScanController( self::con()->comps->scans->AFS() );
 		$retriever->malwareOnly = $this->malwareOnly;
+		$retriever->wpContentOnly = $this->wpContentOnly;
 		$retriever->limit = $this->limit;
 		$retriever->offset = $this->offset;
 

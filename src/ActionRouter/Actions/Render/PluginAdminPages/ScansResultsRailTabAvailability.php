@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRender;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansEnable;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\GetFileLockCandidateDisplays;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsScopeResolver;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -112,6 +113,21 @@ class ScansResultsRailTabAvailability {
 		$scansCon = self::con()->comps->scans;
 
 		switch ( $tabKey ) {
+			case 'wpcontent':
+				// An in-place upgrade may finish this request with the previous scope or counts class.
+				$state[ 'is_available' ] = $afs->isScanEnabledWpContent()
+					&& \defined( ScanResultsScopeResolver::class.'::SCOPE_TYPE_WPCONTENT' )
+					&& \method_exists( $scansCon->getScanResultsCount(), 'countWpContentFiles' );
+				$state[ 'show_in_actions_queue' ] = $state[ 'is_available' ];
+				if ( !$state[ 'is_available' ] ) {
+					$state = \array_replace( $state, $this->buildDisabledState(
+						'not_enabled',
+						__( 'Scanning for unidentified files in wp-content is off.', 'wp-simple-firewall' ),
+						[]
+					) );
+				}
+				break;
+
 			case 'wordpress':
 				$state[ 'show_in_fix_now' ] = true;
 				$state[ 'is_available' ] = $afs->isScanEnabledWpFiles();

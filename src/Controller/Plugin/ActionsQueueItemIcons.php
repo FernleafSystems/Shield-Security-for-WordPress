@@ -13,6 +13,7 @@ class ActionsQueueItemIcons {
 		'envelope'                => 'bi bi-envelope-fill',
 		'eye-slash-fill'          => 'bi bi-eye-slash-fill',
 		'file-lock2'              => 'bi bi-file-lock2-fill',
+		'folder2-open'            => 'bi bi-folder2-open',
 		'hourglass-split'         => 'bi bi-hourglass-split',
 		'key-fill'                => 'bi bi-key-fill',
 		'person-fill-exclamation' => 'bi bi-person-fill-exclamation',
@@ -28,6 +29,7 @@ class ActionsQueueItemIcons {
 
 	private const SCAN_ICONS = [
 		'wordpress'       => 'wordpress',
+		'wpcontent'       => 'folder2-open',
 		'plugins'         => 'plug',
 		'themes'          => 'brush',
 		'vulnerabilities' => 'shield-exclamation',

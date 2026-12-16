@@ -383,6 +383,9 @@ class ActionsQueueGroupContractBuilder {
 					$itemCount
 				);
 
+			case 'wpcontent':
+				return __( 'Plugins and services can create files in wp-content. Shield cannot verify their origin. This finding alone does not indicate malware.', 'wp-simple-firewall' );
+
 			case 'wordpress':
 			case 'plugins':
 			case 'themes':
@@ -442,6 +445,7 @@ class ActionsQueueGroupContractBuilder {
 			case 'wordpress':
 			case 'plugins':
 			case 'themes':
+			case 'wpcontent':
 			case 'malware':
 			case 'file_locker':
 				/* translators: %s: number of files */

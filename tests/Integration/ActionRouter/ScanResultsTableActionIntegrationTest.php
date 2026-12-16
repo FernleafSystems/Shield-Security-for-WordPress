@@ -326,6 +326,66 @@ class ScanResultsTableActionIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, (int)( $staleItem->resolved_at ?? 0 ) );
 	}
 
+	public function test_wp_content_selected_ignore_rechecks_findings_and_leaves_unselected_files_alone() :void {
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		$ids = [];
+		foreach ( [ 'changed', 'selected', 'other' ] as $name ) {
+			$ids[ $name ] = TestDataFactory::insertAfsFileScanResultTracked( $scan, 'wp-content/'.$name.'.php', $flags )[ 'result_item_id' ];
+		}
+		$request = [
+			'sub_action' => 'ignore', 'type' => 'wpcontent', 'file' => 'wpcontent',
+			'rids' => [ $ids[ 'changed' ], $ids[ 'selected' ] ],
+		];
+		$meta = self::con()->db_con->scan_result_item_meta;
+		$match = $meta->getRecord();
+		$match->ri_ref = $ids[ 'changed' ];
+		$match->meta_key = 'is_mal';
+		$match->meta_value = '1';
+		$this->assertTrue( $meta->getQueryInserter()->insert( $match ) );
+
+		$this->assertTrue( $this->processScanResultsAction( $request )[ 'success' ] );
+		$this->assertTrue( $this->processScanResultsAction( $request )[ 'table_reload' ] );
+		foreach ( $ids as $name => $id ) {
+			$item = self::con()->db_con->scan_result_items->getQuerySelector()->byId( $id );
+			$this->assertSame( $name === 'selected', $item->ignored_at > 0, $name );
+		}
+	}
+
+	public function test_wp_content_table_and_ignore_all_are_exclusive_to_discovery_results() :void {
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		$options = new ScanResultsDisplayOptions();
+		try {
+			$core = $this->seedWordpressScanResultForScan( $scan );
+			$review = TestDataFactory::insertAfsFileScanResultTracked( $scan, $this->createOwnedScanActionFixtureFile( 'review.php' ), $flags );
+			$path = $this->createOwnedScanActionFixtureFile( 'prediction.php' );
+			$prediction = TestDataFactory::insertAfsFileScanResultTracked( $scan, $path, $flags + [
+				'is_mal' => 1,
+				'malware_record_id' => TestDataFactory::insertMalwareRecord( $path, 'prediction', [ 'malai_status' => 'predicted_clean' ] ),
+			] );
+			$ids = static fn( array $response ) => \array_column( $response[ 'datatable_data' ][ 'data' ], 'rid' );
+			$this->assertSame( [ $core[ 'result_item_id' ] ], $ids( $this->retrieveWordpressRows( $options->activeOnly() ) ) );
+			$this->assertSame( [ $review[ 'result_item_id' ] ], $ids( $this->retrieveRows( 'wpcontent', 'wpcontent', $options->activeOnly() ) ) );
+			$this->assertSame( [], $ids( $this->retrieveMalwareRows( $options->activeOnly() ) ) );
+			$scope = new ActionsQueueScanResultScopeStateBuilder();
+			$this->assertSame( 1, $scope->buildCountsForActionScope( 'wpcontent', 'wpcontent' )[ 'active_count' ] );
+			$payload = $this->processScanResultsAction( [
+				'sub_action' => 'ignore_all', 'type' => 'wpcontent', 'file' => 'wpcontent',
+			] );
+			$this->assertTrue( $payload[ 'success' ] );
+			$counts = $scope->buildCountsForActionScope( 'wpcontent', 'wpcontent' );
+			$this->assertSame( 0, $counts[ 'active_count' ] );
+			$this->assertSame( 1, $counts[ 'ignored_count' ] );
+			$this->assertSame( [ $review[ 'result_item_id' ] ], $ids( $this->retrieveRows( 'wpcontent', 'wpcontent', $options->ignoredOnly() ) ) );
+			$this->assertSame( [ $core[ 'result_item_id' ] ], $ids( $this->retrieveWordpressRows( $options->activeOnly() ) ) );
+			$this->assertSame( [ $prediction[ 'result_item_id' ] ], $ids( $this->retrieveMalwareRows( [ 'include_predicted_clean' => true ] ) ) );
+		}
+		finally {
+			$this->deleteScanActionFixtureRoot();
+		}
+	}
+
 	public function test_ignore_all_sub_action_ignores_full_active_wordpress_scope_without_page_reload() :void {
 		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
 		$activeOne = $this->seedWordpressScanResultForScan( $scanId );

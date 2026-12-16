@@ -53,6 +53,10 @@ class ActionsQueueGroupScanSource {
 		return $this->vulnerabilitiesPayload()[ 'sections' ][ $sectionKey ];
 	}
 
+	public function wpContentFileCount() :int {
+		return self::con()->comps->scans->getScanResultsCount()->countWpContentFiles();
+	}
+
 	public function wordpressFileCount() :int {
 		return self::con()->comps->scans->getScanResultsCount()->countWPFiles();
 	}

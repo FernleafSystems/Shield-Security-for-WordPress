@@ -16,7 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
- * @phpstan-type ProfileConfig array{schema_version:int,options:array<string,mixed>,excluded:string[],include_ip_rules:bool}
+ * @phpstan-type ProfileConfig array{schema_version:int,options:array<string,mixed>,excluded:string[],include_ip_rules:bool,include_shortcuts:bool}
  */
 class ProfileRepository {
 
@@ -34,6 +34,7 @@ class ProfileRepository {
 		return [
 			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
 			'include_ip_rules' => false,
+			'include_shortcuts' => false,
 			'options'          => [],
 			'excluded'         => [],
 		];
@@ -197,13 +198,14 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{options:array<string,mixed>,include_ip_rules:bool}
+	 * @return array{options:array<string,mixed>,include_ip_rules:bool,include_shortcuts:bool}
 	 */
 	public function exportForProfile( ProfileRecord $profile ) :array {
 		$config = $this->configForProfile( $profile );
 		return [
 			'options'          => \array_diff_key( $config[ 'options' ], \array_flip( $config[ 'excluded' ] ) ),
 			'include_ip_rules' => $config[ 'include_ip_rules' ],
+			'include_shortcuts' => $config[ 'include_shortcuts' ],
 		];
 	}
 
@@ -268,10 +270,13 @@ class ProfileRepository {
 	/**
 	 * @param array<string,mixed> $values
 	 */
-	public function saveOptionValues( ProfileRecord $profile, array $values, ?bool $includeIpRules = null ) :bool {
+	public function saveOptionValues( ProfileRecord $profile, array $values, ?bool $includeIpRules = null, ?bool $includeShortcuts = null ) :bool {
 		$config = $this->configForProfile( $profile );
 		if ( $includeIpRules !== null ) {
 			$config[ 'include_ip_rules' ] = $includeIpRules;
+		}
+		if ( $includeShortcuts !== null ) {
+			$config[ 'include_shortcuts' ] = $includeShortcuts;
 		}
 		$profileableKeys = ( new ProfileOptionsCatalog() )->profileableKeys();
 		foreach ( $values as $key => $value ) {
@@ -332,9 +337,18 @@ class ProfileRepository {
 		}
 	}
 
+	public function defaultProfileSharesShortcuts() :bool {
+		$profile = $this->findDefaultProfile();
+		return $profile instanceof ProfileRecord && $this->includesShortcuts( $this->decodeConfig( $profile->config ) );
+	}
+
 	public function defaultProfileSharesIpRules() :bool {
 		$profile = $this->findDefaultProfile();
 		return $profile instanceof ProfileRecord && $this->includesIpRules( $this->decodeConfig( $profile->config ) );
+	}
+
+	private function includesShortcuts( array $config ) :bool {
+		return ( $config[ 'include_shortcuts' ] ?? false ) === true;
 	}
 
 	private function includesIpRules( array $config ) :bool {
@@ -477,12 +491,10 @@ class ProfileRepository {
 			\array_keys( $options )
 		) );
 
-		return [
-			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
-			'include_ip_rules' => false,
-			'options'          => $options,
-			'excluded'         => $excluded,
-		];
+		return \array_replace( $this->emptyConfig(), [
+			'options'  => $options,
+			'excluded' => $excluded,
+		] );
 	}
 
 	/**
@@ -521,6 +533,7 @@ class ProfileRepository {
 		return [
 			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
 			'include_ip_rules' => $this->includesIpRules( $config ),
+			'include_shortcuts' => $this->includesShortcuts( $config ),
 			'options'          => $normalisedOptions,
 			'excluded'         => $excluded,
 		];

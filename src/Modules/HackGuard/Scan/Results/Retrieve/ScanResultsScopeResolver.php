@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Investigation\I
  */
 class ScanResultsScopeResolver {
 
+	public const SCOPE_TYPE_WPCONTENT = WpContentFindings::SCOPE_TYPE;
 	public const SCOPE_TYPE_WORDPRESS = 'wordpress';
 	public const SCOPE_FILE_WORDPRESS = 'wordpress';
 	public const SCOPE_TYPE_PLUGIN = InvestigationTableContract::SUBJECT_TYPE_PLUGIN;
@@ -29,6 +30,11 @@ class ScanResultsScopeResolver {
 				return [
 					'type' => self::SCOPE_TYPE_WORDPRESS,
 					'file' => self::SCOPE_FILE_WORDPRESS,
+				];
+			case self::SCOPE_TYPE_WPCONTENT:
+				return [
+					'type' => self::SCOPE_TYPE_WPCONTENT,
+					'file' => self::SCOPE_TYPE_WPCONTENT,
 				];
 			case self::SCOPE_TYPE_MALWARE:
 				return [

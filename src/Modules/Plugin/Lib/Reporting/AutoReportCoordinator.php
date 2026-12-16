@@ -5,6 +5,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops as ReportsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveCount;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Afs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 class AutoReportCoordinator {
@@ -52,6 +54,11 @@ class AutoReportCoordinator {
 		$slugs = \array_unique( \array_map( static fn( string $key ) => \explode( '_', $key, 2 )[ 0 ], \array_keys( $enabled ) ) );
 		foreach ( $slugs as $slug ) {
 			$count = ( new RetrieveCount() )->setScanController( $scans->getScanCon( $slug ) );
+			if ( $slug === Afs::SCAN_SLUG ) {
+				// Only a malware alert can notify a discovery with a malware match.
+				$canAlertMalware = isset( $enabled[ Afs::SCAN_SLUG.'_malware' ] ) && $scans->AFS()->isEnabledMalwareScanPHP();
+				$count->addWheres( [ 'NOT '.( $canAlertMalware ? WpContentFindings::reviewOnly() : WpContentFindings::discovery() ) ] );
+			}
 			if ( $count->count( RetrieveCount::CONTEXT_NOT_YET_NOTIFIED ) > 0 ) {
 				return true;
 			}

@@ -5,7 +5,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveCount,
 	ScanResultsQueryBuilder,
-	ScanResultsScopeResolver
+	ScanResultsScopeResolver,
+	WpContentFindings
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
@@ -26,12 +27,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *   active_count:int,
  *   predicted_clean_count:int,
  *   ignored_count:int
- * }
- * @phpstan-type ActionsQueueScopeState array{
- *   scope:array{type:string,file:string},
- *   active_count:int,
- *   ignored_count:int,
- *   display_notice:ScanResultsDisplayNotice
  * }
  */
 class ActionsQueueScanResultScopeStateBuilder {
@@ -65,31 +60,26 @@ class ActionsQueueScanResultScopeStateBuilder {
 	}
 
 	/**
+	 * Only malware needs active totals to calculate how many predictions are hidden.
 	 * @param array<string,mixed>|null $currentOptions
-	 * @phpstan-return ActionsQueueScopeState
-	 * @throws \InvalidArgumentException
+	 * @return ScanResultsDisplayNotice
 	 */
-	public function buildForActionScope(
-		string $type,
-		string $file,
-		?array $currentOptions = null,
-		bool $displayNotice = false
-	) :array {
+	public function buildNoticeForActionScope( string $type, string $file, ?array $currentOptions ) :array {
 		$options = $this->displayOptions->normalize( $currentOptions );
-		$counts = $this->buildCountsForActionScope( $type, $file );
-		$notice = $this->buildDisplayNotice( $options, $counts[ 'ignored_count' ], $displayNotice );
-		if ( $displayNotice && !$options[ 'ignored_only' ] && $counts[ 'predicted_clean_count' ] > 0 ) {
-			$showing = !empty( $options[ 'include_predicted_clean' ] );
+		$query = ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver );
+		if ( !$query[ 'malware_only' ] || $options[ 'ignored_only' ] ) {
+			$ignored = $this->buildCounterForScope( $query )->countForResultsDisplay( $this->displayOptions->ignoredOnly() );
+			return $this->buildDisplayNotice( $options, $ignored );
+		}
+
+		$counts = $this->countsForQuery( $query );
+		$notice = $this->buildDisplayNotice( $options, $counts[ 'ignored_count' ] );
+		if ( $counts[ 'predicted_clean_count' ] > 0 ) {
+			$showing = $options[ 'include_predicted_clean' ];
 			$notice[ 'predicted_clean_text' ] = $this->predictionSummary( $counts[ 'predicted_clean_count' ], $showing );
 			$notice[ 'predicted_clean_toggle' ] = $this->predictionToggleLabel( $showing );
 		}
-
-		return [
-			'scope'          => $counts[ 'scope' ],
-			'active_count'   => $counts[ 'active_count' ],
-			'ignored_count'  => $counts[ 'ignored_count' ],
-			'display_notice' => $notice,
-		];
+		return $notice;
 	}
 
 	public function predictionToggleLabel( bool $showing ) :string {
@@ -114,20 +104,26 @@ class ActionsQueueScanResultScopeStateBuilder {
 	 * @throws \InvalidArgumentException
 	 */
 	public function buildCountsForActionScope( string $type, string $file ) :array {
-		$query = ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver );
+		return $this->countsForQuery( ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver ) );
+	}
+
+	/**
+	 * @phpstan-param ScanResultsQuery $query
+	 * @return ActionsQueueScopeCounts
+	 */
+	private function countsForQuery( array $query ) :array {
 		$counter = $this->buildCounterForScope( $query );
 
-		$counts = [
-			'scope'         => $query[ 'scope' ],
-			'active_count'  => $counter->countForResultsDisplay( $this->displayOptions->activeOnly() ),
-			'ignored_count' => $counter->countForResultsDisplay( $this->displayOptions->ignoredOnly() ),
-			'predicted_clean_count' => 0,
+		$active = $query[ 'scope' ][ 'type' ] === WpContentFindings::SCOPE_TYPE
+			? self::con()->comps->scans->getScanResultsCount()->countWpContentFiles()
+			: $counter->countForResultsDisplay( $this->displayOptions->activeOnly() );
+		return [
+			'scope'                 => $query[ 'scope' ],
+			'active_count'          => $active,
+			'ignored_count'         => $counter->countForResultsDisplay( $this->displayOptions->ignoredOnly() ),
+			'predicted_clean_count' => $query[ 'malware_only' ]
+				? \max( 0, $counter->countForResultsDisplay( [ 'include_predicted_clean' => true ] ) - $active ) : 0,
 		];
-		if ( $query[ 'malware_only' ] ) {
-			$includingPredictions = $counter->countForResultsDisplay( [ 'include_predicted_clean' => true ] );
-			$counts[ 'predicted_clean_count' ] = \max( 0, $includingPredictions - $counts[ 'active_count' ] );
-		}
-		return $counts;
 	}
 
 	/**
@@ -159,8 +155,8 @@ class ActionsQueueScanResultScopeStateBuilder {
 	 * @phpstan-param DisplayOptions $options
 	 * @return ScanResultsDisplayNotice
 	 */
-	private function buildDisplayNotice( array $options, int $ignoredCount, bool $isEnabled ) :array {
-		if ( !$isEnabled || $ignoredCount < 1 ) {
+	private function buildDisplayNotice( array $options, int $ignoredCount ) :array {
+		if ( $ignoredCount < 1 ) {
 			return $this->hiddenDisplayNotice();
 		}
 

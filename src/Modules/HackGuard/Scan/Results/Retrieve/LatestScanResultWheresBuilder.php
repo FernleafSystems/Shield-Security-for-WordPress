@@ -13,8 +13,11 @@ class LatestScanResultWheresBuilder {
 
 	private bool $malwareOnly;
 
-	public function __construct( bool $malwareOnly = false ) {
+	private bool $wpContentOnly;
+
+	public function __construct( bool $malwareOnly = false, bool $wpContentOnly = false ) {
 		$this->malwareOnly = $malwareOnly;
+		$this->wpContentOnly = $wpContentOnly;
 	}
 
 	/**
@@ -26,7 +29,8 @@ class LatestScanResultWheresBuilder {
 			"`ri`.`ignored_at`=0",
 			"`ri`.`resolved_at`=0",
 		] );
-		if ( $scanSlug === Afs::SCAN_SLUG && !$includePredictedClean ) {
+		// The WP Content predicate already excludes all malware, regardless of assessment.
+		if ( $scanSlug === Afs::SCAN_SLUG && !$this->wpContentOnly && !$includePredictedClean ) {
 			$wheres[] = $this->excludePredictedClean();
 		}
 		return $wheres;
@@ -75,7 +79,8 @@ class LatestScanResultWheresBuilder {
 			"`ri`.`resolution_reason`!='asset_replaced'",
 		] );
 
-		if ( $scanSlug === Afs::SCAN_SLUG && !( $this->malwareOnly && !empty( $options[ 'include_predicted_clean' ] ) ) && !$options[ 'ignored_only' ] ) {
+		if ( $scanSlug === Afs::SCAN_SLUG && !$this->wpContentOnly && !$options[ 'ignored_only' ]
+			 && !( $this->malwareOnly && !empty( $options[ 'include_predicted_clean' ] ) ) ) {
 			$wheres[] = "(`ri`.`ignored_at`>0 OR `ri`.`resolved_at`>0 OR ".$this->excludePredictedClean().")";
 		}
 		if ( $options[ 'ignored_only' ] ) {
@@ -97,27 +102,34 @@ class LatestScanResultWheresBuilder {
 	/**
 	 * Filter the current assessment before counting and paging. Outside the malware table a
 	 * separate file integrity finding still needs attention, even on the same file.
+	 * A WP Content discovery alone must not bring a hidden prediction back into active reports.
 	 */
 	private function excludePredictedClean() :string {
 		$db = self::con()->db_con;
 		$meta = $db->scan_result_item_meta->getTable();
-		$otherFinding = $this->malwareOnly ? '' : " AND NOT EXISTS (
-			SELECT 1 FROM `$meta` AS other_finding
-			WHERE other_finding.ri_ref=mal_ref.ri_ref
-				AND other_finding.meta_key IN ('".\implode( "','", MalwareFinding::NON_MALWARE_FINDINGS )."')
-				AND other_finding.meta_value='1'
-		)";
+		$otherFindingJoin = '';
+		if ( !$this->malwareOnly ) {
+			// Join the grouped IDs directly. A nested NOT IN can rebuild its lookup for every prediction.
+			$otherFindingJoin = 'LEFT JOIN ('.WpContentFindings::independentFindingFileIds().')
+				AS other_finding ON other_finding.ri_ref=mal_ref.ri_ref';
+		}
+		// DISTINCT keeps this derived table independent of each outer result. With stale statistics
+		// MySQL can otherwise repeat a full scan of mal_ref for every file in an alert check.
 		return \sprintf(
 			"NOT EXISTS (
-				SELECT 1 FROM `%s` AS mal_ref
-				INNER JOIN `%s` AS assessment ON assessment.id=mal_ref.meta_value
-				WHERE mal_ref.ri_ref=ri.id AND mal_ref.meta_key='malware_record_id'
-					AND assessment.malai_status IN ('%s')%s
+				SELECT 1 FROM (
+					SELECT DISTINCT mal_ref.ri_ref FROM `%s` AS mal_ref
+					INNER JOIN `%s` AS assessment ON assessment.id=mal_ref.meta_value
+					%s
+					WHERE mal_ref.meta_key='malware_record_id'
+						AND assessment.malai_status IN ('%s')%s
+				) AS predicted WHERE predicted.ri_ref=ri.id
 			)",
 			$meta,
 			$db->malware->getTable(),
+			$otherFindingJoin,
 			\implode( "','", MalwareFinding::PREDICTED_CLEAN_STATUSES ),
-			$otherFinding
+			$this->malwareOnly ? '' : ' AND other_finding.ri_ref IS NULL'
 		);
 	}
 

@@ -7,8 +7,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\{
 	ResultItemMeta\Ops as ResultItemMetaDB,
 	ResultItems\Ops as ResultItemsDB
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Afs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueItemVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\RunState;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\LatestScanResultWheresBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareFinding;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ScanActionVO;
@@ -18,6 +21,32 @@ use FernleafSystems\Wordpress\Services\Services;
 class Store {
 
 	use PluginControllerConsumer;
+
+	/**
+	 * Match at update time so a newly detected integrity or malware finding cannot be ignored
+	 * using an earlier list of discovery IDs. The review filter already excludes all malware.
+	 * @param list<int>|null $itemIDs Null selects every active discovery.
+	 */
+	public function ignoreWpContentDiscoveries( ?array $itemIDs = null ) :int {
+		if ( $itemIDs === [] ) {
+			return 0;
+		}
+		$wheres = ( new LatestScanResultWheresBuilder() )->forActiveProblems( Afs::SCAN_SLUG, true );
+		$ts = Services::Request()->ts();
+		$updated = Services::WpDb()->doSql( \sprintf(
+			'UPDATE `%s` AS ri INNER JOIN (%s) AS discoveries ON discoveries.ri_ref=ri.id
+			 SET ri.ignored_at=%d, ri.updated_at=%d WHERE %s',
+			self::con()->db_con->scan_result_items->getTable(),
+			WpContentFindings::reviewFileIds( $itemIDs ), $ts, $ts, \implode( ' AND ', $wheres )
+		) );
+		if ( $updated === false ) {
+			throw new \RuntimeException( __( 'The files could not be ignored.', 'wp-simple-firewall' ) );
+		}
+		if ( $updated > 0 ) {
+			self::con()->comps->scans->resetScanResultsCountMemoization();
+		}
+		return (int)$updated;
+	}
 
 	/**
 	 * Results count towards the site's status as soon as they're stored, while the rest of the scan runs.
@@ -69,37 +98,37 @@ class Store {
 		$dbhResItemMetas = $dbCon->scan_result_item_meta;
 
 		$scanCon = self::con()->comps->scans->getScanCon( $queueItem->scan );
-		$scanResults = \array_values( \array_reduce(
-			\array_map(
-				static fn( array $result ) => $scanCon->buildScanResult( $result ),
-				$results
-			),
-			function ( array $carry, ResultItemsDB\Record $scanResult ) :array {
-				$carry[ $this->resultKey( $scanResult ) ] = $scanResult;
-				return $carry;
-			},
-			[]
-		) );
+		$scanResults = [];
+		foreach ( $results as $result ) {
+			$scanResult = $scanCon->buildScanResult( $result );
+			$scanResults[ $this->resultKey( $scanResult ) ] = $scanResult;
+		}
 
 		$existingResultRecords = $this->loadExistingResultItems( $queueItem->scan, $scanResults );
-		$protectedCandidateIDs = [];
-		if ( $fullAfsAction instanceof ScanActionVO ) {
-			foreach ( $scanResults as $scanResult ) {
-				$resultRecord = $existingResultRecords[ $this->resultKey( $scanResult ) ] ?? null;
-				if ( $resultRecord instanceof ResultItemsDB\Record
-					 && $this->isIneligibleMalwareOnlyResult( $scanResult, $fullAfsAction ) ) {
-					$protectedCandidateIDs[] = (int)$resultRecord->id;
+		$metaCandidateIDs = [];
+		if ( $queueItem->scan === 'afs' ) {
+			foreach ( $scanResults as $key => $scanResult ) {
+				$resultRecord = $existingResultRecords[ $key ] ?? null;
+				if ( !$resultRecord instanceof ResultItemsDB\Record ) {
+					continue;
+				}
+				$mayHaveReviewDismissal = $resultRecord->asset_type === 'core'
+					&& ( $resultRecord->ignored_at > 0 || $resultRecord->notified_at > 0 )
+					&& !WpContentFindings::isReviewOnly( $scanResult->meta );
+				// Malware can persist after the original scan area is switched off and the asset type changes.
+				if ( $mayHaveReviewDismissal || !empty( $scanResult->meta[ 'is_mal' ] ) ) {
+					$metaCandidateIDs[] = (int)$resultRecord->id;
 				}
 			}
 		}
-		$existingMetas = $this->loadResultItemMetas( $protectedCandidateIDs );
+		$existingMetas = $this->loadResultItemMetas( $metaCandidateIDs );
 		$updatedResultIDs = [];
 		$resultItemIDs = [];
 		$metaRows = [];
 
-		foreach ( $scanResults as $scanResult ) {
+		foreach ( $scanResults as $key => $scanResult ) {
 			$preserveExistingFacet = false;
-			$key = $this->resultKey( $scanResult );
+			$meta = $scanResult->meta;
 			/** @var ?ResultItemsDB\Record $resultRecord */
 			$resultRecord = $existingResultRecords[ $key ] ?? null;
 			if ( $resultRecord === null ) {
@@ -111,44 +140,43 @@ class Store {
 					throw new \RuntimeException( 'Scan result item insert ID was invalid.' );
 				}
 				$resultRecord = $scanResult;
-				$existingResultRecords[ $key ] = $resultRecord;
 			}
 			else {
-				$existingMeta = $existingMetas[ (int)$resultRecord->id ] ?? null;
-				$preserveExistingFacet = \is_array( $existingMeta )
-					&& $fullAfsAction instanceof ScanActionVO
+				$existingMeta = $existingMetas[ (int)$resultRecord->id ] ?? [];
+				$preserveExistingFacet = !empty( $existingMeta ) && $fullAfsAction instanceof ScanActionVO
 					&& $this->isIneligibleMalwareOnlyResult( $scanResult, $fullAfsAction )
 					&& $this->hasNonMalwareFinding( $existingMeta );
+				// A dismissal or old core alert for a discovery must not silence a new finding at the same path.
+				$resetReview = WpContentFindings::isReviewOnly( $existingMeta ) && !WpContentFindings::isReviewOnly( $meta );
+				// Only the first malware match on an older discovery starts the assessment window.
+				$detectedAt = $resetReview ? $scanResult->last_seen_at : (int)( $existingMeta[ 'malware_detected_at' ] ?? 0 );
+				if ( !empty( $meta[ 'is_mal' ] ) && $detectedAt > 0 ) {
+					$meta[ 'malware_detected_at' ] = $detectedAt;
+				}
+				$current = $preserveExistingFacet ? $resultRecord : $scanResult;
 				if ( !$dbCon->scan_result_items->getQueryUpdater()->updateRecord( $resultRecord, [
 					'scan'              => $scanResult->scan,
-					'asset_type'        => $preserveExistingFacet ? $resultRecord->asset_type : $scanResult->asset_type,
-					'asset_key'         => $preserveExistingFacet ? $resultRecord->asset_key : $scanResult->asset_key,
-					'auto_filtered_at'  => $preserveExistingFacet ? $resultRecord->auto_filtered_at : $scanResult->auto_filtered_at,
+					'asset_type'        => $current->asset_type,
+					'asset_key'         => $current->asset_key,
+					'auto_filtered_at'  => $current->auto_filtered_at,
 					'last_seen_at'      => $scanResult->last_seen_at,
-					'resolved_at'       => $preserveExistingFacet ? $resultRecord->resolved_at : $scanResult->resolved_at,
-					'resolution_reason' => $preserveExistingFacet ? $resultRecord->resolution_reason : $scanResult->resolution_reason,
-				] ) ) {
+					'resolved_at'       => $current->resolved_at,
+					'resolution_reason' => $current->resolution_reason,
+				] + ( $resetReview ? [ 'ignored_at' => 0, 'notified_at' => 0 ] : [] ) ) ) {
 					throw new \RuntimeException( 'Scan result item update failed.' );
 				}
-				if ( $preserveExistingFacet ) {
-					$this->replaceMalwareFacetMeta( (int)$resultRecord->id, $scanResult->meta );
-				}
-				else {
+				if ( !$preserveExistingFacet ) {
 					$updatedResultIDs[] = (int)$resultRecord->id;
 				}
 			}
 
-			if ( empty( $preserveExistingFacet ) ) {
-				foreach ( $scanResult->meta as $metaKey => $metaValue ) {
-					$metaRows[] = [
-						'ri_ref'     => $resultRecord->id,
-						'meta_key'   => $metaKey, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Columns of Shield's own scan result meta table, not a WordPress meta query.
-						'meta_value' => \is_scalar( $metaValue ) ? $metaValue : \wp_json_encode( $metaValue ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Columns of Shield's own scan result meta table, not a WordPress meta query.
-					];
-				}
-			}
-
 			$resultItemIDs[] = (int)$resultRecord->id;
+			if ( $preserveExistingFacet ) {
+				$this->replaceMalwareFacetMeta( (int)$resultRecord->id, $meta );
+			}
+			else {
+				$this->appendMetaRows( $metaRows, (int)$resultRecord->id, $meta );
+			}
 		}
 
 		$updatedResultIDs = \array_values( \array_unique( \array_filter( \array_map( '\intval', $updatedResultIDs ) ) ) );
@@ -323,33 +351,30 @@ class Store {
 		return false;
 	}
 
+	private function appendMetaRows( array &$rows, int $resultItemID, array $meta ) :void {
+		foreach ( $meta as $key => $value ) {
+			$rows[] = [
+				'ri_ref'     => $resultItemID,
+				'meta_key'   => $key,
+				'meta_value' => \is_scalar( $value ) ? $value : \wp_json_encode( $value ),
+			];
+		}
+	}
+
 	private function replaceMalwareFacetMeta( int $resultItemID, array $meta ) :void {
 		$table = self::con()->db_con->scan_result_item_meta->getTable();
-		foreach ( [ 'is_mal', 'malware_record_id' ] as $metaKey ) {
-			if ( Services::WpDb()->doSql( \sprintf(
-				"DELETE FROM `%s`
-					WHERE `ri_ref`=%d
-					  AND `meta_key`='%s';",
-				$table,
-				$resultItemID,
-				$metaKey
-			) ) === false ) {
-				throw new \RuntimeException( 'Scan result malware metadata delete failed.' );
-			}
+		$keys = [ 'is_mal', 'malware_record_id', 'malware_detected_at' ];
+		if ( Services::WpDb()->doSql( \sprintf(
+			"DELETE FROM `%s` WHERE `ri_ref`=%d AND `meta_key` IN ('%s')",
+			$table, $resultItemID, \implode( "','", $keys )
+		) ) === false ) {
+			throw new \RuntimeException( 'Scan result malware metadata delete failed.' );
+		}
 
-			if ( \array_key_exists( $metaKey, $meta ) ) {
-				$metaValue = \is_scalar( $meta[ $metaKey ] ) ? $meta[ $metaKey ] : \wp_json_encode( $meta[ $metaKey ] );
-				if ( Services::WpDb()->doSql( \sprintf(
-					"INSERT INTO `%s` (`ri_ref`,`meta_key`,`meta_value`)
-						VALUES ('%d','%s','%s');",
-					$table,
-					$resultItemID,
-					$metaKey,
-					esc_sql( (string)$metaValue )
-				) ) === false ) {
-					throw new \RuntimeException( 'Scan result malware metadata insert failed.' );
-				}
-			}
+		$rows = [];
+		$this->appendMetaRows( $rows, $resultItemID, \array_intersect_key( $meta, \array_flip( $keys ) ) );
+		if ( !$this->bulkInsertRows( $table, [ 'ri_ref', 'meta_key', 'meta_value' ], $rows ) ) {
+			throw new \RuntimeException( 'Scan result malware metadata insert failed.' );
 		}
 	}
 

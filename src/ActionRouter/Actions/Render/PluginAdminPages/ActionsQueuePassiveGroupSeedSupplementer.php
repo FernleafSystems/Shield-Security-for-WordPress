@@ -75,10 +75,7 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 			$existingGroupKeys[ $seed[ 'key' ] ] = true;
 		}
 
-		foreach ( $this->buildHiddenDirectScanSeedsForBucket( $bucketKey ) as $seed ) {
-			if ( isset( $existingGroupKeys[ $seed[ 'key' ] ] ) ) {
-				continue;
-			}
+		foreach ( $this->buildHiddenDirectScanSeedsForBucket( $bucketKey, $existingGroupKeys ) as $seed ) {
 			$seeds[] = $seed;
 			$existingGroupKeys[ $seed[ 'key' ] ] = true;
 		}
@@ -112,15 +109,16 @@ class ActionsQueuePassiveGroupSeedSupplementer {
 	}
 
 	/**
+	 * @param array<string,true> $existingGroupKeys
 	 * @return list<GroupSeed>
 	 */
-	private function buildHiddenDirectScanSeedsForBucket( string $bucketKey ) :array {
-		if ( $bucketKey !== 'critical' ) {
-			return [];
-		}
-
+	private function buildHiddenDirectScanSeedsForBucket( string $bucketKey, array $existingGroupKeys ) :array {
 		$seeds = [];
 		foreach ( $this->groupDefinitions->directTableGroupKeysForHiddenResults() as $definitionKey ) {
+			if ( isset( $existingGroupKeys[ $definitionKey ] )
+				|| $bucketKey !== ActionsQueueGroupDefinitions::scanBucketForKey( $definitionKey ) ) {
+				continue;
+			}
 			$availability = $this->scanAvailability->build( $definitionKey );
 			if ( !$availability[ 'is_available' ] || !$availability[ 'show_in_actions_queue' ] ) {
 				continue;

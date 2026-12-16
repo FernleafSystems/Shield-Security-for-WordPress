@@ -11,6 +11,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionRoutingController;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_Export as PluginImportExportExportAction;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\AddRule;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcutMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Export;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
 	ObservationStore,
@@ -298,6 +300,56 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'REMOTE_ADDR', $con->opts->optGet( 'visitor_address_source' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
+	}
+
+	public function test_sidebar_shortcuts_are_visible_but_read_only_outside_security_admin() :void {
+		$this->loginAsAdministrator();
+		$menu = new SidebarShortcutMenu();
+		$store = new SidebarShortcuts();
+		$store->replaceSynced( [ 'reports:list' ] );
+		$this->assertTrue( $store->change( 'add', 'configure:login', $menu->destinations() ) );
+		$view = $menu->build( 'tools', 'importexport' );
+		$this->assertSame( [], $view[ 'choices' ] );
+		$this->assertSame( '', $view[ 'action' ] );
+		$this->assertFalse( $view[ 'sharing' ] );
+		$items = \json_decode( $view[ 'items' ], true, 512, \JSON_THROW_ON_ERROR );
+		$this->assertSame( [ false, true ], \array_column( $items, 'synced' ) );
+
+		$this->setSecurityAdminContext();
+		$this->assertSame( [ 'tools:debug' ], \array_keys( $menu->build( 'tools', 'debug' )[ 'choices' ] ) );
+		$this->assertSame( [ 'tools:importexport', 'import:network_sync', 'import:file' ],
+			\array_keys( $menu->build( 'tools', 'importexport' )[ 'choices' ] ) );
+	}
+
+	public function test_shortcut_icons_distinguish_pages_from_tabs_before_and_after_saving() :void {
+		$this->setSecurityAdminContext();
+		$menu = new SidebarShortcutMenu();
+		$choices = $menu->build( 'tools', 'importexport' )[ 'choices' ];
+		$icons = [ $choices[ 'tools:importexport' ][ 'icon' ], $choices[ 'import:file' ][ 'icon' ] ];
+		$this->assertNotSame( $icons[ 0 ], $icons[ 1 ] );
+
+		$store = new SidebarShortcuts();
+		$destinations = $menu->destinations();
+		$store->change( 'add', 'tools:importexport', $destinations );
+		$store->replaceSynced( [ 'import:file' ] );
+		$this->assertSame( $icons, \array_column( $menu->items( $destinations ), 'icon' ) );
+	}
+
+	public function test_sidebar_shortcuts_are_opt_in_for_network_only_and_do_not_relay_another_master() :void {
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$store = new SidebarShortcuts();
+		$destinations = ( new SidebarShortcutMenu() )->destinations();
+		$this->assertTrue( $store->change( 'add', 'import:file', $destinations ) );
+		$store->replaceSynced( [ 'reports:list' ] );
+		$export = new Export();
+		$this->assertSame( [], $export->getExportDataForProfile( $profile )[ 'sidebar_shortcuts' ] );
+		$this->assertTrue( $repo->saveOptionValues( $profile, [], null, true ) );
+		$this->assertTrue( $repo->defaultProfileSharesShortcuts() );
+		$this->assertSame( [ 'import:file' ], $export->getExportDataForProfile( $profile )[ 'sidebar_shortcuts' ] );
+		$this->assertArrayNotHasKey( 'sidebar_shortcuts', $export->getExportData() );
+		$this->assertTrue( $repo->saveOptionValues( $profile, [], null, false ) );
+		$this->assertSame( [], $export->getExportDataForProfile( $profile )[ 'sidebar_shortcuts' ] );
 	}
 
 	public function test_network_bypass_sharing_requires_a_saved_profile_opt_in() :void {
