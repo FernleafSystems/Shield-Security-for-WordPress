@@ -88,15 +88,12 @@ abstract class ProcessBase extends DynPropertiesClass {
 
 	abstract protected function extractScopeDecisionData_Deleted( array $rawDecisionsGroups ): array;
 
-	protected function removeDuplicatesFromNewStream() {
-	}
-
 	/**
 	 * @throws \Exception
 	 */
 	protected function getDecisionExpiresAt( array $decision ): int {
-		if ( !\is_string( $decision[ 'duration' ] ) ) {
-			throw new \Exception( sprintf( "Decision duration not of the correct type (string): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
+		if ( !\is_string( $decision[ 'duration' ] ?? null ) ) {
+			throw new \Exception( 'Missing or invalid decision duration.' );
 		}
 		if ( !preg_match( '#^(\d+)([a-z])$#i', $decision[ 'duration' ], $matches ) ) {
 			throw new \Exception( sprintf( "Decision duration not of the correct format (123h): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
@@ -117,43 +114,9 @@ abstract class ProcessBase extends DynPropertiesClass {
 		return $expiresAt;
 	}
 
-	/**
-	 * @throws \Exception
-	 */
-	protected function getDecisionValuesFromGroup( array $decision ): array {
-		if ( empty( $decision[ 'scope' ] ) ) {
-			throw new \Exception( 'Empty decision scope' );
-		}
-		if ( $decision[ 'scope' ] !== static::SCOPE ) {
-			throw new \Exception( "Unsupported decision scope: ".$decision[ 'scope' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
-		}
-		if ( empty( $decision[ 'decisions' ] ) || !\is_array( $decision[ 'decisions' ] ) ) {
-			throw new \Exception( 'There are no decisions in group.' );
-		}
-
-		return \array_filter( \array_map(
-			function ( array $d ) {
-				try {
-					if ( empty( $d[ 'value' ] ) ) {
-						throw new \Exception( 'No value set' );
-					}
-					if ( empty( $d[ 'duration' ] ) ) {
-						throw new \Exception( 'No duration set' );
-					}
-					$d[ 'value' ] = $this->normaliseDecisionValue( $d[ 'value' ] );
-				}
-				catch ( \Exception $e ) {
-					$d = null;
-				}
-				return $d;
-			},
-			\array_filter( $decision[ 'decisions' ], fn( $d ) => !empty( $d ) && \is_array( $d ) )
-		) );
+	protected function getDecisionValuesFromGroup( array $group ) :array {
+		return ( $group[ 'scope' ] ?? null ) === static::SCOPE && \is_array( $group[ 'decisions' ] ?? null )
+			? $group[ 'decisions' ]
+			: [];
 	}
-
-	/**
-	 * @param mixed $value
-	 * @return mixed
-	 */
-	abstract protected function normaliseDecisionValue( $value );
 }

@@ -43,6 +43,73 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.3' ) );
 	}
 
+	public function test_v2_import_skips_malformed_entries_without_losing_valid_addresses() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$this->captureShieldEvents();
+		( new ProcessIPs() )->run( [
+			'new' => [
+				[ 'scope' => [ 'ip' ], 'decisions' => [ [ 'value' => '192.0.2.5', 'duration' => '166h' ] ] ],
+				[ 'scope' => 'ip', 'decisions' => 'invalid' ],
+				[ 'scope' => 'ip', 'decisions' => [
+					null,
+					[ 'value' => '192.0.2.9' ],
+					[ 'value' => [ '192.0.2.6' ], 'duration' => '166h' ],
+					[ 'value' => '192.0.2.7', 'duration' => [ '166h' ] ],
+					[ 'value' => 'bad\'ip', 'duration' => '166h' ],
+					[ 'value' => '192.0.2.0/24', 'duration' => '166h' ],
+					[ 'value' => ' 192.0.2.8 ', 'duration' => '166h' ],
+				] ],
+			],
+		] );
+
+		$events = $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( 1, $events[ 0 ][ 'meta' ][ 'audit_params' ][ 'count_new' ] );
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.8' ) );
+	}
+
+	public function test_v2_import_matches_equivalent_ips_across_batches_and_preserves_existing_rules() :void {
+		$dbh = $this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$existing = '2001:db8::a';
+		$existingID = TestDataFactory::insertCrowdsecBlock( $existing );
+		$expiresAt = Services::Request()->ts() + WEEK_IN_SECONDS;
+		$dbh->getQueryUpdater()->updateById( $existingID, [ 'expires_at' => $expiresAt ] );
+		TestDataFactory::insertAutoBlock( '192.0.2.4' );
+		TestDataFactory::insertManualBlock( '192.0.2.0', [ 'is_range' => true, 'cidr' => 24 ] );
+		TestDataFactory::insertBypass( '2001:db8::b' );
+
+		$ips = [ '2001:0DB8:0:0:0:0:0:C', $existing, '192.0.2.0', '192.0.2.4' ];
+		for ( $i = 1; $i <= 500; $i++ ) {
+			$ips[] = '2001:db8:1::'.\dechex( $i );
+		}
+		$ips[] = '2001:db8::c';
+		$ips[] = '2001:db8:0:0:0:0:0:a';
+		$ips[] = '2001:DB8:0:0:0:0:0:B';
+		$ips[] = '192.0.2.5';
+
+		$this->captureShieldEvents();
+		( new ProcessIPs() )->run( [
+			'new' => [ [
+				'scope'     => 'ip',
+				'decisions' => \array_map( fn( $ip ) => [ 'value' => $ip, 'duration' => '166h' ], $ips ),
+			] ],
+		] );
+
+		$events = $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( 503, $events[ 0 ][ 'meta' ][ 'audit_params' ][ 'count_new' ] );
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '2001:db8::c' ) );
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.4' ) );
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.5' ) );
+		$this->assertCount( 0, $this->loadCrowdsecRulesForIp( '192.0.2.0' ) );
+		$this->assertCount( 0, $this->loadCrowdsecRulesForIp( '2001:db8::b' ) );
+		$this->assertSame( $expiresAt, (int)$dbh->getQuerySelector()->byId( $existingID )->expires_at );
+	}
+
 	public function test_grouped_deletions_only_remove_matching_public_crowdsec_single_ips() :void {
 		$dbh = $this->requireDb( 'ip_rules' );
 		$this->requireDb( 'ips' );
