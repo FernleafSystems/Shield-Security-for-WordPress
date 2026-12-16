@@ -19,6 +19,30 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 		return \array_values( $loader->select() );
 	}
 
+	public function test_v2_import_keeps_eligible_ips_after_a_short_lived_decision_in_the_same_group() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$processor = new ProcessIPs();
+		$processor->minimum_expires_at = Services::Request()->ts() + 3*DAY_IN_SECONDS;
+		$processor->run( [
+			'new' => [
+				[
+					'scope'     => 'ip',
+					'decisions' => [
+						[ 'value' => '192.0.2.1', 'duration' => '166h' ],
+						[ 'value' => '192.0.2.2', 'duration' => '22h' ],
+						[ 'value' => '192.0.2.3', 'duration' => '165h' ],
+					],
+				],
+			],
+		] );
+
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.1' ) );
+		$this->assertCount( 0, $this->loadCrowdsecRulesForIp( '192.0.2.2' ) );
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.3' ) );
+	}
+
 	public function test_v2_import_skips_manual_override_ips() {
 		$this->requireDb( 'ip_rules' );
 		$this->requireDb( 'ips' );

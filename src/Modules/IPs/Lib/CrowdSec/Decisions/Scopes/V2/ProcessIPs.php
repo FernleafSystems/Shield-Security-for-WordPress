@@ -204,25 +204,26 @@ class ProcessIPs extends ProcessBase {
 	}
 
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
-		$group = [];
-		\array_map(
-			function ( array $decisionsGroup ) use ( &$group ) {
+		$decisionsByIP = [];
+		foreach ( \array_filter( $rawDecisionsGroups, '\is_array' ) as $decisionsGroup ) {
+			try {
+				$decisions = $this->getDecisionValuesFromGroup( $decisionsGroup );
+			}
+			catch ( \Exception $e ) {
+				continue;
+			}
+
+			foreach ( $decisions as $decision ) {
 				try {
-					foreach ( $this->getDecisionValuesFromGroup( $decisionsGroup ) as $decision ) {
-						// Since we are strictly only permitting non-ranged IPs, we optimise here and don't
-						// store the Range object for use later on.  When this position changes, this code can update.
-						$group[ $decision[ 'value' ] ] = [
-							'expires_at' => $this->getDecisionExpiresAt( $decision )
-						];
-					}
+					$expiresAt = $this->getDecisionExpiresAt( $decision );
 				}
 				catch ( \Exception $e ) {
+					continue;
 				}
-				return null;
-			},
-			\array_filter( $rawDecisionsGroups, '\is_array' )
-		);
-		return $group;
+				$decisionsByIP[ $decision[ 'value' ] ] = [ 'expires_at' => $expiresAt ];
+			}
+		}
+		return $decisionsByIP;
 	}
 
 	/**

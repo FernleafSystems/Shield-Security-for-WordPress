@@ -33,7 +33,6 @@ class ImportDecisions {
 	}
 
 	public function runImport() {
-		// We currently only import decisions that have a TTL of at least 5 days.
 		$minimumExpiresAt = Services::Request()->ts() + 3*\DAY_IN_SECONDS;
 		try {
 			$decisionStream = $this->downloadDecisions();

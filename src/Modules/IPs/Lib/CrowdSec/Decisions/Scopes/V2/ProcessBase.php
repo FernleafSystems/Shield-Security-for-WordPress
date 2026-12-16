@@ -97,9 +97,6 @@ abstract class ProcessBase extends DynPropertiesClass {
 	 * @throws \Exception
 	 */
 	protected function getDecisionExpiresAt( array $decision ): int {
-		if ( empty( $decision[ 'duration' ] ) ) {
-			throw new \Exception( "Decision doesn't contain a 'duration'" );
-		}
 		if ( !\is_string( $decision[ 'duration' ] ) ) {
 			throw new \Exception( sprintf( "Decision duration not of the correct type (string): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
 		}
