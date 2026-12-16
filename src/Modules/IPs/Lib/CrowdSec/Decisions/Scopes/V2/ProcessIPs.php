@@ -28,7 +28,7 @@ class ProcessIPs extends ProcessBase {
 		$DB = Services::WpDb();
 		$now = Services::Request()->ts();
 		$ipTableName = self::con()->db_con->ips->getTable();
-		$this->removeDuplicatesFromNewStream();
+		$this->processExistingRules();
 
 		$total = 0;
 		foreach ( \array_chunk( $this->newDecisions, 100, true ) as $slice ) {
@@ -65,25 +65,62 @@ class ProcessIPs extends ProcessBase {
 		return $total;
 	}
 
-	protected function removeDuplicatesFromNewStream() {
+	private function processExistingRules() :void {
 		$db = self::con()->db_con;
 		// Keep the IN list small even when the feed contains long IPv6 addresses.
-		foreach ( \array_chunk( \array_keys( $this->newDecisions ), 300 ) as $ips ) {
-			$existing = Services::WpDb()->loadWpdb()->get_col( sprintf(
-				"SELECT `ips`.`ip` FROM `%s` AS `ips`
+		foreach ( \array_chunk( $this->newDecisions, 300, true ) as $slice ) {
+			$existing = Services::WpDb()->selectCustom( sprintf(
+				"SELECT `ips`.`ip`, `ir`.`id`, `ir`.`type`, `ir`.`expires_at`,
+				        (`ir`.`is_range`=0 AND `ir`.`blocked_at`>`ir`.`unblocked_at`) AS `active_single`
+				 FROM `%s` AS `ips`
 				 INNER JOIN `%s` AS `ir` ON `ir`.`ip_ref`=`ips`.`id`
 				 WHERE `ips`.`ip` IN (%s) AND `ir`.`type` IN ('%s', '%s', '%s')",
 				$db->ips->getTable(),
 				$db->ip_rules->getTable(),
-				\implode( ',', IpAddressSql::literalsFromIps( $ips ) ),
+				\implode( ',', IpAddressSql::literalsFromIps( \array_keys( $slice ) ) ),
 				IpRulesDB\Handler::T_CROWDSEC,
 				IpRulesDB\Handler::T_MANUAL_BLOCK,
 				IpRulesDB\Handler::T_MANUAL_BYPASS
 			) );
-			foreach ( $existing as $ip ) {
-				unset( $this->newDecisions[ \inet_ntop( $ip ) ] );
+			// Exclude manual overrides before collecting renewals, regardless of row order.
+			foreach ( $existing as $rule ) {
+				if ( $rule[ 'type' ] !== IpRulesDB\Handler::T_CROWDSEC ) {
+					unset( $slice[ \inet_ntop( $rule[ 'ip' ] ) ] );
+				}
+			}
+			$renewals = [];
+			foreach ( $existing as $rule ) {
+				$ip = \inet_ntop( $rule[ 'ip' ] );
+				unset( $this->newDecisions[ $ip ] );
+				if ( $rule[ 'active_single' ] && isset( $slice[ $ip ] ) && $rule[ 'expires_at' ] < $slice[ $ip ][ 'expires_at' ] ) {
+					$renewals[ (int)$rule[ 'id' ] ] = $slice[ $ip ][ 'expires_at' ];
+				}
+			}
+			foreach ( \array_chunk( $renewals, 100, true ) as $batch ) {
+				$this->extendCrowdsecRules( $batch );
 			}
 		}
+	}
+
+	/** @param array<int, int> $batch Expiry timestamps keyed by rule ID. */
+	private function extendCrowdsecRules( array $batch ) :void {
+		$cases = [];
+		foreach ( $batch as $id => $expiresAt ) {
+			$cases[] = sprintf( 'WHEN %d THEN %d', $id, $expiresAt );
+		}
+		$expiry = 'CASE `id` '.\implode( ' ', $cases ).' END';
+		// Recheck at write time in case another request has lifted or extended a block.
+		Services::WpDb()->doSql( sprintf(
+			"UPDATE `%s` SET `expires_at`=%s, `updated_at`=%d
+			 WHERE `id` IN (%s) AND `type`='%s' AND `is_range`=0
+			   AND `blocked_at`>`unblocked_at` AND `expires_at`<%s",
+			self::con()->db_con->ip_rules->getTable(),
+			$expiry,
+			Services::Request()->ts(),
+			\implode( ',', \array_keys( $batch ) ),
+			IpRulesDB\Handler::T_CROWDSEC,
+			$expiry
+		) );
 	}
 
 	protected function processDeleted() :int {
@@ -127,7 +164,10 @@ class ProcessIPs extends ProcessBase {
 					continue;
 				}
 				// Use the same spelling as the packed database address, before splitting into batches.
-				$decisionsByIP[ \inet_ntop( \inet_pton( $ip ) ) ] = [ 'expires_at' => $expiresAt ];
+				$ip = \inet_ntop( \inet_pton( $ip ) );
+				if ( !isset( $decisionsByIP[ $ip ] ) || $expiresAt > $decisionsByIP[ $ip ][ 'expires_at' ] ) {
+					$decisionsByIP[ $ip ] = [ 'expires_at' => $expiresAt ];
+				}
 			}
 		}
 		return $decisionsByIP;

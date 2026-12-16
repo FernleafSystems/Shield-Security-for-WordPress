@@ -207,17 +207,16 @@ class IpSqlCallsitesAndCrowdSecSqlTest extends BaseUnitTest {
 				$this->newDecisions = $newDecisions;
 				return $this->processNew();
 			}
-
-			protected function removeDuplicatesFromNewStream() {
-			}
 		} )->exposeProcessNew( $decisions );
 
 		$this->assertNotEmpty( $dbV2->doSqlQueries );
-		$this->assertNotEmpty( $dbV2->selectCustomQueries );
+		$this->assertCount( 2, $dbV2->selectCustomQueries );
 		$this->assertStringContainsString( "X'7f000001'", $dbV2->doSqlQueries[ 0 ] );
 		$this->assertStringContainsString( 'NULL', $dbV2->doSqlQueries[ 0 ] );
 		$this->assertStringNotContainsString( ',,', $dbV2->doSqlQueries[ 0 ] );
-		$this->assertStringContainsString( "IN (X'7f000001',NULL)", $dbV2->selectCustomQueries[ 0 ] );
+		foreach ( $dbV2->selectCustomQueries as $query ) {
+			$this->assertStringContainsString( "IN (X'7f000001',NULL)", $query );
+		}
 	}
 
 	private function installController() :void {

@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Decisions\S
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 
@@ -108,6 +109,81 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 0, $this->loadCrowdsecRulesForIp( '192.0.2.0' ) );
 		$this->assertCount( 0, $this->loadCrowdsecRulesForIp( '2001:db8::b' ) );
 		$this->assertSame( $expiresAt, (int)$dbh->getQuerySelector()->byId( $existingID )->expires_at );
+	}
+
+	public function test_later_decision_extends_an_active_block_in_place_without_counting_it_as_new() :void {
+		$dbh = $this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+		$ip = '2001:db8::10';
+		$processor = new ProcessIPs();
+		$processor->minimum_expires_at = Services::Request()->ts() + 3*DAY_IN_SECONDS;
+		$processor->run( [ 'new' => [ [
+			'scope'     => 'ip',
+			'decisions' => [
+				[ 'value' => $ip, 'duration' => '96h' ],
+				[ 'value' => '192.0.2.20', 'duration' => '96h' ],
+			],
+		] ] ] );
+
+		$original = $this->loadCrowdsecRulesForIp( $ip )[ 0 ];
+		$autoID = TestDataFactory::insertAutoBlock( '192.0.2.20' );
+		$blockedAt = Services::Request()->ts() - HOUR_IN_SECONDS;
+		$dbh->getQueryUpdater()->updateById( $original->id, [
+			'blocked_at'     => $blockedAt,
+			'last_access_at' => $blockedAt + 60,
+		] );
+
+		$this->captureShieldEvents();
+		$hourBefore = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' );
+		$processor->run( [ 'new' => [ [
+			'scope'     => 'ip',
+			'decisions' => [
+				[ 'value' => '2001:0DB8:0:0:0:0:0:10', 'duration' => '166h' ],
+				[ 'value' => $ip, 'duration' => '120h' ],
+				[ 'value' => '192.0.2.20', 'duration' => '140h' ],
+			],
+		] ] ] );
+
+		$importHours = [ $hourBefore, Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' ) ];
+		$rules = $this->loadCrowdsecRulesForIp( $ip );
+		$this->assertCount( 1, $rules );
+		$this->assertSame( $original->id, $rules[ 0 ]->id );
+		$this->assertContains( (int)$rules[ 0 ]->expires_at - 166*HOUR_IN_SECONDS, $importHours );
+		$this->assertSame( $blockedAt, (int)$rules[ 0 ]->blocked_at );
+		$this->assertSame( $blockedAt + 60, (int)$rules[ 0 ]->last_access_at );
+		$ipv4 = $this->loadCrowdsecRulesForIp( '192.0.2.20' )[ 0 ];
+		$this->assertContains( (int)$ipv4->expires_at - 140*HOUR_IN_SECONDS, $importHours );
+		$this->assertSame( 0, (int)$dbh->getQuerySelector()->byId( $autoID )->expires_at );
+		$this->assertEmpty( $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' ) );
+	}
+
+	public function test_renewal_skips_local_unblocks_manual_overrides_and_ranges() :void {
+		$dbh = $this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+		$now = Services::Request()->ts();
+		$ids = [
+			'192.0.2.10' => TestDataFactory::insertCrowdsecBlock( '192.0.2.10', [ 'blocked_at' => $now, 'unblocked_at' => $now ] ),
+			'192.0.2.11' => TestDataFactory::insertCrowdsecBlock( '192.0.2.11' ),
+			'192.0.2.12' => TestDataFactory::insertCrowdsecBlock( '192.0.2.12' ),
+			'192.0.2.0'  => TestDataFactory::insertCrowdsecBlock( '192.0.2.0', [ 'is_range' => true, 'cidr' => 24 ] ),
+		];
+		TestDataFactory::insertManualBlock( '192.0.2.11' );
+		TestDataFactory::insertBypass( '192.0.2.12' );
+		$expiresAt = $now + 4*DAY_IN_SECONDS;
+		foreach ( $ids as $id ) {
+			$dbh->getQueryUpdater()->updateById( $id, [ 'expires_at' => $expiresAt ] );
+		}
+
+		$this->captureShieldEvents();
+		( new ProcessIPs() )->run( [ 'new' => [ [
+			'scope'     => 'ip',
+			'decisions' => \array_map( fn( $ip ) => [ 'value' => $ip, 'duration' => '166h' ], \array_keys( $ids ) ),
+		] ] ] );
+
+		foreach ( $ids as $ip => $id ) {
+			$this->assertSame( $expiresAt, (int)$dbh->getQuerySelector()->byId( $id )->expires_at, $ip );
+		}
+		$this->assertEmpty( $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' ) );
 	}
 
 	public function test_grouped_deletions_only_remove_matching_public_crowdsec_single_ips() :void {
