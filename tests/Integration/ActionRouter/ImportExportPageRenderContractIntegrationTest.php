@@ -20,12 +20,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 	SyncObservation
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Core\Request;
 
 class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTestCase {
 
 	private array $optionsSnapshot = [];
+	private ?array $servicesSnapshot = null;
 
 	public function set_up() {
 		parent::set_up();
@@ -45,6 +47,9 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 	}
 
 	public function tear_down() {
+		if ( $this->servicesSnapshot !== null ) {
+			ServicesState::restore( $this->servicesSnapshot );
+		}
 		$this->clearDiagnosticOptions();
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		parent::tear_down();
@@ -378,7 +383,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$con = $this->requireController();
 		$sync = $con->comps->import_export;
-		$now = Services::Request()->ts();
+		$now = $this->freezeRequestTime();
 		$key = $sync->getImportExportSecretKey();
 		$con->opts->optSet( 'importexport_secretkey_expires_at', $now + 301 )->store();
 		$this->assertStringContainsString( $key, $con->action_router->render( FormAuthoriseUrls::class ) );
@@ -400,7 +405,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 	public function test_master_key_option_renews_a_key_with_ten_seconds_left_before_display() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$con = $this->requireController();
-		$now = Services::Request()->ts();
+		$now = $this->freezeRequestTime();
 		$old = $con->comps->import_export->getImportExportSecretKey();
 		$con->opts->optSet( 'importexport_secretkey_expires_at', $now + 10 )->store();
 
@@ -557,6 +562,17 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 
 		$this->assertFalse( (bool)$data[ 'flags' ][ 'has_network_invite_review' ] );
 		$this->assertNull( $data[ 'vars' ][ 'network_invite_review' ] );
+	}
+
+	private function freezeRequestTime() :int {
+		$this->servicesSnapshot = ServicesState::snapshot();
+		$request = new class extends Request {
+			public function ts( bool $update = true ) :int {
+				return parent::ts( false );
+			}
+		};
+		ServicesState::mergeItems( [ 'service_request' => $request ] );
+		return $request->ts();
 	}
 
 	private function assertCapabilityFlags(
