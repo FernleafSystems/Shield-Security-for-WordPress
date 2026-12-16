@@ -82,7 +82,9 @@
   position: relative;
 }
 
-.shield-reports-trends__event-input {
+// WordPress gives disabled checkboxes their own opacity, so keep these hidden while a refresh locks the controls.
+.shield-reports-trends__event-input,
+.shield-reports-trends__event-chip .shield-reports-trends__event-input:disabled {
   height: 1px;
   margin: 0;
   opacity: 0;
