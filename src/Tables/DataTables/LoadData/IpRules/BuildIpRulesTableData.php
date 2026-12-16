@@ -197,7 +197,7 @@ class BuildIpRulesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 							break;
 						case IpRulesDB\Handler::T_CROWDSEC:
 							$blockedStatus = sprintf( '%s (%s: %s)', $blockedStatus, __( 'expires', 'wp-simple-firewall' ),
-								Timestamp::Relative( $record->updated_at + 7*\DAY_IN_SECONDS ) );
+								Timestamp::Relative( $record->expires_at ) );
 							break;
 						case IpRulesDB\Handler::T_MANUAL_BLOCK:
 							$blockedStatus = sprintf( '%s (%s)', $blockedStatus, __( 'permanently', 'wp-simple-firewall' ) );
