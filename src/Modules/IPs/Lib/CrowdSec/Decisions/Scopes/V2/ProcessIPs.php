@@ -29,7 +29,10 @@ class ProcessIPs extends ProcessBase {
 		$DB = Services::WpDb();
 		$now = Services::Request()->ts();
 		$ipTableName = self::con()->db_con->ips->getTable();
+		// Count distinct IPs excluded from insertion, including those with renewed rules.
+		$eligible = \count( $this->newDecisions );
 		$this->processExistingRules();
+		$this->counts[ 'existing' ] = $eligible - \count( $this->newDecisions );
 
 		$total = 0;
 		foreach ( \array_chunk( $this->newDecisions, 100, true ) as $slice ) {
@@ -127,6 +130,7 @@ class ProcessIPs extends ProcessBase {
 			$expiry
 		) );
 		$this->checkQueryResult( $updated );
+		$this->counts[ 'renewed' ] += (int)$updated;
 	}
 
 	protected function processDeleted() :int {
@@ -168,8 +172,11 @@ class ProcessIPs extends ProcessBase {
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
 		$hourStart = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' );
 		$decisionsByIP = [];
+		$eligible = 0;
 		foreach ( \array_filter( $rawDecisionsGroups, '\is_array' ) as $group ) {
-			foreach ( $this->getDecisionValuesFromGroup( $group ) as $decision ) {
+			$decisions = $this->getDecisionValuesFromGroup( $group );
+			$this->counts[ 'received' ] += \count( $decisions );
+			foreach ( $decisions as $decision ) {
 				if ( !\is_array( $decision ) || !\is_string( $decision[ 'value' ] ?? null ) ) {
 					continue;
 				}
@@ -183,6 +190,7 @@ class ProcessIPs extends ProcessBase {
 				catch ( \Exception $e ) {
 					continue;
 				}
+				$eligible++;
 				// Use the same spelling as the packed database address, before splitting into batches.
 				$ip = \inet_ntop( \inet_pton( $ip ) );
 				if ( !isset( $decisionsByIP[ $ip ] ) || $expiresAt > $decisionsByIP[ $ip ][ 'expires_at' ] ) {
@@ -190,6 +198,8 @@ class ProcessIPs extends ProcessBase {
 				}
 			}
 		}
+		$this->counts[ 'rejected' ] = $this->counts[ 'received' ] - $eligible;
+		$this->counts[ 'duplicates' ] = $eligible - \count( $decisionsByIP );
 		return $decisionsByIP;
 	}
 

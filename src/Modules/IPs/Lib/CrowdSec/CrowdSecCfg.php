@@ -7,6 +7,7 @@ use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 /**
  * @property int   $decisions_updated_at
  * @property int   $decisions_update_attempt_at
+ * @property array $decisions_ip_counts
  * @property array $cs_auths
  */
 class CrowdSecCfg extends DynPropertiesClass {
@@ -15,6 +16,7 @@ class CrowdSecCfg extends DynPropertiesClass {
 		$value = parent::__get( $key );
 
 		switch ( $key ) {
+			case 'decisions_ip_counts':
 			case 'cs_auths':
 				if ( !\is_array( $value ) ) {
 					$value = [];

@@ -15,9 +15,21 @@ abstract class ProcessBase extends DynPropertiesClass {
 
 	public const SCOPE = '';
 
+	private const EMPTY_COUNTS = [
+		'received'   => 0,
+		'rejected'   => 0,
+		'duplicates' => 0,
+		'existing'   => 0,
+		'renewed'    => 0,
+		'inserted'   => 0,
+		'removed'    => 0,
+	];
+
 	protected array $newDecisions = [];
 
 	protected array $deletedDecisions = [];
+
+	protected array $counts = self::EMPTY_COUNTS;
 
 	/**
 	 * @return mixed
@@ -41,7 +53,7 @@ abstract class ProcessBase extends DynPropertiesClass {
 	 * @throws DecisionsStreamDataIntegrityFailedException
 	 * @throws \RuntimeException
 	 */
-	public function run( array $stream ) {
+	public function run( array $stream ) :array {
 		// Even an empty feed has decision keys. The client also returns [] for some HTTP errors.
 		if ( !\array_key_exists( 'new', $stream ) && !\array_key_exists( 'deleted', $stream ) ) {
 			throw new DecisionsStreamDataIntegrityFailedException( 'Unrecognised decisions stream.' );
@@ -53,6 +65,7 @@ abstract class ProcessBase extends DynPropertiesClass {
 			throw new DecisionsStreamDataIntegrityFailedException( "Decisions Stream 'deleted' data wasn't of the correct format: array" );
 		}
 
+		$this->counts = self::EMPTY_COUNTS;
 		$this->preRun();
 		$this->timer_start = \microtime( true );
 		$this->deletedDecisions = $this->extractScopeDecisionData_Deleted( $stream[ 'deleted' ] ?? [] );
@@ -74,6 +87,10 @@ abstract class ProcessBase extends DynPropertiesClass {
 		}
 
 		$this->postRun();
+
+		$this->counts[ 'inserted' ] = $newCount;
+		$this->counts[ 'removed' ] = $deletedCount;
+		return $this->counts;
 	}
 
 	protected function preRun() {

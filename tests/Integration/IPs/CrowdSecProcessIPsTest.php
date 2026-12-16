@@ -137,7 +137,7 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 
 		$this->captureShieldEvents();
 		$hourBefore = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' );
-		$processor->run( [ 'new' => [ [
+		$counts = $processor->run( [ 'new' => [ [
 			'scope'     => 'ip',
 			'decisions' => [
 				[ 'value' => '2001:0DB8:0:0:0:0:0:10', 'duration' => '166h' ],
@@ -149,6 +149,12 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 				[ 'value' => '192.0.2.20', 'duration' => '140h' ],
 			],
 		] ] ] );
+
+		$this->assertSame( 3, $counts[ 'received' ] );
+		$this->assertSame( 1, $counts[ 'duplicates' ] );
+		$this->assertSame( 2, $counts[ 'existing' ] );
+		$this->assertSame( 2, $counts[ 'renewed' ] );
+		$this->assertSame( 0, $counts[ 'inserted' ] );
 
 		$importHours = [ $hourBefore, Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' ) ];
 		$rules = $this->loadCrowdsecRulesForIp( $ip );
