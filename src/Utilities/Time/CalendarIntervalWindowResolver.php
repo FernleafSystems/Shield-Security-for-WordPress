@@ -6,7 +6,17 @@ use Carbon\Carbon;
 
 class CalendarIntervalWindowResolver {
 
-	private const FORTNIGHT_ANCHOR = '1970-01-05 00:00:00';
+	/**
+	 * Weeks run Monday to Sunday whatever the locale. Without an explicit day, Carbon takes the first day from the
+	 * locale: always in Carbon 3, and in Carbon 2 when the locale is set on the instance.
+	 */
+	private const WEEK_STARTS_AT = Carbon::MONDAY;
+	private const WEEK_ENDS_AT = Carbon::SUNDAY;
+
+	/**
+	 * A Monday, so fortnights start on a week start.
+	 */
+	private const FORTNIGHT_ANCHOR = '1970-01-05';
 
 	/**
 	 * @return list<string>
@@ -39,8 +49,8 @@ class CalendarIntervalWindowResolver {
 				break;
 			case 'weekly':
 				$intervalToReport->subWeek();
-				$start = ( clone $intervalToReport )->startOfWeek();
-				$end = ( clone $intervalToReport )->endOfWeek();
+				$start = ( clone $intervalToReport )->startOfWeek( self::WEEK_STARTS_AT );
+				$end = ( clone $intervalToReport )->endOfWeek( self::WEEK_ENDS_AT );
 				break;
 			case 'biweekly':
 				$start = $this->resolveCurrentFortnightStart( $intervalToReport )->subWeeks( 2 );
@@ -73,8 +83,8 @@ class CalendarIntervalWindowResolver {
 				$end = ( clone $reference )->endOfDay();
 				break;
 			case 'weekly':
-				$start = ( clone $reference )->startOfWeek();
-				$end = ( clone $reference )->endOfWeek();
+				$start = ( clone $reference )->startOfWeek( self::WEEK_STARTS_AT );
+				$end = ( clone $reference )->endOfWeek( self::WEEK_ENDS_AT );
 				break;
 			case 'biweekly':
 				$start = $this->resolveCurrentFortnightStart( clone $reference );
@@ -109,11 +119,11 @@ class CalendarIntervalWindowResolver {
 				$end = ( clone $intervalStart )->subDay()->endOfDay();
 				break;
 			case 'weekly':
-				$start = ( clone $intervalStart )->subWeek()->startOfWeek();
-				$end = ( clone $intervalStart )->subWeek()->endOfWeek();
+				$start = ( clone $intervalStart )->subWeek()->startOfWeek( self::WEEK_STARTS_AT );
+				$end = ( clone $intervalStart )->subWeek()->endOfWeek( self::WEEK_ENDS_AT );
 				break;
 			case 'biweekly':
-				$start = ( clone $intervalStart )->subWeeks( 2 )->startOfWeek();
+				$start = ( clone $intervalStart )->subWeeks( 2 )->startOfWeek( self::WEEK_STARTS_AT );
 				$end = ( clone $start )->addWeeks( 2 )->subSecond();
 				break;
 			case 'monthly':
@@ -151,11 +161,14 @@ class CalendarIntervalWindowResolver {
 	}
 
 	private function resolveCurrentFortnightStart( Carbon $reference ) :Carbon {
-		$weekStart = ( clone $reference )->startOfWeek();
-		$anchor = Carbon::parse( self::FORTNIGHT_ANCHOR, $reference->getTimezone() );
-		$weeksSinceAnchor = (int)\floor( $anchor->diffInDays( $weekStart, false ) / 7 );
+		$weekStart = ( clone $reference )->startOfWeek( self::WEEK_STARTS_AT );
+		// Count calendar days between the two dates in UTC, so clock changes and Carbon's diff rules can't shift a week.
+		$utc = new \DateTimeZone( 'UTC' );
+		$daysSinceAnchor = ( new \DateTimeImmutable( self::FORTNIGHT_ANCHOR, $utc ) )
+			->diff( new \DateTimeImmutable( $weekStart->format( 'Y-m-d' ), $utc ) )
+			->days;
 
-		return $weekStart->subWeeks( $weeksSinceAnchor % 2 );
+		return $weekStart->subWeeks( \intdiv( $daysSinceAnchor, 7 ) % 2 );
 	}
 
 	private function assertSupported( string $interval ) :void {

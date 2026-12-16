@@ -106,6 +106,20 @@ class ReportIntervalWindowResolverTest extends TestCase {
 		$this->assertSame( $firstWeek->end_at, $secondWeek->end_at );
 	}
 
+	public function test_week_windows_run_monday_to_sunday_whatever_the_locale() :void {
+		// Arabic weeks start on Saturday, and a locale set on the instance changes Carbon's default week.
+		$reference = Carbon::create( 2024, 4, 19, 13, 45, 0, 'Europe/London' )->locale( 'ar' );
+		$resolver = new CalendarIntervalWindowResolver();
+
+		$weekly = $resolver->resolveWindowContaining( 'weekly', $reference );
+		$this->assertSame( Carbon::create( 2024, 4, 15, 0, 0, 0, 'Europe/London' )->timestamp, $weekly->start_at );
+		$this->assertSame( Carbon::create( 2024, 4, 21, 23, 59, 59, 'Europe/London' )->timestamp, $weekly->end_at );
+
+		$biweekly = $resolver->resolveWindowContaining( 'biweekly', $reference );
+		$this->assertSame( Carbon::create( 2024, 4, 15, 0, 0, 0, 'Europe/London' )->timestamp, $biweekly->start_at );
+		$this->assertSame( Carbon::create( 2024, 4, 28, 23, 59, 59, 'Europe/London' )->timestamp, $biweekly->end_at );
+	}
+
 	public static function providerCompletedIntervals() :array {
 		$referenceNow = Carbon::create( 2024, 4, 19, 13, 45, 0, 'Europe/London' );
 
