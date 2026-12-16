@@ -77,8 +77,7 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 				$data[ 'details' ] = $this->getColumnContent_Details();
 				$data[ 'response' ] = $this->getColumnContent_Response();
 				$data[ 'created_since' ] = $this->getColumnContent_Date( $this->log->created_at );
-				$data[ 'day' ] = Services::Request()
-										 ->carbon( true )->setTimestamp( $this->log->created_at )->toDateString();
+				$data[ 'day' ] = (string)\wp_date( 'Y-m-d', $this->log->created_at );
 				return $data;
 			},
 			$records

@@ -40,6 +40,11 @@ class BotActions extends Base {
 	}
 
 	private function crawlerDnsIssue() :string {
+		// Another plugin may load an older, unprefixed WordPress Services (before 3.17.9) without this check.
+		// @phpstan-ignore function.alreadyNarrowedType
+		if ( !\method_exists( DNS::class, 'MissingVerificationFunctions' ) ) {
+			return '';
+		}
 		$ipv4 = DNS::MissingVerificationFunctions( 4 );
 		$ipv6 = DNS::MissingVerificationFunctions( 6 );
 		if ( empty( $ipv4 ) && empty( $ipv6 ) ) {

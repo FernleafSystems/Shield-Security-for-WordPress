@@ -10,7 +10,6 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Database;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanScansDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
@@ -42,12 +41,7 @@ class CleanScansDBTest extends BaseUnitTest {
 		$selectorCalls = [];
 		$threshold = 1700000000 - 86400;
 
-		$request = new class( [], '127.0.0.1', 1700000000 ) extends UnitTestRequest {
-			public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-				unset( $setTimezone, $userLocale );
-				return Carbon::createFromTimestampUTC( 1700000000 );
-			}
-		};
+		$request = new UnitTestRequest( [], '127.0.0.1', 1700000000 );
 
 		ServicesState::installItems( [
 			'service_request' => $request,

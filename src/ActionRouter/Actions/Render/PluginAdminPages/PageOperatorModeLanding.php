@@ -17,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Charts\
 	ChartOptions,
 	ChartRequestVO
 };
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type ActionsQueueCardData from ActionsQueueCardDataBuilder
@@ -152,9 +153,9 @@ class PageOperatorModeLanding extends BaseRender {
 	 * @return array<string,int>
 	 */
 	protected function buildPreviousWeekTotals() :array {
-		$today = Services::Request()->carbon( true )->startOfDay();
-		$startAt = ( clone $today )->subDays( 13 )->getTimestamp();
-		$endAt = ( clone $today )->subDays( 6 )->getTimestamp() - 1;
+		$today = Timestamp::StartOf( 'day', Services::Request()->ts() );
+		$startAt = Timestamp::Shift( $today, '-13 days' );
+		$endAt = Timestamp::Shift( $today, '-6 days' ) - 1;
 
 		$totals = [];
 		foreach ( self::DASHBOARD_ACTIVITY_EVENT_KEYS as $eventKey ) {

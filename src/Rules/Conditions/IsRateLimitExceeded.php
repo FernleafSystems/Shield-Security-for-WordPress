@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Rules\{
 	Conditions,
 	Enum
 };
+use FernleafSystems\Wordpress\Services\Services;
 
 class IsRateLimitExceeded extends Conditions\Base {
 
@@ -24,7 +25,7 @@ class IsRateLimitExceeded extends Conditions\Base {
 		$selector = self::con()->db_con->req_logs->getQuerySelector();
 		$count = $selector->filterByIP( $ip->id )
 						  ->filterByCreatedAt(
-							  ( clone $this->req->carbon )->subSeconds( $this->p->limit_time_span )->timestamp, '>'
+							  Services::Request()->ts() - $this->p->limit_time_span, '>'
 						  )
 						  ->count();
 

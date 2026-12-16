@@ -289,6 +289,23 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 			$this->assertSame( $signals, $pushes[ 0 ][ 'body' ] );
 		}
 
+		public function test_signal_stored_with_six_fractional_digits_keeps_its_second() :void {
+			$this->signIn( 'token-1' );
+			$record = ( new SignalRecord() )->applyFromArray( [
+				'id'         => 1,
+				'scenario'   => $this->shieldSignalScenarios()[ 0 ],
+				'scope'      => CrowdSecConstants::SCOPE_IP,
+				'value'      => self::IP,
+				'milli_at'   => 123456,
+				'created_at' => 1767323045,
+			] );
+			$record->meta = [ 'context' => [] ];
+
+			$signal = $this->invokeNonPublicMethod( new PushSignalsToCS(), 'convertRecordsToSignal', [ $record ] );
+
+			$this->assertMatchesRegularExpression( '/^2026-01-02T03:04:05\.\d{6}Z$/', $signal[ 'created_at' ] );
+		}
+
 		/**
 		 * @return string[]
 		 */

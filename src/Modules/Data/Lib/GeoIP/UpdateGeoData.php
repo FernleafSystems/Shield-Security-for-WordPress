@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpMeta\{
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IPs\IPRecords;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Request\ThisRequestConsumer;
+use FernleafSystems\Wordpress\Services\Services;
 
 class UpdateGeoData {
 
@@ -27,7 +28,7 @@ class UpdateGeoData {
 		$meta = $req->ip_meta_record;
 		if ( empty( $meta )
 			 || empty( $meta->country_iso2 )
-			 || $req->carbon->timestamp - $meta->geo_updated_at > \DAY_IN_SECONDS ) {
+			 || Services::Request()->ts() - $meta->geo_updated_at > \DAY_IN_SECONDS ) {
 
 			$dataKeys = \array_flip( [
 				'country_iso2',
@@ -43,14 +44,14 @@ class UpdateGeoData {
 					/** @var IPMetaDB\Record $meta */
 					$meta = $dbh->getRecord()->applyFromArray( $geoData );
 					$meta->ip_ref = $ipRecord->id;
-					$meta->geo_updated_at = $req->carbon->timestamp;
+					$meta->geo_updated_at = Services::Request()->ts();
 					$dbh->getQueryInserter()->insert( $meta );
 				}
 				catch ( \Exception $e ) {
 				}
 			}
 			elseif ( !empty( \array_diff( $geoData, \array_intersect_key( $meta->getRawData(), $dataKeys ) ) ) ) {
-				$geoData[ 'geo_updated_at' ] = $req->carbon->timestamp;
+				$geoData[ 'geo_updated_at' ] = Services::Request()->ts();
 				$dbh->getQueryUpdater()->updateById( $meta->id, $geoData );
 			}
 

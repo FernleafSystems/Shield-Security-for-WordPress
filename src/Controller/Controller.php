@@ -288,7 +288,7 @@ class Controller extends DynPropertiesClass {
 
 		$flag = $this->paths->forFlag( 'reqs_met.flag' );
 		if ( !$FS->isAccessibleFile( $flag )
-			 || Services::Request()->carbon()->subHour()->timestamp > $FS->getModifiedTime( $flag ) ) {
+			 || ( Services::Request()->ts() - \HOUR_IN_SECONDS ) > $FS->getModifiedTime( $flag ) ) {
 			$reqsMsg = [];
 
 			$minPHP = $this->cfg->requirements[ 'php' ];

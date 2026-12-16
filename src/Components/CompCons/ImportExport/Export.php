@@ -211,7 +211,7 @@ class Export {
 		$all = [
 			'site_url'      => Services::WpGeneral()->getHomeUrl(),
 			'exported_at'   => Services::Request()->ts(),
-			'exported_date' => Services::Request()->carbon( true )->toIso8601String(),
+			'exported_date' => (string)\wp_date( 'c', Services::Request()->ts() ),
 			'slug'          => 'wp-simple-firewall',
 			'version'       => self::con()->cfg->version(),
 			'options'       => $options,

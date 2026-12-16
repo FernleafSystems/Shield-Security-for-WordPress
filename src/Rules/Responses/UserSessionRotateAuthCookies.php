@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Rules\Responses;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Sessions\SessionVO;
+use FernleafSystems\Wordpress\Services\Services;
 
 /**
  * Rotates an existing user session by:
@@ -49,7 +50,7 @@ class UserSessionRotateAuthCookies extends Base {
 					$newToken = $sessionTokensManager->create( $current->shield[ 'expires_at' ] );
 
 					// send new session cookies
-					$expirationDelta = $current->shield[ 'expires_at' ] - $this->req->carbon->timestamp;
+					$expirationDelta = $current->shield[ 'expires_at' ] - Services::Request()->ts();
 					add_filter( 'auth_cookie_expiration', $cl = fn() => $expirationDelta, \PHP_INT_MAX, 0 );
 					wp_set_auth_cookie( $userID, false, '', $newToken );
 					remove_filter( 'auth_cookie_expiration', $cl, \PHP_INT_MAX );

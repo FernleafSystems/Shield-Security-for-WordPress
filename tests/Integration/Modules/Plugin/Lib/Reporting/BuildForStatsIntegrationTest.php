@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Reporting;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	Constants,
 	ReportIntervalWindowResolver,
@@ -37,7 +36,7 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_build_for_group_uses_exact_previous_daily_boundaries_without_overlap() :void {
 		$resolver = new ReportIntervalWindowResolver();
-		$currentWindow = $resolver->resolveCompletedWindow( 'daily', Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) );
+		$currentWindow = $resolver->resolveCompletedWindow( 'daily', gmmktime( 13, 45, 0, 4, 19, 2024 ), 'UTC' );
 		$previousWindow = $resolver->resolvePreviousMatchingWindow( $currentWindow, 'daily' );
 
 		$this->insertEventRecord( 'ip_blocked', 2, $previousWindow->start_at );
@@ -59,11 +58,11 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_build_for_group_monthly_previous_period_uses_previous_calendar_month() :void {
 		$resolver = new ReportIntervalWindowResolver();
-		$currentWindow = $resolver->resolveCompletedWindow( 'monthly', Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) );
+		$currentWindow = $resolver->resolveCompletedWindow( 'monthly', gmmktime( 13, 45, 0, 4, 19, 2024 ), 'UTC' );
 
-		$this->insertEventRecord( 'ip_blocked', 7, Carbon::create( 2024, 1, 31, 12, 0, 0, 'UTC' )->timestamp );
-		$this->insertEventRecord( 'ip_blocked', 5, Carbon::create( 2024, 2, 15, 12, 0, 0, 'UTC' )->timestamp );
-		$this->insertEventRecord( 'ip_blocked', 8, Carbon::create( 2024, 3, 15, 12, 0, 0, 'UTC' )->timestamp );
+		$this->insertEventRecord( 'ip_blocked', 7, gmmktime( 12, 0, 0, 1, 31, 2024 ) );
+		$this->insertEventRecord( 'ip_blocked', 5, gmmktime( 12, 0, 0, 2, 15, 2024 ) );
+		$this->insertEventRecord( 'ip_blocked', 8, gmmktime( 12, 0, 0, 3, 15, 2024 ) );
 
 		$stats = ( new BuildForStats( $this->buildReport( $currentWindow->start_at, $currentWindow->end_at, 'monthly' ) ) )
 			->buildForGroup( [ 'ip_blocked' ] );
@@ -75,10 +74,10 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_build_for_group_yearly_previous_period_handles_leap_year_boundary() :void {
 		$resolver = new ReportIntervalWindowResolver();
-		$currentWindow = $resolver->resolveCompletedWindow( 'yearly', Carbon::create( 2025, 4, 19, 13, 45, 0, 'UTC' ) );
+		$currentWindow = $resolver->resolveCompletedWindow( 'yearly', gmmktime( 13, 45, 0, 4, 19, 2025 ), 'UTC' );
 
-		$this->insertEventRecord( 'ip_blocked', 4, Carbon::create( 2023, 1, 1, 12, 0, 0, 'UTC' )->timestamp );
-		$this->insertEventRecord( 'ip_blocked', 6, Carbon::create( 2024, 6, 30, 12, 0, 0, 'UTC' )->timestamp );
+		$this->insertEventRecord( 'ip_blocked', 4, gmmktime( 12, 0, 0, 1, 1, 2023 ) );
+		$this->insertEventRecord( 'ip_blocked', 6, gmmktime( 12, 0, 0, 6, 30, 2024 ) );
 
 		$stats = ( new BuildForStats( $this->buildReport( $currentWindow->start_at, $currentWindow->end_at, 'yearly' ) ) )
 			->buildForGroup( [ 'ip_blocked' ] );
@@ -103,7 +102,7 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_build_for_group_reports_negative_percentage_for_real_decrease_path() :void {
 		$resolver = new ReportIntervalWindowResolver();
-		$currentWindow = $resolver->resolveCompletedWindow( 'daily', Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) );
+		$currentWindow = $resolver->resolveCompletedWindow( 'daily', gmmktime( 13, 45, 0, 4, 19, 2024 ), 'UTC' );
 		$previousWindow = $resolver->resolvePreviousMatchingWindow( $currentWindow, 'daily' );
 
 		$this->insertEventRecord( 'ip_blocked', 10, $previousWindow->start_at + 3600 );
@@ -121,7 +120,7 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_build_for_group_reports_full_increase_for_real_zero_baseline_path() :void {
 		$resolver = new ReportIntervalWindowResolver();
-		$currentWindow = $resolver->resolveCompletedWindow( 'daily', Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) );
+		$currentWindow = $resolver->resolveCompletedWindow( 'daily', gmmktime( 13, 45, 0, 4, 19, 2024 ), 'UTC' );
 
 		$this->insertEventRecord( 'ip_blocked', 5, $currentWindow->start_at + 1800 );
 
@@ -138,10 +137,10 @@ class BuildForStatsIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_build_for_group_offset_only_daily_boundaries_use_wordpress_timezone() :void {
 		$this->setOffsetOnlyTimezone( 5.5 );
 
-		$currentStart = Carbon::create( 2024, 4, 18, 0, 0, 0, '+05:30' )->timestamp;
-		$currentEnd = Carbon::create( 2024, 4, 18, 23, 59, 59, '+05:30' )->timestamp;
-		$previousStart = Carbon::create( 2024, 4, 17, 0, 0, 0, '+05:30' )->timestamp;
-		$previousEnd = Carbon::create( 2024, 4, 17, 23, 59, 59, '+05:30' )->timestamp;
+		$currentStart = ( new \DateTimeImmutable( '2024-04-18 00:00:00+05:30' ) )->getTimestamp();
+		$currentEnd = ( new \DateTimeImmutable( '2024-04-18 23:59:59+05:30' ) )->getTimestamp();
+		$previousStart = ( new \DateTimeImmutable( '2024-04-17 00:00:00+05:30' ) )->getTimestamp();
+		$previousEnd = ( new \DateTimeImmutable( '2024-04-17 23:59:59+05:30' ) )->getTimestamp();
 
 		$this->insertEventRecord( 'ip_blocked', 2, $previousStart );
 		$this->insertEventRecord( 'ip_blocked', 1, $previousEnd );

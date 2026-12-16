@@ -3,7 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Mfa\Ops\Record;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class MfaRecordsForDisplay {
 
@@ -73,10 +73,7 @@ class MfaRecordsForDisplay {
 
 	private function formatRecordTimestamp( int $timestamp, string $label, string $emptyValue, bool $includeLabel ) :string {
 		$value = $timestamp === 0 ? $emptyValue :
-			Services::Request()
-					->carbon( true )
-					->setTimestamp( $timestamp )
-					->diffForHumans();
+			Timestamp::Relative( $timestamp );
 
 		return $includeLabel ? sprintf( '%s: %s', $label, $value ) : $value;
 	}

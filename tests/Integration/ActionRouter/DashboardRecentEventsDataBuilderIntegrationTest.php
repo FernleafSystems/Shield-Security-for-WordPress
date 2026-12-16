@@ -2,10 +2,10 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter;
 
-use Carbon\CarbonInterface;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\DashboardRecentEventsDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class DashboardRecentEventsDataBuilderIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -27,16 +27,16 @@ class DashboardRecentEventsDataBuilderIntegrationTest extends ShieldIntegrationT
 		}
 		$this->assertFalse( $eventsService->getEventDef( 'comment_spam_block' )[ 'stat' ] );
 
-		$now = Services::Request()->carbon();
-		$latestAt = $now->getTimestamp() - 120;
+		$now = Services::Request()->ts();
+		$latestAt = $now - 120;
 		foreach ( [
 			[ 'login_success', $latestAt ],
 			[ 'login_success', $latestAt - 3600 ], // Newer row ID must not override the actual latest occurrence.
 			[ 'spam_block_human', $latestAt - 600 ],
 			[ 'spam_block_antibot', $latestAt ],
 			[ 'spam_block_antibot', $latestAt ], // Timestamp ties must not duplicate tiles.
-			[ 'scan_run', $now->getTimestamp() - 700000 ],
-			[ 'options_exported', $now->getTimestamp() ], // Unselected event must not affect a tile.
+			[ 'scan_run', $now - 700000 ],
+			[ 'options_exported', $now ], // Unselected event must not affect a tile.
 		] as [ $event, $timestamp ] ) {
 			$record = $handler->getRecord();
 			$record->event = $event;
@@ -58,7 +58,7 @@ class DashboardRecentEventsDataBuilderIntegrationTest extends ShieldIntegrationT
 		$this->assertCount( 12, $items );
 		$this->assertTrue( $items[ 'login_success' ][ 'has_record' ] );
 		$this->assertSame(
-			( clone $now )->setTimestamp( $latestAt )->diffForHumans( $now, CarbonInterface::DIFF_RELATIVE_TO_NOW, false, 2 ),
+			Timestamp::Relative( $latestAt, $now, 2 ),
 			$items[ 'login_success' ][ 'time_ago' ]
 		);
 		$this->assertSame( $items[ 'login_success' ][ 'time_ago' ], $items[ 'comment_spam_block' ][ 'time_ago' ] );

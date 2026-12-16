@@ -11,7 +11,10 @@ class MatchDnsCrawlerUseragent extends MatchRequestUseragent {
 
 	protected function execConditionCheck() :bool {
 		// IP ranges and cached identities have already been checked. A missing resolver isn't evidence of a fake.
+		// Another plugin may load an older, unprefixed WordPress Services (before 3.17.9) without this check.
 		return parent::execConditionCheck()
-			   && DNS::MissingVerificationFunctions( (int)Services::IP()->getIpVersion( $this->req->ip ) ) === [];
+			   // @phpstan-ignore function.alreadyNarrowedType
+			   && ( !\method_exists( DNS::class, 'MissingVerificationFunctions' )
+					|| DNS::MissingVerificationFunctions( (int)Services::IP()->getIpVersion( $this->req->ip ) ) === [] );
 	}
 }

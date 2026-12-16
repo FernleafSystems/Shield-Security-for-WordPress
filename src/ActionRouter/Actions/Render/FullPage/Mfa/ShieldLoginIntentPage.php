@@ -62,10 +62,7 @@ class ShieldLoginIntentPage extends BaseLoginIntentPage {
 
 		$intentAt = $mfaCon->getActiveLoginIntents( $user )
 					[ $mfaCon->findHashedNonce( $user, $data[ 'plain_login_nonce' ] ) ][ 'start' ] ?? 0;
-		return Services::Request()
-					   ->carbon()
-					   ->setTimestamp( $intentAt )
-					   ->addMinutes( $mfaCon->getLoginIntentMinutes() )->timestamp;
+		return (int)$intentAt + $mfaCon->getLoginIntentMinutes()*\MINUTE_IN_SECONDS;
 	}
 
 	protected function getScripts() :array {

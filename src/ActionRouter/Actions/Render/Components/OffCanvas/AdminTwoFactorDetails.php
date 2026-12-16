@@ -17,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Pro
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\MeterAnalysis\Component\AdminTwoFactor;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * The "administrators without two-factor authentication" to-do, opened from its row in the Actions Queue: whether
@@ -163,7 +164,7 @@ class AdminTwoFactorDetails extends OffCanvasBase {
 			'last_login' => $lastLoginAt > 0 ? sprintf(
 				/* translators: %s: how long ago, such as "2 days ago" */
 				__( 'Last logged in %s', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )->setTimestamp( $lastLoginAt )->diffForHumans()
+				Timestamp::Relative( $lastLoginAt )
 			) : '',
 			// The person looking has their own way in, at the top of the drawer.
 			'href'       => $isViewer ? '' : (string)get_edit_user_link( $user->ID ),

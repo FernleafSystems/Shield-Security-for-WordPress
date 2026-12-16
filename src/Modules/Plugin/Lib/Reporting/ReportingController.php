@@ -149,9 +149,9 @@ class ReportingController {
 			],
 			'vars'    => [
 				'earliest_date' => empty( $firstAudit ) ? $req->ts() :
-					$req->carbon( true )->setTimestamp( $firstAudit->created_at )->toIso8601String(),
+					(string)\wp_date( 'c', $firstAudit->created_at ),
 				'latest_date'   => empty( $lastAudit ) ? $req->ts() :
-					$req->carbon( true )->setTimestamp( $lastAudit->created_at )->toIso8601String()
+					(string)\wp_date( 'c', $lastAudit->created_at )
 			],
 		];
 	}

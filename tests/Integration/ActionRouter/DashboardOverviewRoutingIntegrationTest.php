@@ -23,6 +23,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\PluginAdminRouteRenderAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -375,7 +376,7 @@ class DashboardOverviewRoutingIntegrationTest extends ShieldIntegrationTestCase 
 		$this->insertDashboardChartEvent(
 			'login_block',
 			6,
-			Services::Request()->carbon( true )->startOfDay()->addHour()->timestamp
+			Timestamp::StartOf( 'day', Services::Request()->ts() ) + \HOUR_IN_SECONDS
 		);
 
 		$payload = $this->processActionPayloadWithAdminBypass( PageOperatorModeLanding::SLUG );

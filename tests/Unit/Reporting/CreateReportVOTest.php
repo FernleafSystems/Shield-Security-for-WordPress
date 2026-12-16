@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Reporting;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops\Record;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	Constants,
@@ -21,6 +20,7 @@ class CreateReportVOTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'UTC' ) );
 	}
 
 	protected function tearDown() :void {
@@ -31,7 +31,7 @@ class CreateReportVOTest extends BaseUnitTest {
 	public function test_create_uses_alert_scan_only_areas() :void {
 		$this->installControllerStub( null, 'daily', 'weekly' );
 
-		$report = $this->newCreateReportVo( Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) )
+		$report = $this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 19, 2024 ) )
 			->create( Constants::REPORT_TYPE_ALERT );
 
 		$this->assertSame( 'daily', $report->interval );
@@ -47,7 +47,7 @@ class CreateReportVOTest extends BaseUnitTest {
 	public function test_create_uses_info_frequency_and_full_report_areas() :void {
 		$this->installControllerStub( null, 'daily', 'weekly' );
 
-		$report = $this->newCreateReportVo( Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) )
+		$report = $this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 19, 2024 ) )
 			->create( Constants::REPORT_TYPE_INFO );
 
 		$this->assertSame( 'weekly', $report->interval );
@@ -58,8 +58,8 @@ class CreateReportVOTest extends BaseUnitTest {
 		], $report->areas );
 		$this->assertSame( 1712534400, $report->start_at );
 		$this->assertSame( 1713139199, $report->end_at );
-		$this->assertSame( Carbon::create( 2024, 4, 1, 0, 0, 0, 'UTC' )->timestamp, $report->previous_start_at );
-		$this->assertSame( Carbon::create( 2024, 4, 7, 23, 59, 59, 'UTC' )->timestamp, $report->previous_end_at );
+		$this->assertSame( gmmktime( 0, 0, 0, 4, 1, 2024 ), $report->previous_start_at );
+		$this->assertSame( gmmktime( 23, 59, 59, 4, 7, 2024 ), $report->previous_end_at );
 	}
 
 	public function test_create_throws_duplicate_when_previous_report_already_covers_interval() :void {
@@ -69,7 +69,7 @@ class CreateReportVOTest extends BaseUnitTest {
 
 		$this->expectException( Exceptions\DuplicateReportException::class );
 
-		$this->newCreateReportVo( Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) )
+		$this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 19, 2024 ) )
 			->create( Constants::REPORT_TYPE_ALERT );
 	}
 
@@ -78,17 +78,17 @@ class CreateReportVOTest extends BaseUnitTest {
 
 		$this->expectException( Exceptions\ReportTypeDisabledException::class );
 
-		$this->newCreateReportVo( Carbon::create( 2024, 4, 19, 13, 45, 0, 'UTC' ) )
+		$this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 19, 2024 ) )
 			->create( Constants::REPORT_TYPE_ALERT );
 	}
 
 	public function test_biweekly_report_is_duplicate_during_second_week_and_advances_at_boundary() :void {
 		$previous = new Record();
-		$previous->interval_end_at = Carbon::create( 2024, 4, 14, 23, 59, 59, 'UTC' )->timestamp;
+		$previous->interval_end_at = gmmktime( 23, 59, 59, 4, 14, 2024 );
 		$this->installControllerStub( $previous, 'daily', 'biweekly' );
 
 		try {
-			$this->newCreateReportVo( Carbon::create( 2024, 4, 26, 13, 45, 0, 'UTC' ) )
+			$this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 26, 2024 ) )
 				->create( Constants::REPORT_TYPE_INFO );
 			$this->fail( 'Second week of a fixed fortnight must not generate another report.' );
 		}
@@ -96,10 +96,10 @@ class CreateReportVOTest extends BaseUnitTest {
 			$this->assertNotSame( '', $e->getMessage() );
 		}
 
-		$next = $this->newCreateReportVo( Carbon::create( 2024, 4, 29, 13, 45, 0, 'UTC' ) )
+		$next = $this->newCreateReportVo( gmmktime( 13, 45, 0, 4, 29, 2024 ) )
 			->create( Constants::REPORT_TYPE_INFO );
-		$this->assertSame( Carbon::create( 2024, 4, 15, 0, 0, 0, 'UTC' )->timestamp, $next->start_at );
-		$this->assertSame( Carbon::create( 2024, 4, 28, 23, 59, 59, 'UTC' )->timestamp, $next->end_at );
+		$this->assertSame( gmmktime( 0, 0, 0, 4, 15, 2024 ), $next->start_at );
+		$this->assertSame( gmmktime( 23, 59, 59, 4, 28, 2024 ), $next->end_at );
 	}
 
 	private function installControllerStub( ?Record $previousRecord, string $alertInterval, string $infoInterval ) :void {
@@ -177,16 +177,16 @@ class CreateReportVOTest extends BaseUnitTest {
 		] );
 	}
 
-	private function newCreateReportVo( Carbon $now ) :CreateReportVO {
+	private function newCreateReportVo( int $now ) :CreateReportVO {
 		return new class( $now ) extends CreateReportVO {
-			private Carbon $now;
+			private int $now;
 
-			public function __construct( Carbon $now ) {
+			public function __construct( int $now ) {
 				$this->now = $now;
 			}
 
-			protected function currentRequestCarbon() :Carbon {
-				return clone $this->now;
+			protected function currentRequestTs() :int {
+				return $this->now;
 			}
 		};
 	}

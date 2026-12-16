@@ -12,7 +12,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render {
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\InvestigateByUserRelatedIpCardsBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
@@ -35,6 +34,9 @@ class InvestigateByUserRelatedIpCardsBuilderTest extends BaseUnitTest {
 		parent::setUp();
 
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( '_n' )->alias(
+			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
+		);
 
 		$this->servicesSnapshot = ServicesState::snapshot();
 		$this->installControllerStub();
@@ -142,8 +144,8 @@ class InvestigateByUserRelatedIpCardsBuilderTest extends BaseUnitTest {
 	private function installServicesStub() :void {
 		ServicesState::installItems( [
 			'service_request'   => new class extends Request {
-				public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-					return Carbon::create( 2026, 2, 26, 12, 0, 0, 'UTC' );
+				public function ts( bool $update = true ) :int {
+					return 1772107200; // 26 February 2026, 12:00 UTC
 				}
 			},
 			'service_wpgeneral' => new class extends General {

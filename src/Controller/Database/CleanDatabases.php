@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Pro
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Traffic\Lib\RequestLogRetentionPolicy;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class CleanDatabases {
 
@@ -47,7 +48,7 @@ class CleanDatabases {
 			->db_con
 			->bot_signals
 			->getQueryDeleter()
-			->addWhereOlderThan( Services::Request()->carbon( true )->subWeeks( 2 )->timestamp, 'updated_at' )
+			->addWhereOlderThan( Timestamp::Shift( Services::Request()->ts(), '-2 weeks' ), 'updated_at' )
 			->query();
 	}
 
@@ -198,7 +199,7 @@ class CleanDatabases {
 		/** @var ReportsDB\Delete $deleter */
 		$deleter = self::con()->db_con->reports->getQueryDeleter();
 		$deleter->filterByProtected( false )
-				->addWhereOlderThan( Services::Request()->carbon( true )->startOfDay()->subDay()->timestamp )
+				->addWhereOlderThan( Timestamp::Shift( Timestamp::StartOf( 'day', Services::Request()->ts() ), '-1 day' ) )
 				->query();
 	}
 
@@ -220,7 +221,7 @@ class CleanDatabases {
 		/** @var MfaDB\Delete $deleter */
 		$deleter = self::con()->db_con->mfa->getQueryDeleter();
 		$deleter->filterBySlug( Email::ProviderSlug() )
-				->addWhereOlderThan( Services::Request()->carbon()->subMinutes( 10 )->timestamp )
+				->addWhereOlderThan( Services::Request()->ts() - 10*\MINUTE_IN_SECONDS )
 				->query();
 	}
 

@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\UserMeta\Ops\Select;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class UserSuspendController {
 
@@ -74,10 +75,7 @@ class UserSuspendController {
 				if ( $meta->record->hard_suspended_at > 0 ) {
 					$content[] = sprintf( '<em>%s</em>: %s',
 						esc_html__( 'Suspended', 'wp-simple-firewall' ),
-						Services::Request()
-								->carbon( true )
-								->setTimestamp( $meta->record->hard_suspended_at )
-								->diffForHumans()
+						Timestamp::Relative( $meta->record->hard_suspended_at )
 					);
 				}
 

@@ -14,8 +14,8 @@ class ImportDecisions {
 	use PluginControllerConsumer;
 
 	protected function canRun() :bool {
-		return ( Services::Request()->carbon()->subSeconds( $this->getImportInterval() )->timestamp
-				 > self::con()->comps->crowdsec->cfg()->decisions_update_attempt_at );
+		return Services::Request()->ts() - $this->getImportInterval()
+			   > self::con()->comps->crowdsec->cfg()->decisions_update_attempt_at;
 	}
 
 	protected function run() {
@@ -34,9 +34,7 @@ class ImportDecisions {
 
 	public function runImport() {
 		// We currently only import decisions that have a TTL of at least 5 days.
-		$minimumExpiresAt = Services::Request()
-									->carbon()
-									->addDays( 3 )->timestamp;
+		$minimumExpiresAt = Services::Request()->ts() + 3*\DAY_IN_SECONDS;
 		try {
 			$decisionStream = $this->downloadDecisions();
 			foreach ( $this->enumSupportedScopeProcessors() as $supportedScopeProcessor ) {

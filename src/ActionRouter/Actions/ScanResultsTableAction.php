@@ -9,7 +9,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retri
 	RetrieveItems,
 	ScanResultsQueryBuilder,
 	ScanResultsScopeResolver,
-	WpContentFindings
+	WpContentFindings,
+	WpContentFolders
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\BuildScanTableData;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\RetrieveMalwareMalaiStatus;
@@ -46,6 +47,10 @@ class ScanResultsTableAction extends BaseAction {
 					break;
 				case 'ignore_all':
 					$response = $this->ignoreAll();
+					break;
+				case 'preview_folder':
+				case 'ignore_folder':
+					$response = $this->folderAction( $subAction );
 					break;
 				default:
 					throw new \Exception( 'Not a supported scan tables sub_action: '.$subAction );
@@ -164,6 +169,27 @@ class ScanResultsTableAction extends BaseAction {
 			$results->getAllItems()
 		) ) );
 		return empty( $itemIDs ) ? $this->buildNoMatchingItemsResponse() : $this->doAction( 'ignore', $itemIDs );
+	}
+
+	private function folderAction( string $action ) :array {
+		$fields = $this->fields();
+		if ( $fields->string( 'type', '' ) !== WpContentFindings::SCOPE_TYPE
+			 || $fields->string( 'file', '' ) !== WpContentFindings::SCOPE_TYPE ) {
+			throw new \InvalidArgumentException( __( 'Open the active WP Content results to ignore a folder.', 'wp-simple-firewall' ) );
+		}
+		$folders = new WpContentFolders( $fields->string( 'folder', '' ), $fields->string( 'extension', '' ) );
+		$selection = $folders->selection( ( new ScanResultsDisplayOptions() )->normalize( $fields->array( 'results_display_options', [] ) ) );
+		if ( $action === 'preview_folder' ) {
+			return [ 'success' => true, 'count' => \count( $selection[ 'ids' ] ), 'token' => $selection[ 'token' ] ];
+		}
+		if ( !\hash_equals( $selection[ 'token' ], $fields->string( 'token', '' ) ) ) {
+			return [
+				'success'      => false,
+				'table_reload' => true,
+				'message'      => __( 'The results changed. Review the refreshed list and try again.', 'wp-simple-firewall' ),
+			];
+		}
+		return $this->ignoreWpContent( $selection[ 'ids' ] );
 	}
 
 	private function ignoreWpContent( ?array $itemIDs = null ) :array {
