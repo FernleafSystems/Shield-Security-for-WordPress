@@ -39,8 +39,8 @@ class ImportExportLocalExclusions extends BaseAction {
 		$this->response()->setPayload( [
 			'page_reload' => false,
 			'message'     => $success
-				? __( 'Sync exclusions saved for this site.', 'wp-simple-firewall' )
-				: __( 'Could not save sync exclusions for this site.', 'wp-simple-firewall' ),
+				? __( 'Options import exclusions saved for this site.', 'wp-simple-firewall' )
+				: __( 'Could not save options import exclusions for this site.', 'wp-simple-firewall' ),
 		] )->setPayloadSuccess( $success );
 	}
 }

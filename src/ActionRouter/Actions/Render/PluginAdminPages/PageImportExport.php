@@ -192,7 +192,7 @@ class PageImportExport extends PageModeLandingBase {
 				'file_transfer'         => $fileTransfer,
 				'network_sync'          => $this->buildNetworkSync( $networkSyncState, $importMasterURL, $activeClientCount ),
 				'network_consent'       => [
-					'exclusions' => __( 'Manage sync exclusions', 'wp-simple-firewall' ),
+					'exclusions' => __( 'Manage options import exclusions', 'wp-simple-firewall' ),
 					'excluded'   => __( 'excluded', 'wp-simple-firewall' ),
 					'count'      => \count( ( new ProfileOptionsCatalog() )->localExclusions() ),
 					'summary'   => __( 'The master site’s sync profile determines which settings you receive. If it includes IP bypass rules, restoring a settings backup won’t remove them.', 'wp-simple-firewall' ),

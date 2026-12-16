@@ -91,6 +91,7 @@ export class OptionsHandler extends BaseAutoExecComponent {
 		if ( button.hasAttribute( 'aria-pressed' ) ) {
 			button.setAttribute( 'aria-pressed', String( !isIncluded ) );
 			button.dataset.status = isIncluded ? 'exclude' : 'include';
+			this.setTooltipTitle( button, isIncluded ? button.dataset.overwrittenLabel : button.dataset.preservedLabel );
 		}
 		else {
 			row.classList.toggle( 'is-sync-excluded', !isIncluded );
@@ -121,7 +122,11 @@ export class OptionsHandler extends BaseAutoExecComponent {
 
 		const label = isIncluded ? button.dataset.excludeLabel : button.dataset.includeLabel;
 		button.setAttribute( 'aria-label', label );
-		button.dataset.bsTitle = label;
+		this.setTooltipTitle( button, label );
+	}
+
+	setTooltipTitle( button, title ) {
+		button.dataset.bsTitle = title;
 		const tip = Tooltip.getInstance( button );
 		if ( tip ) {
 			tip.dispose();

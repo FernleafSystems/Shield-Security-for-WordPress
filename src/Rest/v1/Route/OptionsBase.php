@@ -66,7 +66,7 @@ abstract class OptionsBase extends Base {
 
 	protected function getAllPossibleOptKeys() :array {
 		if ( !isset( self::$allOpts ) ) {
-			$allOpts = \array_keys( ( new Export() )->getRawOptionsExport() );
+			$allOpts = \array_keys( ( new Export() )->getFullTransferableOptionsExport() );
 			\natsort( $allOpts );
 			self::$allOpts = \array_values( $allOpts );
 		}

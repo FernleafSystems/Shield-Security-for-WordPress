@@ -56,8 +56,9 @@ class ProfileOptionsForm extends \FernleafSystems\Wordpress\Plugin\Shield\Action
 			'strings' => OptionsFormFor::controlStrings() + [
 				'profile_search_label'        => __( 'Search settings', 'wp-simple-firewall' ),
 				'profile_empty_search'        => __( 'No settings match these filters.', 'wp-simple-firewall' ),
-				'local_help'                  => __( 'Exclude settings to keep their current values on this site. Changes save automatically. Shield skips excluded settings in network imports, file transfers and the options REST API.', 'wp-simple-firewall' ),
-				'local_resume'                => __( 'Remove an exclusion to let the next import update that setting if the file or master profile includes it.', 'wp-simple-firewall' ),
+				'local_help'                  => __( 'Select options where you want to preserve your local configuration, ensuring that they’ll be excluded from any options imports into this site.', 'wp-simple-firewall' ),
+				'local_preserved'             => __( 'Local option setting preserved during imports.', 'wp-simple-firewall' ),
+				'local_overwritten'           => __( 'Local option setting overwritten during imports.', 'wp-simple-firewall' ),
 				'local_value'                 => __( 'Current value', 'wp-simple-firewall' ),
 				'excluded_only'               => __( 'Show excluded only', 'wp-simple-firewall' ),
 				'exclude'                     => __( 'Exclude', 'wp-simple-firewall' ),

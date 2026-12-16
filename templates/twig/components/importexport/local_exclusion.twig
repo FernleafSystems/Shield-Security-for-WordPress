@@ -11,7 +11,11 @@
 		data-key="{{ option.key|e('html_attr') }}"
 		data-status="{{ option.sync_next_status }}"
 		aria-pressed="{{ option.is_sync_included ? 'false' : 'true' }}"
+		data-bs-toggle="tooltip"
+		data-bs-title="{{ ( option.is_sync_included ? strings.local_overwritten : strings.local_preserved )|e('html_attr') }}"
+		data-preserved-label="{{ strings.local_preserved|e('html_attr') }}"
+		data-overwritten-label="{{ strings.local_overwritten|e('html_attr') }}"
 		id="Exclude-{{ option.key|e }}" aria-labelledby="Exclude-{{ option.key|e }} Label-{{ option.key|e }}">
 	<span class="when-included">{{ strings.exclude|e }}</span>
-	<span class="when-excluded"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ strings.excluded|e }}</span>
+	<span class="when-excluded"><i class="bi bi-lock-fill" aria-hidden="true"></i> {{ strings.excluded|e }}</span>
 </button>

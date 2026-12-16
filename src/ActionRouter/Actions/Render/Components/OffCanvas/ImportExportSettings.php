@@ -13,7 +13,7 @@ class ImportExportSettings extends OffCanvasBase {
 
 	protected function buildCanvasTitle() :string {
 		return $this->isLocal()
-			? __( 'Sync exclusions for this site', 'wp-simple-firewall' )
+			? __( 'Options Import Exclusions', 'wp-simple-firewall' )
 			: __( 'Configure sync profile', 'wp-simple-firewall' );
 	}
 
