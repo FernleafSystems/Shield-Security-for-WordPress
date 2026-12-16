@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageToolCentral;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcutMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\ConnectionStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\PluginAdminRouteRenderAssertions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
@@ -21,6 +22,14 @@ class PageToolCentralIntegrationTest extends ShieldIntegrationTestCase {
 		\delete_option( ConnectionStore::OPTION_KEY );
 		\remove_filter( 'shield/central/enabled', '__return_true' );
 		parent::tear_down();
+	}
+
+	public function test_central_shortcut_is_available_only_where_linking_is_enabled() :void {
+		$menu = new SidebarShortcutMenu();
+		$this->assertArrayNotHasKey( 'tools:central', $menu->destinations() );
+
+		\add_filter( 'shield/central/enabled', '__return_true' );
+		$this->assertArrayHasKey( 'tools:central', $menu->destinations() );
 	}
 
 	public function test_no_code_is_offered_where_linking_is_off() :void {

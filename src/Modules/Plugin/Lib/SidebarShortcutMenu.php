@@ -110,6 +110,9 @@ class SidebarShortcutMenu {
 		$urls = $con->plugin_urls;
 		$items = [];
 		foreach ( StaticToolDefinitions::all() as $tool ) {
+			if ( $tool[ 'id' ] === 'tool_central' && !$con->comps->central->isEnabled() ) {
+				continue;
+			}
 			$nav = $tool[ 'nav' ];
 			$sub = $tool[ 'subnav' ];
 			// Never duplicate the fixed navigation or a tool already represented by an Investigate tab.
