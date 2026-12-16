@@ -86,9 +86,7 @@ abstract class ProcessBase extends DynPropertiesClass {
 
 	abstract protected function extractScopeDecisionData_New( array $rawDecisionsGroups ): array;
 
-	protected function extractScopeDecisionData_Deleted( array $decisions ): array {
-		return $this->extractScopeDecisionData_New( $decisions );
-	}
+	abstract protected function extractScopeDecisionData_Deleted( array $rawDecisionsGroups ): array;
 
 	protected function removeDuplicatesFromNewStream() {
 	}
@@ -98,10 +96,10 @@ abstract class ProcessBase extends DynPropertiesClass {
 	 */
 	protected function getDecisionExpiresAt( array $decision ): int {
 		if ( !\is_string( $decision[ 'duration' ] ) ) {
-			throw new \Exception( sprintf( "Decision duration not of the correct type (string): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
+			throw new \Exception( sprintf( "Decision duration not of the correct type (string): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
 		}
 		if ( !preg_match( '#^(\d+)([a-z])$#i', $decision[ 'duration' ], $matches ) ) {
-			throw new \Exception( sprintf( "Decision duration not of the correct format (123h): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
+			throw new \Exception( sprintf( "Decision duration not of the correct format (123h): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
 		}
 
 		switch ( $matches[ 2 ] ) {
@@ -109,11 +107,11 @@ abstract class ProcessBase extends DynPropertiesClass {
 				$expiresAt = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' ) + (int)$matches[ 1 ]*\HOUR_IN_SECONDS;
 				break;
 			default:
-				throw new \Exception( sprintf( "Unsupported decision format notation: '%s'", $matches[ 2 ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
+				throw new \Exception( sprintf( "Unsupported decision format notation: '%s'", $matches[ 2 ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
 		}
 
 		if ( $expiresAt < $this->minimum_expires_at ) {
-			throw new \Exception( sprintf( 'We only accept the data with "expires at" greater than %s.', $this->minimum_expires_at ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
+			throw new \Exception( sprintf( 'We only accept the data with "expires at" greater than %s.', $this->minimum_expires_at ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
 		}
 
 		return $expiresAt;
@@ -127,7 +125,7 @@ abstract class ProcessBase extends DynPropertiesClass {
 			throw new \Exception( 'Empty decision scope' );
 		}
 		if ( $decision[ 'scope' ] !== static::SCOPE ) {
-			throw new \Exception( "Unsupported decision scope: ".$decision[ 'scope' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
+			throw new \Exception( "Unsupported decision scope: ".$decision[ 'scope' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.
 		}
 		if ( empty( $decision[ 'decisions' ] ) || !\is_array( $decision[ 'decisions' ] ) ) {
 			throw new \Exception( 'There are no decisions in group.' );
@@ -154,31 +152,8 @@ abstract class ProcessBase extends DynPropertiesClass {
 	}
 
 	/**
-	 * @return mixed
-	 * @throws \Exception
-	 */
-	protected function getDecisionValue( array $decision ) {
-		if ( !isset( $decision[ 'value' ] ) ) {
-			throw new \Exception( 'No decision value set.' );
-		}
-		$normalisedValue = $this->normaliseDecisionValue( $decision[ 'value' ] );
-		// simple verification of data we're going to import
-		if ( !$this->validateDecisionValue( $normalisedValue ) ) {
-			throw new \Exception( sprintf( 'Invalid decision value for scope (%s) provided: %s', static::SCOPE, $decision[ 'value' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
-		}
-
-		return $normalisedValue;
-	}
-
-	/**
 	 * @param mixed $value
 	 * @return mixed
 	 */
 	abstract protected function normaliseDecisionValue( $value );
-
-	/**
-	 * @param mixed $value
-	 * @return bool
-	 */
-	abstract protected function validateDecisionValue( $value ): bool;
 }

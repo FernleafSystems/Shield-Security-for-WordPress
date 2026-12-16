@@ -43,6 +43,76 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( '192.0.2.3' ) );
 	}
 
+	public function test_grouped_deletions_only_remove_matching_public_crowdsec_single_ips() :void {
+		$dbh = $this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$insertActiveBlock = static function ( string $ip, array $overrides = [] ) use ( $dbh ) :int {
+			$id = TestDataFactory::insertCrowdsecBlock( $ip, $overrides );
+			$dbh->getQueryUpdater()->updateById( $id, [ 'expires_at' => Services::Request()->ts() + WEEK_IN_SECONDS ] );
+			return $id;
+		};
+
+		$ip = '11.0.0.1';
+		$ipv4ID = $insertActiveBlock( $ip );
+		$ipv6ID = $insertActiveBlock( '2606:4700:4700::1111' );
+		$preserved = [
+			TestDataFactory::insertManualBlock( $ip ),
+			TestDataFactory::insertBypass( $ip ),
+			TestDataFactory::insertAutoBlock( $ip ),
+			$insertActiveBlock( '11.0.1.0', [ 'is_range' => true, 'cidr' => 24 ] ),
+			$insertActiveBlock( '11.0.2.1' ),
+			$insertActiveBlock( '11.0.3.1' ),
+			$insertActiveBlock( '10.0.0.1' ),
+		];
+
+		$this->captureShieldEvents();
+		( new ProcessIPs() )->run( [
+			'deleted' => [
+				[ 'scope' => 'range', 'decisions' => [ '11.0.2.1' ] ],
+				[ 'scope' => 'ip', 'decisions' => [
+					' '.$ip.' ', $ip, '11.0.1.0', '11.0.3.0/24', '10.0.0.1', 'invalid', null, [ 'value' => '11.0.2.1' ],
+				] ],
+				[ 'scope' => 'ip', 'decisions' => \array_map( fn( $i ) => '11.0.4.'.$i, \range( 1, 254 ) ) ],
+				[ 'scope' => 'ip', 'decisions' => [ '2606:4700:4700:0:0:0:0:1111' ] ],
+			],
+		] );
+
+		$this->assertEmpty( $dbh->getQuerySelector()->byId( $ipv4ID ) );
+		$this->assertEmpty( $dbh->getQuerySelector()->byId( $ipv6ID ) );
+		foreach ( $preserved as $id ) {
+			$this->assertNotEmpty( $dbh->getQuerySelector()->byId( $id ), 'Expected to preserve rule '.$id );
+		}
+		$events = $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( 2, $events[ 0 ][ 'meta' ][ 'audit_params' ][ 'count_deleted' ] );
+	}
+
+	public function test_grouped_deletions_run_before_additions_for_the_same_ip() :void {
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'ips' );
+
+		$ip = '11.0.0.5';
+		$processor = new ProcessIPs();
+		$stream = [
+			'new' => [
+				[ 'scope' => 'ip', 'decisions' => [ [ 'value' => $ip, 'duration' => '166h' ] ] ],
+			],
+		];
+		$processor->run( $stream );
+
+		$this->captureShieldEvents();
+		$stream[ 'deleted' ] = [ [ 'scope' => 'ip', 'decisions' => [ $ip ] ] ];
+		$processor->run( $stream );
+
+		$this->assertCount( 1, $this->loadCrowdsecRulesForIp( $ip ) );
+		$events = $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' );
+		$this->assertCount( 1, $events );
+		$params = $events[ 0 ][ 'meta' ][ 'audit_params' ];
+		$this->assertSame( 1, $params[ 'count_deleted' ] );
+		$this->assertSame( 1, $params[ 'count_new' ] );
+	}
+
 	public function test_v2_import_skips_manual_override_ips() {
 		$this->requireDb( 'ip_rules' );
 		$this->requireDb( 'ips' );

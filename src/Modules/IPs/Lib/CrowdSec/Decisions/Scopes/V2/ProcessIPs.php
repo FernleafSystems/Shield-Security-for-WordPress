@@ -5,7 +5,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Decis
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\{
-	IpRulesIterator,
 	LoadIpRules,
 	Ops as IpRulesDB
 };
@@ -13,7 +12,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\CrowdSecCon
 use FernleafSystems\Wordpress\Services\Services;
 use IPLib\{
 	Factory,
-	Range\RangeInterface,
 	Range\Type
 };
 
@@ -167,40 +165,26 @@ class ProcessIPs extends ProcessBase {
 	}
 
 	protected function processDeleted() :int {
-
-		/** @var RangeInterface[] $ipsToDelete */
-		$ipsToDelete = \array_map( fn ( $ip ) => Factory::parseRangeString( $ip ), $this->deletedDecisions );
-
-		$rulesIterator = new IpRulesIterator();
-		$loader = $rulesIterator->getLoader();
-		$loader->wheres = [
-			sprintf( "`ir`.`type`='%s'", IpRulesDB\Handler::T_CROWDSEC )
-		];
-		$loader->joined_table_select_fields = [
-			'ip_ref',
-		];
-
-		$idsToDelete = [];
-		foreach ( $rulesIterator as $record ) {
-			$recordAsRange = Factory::parseRangeString( $record->ipAsSubnetRange() );
-			foreach ( $ipsToDelete as $toDeleteRange ) {
-				if ( $toDeleteRange->containsRange( $recordAsRange ) ) {
-					$idsToDelete[] = $record->id;
-					break;
-				}
+		$db = self::con()->db_con;
+		$total = 0;
+		// A DELETE with an IN subquery can scan every rule on older MySQL and MariaDB.
+		foreach ( \array_chunk( $this->deletedDecisions, 250 ) as $ips ) {
+			$ids = Services::WpDb()->loadWpdb()->get_col( sprintf(
+				"SELECT `id` FROM `%s` WHERE `ip` IN (%s)",
+				$db->ips->getTable(),
+				\implode( ',', IpAddressSql::literalsFromIps( $ips ) )
+			) );
+			if ( !empty( $ids ) ) {
+				$total += (int)$db->ip_rules
+					->getQueryDeleter()
+					->setNoOrderBy()
+					->filterByType( IpRulesDB\Handler::T_CROWDSEC )
+					->addWhereEquals( 'is_range', 0 )
+					->addWhereIn( 'ip_ref', $ids )
+					->queryWithResult();
 			}
 		}
-
-		if ( !empty( $idsToDelete ) ) {
-			self::con()
-				->db_con
-				->ip_rules
-				->getQueryDeleter()
-				->addWhereIn( 'id', $idsToDelete )
-				->query();
-		}
-
-		return \count( $idsToDelete );
+		return $total;
 	}
 
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
@@ -226,24 +210,24 @@ class ProcessIPs extends ProcessBase {
 		return $decisionsByIP;
 	}
 
-	/**
-	 * We only require the IP addresses for the deleted stream in order to remove our decisions.
-	 */
-	protected function extractScopeDecisionData_Deleted( array $decisions ) :array {
-		return \array_filter( \array_map(
-			function ( $decision ) {
-				$ip = null;
-				if ( \is_array( $decision ) ) {
-					try {
-						$ip = $this->getDecisionValue( $decision );
-					}
-					catch ( \Exception $e ) {
-					}
+	protected function extractScopeDecisionData_Deleted( array $rawDecisionsGroups ) :array {
+		$ips = [];
+		foreach ( $rawDecisionsGroups as $group ) {
+			if ( ( $group[ 'scope' ] ?? null ) !== static::SCOPE || !\is_array( $group[ 'decisions' ] ?? null ) ) {
+				continue;
+			}
+
+			foreach ( $group[ 'decisions' ] as $value ) {
+				if ( !\is_string( $value ) ) {
+					continue;
 				}
-				return $ip;
-			},
-			$decisions
-		) );
+				$ip = Factory::parseRangeString( $this->normaliseDecisionValue( $value ) );
+				if ( $ip !== null && $ip->getRangeType() === Type::T_PUBLIC && $ip->getSize() === 1 ) {
+					$ips[ $ip->getStartAddress()->toString() ] = true;
+				}
+			}
+		}
+		return \array_keys( $ips );
 	}
 
 	/**
@@ -251,15 +235,5 @@ class ProcessIPs extends ProcessBase {
 	 */
 	protected function normaliseDecisionValue( $value ) {
 		return \trim( (string)$value );
-	}
-
-	/**
-	 * TODO: support ranges. We prevent ranges at this point from making their way through to full processing.
-	 * We don't know how CS ranges will be formatted. Ideally CIDR.
-	 * @inheritDoc
-	 */
-	protected function validateDecisionValue( $value ) :bool {
-		$ip = Factory::parseRangeString( $value );
-		return !empty( $ip ) && $ip->getRangeType() === Type::T_PUBLIC && $ip->getSize() === 1;
 	}
 }
