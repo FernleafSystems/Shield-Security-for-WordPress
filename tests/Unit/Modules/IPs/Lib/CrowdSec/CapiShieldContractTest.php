@@ -221,7 +221,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 		}
 
 		/**
-		 * PushSignalsToCS and Enroll catch only CrowdSec\CapiClient\ClientException; ImportDecisions logs it with its code.
+		 * PushSignalsToCS and Enroll catch only CrowdSec\CapiClient\ClientException.
 		 */
 		public function test_wordpress_http_failure_reaches_shield_as_the_exception_it_catches() :void {
 			$this->signIn( 'token-1' );

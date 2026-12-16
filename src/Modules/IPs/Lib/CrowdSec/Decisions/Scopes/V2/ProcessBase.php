@@ -39,11 +39,13 @@ abstract class ProcessBase extends DynPropertiesClass {
 
 	/**
 	 * @throws DecisionsStreamDataIntegrityFailedException
+	 * @throws \RuntimeException
 	 */
 	public function run( array $stream ) {
-		$this->preRun();
-
-		$this->timer_start = \microtime( true );
+		// Even an empty feed has decision keys. The client also returns [] for some HTTP errors.
+		if ( !\array_key_exists( 'new', $stream ) && !\array_key_exists( 'deleted', $stream ) ) {
+			throw new DecisionsStreamDataIntegrityFailedException( 'Unrecognised decisions stream.' );
+		}
 		if ( isset( $stream[ 'new' ] ) && !\is_array( $stream[ 'new' ] ) ) {
 			throw new DecisionsStreamDataIntegrityFailedException( "Decisions Stream 'new' data wasn't of the correct format: array" );
 		}
@@ -51,6 +53,8 @@ abstract class ProcessBase extends DynPropertiesClass {
 			throw new DecisionsStreamDataIntegrityFailedException( "Decisions Stream 'deleted' data wasn't of the correct format: array" );
 		}
 
+		$this->preRun();
+		$this->timer_start = \microtime( true );
 		$this->deletedDecisions = $this->extractScopeDecisionData_Deleted( $stream[ 'deleted' ] ?? [] );
 		$this->newDecisions = $this->extractScopeDecisionData_New( $stream[ 'new' ] ?? [] );
 		unset( $stream );

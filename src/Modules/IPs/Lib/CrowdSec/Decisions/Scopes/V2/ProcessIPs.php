@@ -34,16 +34,18 @@ class ProcessIPs extends ProcessBase {
 		$total = 0;
 		foreach ( \array_chunk( $this->newDecisions, 100, true ) as $slice ) {
 			$literals = IpAddressSql::literalsFromIps( \array_keys( $slice ) );
-			$DB->doSql( sprintf( 'INSERT IGNORE INTO `%s` (`ip`, `created_at`) VALUES %s;',
+			$inserted = $DB->doSql( sprintf( 'INSERT IGNORE INTO `%s` (`ip`, `created_at`) VALUES %s;',
 				$ipTableName,
 				\implode( ',', \array_map( fn( $literal ) => sprintf( '(%s, %s)', $literal, $now ), $literals ) )
 			) );
+			$this->checkQueryResult( $inserted );
 
 			$ipRecords = $DB->selectCustom( sprintf(
 				"SELECT `id`, `ip` FROM `%s` WHERE `ip` IN (%s);",
 				$ipTableName,
 				\implode( ',', $literals )
 			) );
+			$this->checkQueryResult( $ipRecords );
 
 			$insertValues = [];
 			foreach ( $ipRecords as $ipRecord ) {
@@ -55,11 +57,12 @@ class ProcessIPs extends ProcessBase {
 			}
 
 			if ( !empty( $insertValues ) ) {
-				$DB->doSql( sprintf( 'INSERT INTO `%s` (`ip_ref`, `cidr`, `type`, `blocked_at`, `expires_at`, `updated_at`, `created_at`) VALUES %s;',
+				$inserted = $DB->doSql( sprintf( 'INSERT INTO `%s` (`ip_ref`, `cidr`, `type`, `blocked_at`, `expires_at`, `updated_at`, `created_at`) VALUES %s;',
 					self::con()->db_con->ip_rules->getTable(),
 					\implode( ', ', $insertValues )
 				) );
-				$total += \count( $insertValues );
+				$this->checkQueryResult( $inserted );
+				$total += (int)$inserted;
 			}
 		}
 
@@ -83,6 +86,7 @@ class ProcessIPs extends ProcessBase {
 				IpRulesDB\Handler::T_MANUAL_BLOCK,
 				IpRulesDB\Handler::T_MANUAL_BYPASS
 			) );
+			$this->checkQueryResult( $existing );
 			// Exclude manual overrides before collecting renewals, regardless of row order.
 			foreach ( $existing as $rule ) {
 				if ( $rule[ 'type' ] !== IpRulesDB\Handler::T_CROWDSEC ) {
@@ -111,7 +115,7 @@ class ProcessIPs extends ProcessBase {
 		}
 		$expiry = 'CASE `id` '.\implode( ' ', $cases ).' END';
 		// Recheck at write time in case another request has lifted or extended a block.
-		Services::WpDb()->doSql( sprintf(
+		$updated = Services::WpDb()->doSql( sprintf(
 			"UPDATE `%s` SET `expires_at`=%s, `updated_at`=%d
 			 WHERE `id` IN (%s) AND `type`='%s' AND `is_range`=0
 			   AND `blocked_at`>`unblocked_at` AND `expires_at`<%s",
@@ -122,6 +126,7 @@ class ProcessIPs extends ProcessBase {
 			IpRulesDB\Handler::T_CROWDSEC,
 			$expiry
 		) );
+		$this->checkQueryResult( $updated );
 	}
 
 	protected function processDeleted() :int {
@@ -134,17 +139,30 @@ class ProcessIPs extends ProcessBase {
 				$db->ips->getTable(),
 				\implode( ',', IpAddressSql::literalsFromIps( $ips ) )
 			) );
+			$this->checkQueryResult( $ids );
 			if ( !empty( $ids ) ) {
-				$total += (int)$db->ip_rules
-					->getQueryDeleter()
+				$deleter = $db->ip_rules->getQueryDeleter();
+				$deleter
 					->setNoOrderBy()
 					->filterByType( IpRulesDB\Handler::T_CROWDSEC )
 					->addWhereEquals( 'is_range', 0 )
 					->addWhereIn( 'ip_ref', $ids )
-					->queryWithResult();
+					->query();
+				$deleted = $deleter->getLastQueryResult();
+				$this->checkQueryResult( $deleted );
+				$total += (int)$deleted;
 			}
 		}
 		return $total;
+	}
+
+	/** @param array|int|bool|null $result */
+	private function checkQueryResult( $result ) :void {
+		global $wpdb;
+		// A failed wpdb read can return an empty array. Zero affected rows is a successful write.
+		if ( $result === false || $result === null || !empty( $wpdb->last_error ) ) {
+			throw new \RuntimeException( 'CrowdSec decision query failed.' );
+		}
 	}
 
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
