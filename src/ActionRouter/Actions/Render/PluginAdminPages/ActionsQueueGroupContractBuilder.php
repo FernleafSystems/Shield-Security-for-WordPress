@@ -296,10 +296,6 @@ class ActionsQueueGroupContractBuilder {
 			$isInteractive = true;
 			$renderActionData = $definition[ 'render_action_data' ];
 		}
-		if ( $isInteractive && $scopeCounts !== null && $scopeCounts[ 'predicted_clean_count' ] > 0 ) {
-			$predictions = $this->scanResultScopeStateBuilder->predictionSummary( $scopeCounts[ 'predicted_clean_count' ] );
-			$narrative = $scopeCounts[ 'active_count' ] > 0 ? $narrative.' '.$predictions : $predictions;
-		}
 		$seedHeaderOverrides = \array_filter( [
 			'summary'      => $seed[ 'header_summary_override' ] ?? '',
 			'focus'        => $seed[ 'header_focus_override' ] ?? '',

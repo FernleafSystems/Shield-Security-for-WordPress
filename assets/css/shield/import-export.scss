@@ -242,10 +242,6 @@
 	}
 }
 
-.import-export-connect-form [data-import-setup] fieldset + fieldset {
-	margin-top: 1.5rem;
-}
-
 .import-export-rail {
 	background: $surface-color-neutral-raised;
 	border-right: 1px solid $border-color-neutral-subtle;
@@ -353,9 +349,24 @@
 	padding-bottom: 0.9rem;
 }
 
+.import-export-pane__actions {
+	display: flex;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
 .import-export-connect-form {
 	display: grid;
 	gap: 0.9rem;
+}
+
+.import-export-connect-form--join {
+	gap: 1.5rem;
+
+	> .btn {
+		justify-self: start;
+	}
 }
 
 .import-export-choice-group {
@@ -417,13 +428,6 @@
 
 .import-export-secret-field {
 	grid-column: 2;
-}
-
-.import-export-connect-form__footer {
-	align-items: flex-end;
-	display: flex;
-	gap: 1rem;
-	justify-content: space-between;
 }
 
 .import-export-confirm-check {
@@ -1154,8 +1158,7 @@
 	.import-export-file-row,
 	.import-export-sync-topbar,
 	.import-export-pane__header,
-	.import-export-network-state,
-	.import-export-connect-form__footer {
+	.import-export-network-state {
 		align-items: stretch;
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -1163,8 +1166,7 @@
 	.import-export-file-row,
 	.import-export-sync-topbar,
 	.import-export-pane__header,
-	.import-export-network-state,
-	.import-export-connect-form__footer {
+	.import-export-network-state {
 		flex-direction: column;
 	}
 

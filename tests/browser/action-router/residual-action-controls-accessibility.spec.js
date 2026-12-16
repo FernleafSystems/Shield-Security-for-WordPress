@@ -212,27 +212,21 @@ test( 'network verification radios reveal and clear master key field', async ( {
 			await route.fulfill( { json: { success: false, data: { message: 'Try again' } } } );
 		} );
 		await masterUrlInput.fill( 'https://master.example.com' );
-		await formPanel.locator( '[data-import-setup] button' ).click();
-		const review = formPanel.locator( '[data-import-review]' );
-		await expect( review ).toContainText( 'https://master.example.com' );
-		await review.locator( '[data-sync-exclusions]' ).click();
+		await formPanel.locator( '[data-sync-exclusions]' ).click();
 		const drawer = page.locator( '#AptoOffcanvas' );
 		await expect( drawer.getByRole( 'searchbox' ) ).toBeVisible();
 		await drawer.locator( '.btn-close' ).click();
-		await expect( review.locator( '[data-sync-exclusions]' ) ).toBeFocused();
+		await expect( formPanel.locator( '[data-sync-exclusions]' ) ).toBeFocused();
 		await expect( masterUrlInput ).toHaveValue( 'https://master.example.com' );
-		const checks = review.getByRole( 'checkbox' );
-		await checks.first().check();
-		await review.locator( 'button[type=submit]' ).click();
-		await expect( checks.last() ).toBeFocused();
-		await review.locator( '[data-import-back]' ).click();
-		await formPanel.locator( '[data-import-setup] button' ).click();
-		await expect( checks.first() ).not.toBeChecked();
+		const confirm = formPanel.getByRole( 'checkbox' );
+		const submit = formPanel.locator( '[data-import-export-primary-action]' );
+		await expect( confirm ).toHaveCount( 1 );
+		await submit.click();
+		await expect( confirm ).toBeFocused();
 		expect( attempts ).toHaveLength( 0 );
-		await checks.first().check();
-		await checks.last().check();
-		await review.locator( 'button[type=submit]' ).click();
-		await expect( review.getByRole( 'status' ) ).toHaveText( 'Try again' );
+		await confirm.check();
+		await submit.click();
+		await expect( formPanel.getByRole( 'status' ) ).toHaveText( 'Try again' );
 		expect( attempts ).toHaveLength( 1 );
 		expect( attempts[ 0 ].get( 'form_params[MasterSiteUrl]' ) ).toBe( 'https://master.example.com' );
 		expect( attempts[ 0 ].get( 'form_params[ShieldNetwork]' ) ).toBe( 'Y' );
@@ -240,7 +234,7 @@ test( 'network verification radios reveal and clear master key field', async ( {
 	} );
 } );
 
-test( 'network invitation requires both confirmations and keeps failures beside the master', async ( { page, fixtureApi } ) => {
+test( 'network invitation requires confirmation and keeps failures beside the master', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withImportExportNetworkFixture( async ( { invite_id } ) => {
 		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport', network_invite: invite_id } );
 		const review = page.locator( '[data-import-export-network-invite-review]' );
@@ -256,7 +250,8 @@ test( 'network invitation requires both confirmations and keeps failures beside 
 		await expect( drawer ).toBeHidden();
 		await page.setViewportSize( { width: 1280, height: 720 } );
 		await accept.click();
-		await expect( review.getByRole( 'checkbox' ).first() ).toBeFocused();
+		await expect( review.getByRole( 'checkbox' ) ).toHaveCount( 1 );
+		await expect( review.getByRole( 'checkbox' ) ).toBeFocused();
 		await expectNoAxeViolations( page, '#PageContainer-Apto' );
 
 		await page.route( '**/admin-ajax.php*', async route => {
@@ -265,12 +260,10 @@ test( 'network invitation requires both confirmations and keeps failures beside 
 			}
 			const params = requestParams( route.request() );
 			expect( params.get( 'form_params[invite_id]' ) ).toBe( invite_id );
-			expect( params.get( 'form_params[trust]' ) ).toBe( 'Y' );
 			expect( params.get( 'form_params[confirm]' ) ).toBe( 'Y' );
 			await route.fulfill( { json: { success: false, data: { message: 'Check the master' } } } );
 		} );
-		await review.getByRole( 'checkbox' ).first().check();
-		await review.getByRole( 'checkbox' ).last().check();
+		await review.getByRole( 'checkbox' ).check();
 		await accept.click();
 		await expect( review.getByRole( 'status' ) ).toHaveText( 'Check the master' );
 		await expect( accept ).toBeEnabled();
@@ -318,8 +311,7 @@ test( 'connected master sync-now button sends existing import request', async ( 
 			}
 
 			const params = requestParams( request );
-			return params.get( 'form_params[trust]' ) === 'Y'
-				&& params.get( 'form_params[confirm]' ) === 'Y'
+			return params.get( 'form_params[confirm]' ) === 'Y'
 				&& params.get( 'form_params[MasterSiteUrl]' ) === ''
 				&& params.get( 'form_params[MasterSiteSecretKey]' ) === ''
 				&& params.get( 'form_params[ShieldNetwork]' ) === 'NC';

@@ -9,14 +9,10 @@ export class ConfigImport extends BaseComponent {
 
 	init() {
 		shieldEventsHandler_Main.add_Submit( 'form#ImportSiteForm', ( form ) => {
-			if ( form.querySelector( '[data-import-review]' ).hidden ) {
-				this.showReview( form, true );
-				return;
-			}
 			this.submitImport( form, this._base_data.ajax.import_from_site, Forms.Serialize( form ) );
 		} );
-		shieldEventsHandler_Main.add_Click( '[data-import-back]', ( button ) => {
-			this.showReview( button.closest( 'form' ), false );
+		shieldEventsHandler_Main.add_Change( '[data-import-export-link-choice]', ( choice ) => {
+			choice.form.querySelector( '[data-import-export-primary-action] span' ).textContent = choice.dataset.actionLabel;
 		} );
 		shieldEventsHandler_Main.add_Submit( '#ImportExportNetworkInviteAcceptForm, #ImportExportNetworkInviteRejectForm', ( form ) => {
 			const action = form.id === 'ImportExportNetworkInviteAcceptForm'
@@ -77,28 +73,6 @@ export class ConfigImport extends BaseComponent {
 		document.querySelectorAll( 'form#ImportSiteForm' ).forEach( ( form ) => this.syncConnectionFormState( form ) );
 	}
 
-	showReview( form, reviewing ) {
-		const setup = form.querySelector( '[data-import-setup]' );
-		const review = form.querySelector( '[data-import-review]' );
-		setup.hidden = reviewing;
-		review.hidden = !reviewing;
-		review.disabled = !reviewing;
-		if ( reviewing ) {
-			const mode = form.querySelector( '[data-import-export-link-choice]:checked' );
-			const address = review.querySelector( 'legend' );
-			address.textContent = form.elements.MasterSiteUrl.value;
-			review.querySelector( '[data-import-summary]' ).textContent = mode.dataset.summary;
-			review.querySelector( '[data-import-export-primary-action] span' ).textContent = mode.dataset.actionLabel;
-			address.focus();
-		}
-		else {
-			form.elements.trust.checked = false;
-			form.elements.confirm.checked = false;
-			review.querySelector( '[data-import-result]' ).textContent = '';
-			form.elements.MasterSiteUrl.focus();
-		}
-	}
-
 	async submitImport( container, action, params ) {
 		if ( container.getAttribute( 'aria-busy' ) === 'true' ) {
 			return;
@@ -143,7 +117,7 @@ export class ConfigImport extends BaseComponent {
 			const isActive = pane.dataset.importExportPane === key;
 			pane.hidden = !isActive;
 			if ( isActive ) {
-				pane.querySelector( '[data-import-review]:not([hidden]) legend, [data-import-setup]:not([hidden]) #MasterSiteUrl' )?.focus();
+				pane.querySelector( '#MasterSiteUrl' )?.focus();
 			}
 		} );
 	}
@@ -202,7 +176,6 @@ export class ConfigImport extends BaseComponent {
 		const button = targetEl instanceof Element ? targetEl.closest( '[data-import-export-sync-now]' ) : null;
 		if ( button instanceof HTMLButtonElement ) {
 			this.submitImport( button.closest( '[data-import-export-connected-master]' ), this._base_data.ajax.import_from_site, {
-				trust: 'Y',
 				confirm: 'Y',
 				MasterSiteUrl: '',
 				MasterSiteSecretKey: '',

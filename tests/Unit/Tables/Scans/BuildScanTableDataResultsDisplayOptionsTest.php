@@ -114,8 +114,6 @@ class BuildScanTableDataResultsDisplayOptionsTest extends BaseUnitTest {
 				'is_visible'    => false,
 				'mode'          => 'none',
 				'status'        => 'info',
-				'predicted_clean_text' => '',
-				'predicted_clean_toggle' => '',
 				'text'          => '',
 				'ignored_count' => 0,
 			],

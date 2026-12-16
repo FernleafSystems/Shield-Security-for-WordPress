@@ -214,7 +214,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertStringContainsString( 'data-import-export-workbench="1"', $html );
 		$this->assertStringContainsString( 'data-import-export-task="connect"', $html );
 		$this->assertStringContainsString( 'data-import-export-task="clients"', $html );
-		$this->assertStringContainsString( 'name="trust"', $html );
+		$this->assertStringContainsString( 'name="confirm"', $html );
 		$this->assertStringContainsString( $networkSync[ 'clients' ][ 'empty_message' ], $html );
 		$this->assertStringNotContainsString( 'ShieldTable-ImportExportSites', $html );
 		$this->assertStringContainsString( 'name="ShieldNetwork"', $html );

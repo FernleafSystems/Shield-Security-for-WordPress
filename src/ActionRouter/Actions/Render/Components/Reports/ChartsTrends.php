@@ -14,7 +14,7 @@ class ChartsTrends extends Base {
 		return [
 			'events'        => __( 'Events', 'wp-simple-firewall' ),
 			'period'        => __( 'Period', 'wp-simple-firewall' ),
-			'pause_updates' => __( 'Pause automatic updates', 'wp-simple-firewall' ),
+			'pause_updates' => __( 'Pause automatic chart refresh', 'wp-simple-firewall' ),
 			'loading'       => __( 'Updating chart…', 'wp-simple-firewall' ),
 			'empty_state'   => __( 'Select at least one event to chart.', 'wp-simple-firewall' ),
 		];

@@ -82,8 +82,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *   secret_key_name:string,
  *   secret_key_label:string,
  *   secret_key_placeholder:string,
- *   continue_label:string,
- *   back_label:string,
  *   submit_icon_class:string
  * }
  * @phpstan-type NetworkSyncConnect array{
@@ -144,7 +142,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *     network_sync:NetworkSyncContract,
  *     network_consent:array{
  *       exclusions:string,excluded:string,count:int,summary:string,
- *       trust:string,overwrite:string,backup:string,href:string,error:string
+ *       confirm:string,backup:string,href:string,error:string
  *     },
  *     upgrade_feature:array{title:string,icon_class:string,summary:string},
  *     network_invite_review:NetworkInviteReviewContract|null
@@ -198,8 +196,7 @@ class PageImportExport extends PageModeLandingBase {
 					'excluded'   => __( 'excluded', 'wp-simple-firewall' ),
 					'count'      => \count( ( new ProfileOptionsCatalog() )->localExclusions() ),
 					'summary'   => __( 'The master site’s sync profile determines which settings you receive. If it includes IP bypass rules, restoring a settings backup won’t remove them.', 'wp-simple-firewall' ),
-					'trust'     => __( 'I trust this master site to change my Shield settings.', 'wp-simple-firewall' ),
-					'overwrite' => __( 'I understand that imported settings will overwrite my current settings except those I exclude.', 'wp-simple-firewall' ),
+					'confirm'   => __( 'I trust this master site and understand that imported settings will overwrite my current settings.', 'wp-simple-firewall' ),
 					'backup'    => __( 'Back up settings included in file exports', 'wp-simple-firewall' ),
 					'href'      => $canImportExportFile ? $fileTransfer[ 'export' ][ 'href' ] : '',
 					'error'     => __( 'Shield could not confirm the result. Reload this page before trying again.', 'wp-simple-firewall' ),
@@ -499,8 +496,6 @@ class PageImportExport extends PageModeLandingBase {
 			'secret_key_name'             => 'MasterSiteSecretKey',
 			'secret_key_label'            => __( 'Master site secret key', 'wp-simple-firewall' ),
 			'secret_key_placeholder'      => __( 'Paste secret key', 'wp-simple-firewall' ),
-			'continue_label'              => __( 'Continue', 'wp-simple-firewall' ),
-			'back_label'                  => __( 'Back', 'wp-simple-firewall' ),
 			'submit_icon_class'           => 'bi bi-cloud-download',
 		];
 	}

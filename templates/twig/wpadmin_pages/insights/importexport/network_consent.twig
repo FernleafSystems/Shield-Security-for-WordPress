@@ -1,12 +1,8 @@
 <p>{{ consent.summary }}</p>
 {% include '/components/importexport/exclusions_link.twig' with { consent: consent } only %}
-<div class="form-check import-export-confirm-check mb-2">
-	<input type="checkbox" class="form-check-input" name="trust" id="ImportSiteTrust" value="Y" required>
-	<label for="ImportSiteTrust" class="form-check-label">{{ consent.trust }}</label>
-</div>
 <div class="form-check import-export-confirm-check mb-3">
-	<input type="checkbox" class="form-check-input" name="confirm" id="ImportSiteOverwrite" value="Y" required>
-	<label for="ImportSiteOverwrite" class="form-check-label">{{ consent.overwrite }}</label>
+	<input type="checkbox" class="form-check-input" name="confirm" id="ImportSiteConfirm" value="Y" required>
+	<label for="ImportSiteConfirm" class="form-check-label">{{ consent.confirm }}</label>
 	{% if consent.href %}
 		<a class="d-inline-block small" href="{{ consent.href|e }}">
 			<i class="bi bi-download" aria-hidden="true"></i> {{ consent.backup }}
