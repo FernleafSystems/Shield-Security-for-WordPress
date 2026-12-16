@@ -60,6 +60,8 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 					[ 'value' => '192.0.2.7', 'duration' => [ '166h' ] ],
 					[ 'value' => 'bad\'ip', 'duration' => '166h' ],
 					[ 'value' => '192.0.2.0/24', 'duration' => '166h' ],
+					[ 'value' => '192.0.2.10', 'duration' => \PHP_INT_MAX.'h' ],
+					[ 'value' => '192.0.2.11', 'duration' => '1200000h' ],
 					[ 'value' => ' 192.0.2.8 ', 'duration' => '166h' ],
 				] ],
 			],
@@ -139,6 +141,10 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 			'scope'     => 'ip',
 			'decisions' => [
 				[ 'value' => '2001:0DB8:0:0:0:0:0:10', 'duration' => '166h' ],
+			],
+		], [
+			'scope'     => 'ip',
+			'decisions' => [
 				[ 'value' => $ip, 'duration' => '120h' ],
 				[ 'value' => '192.0.2.20', 'duration' => '140h' ],
 			],
@@ -148,11 +154,12 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 		$rules = $this->loadCrowdsecRulesForIp( $ip );
 		$this->assertCount( 1, $rules );
 		$this->assertSame( $original->id, $rules[ 0 ]->id );
-		$this->assertContains( (int)$rules[ 0 ]->expires_at - 166*HOUR_IN_SECONDS, $importHours );
+		$importHour = (int)$rules[ 0 ]->expires_at - 166*HOUR_IN_SECONDS;
+		$this->assertContains( $importHour, $importHours );
 		$this->assertSame( $blockedAt, (int)$rules[ 0 ]->blocked_at );
 		$this->assertSame( $blockedAt + 60, (int)$rules[ 0 ]->last_access_at );
 		$ipv4 = $this->loadCrowdsecRulesForIp( '192.0.2.20' )[ 0 ];
-		$this->assertContains( (int)$ipv4->expires_at - 140*HOUR_IN_SECONDS, $importHours );
+		$this->assertSame( $importHour + 140*HOUR_IN_SECONDS, (int)$ipv4->expires_at );
 		$this->assertSame( 0, (int)$dbh->getQuerySelector()->byId( $autoID )->expires_at );
 		$this->assertEmpty( $this->getCapturedEventsByKey( 'crowdsec_decisions_acquired' ) );
 	}

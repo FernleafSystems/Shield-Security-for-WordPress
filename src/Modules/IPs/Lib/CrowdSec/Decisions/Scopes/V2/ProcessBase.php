@@ -5,8 +5,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Decis
 use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Exceptions\DecisionsStreamDataIntegrityFailedException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @property int   $minimum_expires_at
@@ -91,7 +89,7 @@ abstract class ProcessBase extends DynPropertiesClass {
 	/**
 	 * @throws \Exception
 	 */
-	protected function getDecisionExpiresAt( array $decision ): int {
+	protected function getDecisionExpiresAt( array $decision, int $hourStart ): int {
 		if ( !\is_string( $decision[ 'duration' ] ?? null ) ) {
 			throw new \Exception( 'Missing or invalid decision duration.' );
 		}
@@ -101,7 +99,11 @@ abstract class ProcessBase extends DynPropertiesClass {
 
 		switch ( $matches[ 2 ] ) {
 			case 'h':
-				$expiresAt = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' ) + (int)$matches[ 1 ]*\HOUR_IN_SECONDS;
+				$expiresAt = $hourStart + (int)$matches[ 1 ]*\HOUR_IN_SECONDS;
+				// The timestamp must fit both a PHP integer and the unsigned INT column.
+				if ( $expiresAt > \min( \PHP_INT_MAX, 0xFFFFFFFF ) ) {
+					throw new \Exception( 'Decision expiry exceeds the supported timestamp range.' );
+				}
 				break;
 			default:
 				throw new \Exception( sprintf( "Unsupported decision format notation: '%s'", $matches[ 2 ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New(); never shown.

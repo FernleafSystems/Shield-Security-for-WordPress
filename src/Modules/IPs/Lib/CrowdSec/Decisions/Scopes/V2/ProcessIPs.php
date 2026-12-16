@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops as IpRulesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\CrowdSecConstants;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 use IPLib\{
 	Factory,
 	Range\Type
@@ -147,6 +148,7 @@ class ProcessIPs extends ProcessBase {
 	}
 
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
+		$hourStart = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' );
 		$decisionsByIP = [];
 		foreach ( \array_filter( $rawDecisionsGroups, '\is_array' ) as $group ) {
 			foreach ( $this->getDecisionValuesFromGroup( $group ) as $decision ) {
@@ -158,7 +160,7 @@ class ProcessIPs extends ProcessBase {
 					continue;
 				}
 				try {
-					$expiresAt = $this->getDecisionExpiresAt( $decision );
+					$expiresAt = $this->getDecisionExpiresAt( $decision, $hourStart );
 				}
 				catch ( \Exception $e ) {
 					continue;
