@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Signals;
 
 use CrowdSec\CapiClient\ClientException;
+use CrowdSec\CapiClient\Watcher;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\CrowdSecSignals\Ops as CrowdsecSignalsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
@@ -36,7 +37,7 @@ class PushSignalsToCS {
 			$this->deleteRecords( $records );
 
 			$toPush = \array_map(
-				fn( CrowdsecSignalsDB\Record $record ) => $this->convertRecordsToSignal( $record ),
+				fn( CrowdsecSignalsDB\Record $record ) => $this->convertRecordsToSignal( $record, $watcher ),
 				\array_filter(
 					$records,
 					fn( CrowdsecSignalsDB\Record $record ) => $this->shouldRecordBeSent( $record )
@@ -63,7 +64,7 @@ class PushSignalsToCS {
 		}
 	}
 
-	private function convertRecordsToSignal( CrowdsecSignalsDB\Record $record ) :array {
+	private function convertRecordsToSignal( CrowdsecSignalsDB\Record $record, Watcher $watcher ) :array {
 		$utc = new \DateTimeZone( 'UTC' );
 		// Records stored before 22.5.3 can hold up to six fractional digits here; keep those within their second.
 		$createdAt = \DateTimeImmutable::createFromFormat(
@@ -75,7 +76,7 @@ class PushSignalsToCS {
 			$createdAt = new \DateTimeImmutable( '@'.$record->created_at, $utc );
 		}
 
-		return self::con()->comps->crowdsec->getCApiWatcher()->buildSignal(
+		return $watcher->buildSignal(
 			[
 				'scenario'         => 'shield/'.$record->scenario,
 				'scenario_version' => '0.1',

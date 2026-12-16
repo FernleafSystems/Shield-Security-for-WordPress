@@ -240,7 +240,12 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 		public function test_every_shield_signal_scenario_builds_and_pushes_a_valid_capi_signal() :void {
 			$this->signIn( 'token-1' );
 			$machineID = $this->crowdSec->getCApiStore()->getAuth()[ 'machine_id' ];
+			$watcher = $this->crowdSec->getCApiWatcher();
+			$crowdSec = $this->createPartialMock( CrowdSecController::class, [ 'getCApiWatcher' ] );
+			$crowdSec->expects( $this->never() )->method( 'getCApiWatcher' );
+			PluginStore::$plugin->getController()->comps->crowdsec = $crowdSec;
 
+			$pusher = new PushSignalsToCS();
 			$signals = [];
 			foreach ( $this->shieldSignalScenarios() as $i => $scenario ) {
 				$record = ( new SignalRecord() )->applyFromArray( [
@@ -258,7 +263,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 					],
 				];
 
-				$signal = $this->invokeNonPublicMethod( new PushSignalsToCS(), 'convertRecordsToSignal', [ $record ] );
+				$signal = $this->invokeNonPublicMethod( $pusher, 'convertRecordsToSignal', [ $record, $watcher ] );
 
 				$this->assertSame( 'shield/'.$scenario, $signal[ 'scenario' ] );
 				$this->assertSame( $machineID, $signal[ 'machine_id' ] );
@@ -279,7 +284,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 			}
 
 			$this->capi->respond( '/v3/signals', 200, '{"message":"OK"}' );
-			$this->crowdSec->getCApiWatcher()->pushSignals( $signals );
+			$watcher->pushSignals( $signals );
 
 			$pushes = $this->capi->requestsTo( '/v3/signals' );
 			$this->assertCount( 1, $pushes );
@@ -301,7 +306,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\IPs\Lib\Cro
 			] );
 			$record->meta = [ 'context' => [] ];
 
-			$signal = $this->invokeNonPublicMethod( new PushSignalsToCS(), 'convertRecordsToSignal', [ $record ] );
+			$watcher = $this->crowdSec->getCApiWatcher();
+			$signal = $this->invokeNonPublicMethod( new PushSignalsToCS(), 'convertRecordsToSignal', [ $record, $watcher ] );
 
 			$this->assertMatchesRegularExpression( '/^2026-01-02T03:04:05\.\d{6}Z$/', $signal[ 'created_at' ] );
 		}
