@@ -352,6 +352,84 @@ class ScanResultsTableActionIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
+	public function test_wp_content_top_level_folders_filter_and_ignore_only_confirmed_discoveries() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere' ] );
+		$this->requireController()->opts->optSet( 'file_scan_areas', [ 'wp', 'wpcontent' ] )->store();
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$flags = [ 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		$options = new ScanResultsDisplayOptions();
+		$prefix = \trailingslashit( WP_CONTENT_DIR );
+		$name = 'shield-'.\wp_generate_uuid4();
+		$paths = [ "uploads/$name.js", "uploads/nested/$name.JS", "uploads/$name.php", "uploads-old/$name.js", "other_%/$name.js", "$name.php" ];
+		$created = [];
+		$directories = [];
+		try {
+			foreach ( $paths as $path ) {
+				$dir = \dirname( $prefix.$path );
+				if ( !\is_dir( $dir ) ) {
+					$this->assertTrue( \mkdir( $dir ) );
+					$directories[] = $dir;
+				}
+				$this->ensureFixtureFileExists( $prefix.$path );
+				$created[] = $prefix.$path;
+				TestDataFactory::insertAfsFileScanResult( $scan, $prefix.$path, $flags );
+			}
+			$malware = TestDataFactory::insertAfsFileScanResultTracked( $scan, $prefix.'uploads/excluded.js', $flags + [ 'is_mal' => 1 ] );
+			$resolved = TestDataFactory::insertAfsFileScanResultTracked( $scan, $prefix.'uploads/legacy.js', $flags );
+			TestDataFactory::markScanResultItemResolved( $resolved[ 'result_item_id' ], '' );
+			$table = $this->tableDataFixture( 0, 1 );
+			$load = fn( $data ) => $this->retrieveRows( 'wpcontent', 'wpcontent', $options->activeOnly(), $data )[ 'datatable_data' ];
+			$initial = $load( $table + [ 'load_folders' => 1 ] );
+			$this->assertSame( 6, $initial[ 'recordsTotal' ] );
+			$this->assertSame( [ 6, 3, 1, 1, 1 ], \array_column( $initial[ 'folders' ], 'count' ) );
+			$all = $initial[ 'folders' ][ 0 ];
+			$this->assertSame( '', $all[ 'key' ] );
+			$this->assertFalse( $all[ 'can_ignore' ] );
+			$this->assertSame( 4, $all[ 'types' ][ 'js' ] );
+			$uploads = $initial[ 'folders' ][ 1 ];
+			$this->assertTrue( $uploads[ 'can_ignore' ] );
+			$this->assertSame( 2, $uploads[ 'types' ][ 'js' ] );
+			$this->assertSame( 1, $uploads[ 'types' ][ 'php' ] );
+			$filter = [ 'folder' => $uploads[ 'key' ], 'extension' => 'js' ];
+			$this->assertSame( 2, $load( $table + $filter + [ 'load_folders' => 1 ] )[ 'recordsFiltered' ] );
+			$page = $load( $table + $filter );
+			$this->assertArrayNotHasKey( 'folders', $page );
+			$this->assertSame( 2, $page[ 'recordsFiltered' ] );
+			$this->assertCount( 1, $page[ 'data' ] );
+			$params = $filter + [ 'type' => 'wpcontent', 'file' => 'wpcontent' ];
+			foreach ( [ [ 'folder' => '' ], [ 'folder' => \bin2hex( 'other' ) ], [ 'results_display_options' => $options->ignoredOnly() ] ] as $invalid ) {
+				$this->assertFalse( $this->processScanResultsAction( $invalid + $params + [ 'sub_action' => 'preview_folder' ] )[ 'success' ] );
+			}
+			$preview = fn() => $this->processScanResultsAction( $params + [ 'sub_action' => 'preview_folder' ] );
+			$ignore = fn( $token ) => $this->processScanResultsAction( $params + [ 'sub_action' => 'ignore_folder', 'token' => $token ] );
+			$before = $preview();
+			$this->assertSame( 2, $before[ 'count' ] );
+			TestDataFactory::markScanResultItemIgnored( $page[ 'data' ][ 0 ][ 'rid' ] );
+			TestDataFactory::insertAfsFileScanResult( $scan, $prefix."uploads/new.js", $flags );
+			$this->assertFalse( $ignore( $before[ 'token' ] )[ 'success' ] );
+			$after = $preview();
+			$this->assertSame( 2, $after[ 'count' ] );
+			$this->assertTrue( $ignore( $after[ 'token' ] )[ 'success' ] );
+			$item = self::con()->db_con->scan_result_items->getQuerySelector()->byId( $malware[ 'result_item_id' ] );
+			$this->assertSame( 0, (int)$item->ignored_at );
+			$this->assertSame( 0, $load( $table + $filter )[ 'recordsFiltered' ] );
+			$this->assertSame( 4, $load( $table )[ 'recordsTotal' ] );
+			$ignored = $this->retrieveRows( 'wpcontent', 'wpcontent', $options->ignoredOnly(), $table + [ 'load_folders' => 1 ] );
+			$ignoredFolder = $ignored[ 'datatable_data' ][ 'folders' ][ 1 ];
+			$this->assertSame( $uploads[ 'key' ], $ignoredFolder[ 'key' ] );
+			$this->assertSame( 3, $ignoredFolder[ 'count' ] );
+			$this->assertFalse( $ignoredFolder[ 'can_ignore' ] );
+		}
+		finally {
+			foreach ( $created as $path ) {
+				\unlink( $path );
+			}
+			foreach ( \array_reverse( $directories ) as $dir ) {
+				\rmdir( $dir );
+			}
+		}
+	}
+
 	public function test_wp_content_table_and_ignore_all_are_exclusive_to_discovery_results() :void {
 		$scan = TestDataFactory::insertCompletedScan( 'afs' );
 		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];

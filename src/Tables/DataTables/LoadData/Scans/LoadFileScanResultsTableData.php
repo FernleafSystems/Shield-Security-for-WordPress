@@ -100,7 +100,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			'actions'          => $this->getActionsMarkup( $actions ),
 			'action_ids'       => \array_column( $actions, 'key' ),
 			'is_ignored'       => $isIgnored,
-			'ignored_label'    => $isIgnored ? __( 'Ignored', 'wp-simple-firewall' ) : '',
 			'DT_RowClass'      => $isIgnored ? 'scan-result-row scan-result-row--ignored' : 'scan-result-row',
 			'DT_RowAttr'       => [
 				'data-scan-result-ignored' => $isIgnored ? '1' : '0',
