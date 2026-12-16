@@ -59,9 +59,11 @@ test( 'a kind left out of Review next goes once confirmed, and the setting besid
 		// The setting opens beside the queue; saving it refreshes the queue in place.
 		await section( page, 'review' ).locator( '.zone_component_action' ).click();
 		const offcanvas = page.locator( '#AptoOffcanvas.show' );
-		const choice = offcanvas.locator( `input[name="maintenance_alert_items[]"][value="${KIND}"]` );
+		const chip = offcanvas.locator( `label:has(input[name="maintenance_alert_items[]"][value="${KIND}"])` );
+		const choice = chip.getByRole( 'checkbox' );
 		await expect( choice ).not.toBeChecked();
-		await choice.check();
+		await chip.click();
+		await expect( choice ).toBeChecked();
 		await offcanvas.locator( 'form button[type="submit"]' ).click();
 		await expect( kindBox( page ) ).toHaveCount( 1, { timeout: 30_000 } );
 		expect( await reviewCount( page ) ).toBe( countWithKind );
