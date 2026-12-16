@@ -99,6 +99,7 @@ class Constants {
 		Actions\PluginIpDetect::class,
 		Actions\PluginSetUiPreference::class,
 		Actions\SetupGuideUpdate::class,
+		Actions\SidebarShortcutUpdate::class,
 		Actions\PluginReinstall::class,
 		Actions\ThemeReinstall::class,
 		Actions\PluginSetTracking::class,

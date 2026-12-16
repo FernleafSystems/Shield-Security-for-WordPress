@@ -27,6 +27,19 @@ class ActionsQueueScanResultsTableBuilder {
 	 * @param array<string,mixed>|null $options
 	 * @phpstan-return ScanResultsTableContract
 	 */
+	public function buildWpContentTable( ?array $options = null ) :array {
+		return $this->tableContractBuilder->buildFileStatus(
+			ScanResultsScopeResolver::SCOPE_TYPE_WPCONTENT,
+			ScanResultsScopeResolver::SCOPE_TYPE_WPCONTENT,
+			$this->buildFullLogHref(),
+			$this->buildTableActionData( $options )
+		);
+	}
+
+	/**
+	 * @param array<string,mixed>|null $options
+	 * @phpstan-return ScanResultsTableContract
+	 */
 	public function buildWordpressTable( ?array $options = null ) :array {
 		return $this->tableContractBuilder->buildFileStatus(
 			InvestigationTableContract::SUBJECT_TYPE_CORE,

@@ -26,9 +26,10 @@ class RetrieveItems extends RetrieveBase {
 	public const CONTEXT_NOT_YET_NOTIFIED = 3;
 
 	public bool $malwareOnly = false;
+	public bool $wpContentOnly = false;
 
 	public function retrieveResults( int $context ) :ResultsSet {
-		$wheresBuilder = new LatestScanResultWheresBuilder( $this->malwareOnly );
+		$wheresBuilder = new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly );
 		$scanSlug = $this->getScanController()->getSlug();
 		switch ( $context ) {
 
@@ -151,7 +152,7 @@ class RetrieveItems extends RetrieveBase {
 
 	public function retrieveActiveProblems() :ResultsSet {
 		return $this->retrieveByWheres(
-			( new LatestScanResultWheresBuilder( $this->malwareOnly ) )->forActiveProblems( $this->getScanController()->getSlug() )
+			( new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly ) )->forActiveProblems( $this->getScanController()->getSlug() )
 		);
 	}
 
@@ -164,8 +165,8 @@ class RetrieveItems extends RetrieveBase {
 		}
 		else {
 			$results = $this->retrieveByWheres(
-				( new LatestScanResultWheresBuilder( $this->malwareOnly ) )->forResultsDisplayWithOptions( $this->getScanController()
-				                                                                            ->getSlug(), $options )
+				( new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly ) )
+					->forResultsDisplayWithOptions( $this->getScanController()->getSlug(), $options )
 			);
 		}
 		if ( !$results instanceof Scans\Afs\ResultsSet ) {

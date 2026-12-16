@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ActivityLogs\LogRecord;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsQueryBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\BaseForScan;
 
 /**
@@ -112,6 +113,7 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 		$query = ScanResultsQueryBuilder::forActionScope( $this->type, $this->file );
 		$loader = new LoadFileScanResultsTableData();
 		$loader->malwareOnly = $query[ 'malware_only' ];
+		$loader->wpContentOnly = $query[ 'scope' ][ 'type' ] === WpContentFindings::SCOPE_TYPE;
 		$loader->custom_record_retriever_wheres = $query[ 'wheres' ];
 
 		$loader->results_display_options = $this->getExplicitResultsDisplayOptions();
@@ -153,12 +155,11 @@ class BuildScanTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables
 		}
 
 		try {
-			return $scopeStateBuilder->buildForActionScope(
+			return $scopeStateBuilder->buildNoticeForActionScope(
 				(string)( $this->type ?? '' ),
 				(string)( $this->file ?? '' ),
-				$this->getExplicitResultsDisplayOptions(),
-				true
-			)[ 'display_notice' ];
+				$this->getExplicitResultsDisplayOptions()
+			);
 		}
 		catch ( \InvalidArgumentException $e ) {
 			return $scopeStateBuilder->hiddenDisplayNotice();

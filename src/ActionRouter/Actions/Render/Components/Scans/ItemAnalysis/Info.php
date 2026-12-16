@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\Hashes\HashVerificationResult;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareAssessmentPresenter;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -24,7 +25,8 @@ class Info extends BaseComponent {
 				? ( new MalwareAssessmentPresenter() )->present( $item->getMalwareRecord(), $con->caps->canScanMalwareMalai() )
 				: null;
 			$malware = $assessment === null ? null : $this->getMalwareOutcome( $assessment );
-			$verdict = $this->getVerdict( $malware );
+			$finding = $item->getFileFinding();
+			$verdict = $this->getVerdict( $malware, $finding );
 			$data = [
 				'flags'   => [
 					'can_download' => Services::WpFs()->isAccessibleFile( $item->path_full ),
@@ -43,7 +45,7 @@ class Info extends BaseComponent {
 					'verdict_title'         => $verdict[ 'title' ],
 					'verdict_note'          => $verdict[ 'note' ],
 					'verdict_why'           => $assessment === null ? [] : [ $assessment[ 'explanation' ], $assessment[ 'guidance' ] ],
-					'file_statuses'         => $this->getFileStatuses( $malware ),
+					'file_statuses'         => $this->getFileStatuses( $malware, $finding ),
 					'belongs_to'            => $this->resolveSource()->label(),
 					'file_description'      => $this->getFileDescriptionLines(),
 					'recommendations_lines' => $this->getFileRecommendations(),
@@ -88,7 +90,10 @@ class Info extends BaseComponent {
 			}
 			elseif ( $item->is_unidentified ) {
 
-				if ( $item->is_in_wproot ) {
+				if ( $item->is_in_wpcontent ) {
+					$description[] = __( 'Plugins and services can create files in wp-content. Shield has no reference copy for this file.', 'wp-simple-firewall' );
+				}
+				elseif ( $item->is_in_wproot ) {
 					$description[] = __( "This file is located at the root of the WordPress installation directory.", 'wp-simple-firewall' );
 					$description[] = sprintf(
 						/* translators: %s: WordPress version number */
@@ -178,6 +183,10 @@ class Info extends BaseComponent {
 			$recs[] = __( "We recommend the WP root directory stays clean by keeping only official WordPress core files there.", 'wp-simple-firewall' );
 		}
 
+		if ( WpContentFindings::isReviewOnly( $item->getRawData() ) ) {
+			$recs[] = __( 'Check which plugin or service created this file. If you recognise it and expect it here, you can ignore this result.', 'wp-simple-firewall' );
+		}
+
 		return $recs;
 	}
 
@@ -254,17 +263,17 @@ class Info extends BaseComponent {
 	 * @param MalwareOutcome|null $malware
 	 * @return array{title:string,tone:string,note:string}
 	 */
-	private function getVerdict( ?array $malware ) :array {
+	private function getVerdict( ?array $malware, string $finding ) :array {
 		if ( $malware === null ) {
-			return [ 'title' => $this->getFileFindingTitle(), 'tone' => 'warning', 'note' => '' ];
+			return [ 'title' => $this->getFileFindingTitle( $finding ), 'tone' => 'warning', 'note' => '' ];
 		}
-		return $malware[ 'harmless' ] && $this->getFileFinding() !== ''
-			? [ 'title' => $this->getFileFindingTitle(), 'tone' => 'warning', 'note' => $malware[ 'aside' ] ]
+		return $malware[ 'harmless' ] && $finding !== ''
+			? [ 'title' => $this->getFileFindingTitle( $finding ), 'tone' => 'warning', 'note' => $malware[ 'aside' ] ]
 			: [ 'title' => $malware[ 'title' ], 'tone' => $malware[ 'tone' ], 'note' => $malware[ 'note' ] ];
 	}
 
-	private function getFileFindingTitle() :string {
-		switch ( $this->getFileFinding() ) {
+	private function getFileFindingTitle( string $finding ) :string {
+		switch ( $finding ) {
 			case 'unrecognised':
 				return __( "This file isn't recognised", 'wp-simple-firewall' );
 			case 'missing':
@@ -272,7 +281,9 @@ class Info extends BaseComponent {
 			case 'modified':
 				return __( 'This file has been modified', 'wp-simple-firewall' );
 			case 'unidentified':
-				return __( "This file isn't a known WordPress file", 'wp-simple-firewall' );
+				return $this->getScanItem()->is_in_wpcontent
+					? __( 'Unidentified file in wp-content', 'wp-simple-firewall' )
+					: __( "This file isn't a known WordPress file", 'wp-simple-firewall' );
 			default:
 				return __( 'This file needs review', 'wp-simple-firewall' );
 		}
@@ -282,7 +293,7 @@ class Info extends BaseComponent {
 	 * @param MalwareOutcome|null $malware
 	 * @return list<FileStatus>
 	 */
-	private function getFileStatuses( ?array $malware ) :array {
+	private function getFileStatuses( ?array $malware, string $finding ) :array {
 		$labels = [
 			'unrecognised' => __( 'Unrecognised', 'wp-simple-firewall' ),
 			'missing'      => __( 'Missing', 'wp-simple-firewall' ),
@@ -294,7 +305,6 @@ class Info extends BaseComponent {
 		if ( $malware !== null ) {
 			$statuses[] = [ 'label' => $malware[ 'badge' ], 'tone' => $malware[ 'badge_tone' ] ];
 		}
-		$finding = $this->getFileFinding();
 		if ( $finding !== '' ) {
 			$statuses[] = [ 'label' => $labels[ $finding ], 'tone' => 'warning' ];
 		}
@@ -302,23 +312,5 @@ class Info extends BaseComponent {
 			$statuses[] = [ 'label' => __( 'Unknown', 'wp-simple-firewall' ), 'tone' => 'secondary' ];
 		}
 		return $statuses;
-	}
-
-	/**
-	 * The file finding that leads the Overview, in precedence order.
-	 * @return 'unrecognised'|'missing'|'modified'|'unidentified'|''
-	 */
-	private function getFileFinding() :string {
-		$item = $this->getScanItem();
-		if ( $item->is_unrecognised ) {
-			return 'unrecognised';
-		}
-		if ( $item->is_missing ) {
-			return 'missing';
-		}
-		if ( $item->is_checksumfail ) {
-			return 'modified';
-		}
-		return $item->is_unidentified ? 'unidentified' : '';
 	}
 }

@@ -225,29 +225,13 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 
 	public function testActionsQueueNoticeIsVisibleOnlyWhenExplicitNoticeContextIsPassed() :void {
 		$scopeStateBuilder = new class extends ActionsQueueScanResultScopeStateBuilder {
-			public function buildForActionScope(
-				string $type,
-				string $file,
-				?array $currentOptions = null,
-				bool $displayNotice = false
-			) :array {
-				return [
-					'scope'          => [
-						'type' => $type,
-						'file' => $file,
-					],
-					'active_count'   => 1,
-					'ignored_count'  => 2,
-					'display_notice' => [
-						'is_visible'    => $displayNotice,
-						'mode'          => ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED,
-						'status'        => 'info',
-						'predicted_clean_text' => '',
-						'predicted_clean_toggle' => '',
-						'text'          => 'ignored notice sentinel',
-						'ignored_count' => 2,
-					],
-				];
+			public function buildNoticeForActionScope( string $type, string $file, ?array $currentOptions ) :array {
+				return \array_replace( $this->hiddenDisplayNotice(), [
+					'is_visible'    => true,
+					'mode'          => ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED,
+					'text'          => 'ignored notice sentinel',
+					'ignored_count' => 2,
+				] );
 			}
 		};
 

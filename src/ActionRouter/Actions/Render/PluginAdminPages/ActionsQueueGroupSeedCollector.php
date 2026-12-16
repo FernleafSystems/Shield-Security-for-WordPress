@@ -132,6 +132,10 @@ class ActionsQueueGroupSeedCollector {
 			$seeds[ 'wordpress' ][ 'queue_count' ] = $seeds[ 'wordpress' ][ 'item_count' ];
 			$seeds[ 'wordpress' ][ 'item_count' ] = $this->scanSource->wordpressFileCount();
 		}
+		if ( isset( $seeds[ 'wpcontent' ] ) ) {
+			$seeds[ 'wpcontent' ][ 'queue_count' ] = $seeds[ 'wpcontent' ][ 'item_count' ];
+			$seeds[ 'wpcontent' ][ 'item_count' ] = $this->scanSource->wpContentFileCount();
+		}
 
 		return \array_values( \array_filter( $seeds, static fn( array $seed ) :bool => $seed[ 'label' ] !== '' ) );
 	}

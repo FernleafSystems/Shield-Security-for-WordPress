@@ -88,6 +88,10 @@ class ImportExportController {
 		return $this->isSyncAvailable() && self::con()->opts->optIs( 'importexport_enable', 'Y' );
 	}
 
+	public function sharesSidebarShortcuts() :bool {
+		return $this->isSyncEnabled() && ( new ProfileRepository() )->defaultProfileSharesShortcuts();
+	}
+
 	public function networkSyncState() :string {
 		if ( !$this->isSyncAvailable() ) {
 			return self::SYNC_STATE_UNAVAILABLE;

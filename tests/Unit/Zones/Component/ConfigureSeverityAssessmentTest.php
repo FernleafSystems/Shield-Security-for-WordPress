@@ -84,6 +84,7 @@ class ConfigureSeverityAssessmentTest extends BaseUnitTest {
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
 		Functions\when( 'esc_html' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'wp_sprintf' )->alias( static fn( string $format, array $items ) :string => \implode( ', ', $items ) );
 		// No administrator to ask WordPress about, so file editing is rated on Shield's setting alone. WordPress's
 		// own answer is covered by the integration tests.
 		Functions\when( 'get_users' )->justReturn( [] );

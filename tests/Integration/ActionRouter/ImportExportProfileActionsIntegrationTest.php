@@ -243,6 +243,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	public function test_profile_save_and_include_toggle_update_default_profile_only() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'display_plugin_badge', 'light' )
 			->optSet( 'visitor_address_source', 'REMOTE_ADDR' )
 			->optSet( 'enable_tracking', 'Y' )
@@ -257,16 +258,19 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'form_params' => \base64_encode( \wp_json_encode( [
 				'all_opts_keys'          => 'display_plugin_badge,visitor_address_source,enable_tracking',
 				'include_ip_rules'       => 'Y',
+				'include_shortcuts'      => 'Y',
 				'display_plugin_badge'   => 'disabled',
 				'visitor_address_source' => 'AUTO_DETECT_IP',
 				'enable_tracking'        => 'N',
 			] ) ),
 		] );
-		$this->assertTrue( (bool)( $savePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $savePayload[ 'success' ] );
+		$this->assertFalse( $savePayload[ 'share_shortcuts' ], 'Saving the preference does not enable Network Sync.' );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
 		$this->assertTrue( $config[ 'include_ip_rules' ] );
+		$this->assertTrue( $config[ 'include_shortcuts' ] );
 		$this->assertSame( 'disabled', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'AUTO_DETECT_IP', $config[ 'options' ][ 'visitor_address_source' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
@@ -392,12 +396,16 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	}
 
 	public function test_profile_save_resolves_supported_option_types_without_mutating_live_options() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2', 'scan_pluginsthemes_local', 'scan_malware_local', 'scan_files_everywhere' ] );
 		$con = $this->requireController();
+		$liveAreas = $con->opts->optGet( 'file_scan_areas' );
+		$profileAreas = [ 'plugins', 'malware_php', 'wpcontent' ];
 		$profileKeys = [
 			'admin_access_timeout',
 			'bot_protection_locations',
 			'display_plugin_badge',
 			'enable_tracking',
+			'file_scan_areas',
 			'scan_path_exclusions',
 		];
 		$this->assertSame(
@@ -426,6 +434,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 				'admin_access_timeout'     => '45',
 				'bot_protection_locations' => [ 'login', 'register' ],
 				'display_plugin_badge'     => 'dark',
+				'file_scan_areas'          => $profileAreas,
 				'scan_path_exclusions'     => "alpha,beta\n\n gamma,delta \n",
 			] ) ),
 		] );
@@ -439,12 +448,20 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( 'dark', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
 		$this->assertSame( [ 'alpha,beta', 'gamma,delta' ], $config[ 'options' ][ 'scan_path_exclusions' ] );
+		// The grouped UI moves malware below plugins. The saved array keeps the original option order.
+		$this->assertSame( [ 'malware_php', 'plugins', 'wpcontent' ], $config[ 'options' ][ 'file_scan_areas' ] );
+		$this->assertSame( $liveAreas, $con->opts->optGet( 'file_scan_areas' ) );
 
 		$this->assertSame( 30, $con->opts->optGet( 'admin_access_timeout' ) );
 		$this->assertSame( [ 'password' ], $con->opts->optGet( 'bot_protection_locations' ) );
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
 		$this->assertSame( $liveExclusions, $con->opts->optGet( 'scan_path_exclusions' ) );
+
+		$render = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG );
+		$sections = \array_merge( ...\array_column( $render[ 'render_data' ][ 'vars' ][ 'groups' ], 'sections' ) );
+		$options = \array_column( \array_merge( ...\array_column( $sections, 'options' ) ), null, 'key' );
+		$this->assertSame( $config[ 'options' ][ 'file_scan_areas' ], $options[ 'file_scan_areas' ][ 'value' ] );
 	}
 
 	public function test_profile_catalog_excludes_sync_internal_state_and_hidden_options() :void {

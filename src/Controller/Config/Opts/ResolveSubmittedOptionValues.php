@@ -45,6 +45,17 @@ class ResolveSubmittedOptionValues {
 					$optValue = [];
 				}
 			}
+			elseif ( $optKey === 'file_scan_areas' && \is_array( $optValue ) ) {
+				// A change in visual order alone mustn't change the serialized settings or trigger profile sync.
+				$ordered = \array_filter(
+					\array_column( $optsCon->optDef( $optKey )[ 'value_options' ], 'value_key' ),
+					static fn( string $area ) :bool => \in_array( $area, $optValue, true )
+				);
+				// Leave unknown or malformed submissions intact for the existing option validator.
+				if ( \count( $ordered ) === \count( $optValue ) ) {
+					$optValue = \array_values( $ordered );
+				}
+			}
 			elseif ( $optType === 'password' ) {
 				$tempValue = \trim( (string)$optValue );
 				if ( $tempValue === '' ) {

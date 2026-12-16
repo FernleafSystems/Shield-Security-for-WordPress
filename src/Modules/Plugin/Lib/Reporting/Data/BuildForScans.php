@@ -17,7 +17,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\{
 	Counts,
 	Retrieve\RetrieveCount,
-	Retrieve\RetrieveItems
+	Retrieve\RetrieveItems,
+	Retrieve\WpContentFindings
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\{
@@ -75,13 +76,15 @@ class BuildForScans extends BuildBase {
 	 */
 	protected function buildMergedResults() :array {
 		$scansCon = self::con()->comps->scans;
-		$cActive = new Counts( RetrieveCount::CONTEXT_ACTIVE_PROBLEMS );
+		// The report headline reads the same active counts through the Actions Queue.
+		$cActive = $scansCon->getScanResultsCount();
 		$cNew = new Counts( RetrieveCount::CONTEXT_NOT_YET_NOTIFIED );
 
 		$afsItems = [];
 		if ( !$scansCon->AFS()->isRestricted() ) {
 			foreach ( ( new RetrieveItems() )
 				->setScanController( $scansCon->AFS() )
+				->addWheres( [ 'NOT '.WpContentFindings::reviewOnly() ] )
 				->retrieveActiveProblems()
 				->getAllItems() as $item ) {
 				if ( !$item instanceof ResultItem ) {
@@ -127,6 +130,25 @@ class BuildForScans extends BuildBase {
 				$scansCon->AFS()->isScanEnabledThemes()
 			),
 		];
+
+		// Scheduled reports summarise the review task without marking any files as alerted.
+		if ( $this->report->type !== Constants::REPORT_TYPE_ALERT && $scansCon->AFS()->isScanEnabledWpContent()
+			 && \method_exists( $cActive, 'countWpContentFiles' ) ) {
+			$count = $cActive->countWpContentFiles();
+			$scanCounts[ Afs::SCAN_SLUG.'_wpcontent' ] = [
+				'name'                    => __( 'WP Content review tasks', 'wp-simple-firewall' ),
+				'count'                   => \min( 1, $count ),
+				'new_count'               => 0,
+				'available'               => true,
+				'items'                   => $count === 0 ? [] : [ [
+					/* translators: %s: number of unidentified files */
+					'label'  => \sprintf( _n( '%s unidentified file in Review next', '%s unidentified files in Review next', $count, 'wp-simple-firewall' ), \number_format_i18n( $count ) ),
+					'is_new' => false,
+				] ],
+				'items_total'             => \min( 1, $count ),
+				'notification_target_ids' => [],
+			];
+		}
 
 		$rows = [];
 		foreach ( $scanCounts as $slug => $scanCount ) {
@@ -290,6 +312,10 @@ class BuildForScans extends BuildBase {
 		$groups = [];
 		$notificationTargetIDs = [];
 		foreach ( $allAfsItems as $item ) {
+			// A discovery with a malware match belongs to the malware entry alone.
+			if ( $filterField === 'is_in_core' && WpContentFindings::isDiscovery( $item->getRawData() ) ) {
+				continue;
+			}
 			if ( $item->{$filterField} ) {
 				$groupKey = $filterField === 'is_in_core' ? '' : (string)$item->ptg_slug;
 				$isNew = $item->VO->notified_at === 0;
@@ -349,7 +375,7 @@ class BuildForScans extends BuildBase {
 	}
 
 	private function shouldDeferPendingMalwareAlert( ResultItem $item, int $now ) :bool {
-		$createdAt = (int)$item->VO->created_at;
+		$createdAt = (int)( $item->malware_detected_at ?? $item->VO->created_at );
 		if ( !$item->is_mal
 			 || $createdAt < 1
 			 || $createdAt > $now

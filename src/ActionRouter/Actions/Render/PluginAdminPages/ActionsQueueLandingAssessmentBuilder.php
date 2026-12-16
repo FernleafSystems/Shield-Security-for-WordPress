@@ -75,7 +75,7 @@ class ActionsQueueLandingAssessmentBuilder {
 				'key'               => $scanRow[ 'key' ],
 				'label'             => $scanRow[ 'label' ],
 				'description'       => $scanRow[ 'text' ],
-				'drill_bucket'      => 'critical',
+				'drill_bucket'      => ActionsQueueGroupDefinitions::scanBucketForKey( $scanRow[ 'key' ] ),
 				'item_icon_class'   => $this->itemIcons()->iconClassForKey( $scanRow[ 'key' ] ),
 				'status'            => $status,
 				'status_label'      => $this->standardStatusLabel( $status ),

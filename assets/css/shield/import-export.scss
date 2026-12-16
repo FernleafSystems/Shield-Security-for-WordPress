@@ -943,6 +943,10 @@
 
 .import-export-profile-option__control {
 	min-width: 0;
+
+	&:has(.shield-scan-areas) {
+		grid-column: 2 / -1;
+	}
 }
 
 .import-export-profile-option__control .shield-option-multiple-list {
@@ -1124,6 +1128,10 @@
 	.import-export-profile-option__control {
 		grid-column: 2;
 		width: 100%;
+
+		&:has(.shield-scan-areas) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	.import-export-network-invite-review__actions,

@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -59,23 +60,27 @@ class BuildInfoHeadlineContract {
 	 */
 	public function build() :array {
 		$overview = $this->buildOverviewQuery();
-		$attention = $overview[ 'attention_summary' ] ?? [];
+		$attention = $this->buildAttentionCard( $overview[ 'attention_summary' ] );
 		$posture = $overview[ 'posture' ] ?? [];
 		$scans = $overview[ 'scans' ] ?? [];
 
-		$attentionTotal = (int)( $attention[ 'total' ] ?? 0 );
-		$attentionState = $attentionTotal > 0 ? 'attention' : 'all_clear';
+		// Count the whole queue before limiting the email to its three highest priorities.
+		$counts = BuildAttentionItems::countsOf( $overview[ 'attention_items' ] );
 
 		return [
 			'summary' => [
-				'title'    => $attentionTotal > 0
-					? $this->formatIssuesNeedAttention( $attentionTotal )
+				'title'    => $attention[ 'total_issues' ] > 0
+					? \sprintf(
+						/* translators: %1$s: items in Fix now, %2$s: items in Review next */
+						__( 'Fix now (%1$s) · Review next (%2$s)', 'wp-simple-firewall' ),
+						$counts[ 'critical' ], $counts[ 'todo' ]
+					)
 					: __( 'All clear right now', 'wp-simple-firewall' ),
-				'subtitle' => $attentionTotal > 0
-					? __( 'Current alert status across your site.', 'wp-simple-firewall' )
+				'subtitle' => $attention[ 'total_issues' ] > 0
+					? __( 'Current priorities in your Actions Queue.', 'wp-simple-firewall' )
 					: __( 'No current issues are waiting for action.', 'wp-simple-firewall' ),
-				'state'    => $attentionState,
-				'total_issues' => $attentionTotal,
+				'state'    => $attention[ 'state' ],
+				'total_issues' => $attention[ 'total_issues' ],
 			],
 			'priorities' => \array_map( static fn( array $item ) :array => [
 				'key'   => $item[ 'key' ],
@@ -83,7 +88,7 @@ class BuildInfoHeadlineContract {
 				'count' => $item[ 'count' ],
 			], \array_slice( $overview[ 'attention_items' ], 0, 3 ) ),
 			'cards'   => [
-				$this->buildAttentionCard( $attention ),
+				$attention,
 				$this->buildCoverageCard( $posture ),
 				$this->buildScanCard( $scans ),
 			],
@@ -101,12 +106,12 @@ class BuildInfoHeadlineContract {
 
 		return [
 			'key'         => 'attention',
-			'label'       => __( 'Alert Status', 'wp-simple-firewall' ),
+			'label'       => __( 'Actions Queue', 'wp-simple-firewall' ),
 			'value'       => $total > 0
 				? $this->formatIssuesNeedAttention( $total )
 				: __( 'All clear', 'wp-simple-firewall' ),
 			'meta'        => $total > 0
-				? __( 'Current issues requiring attention.', 'wp-simple-firewall' )
+				? __( 'Includes both Fix now and Review next.', 'wp-simple-firewall' )
 				: __( 'No current issues are waiting for action.', 'wp-simple-firewall' ),
 			'state'       => $state,
 			'severity'    => $state === 'attention'

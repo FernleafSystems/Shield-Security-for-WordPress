@@ -276,10 +276,10 @@ class StringsOptions {
 				$desc[] = sprintf( '- <strong>%s</strong>: %s', sprintf( __( '%s directory', 'wp-simple-firewall' ), '<code>/wp-content/</code>' ),
 					\implode( ' ', [
 						/* translators: %s: wp-content directory name */
-						sprintf( __( "The %s directory is the wild-west and many plugins and themes use it to store working files.", 'wp-simple-firewall' ), '<code>wp-content</code>' ),
-						__( "It's practically impossible to tell which files should and shouldn't be there.", 'wp-simple-firewall' ),
+						sprintf( __( "Plugins and services can create thousands of legitimate files in %s. Shield has no reference copies for these files.", 'wp-simple-firewall' ), '<code>wp-content</code>' ),
+						__( 'Files flagged only by this check appear together in Review next. Malware findings follow your malware display settings.', 'wp-simple-firewall' ),
 						/* translators: %s: list of file extensions */
-						sprintf( __( "This scan area currently focuses on only %s files.", 'wp-simple-firewall' ),
+						sprintf( __( "This check covers selected file types including %s.", 'wp-simple-firewall' ),
 							'<code>'.\implode( '</code>, <code>', [ '.php', '.js', '.ico' ] ).'</code>'
 						),
 						$additional
@@ -1149,9 +1149,11 @@ class StringsOptions {
 				$desc = [];
 				break;
 			case 'scan_alert_core':
-				$name = __( 'Modified WordPress core files', 'wp-simple-firewall' );
-				$summary = __( 'Email me when a scan finds changes to WordPress core files.', 'wp-simple-firewall' );
-				$desc = [];
+				$name = __( 'WordPress core and site root files', 'wp-simple-firewall' );
+				$summary = __( 'Email me about changes to WordPress core files or unidentified files in the site root.', 'wp-simple-firewall' );
+				$desc = [
+					__( 'Files flagged only by the wp-content directory scan appear in Review next and do not trigger this alert.', 'wp-simple-firewall' ),
+				];
 				break;
 			case 'scan_alert_plugins':
 				$name = __( 'Modified plugin files', 'wp-simple-firewall' );

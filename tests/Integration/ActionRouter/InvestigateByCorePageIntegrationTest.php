@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Constants
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\{
 	PluginAdminRouteRenderAssertions
 };
@@ -34,6 +35,18 @@ class InvestigateByCorePageIntegrationTest extends ShieldIntegrationTestCase {
 			Constants::NAV_ID     => PluginNavs::NAV_ACTIVITY,
 			Constants::NAV_SUB_ID => PluginNavs::SUBNAV_ACTIVITY_BY_CORE,
 		] );
+	}
+
+	public function test_core_file_count_excludes_wp_content_discoveries_with_and_without_malware() :void {
+		$scan = TestDataFactory::insertCompletedScan( 'afs' );
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		TestDataFactory::insertAfsFileScanResult( $scan, 'wp-content/generated.php', $flags );
+		TestDataFactory::insertAfsFileScanResult( $scan, 'wp-content/flagged.php', $flags + [ 'is_mal' => 1 ] );
+		TestDataFactory::insertAfsFileScanResult( $scan, 'wp-admin/admin.php', [ 'is_in_core' => 1, 'is_checksumfail' => 1 ] );
+
+		$vars = $this->renderByCorePanelBody()[ 'render_data' ][ 'vars' ];
+		$this->assertSame( 1, $vars[ 'tabs' ][ 'file_status' ][ 'count' ] );
+		$this->assertArrayHasKey( 'table_id', $vars[ 'tables' ][ 'file_status' ] );
 	}
 
 	public function test_core_page_renders_file_status_and_activity_tables() :void {

@@ -181,17 +181,24 @@ class ScansProgress extends BaseScans {
 		$con = self::con();
 		$results = [];
 		$total = 0;
+		$rowCounts = \array_column( $con->comps->site_query->scanState()[ 'rows' ], 'count', 'key' );
+		$hasContentReview = \in_array( 'afs', $this->action_data[ 'scan_slugs' ], true ) && !empty( $rowCounts[ 'wpcontent' ] );
 		$warnings = self::warningNotice( $this->action_data[ 'warnings' ] );
 		foreach ( $this->action_data[ 'scan_slugs' ] as $slug ) {
 			$scanCon = $con->comps->scans->getScanCon( $slug );
-			$count = $this->countIssues( $scanCon );
+			$count = $this->countIssues( $scanCon, $rowCounts );
 			$total += $count;
 			$hasWarnings = $slug === 'afs' && !empty( $warnings );
+			$summary = $hasWarnings && $count === 0
+				? __( 'Review warnings', 'wp-simple-firewall' ) : $this->resultSummary( $slug, $count );
+			if ( $hasContentReview && $slug === 'afs' ) {
+				$review = __( 'See Review next for unidentified files in wp-content.', 'wp-simple-firewall' );
+				$summary = $count > 0 || $hasWarnings ? $summary.'. '.$review : $review;
+			}
 			$results[] = [
 				'name'         => $scanCon->getStrings()[ 'name' ],
-				'needs_review' => $count > 0 || $hasWarnings,
-				'summary'      => $hasWarnings && $count === 0
-					? __( 'Review warnings', 'wp-simple-firewall' ) : $this->resultSummary( $slug, $count ),
+				'needs_review' => $count > 0 || $hasWarnings || ( $slug === 'afs' && $hasContentReview ),
+				'summary'      => $summary,
 			];
 		}
 
@@ -199,14 +206,17 @@ class ScansProgress extends BaseScans {
 			/* translators: %s: how many issues the scans found */
 			? \sprintf( _n( 'Scan finished: %s issue found', 'Scan finished: %s issues found', $total, 'wp-simple-firewall' ), $total )
 			: ( $warnings[ 'title' ] ?? __( 'Scan finished: nothing found', 'wp-simple-firewall' ) );
+		if ( $hasContentReview && $total === 0 && empty( $warnings ) ) {
+			$heading = __( 'Scan finished with files to review', 'wp-simple-firewall' );
+		}
 		return [
 			'strings' => [
 				'finished_title' => $heading,
-				'finished_desc'  => $total > 0
-					? __( 'Each one is waiting in the Actions Queue, with what to do about it.', 'wp-simple-firewall' )
+				'finished_desc'  => $total > 0 || $hasContentReview
+					? __( 'Open the Actions Queue to review the findings and see what to do next.', 'wp-simple-firewall' )
 					: ( empty( $warnings ) ? __( 'The scans you ran found nothing that needs you.', 'wp-simple-firewall' )
 						: __( 'Review the warnings below before relying on these results.', 'wp-simple-firewall' ) ),
-				'queue_label'    => $total > 0 ? __( 'Review in the Actions Queue', 'wp-simple-firewall' )
+				'queue_label'    => $total > 0 || $hasContentReview ? __( 'Review in the Actions Queue', 'wp-simple-firewall' )
 					: __( 'Open the Actions Queue', 'wp-simple-firewall' ),
 				'scan_again'     => __( 'Scan again', 'wp-simple-firewall' ),
 			],
@@ -218,7 +228,7 @@ class ScansProgress extends BaseScans {
 				'announcement' => $total > 0 && !empty( $warnings ) ? $heading.'. '.$warnings[ 'title' ] : $heading,
 				'warnings'     => $warnings,
 				'results'      => $results,
-				'needs_review' => $total > 0 || !empty( $warnings ),
+				'needs_review' => $total > 0 || $hasContentReview || !empty( $warnings ),
 				'has_issues'   => $total > 0,
 			],
 		];
@@ -328,10 +338,11 @@ class ScansProgress extends BaseScans {
 
 	/**
 	 * What each scan found, as the Actions Queue counts it: each malware file, WordPress core once however many of
-	 * its files changed, and each plugin and theme once.
+	 * its files changed, and each plugin and theme once. WP Content is reported separately for review.
+	 * @param array<string,int> $rowCounts
 	 * @param \FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Base $scanCon
 	 */
-	private function countIssues( $scanCon ) :int {
+	private function countIssues( $scanCon, array $rowCounts ) :int {
 		$rowKeys = [
 			'afs' => [ 'malware', 'wp_files', 'plugin_files', 'theme_files' ],
 			'wpv' => [ 'vulnerable_assets' ],
@@ -342,7 +353,6 @@ class ScansProgress extends BaseScans {
 			return ( new RetrieveCount() )->setScanController( $scanCon )->count();
 		}
 
-		$rowCounts = \array_column( self::con()->comps->site_query->scanState()[ 'rows' ], 'count', 'key' );
 		return (int)\array_sum( \array_intersect_key( $rowCounts, \array_flip( $rowKeys ) ) );
 	}
 

@@ -1,6 +1,7 @@
 const { test, expect } = require( './support/shield-test' );
 const { expectShieldAjaxSuccess, waitForShieldAjaxAction } = require( './support/security-assertions' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
+const { expectFocusWithin, expectNamedDialog } = require( './support/modal-accessibility' );
 const { openShieldRoute } = require( './support/shield-browser' );
 
 // Settings opened in a side panel are laid out as their Configure topic's panel, like Configure itself.
@@ -22,9 +23,42 @@ test( 'Run Scan opens file areas beneath the file scanning switch', async ( { pa
 	const form = page.locator( '#AptoOffcanvas form.options_form_for--panel' );
 	await expect( form ).toBeVisible();
 	await expect( form.locator( '[data-option-key="enable_core_file_integrity_scan"]' ) ).toBeVisible();
-	await expect( form.locator( 'input[name="file_scan_areas[]"]' ).first() ).toBeVisible();
+	const areas = form.getByRole( 'group', { name: 'File Scan Areas', exact: true } );
+	for ( const [ name, values ] of [
+		[ 'File integrity', [ 'wp', 'plugins', 'themes' ] ],
+		[ 'Malware detection', [ 'malware_php' ] ],
+		[ 'Unidentified files', [ 'wpcontent', 'wproot' ] ],
+	] ) {
+		const group = areas.getByRole( 'group', { name } );
+		await expect( group ).toBeVisible();
+		expect( await group.getByRole( 'checkbox' ).evaluateAll( inputs => inputs.map( input => input.value ) ) ).toEqual( values );
+	}
+	await expect( form.locator( 'input[name="file_scan_areas[]"]' ) ).toHaveCount( 6 );
 	// WordPress core files can be chosen on every plan.
-	await expect( form.locator( 'input[name="file_scan_areas[]"][value="wp"]' ) ).toBeEnabled();
+	const core = areas.getByRole( 'checkbox', { name: 'WordPress core' } );
+	await expect( core ).toBeEnabled();
+	const wasChecked = await core.isChecked();
+	await core.press( 'Space' );
+	await expect( core ).toBeChecked( { checked: !wasChecked } );
+	// A locked scan can open the upgrade dialog without losing an unsaved selection in the drawer.
+	const locked = areas.getByRole( 'checkbox', { disabled: true } );
+	await expect( locked ).toHaveCount( 5 );
+	const upgrades = areas.getByRole( 'button', { name: /Pro only/ } );
+	await expect( upgrades ).toHaveText( Array( 5 ).fill( 'Pro only' ) );
+	const upgrade = areas.getByRole( 'button', { name: 'Pro only: PHP malware' } );
+	await upgrade.click();
+	const modal = page.locator( '#ShieldModalContainer' );
+	await expectNamedDialog( page, modal, 'shield-pro-upsell-title' );
+	await expectFocusWithin( modal );
+	await page.keyboard.press( 'Escape' );
+	await expect( modal ).toBeHidden();
+	await expect( upgrade ).toBeFocused();
+	await expect( core ).toBeChecked( { checked: !wasChecked } );
+	// The drawer regains its focus trap when the upgrade dialog closes.
+	await page.locator( '.shield-scan-choose__configure' ).focus();
+	await expectFocusWithin( page.locator( '#AptoOffcanvas' ) );
+	await areas.getByText( 'WordPress core', { exact: true } ).click();
+	await expect( core ).toBeChecked( { checked: wasChecked } );
 	expect( ( await form.locator( 'input[name="all_opts_keys"]' ).inputValue() ).split( ',' ).sort() )
 		.toEqual( [ 'enable_core_file_integrity_scan', 'file_scan_areas' ] );
 } );

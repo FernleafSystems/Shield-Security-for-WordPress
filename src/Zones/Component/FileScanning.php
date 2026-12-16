@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Common\EnumEnabledStatus;
 
 class FileScanning extends Base {
@@ -15,18 +16,19 @@ class FileScanning extends Base {
 	}
 
 	public function attentionGuidance() :array {
-		if ( !$this->fileScanningStates()[ 'afs_enabled' ] ) {
+		$afs = self::con()->comps->scans->AFS();
+		if ( !$afs->isEnabled() ) {
 			$action = __( 'Turn on automatic file scanning', 'wp-simple-firewall' );
 		}
-		elseif ( $this->isTempFolderMissing() ) {
-			$action = __( 'Get plugin and theme file scanning working', 'wp-simple-firewall' );
-		}
 		else {
-			$action = __( 'Scan WordPress core, plugin and theme files', 'wp-simple-firewall' );
+			$selected = $afs->getFileScanAreas();
+			$action = $this->isTempFolderMissing( $selected )
+				? __( 'Restore the temporary folder for file scanning', 'wp-simple-firewall' )
+				: $this->scanRecommendation( $selected );
 		}
 		return [
 			'action' => $action,
-			'why'    => __( 'File scanning finds files that have been changed or added, such as malicious code slipped into a plugin. Without it, a hacked file can go unnoticed.', 'wp-simple-firewall' ),
+			'why'    => __( 'File scanning helps you spot unexpected changes to your site. Without it, a hacked file can go unnoticed.', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -34,11 +36,10 @@ class FileScanning extends Base {
 	 * Plugin and theme files are compared using copies kept in a temporary folder. The fix is a setting in another
 	 * topic, so this is said about the file scanning panel as a whole. It only matters to a site whose plan scans
 	 * them and that has chosen to: without the folder, scanning them reads as off.
+	 * @param list<string> $selected
 	 */
-	private function isTempFolderMissing() :bool {
-		$con = self::con();
-		return !$con->cache_dir_handler->exists()
-			   && !empty( \array_intersect( [ 'plugins', 'themes' ], $con->comps->scans->AFS()->getFileScanAreas() ) );
+	private function isTempFolderMissing( array $selected ) :bool {
+		return !empty( \array_intersect( [ 'plugins', 'themes' ], $selected ) ) && !self::con()->cache_dir_handler->exists();
 	}
 
 	/**
@@ -55,7 +56,7 @@ class FileScanning extends Base {
 			$status[ 'level' ] = EnumEnabledStatus::BAD;
 			$status[ 'exp' ][] = $this->explanationFixedBy( __( 'Automatic file scanning is disabled.', 'wp-simple-firewall' ), 'enable_core_file_integrity_scan' );
 		}
-		elseif ( $this->isTempFolderMissing() ) {
+		elseif ( $this->isTempFolderMissing( $states[ 'selected' ] ) ) {
 			$status[ 'level' ] = EnumEnabledStatus::OKAY;
 			$status[ 'exp' ][] = sprintf(
 				/* translators: %s: plugin name */
@@ -64,20 +65,16 @@ class FileScanning extends Base {
 			);
 		}
 		if ( $states[ 'afs_enabled' ] ) {
-			if ( empty( \array_filter( \array_intersect_key(
-				$states[ 'scan_controls' ],
-				\array_filter(
-					$this->scanControlDefinitions(),
-					static fn( array $definition ) :bool => !empty( $definition[ 'is_primary' ] )
-				)
-			) ) ) ) {
-				$status[ 'level' ] = empty( \array_filter( $states[ 'scan_controls' ] ) )
-					? EnumEnabledStatus::BAD
-					: EnumEnabledStatus::OKAY;
+			$active = \array_keys( \array_filter( $states[ 'scan_controls' ] ) );
+			if ( empty( \array_intersect( FileScanAreas::PRIMARY, $active ) ) ) {
+				$status[ 'level' ] = empty( $active ) ? EnumEnabledStatus::BAD : EnumEnabledStatus::OKAY;
 				$status[ 'exp' ][] = $this->explanationFixedBy( __( 'No primary WordPress file coverage is enabled.', 'wp-simple-firewall' ), 'file_scan_areas' );
 			}
-			elseif ( !empty( $this->unscannedAreasInPlan( $states[ 'scan_controls' ] ) ) ) {
-				$status[ 'exp' ][] = $this->saidOnly( $this->explanationFixedBy( __( "It's recommended to scan all areas.", 'wp-simple-firewall' ), 'file_scan_areas' ) );
+			else {
+				$recommendation = $this->scanRecommendation( $states[ 'selected' ] );
+				if ( $recommendation !== '' ) {
+					$status[ 'exp' ][] = $this->saidOnly( $this->explanationFixedBy( $recommendation, 'file_scan_areas' ) );
+				}
 			}
 		}
 
@@ -93,6 +90,7 @@ class FileScanning extends Base {
 	/**
 	 * @return array{
 	 *   afs_enabled:bool,
+	 *   selected:list<string>,
 	 *   scan_controls:array<string,bool>,
 	 *   repair_controls:array<string,bool>
 	 * }
@@ -103,10 +101,10 @@ class FileScanning extends Base {
 		$afsEnabled = $this->resolveBooleanMethod( $afs, 'isEnabled', false );
 
 		$scanControls = [];
-		foreach ( $this->scanControlDefinitions() as $areaKey => $definition ) {
+		foreach ( $this->scanControlDefinitions() as $areaKey => $method ) {
 			$scanControls[ $areaKey ] = $this->resolveBooleanMethod(
 				$afs,
-				$definition[ 'method' ],
+				$method,
 				$afsEnabled && \in_array( $areaKey, $scanAreas, true )
 			);
 		}
@@ -123,57 +121,50 @@ class FileScanning extends Base {
 
 		return [
 			'afs_enabled'      => $afsEnabled,
+			'selected'         => $scanAreas,
 			'scan_controls'    => $scanControls,
 			'repair_controls'  => $repairControls,
 		];
 	}
 
 	/**
-	 * The areas this site's plan lets it scan that aren't being scanned.
-	 * @param array<string,bool> $scanControls
-	 * @return list<string>
+	 * Only recommend primary checks this site can enable. Discovery is always optional.
+	 * @param list<string> $selected
 	 */
-	private function unscannedAreasInPlan( array $scanControls ) :array {
-		$opts = self::con()->opts;
-		return \array_values( \array_filter(
-			\array_keys( $this->scanControlDefinitions() ),
-			static fn( string $areaKey ) :bool => !$scanControls[ $areaKey ]
-												  && $opts->optValueHasAccess( 'file_scan_areas', $areaKey )
-		) );
+	private function scanRecommendation( array $selected ) :string {
+		$missing = $this->missingPrimaryAreas( $selected );
+		if ( empty( $missing ) ) {
+			return '';
+		}
+		$labels = FileScanAreas::labels();
+		return \sprintf(
+			/* translators: %s: list of file scans available on this plan */
+			__( 'Enable scanning for %s.', 'wp-simple-firewall' ),
+			wp_sprintf( '%l', \array_map( static fn( string $area ) :string => $labels[ $area ], $missing ) )
+		);
 	}
 
 	/**
-	 * @return array<string,array{
-	 *   is_primary:bool,
-	 *   method:string
-	 * }>
+	 * @param list<string> $selected
+	 * @return list<string>
 	 */
+	private function missingPrimaryAreas( array $selected ) :array {
+		$opts = self::con()->opts;
+		return \array_values( \array_filter(
+			\array_diff( FileScanAreas::PRIMARY, $selected ),
+			static fn( string $area ) :bool => $opts->optValueHasAccess( 'file_scan_areas', $area )
+		) );
+	}
+
+	/** @return array<string,string> */
 	private function scanControlDefinitions() :array {
 		return [
-			'malware_php' => [
-				'is_primary' => true,
-				'method'     => 'isEnabledMalwareScanPHP',
-			],
-			'wp' => [
-				'is_primary' => true,
-				'method'     => 'isScanEnabledWpCore',
-			],
-			'plugins' => [
-				'is_primary' => true,
-				'method'     => 'isScanEnabledPlugins',
-			],
-			'themes' => [
-				'is_primary' => true,
-				'method'     => 'isScanEnabledThemes',
-			],
-			'wpcontent' => [
-				'is_primary' => false,
-				'method'     => 'isScanEnabledWpContent',
-			],
-			'wproot' => [
-				'is_primary' => false,
-				'method'     => 'isScanEnabledWpRoot',
-			],
+			'malware_php' => 'isEnabledMalwareScanPHP',
+			'wp'          => 'isScanEnabledWpCore',
+			'plugins'     => 'isScanEnabledPlugins',
+			'themes'      => 'isScanEnabledThemes',
+			'wpcontent'   => 'isScanEnabledWpContent',
+			'wproot'      => 'isScanEnabledWpRoot',
 		];
 	}
 

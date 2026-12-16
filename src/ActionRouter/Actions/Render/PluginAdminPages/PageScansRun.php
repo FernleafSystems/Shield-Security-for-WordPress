@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 	ScanProgressBuilder,
 	ScansProgress
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\FileScanning;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -141,8 +142,8 @@ class PageScansRun extends PageScansBase {
 			$subItems = [];
 			if ( $slug === $con->comps->scans->AFS()->getSlug() ) {
 				$areas = $con->comps->scans->AFS()->getFileScanAreas();
-				foreach ( $con->opts->optDef( 'file_scan_areas' )[ 'value_options' ] as $opt ) {
-					$subItems[ $opt[ 'text' ] ] = \in_array( $opt[ 'value_key' ], $areas, true );
+				foreach ( FileScanAreas::labels() as $key => $label ) {
+					$subItems[ $label ] = \in_array( $key, $areas, true );
 				}
 			}
 

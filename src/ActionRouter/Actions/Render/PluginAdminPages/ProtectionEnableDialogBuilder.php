@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginFeaturesE
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansEnable;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansFileLockerEnableFile;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
@@ -113,21 +114,17 @@ class ProtectionEnableDialogBuilder {
 		$afs = self::con()->comps->scans->AFS();
 		$isScannerOff = !$afs->isEnabled();
 		$chosenAreas = $afs->getFileScanAreas();
-		$labels = [
-			'wordpress' => __( 'WordPress core files', 'wp-simple-firewall' ),
-			'plugins'   => __( 'Plugin files', 'wp-simple-firewall' ),
-			'themes'    => __( 'Theme files', 'wp-simple-firewall' ),
-			'malware'   => __( 'PHP malware', 'wp-simple-firewall' ),
-		];
+		$labels = FileScanAreas::labels();
 
 		$settings = $isScannerOff
 			? [ $this->setting( ScansEnable::FILE_SCANNING, __( 'File scanning', 'wp-simple-firewall' ), 'off', true ) ]
 			: [];
 		foreach ( self::FILE_SCANS as $key ) {
+			$area = ScansEnable::SCANS[ $key ][ 'value' ];
 			$settings[] = $this->scanSetting(
 				$key,
-				$labels[ $key ],
-				\in_array( ScansEnable::SCANS[ $key ][ 'value' ], $chosenAreas, true ),
+				$labels[ $area ],
+				\in_array( $area, $chosenAreas, true ),
 				$isScannerOff
 			);
 		}

@@ -794,6 +794,22 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertScopedScanResultsDisplayMatrix( 'wordpress', 'wordpress', [], $ignoredIds );
 	}
 
+	public function test_wp_content_review_opens_its_own_table_and_keeps_ignored_files_accessible() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere' ] );
+		self::con()->opts->optSet( 'file_scan_areas', [ 'wpcontent' ] )->store();
+		$result = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), 'wp-content/example.php', [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+		] );
+		$this->resetScanResultCountMemoization();
+		$this->assertDirectTableGroupAndDetailExposeIgnoreAllAction(
+			'review', 'wpcontent', [ 'type' => 'wpcontent', 'file' => 'wpcontent' ]
+		);
+		TestDataFactory::markScanResultItemIgnored( $result[ 'result_item_id' ] );
+		$this->resetScanResultCountMemoization();
+		self::con()->comps->site_query->statusChanged();
+		$this->assertSelectedGroupHasIgnoredOnlyRailContext( 'review', 'wpcontent' );
+	}
+
 	public function test_wordpress_direct_table_detail_can_ignore_all_from_its_table() :void {
 		$this->enableAssetScanFixture( [ 'wp' ] );
 

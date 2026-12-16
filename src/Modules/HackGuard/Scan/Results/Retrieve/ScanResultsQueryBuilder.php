@@ -34,6 +34,9 @@ final class ScanResultsQueryBuilder {
 			case ScanResultsScopeResolver::SCOPE_TYPE_MALWARE:
 				$wheres = InvestigationSubjectWheres::forMalwareResults( $metaTableAbbr );
 				break;
+			case WpContentFindings::SCOPE_TYPE:
+				$wheres = [ WpContentFindings::reviewOnly() ];
+				break;
 			case ScanResultsScopeResolver::SCOPE_TYPE_WORDPRESS:
 				$wheres = InvestigationSubjectWheres::forCoreResults( $metaTableAbbr );
 				break;

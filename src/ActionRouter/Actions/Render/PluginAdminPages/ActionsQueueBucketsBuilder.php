@@ -334,6 +334,9 @@ class ActionsQueueBucketsBuilder {
 					$count
 				);
 
+			case 'wpcontent':
+				return $this->groupDefinitions()->sectionLabelForGroupKey( $groupKey );
+
 			case 'wordpress':
 				// Counted once, however many files changed: the box itself says how many.
 				return __( 'WordPress files changed', 'wp-simple-firewall' );
