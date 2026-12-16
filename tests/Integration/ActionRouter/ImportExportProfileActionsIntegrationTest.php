@@ -442,6 +442,18 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( [ 'enable_tracking' ], $config[ 'excluded' ] );
 	}
 
+	public function test_new_profile_shares_the_masters_settings_whatever_it_excludes_from_its_own_imports() :void {
+		$this->requireController()->opts
+			->optSet( 'enable_tracking', 'Y' )
+			->optSet( 'xfer_excluded', [ 'enable_tracking' ] )
+			->store();
+
+		$repo = new ProfileRepository();
+		$config = $repo->configForProfile( $repo->ensureDefaultProfile() );
+		$this->assertSame( 'Y', $config[ 'options' ][ 'enable_tracking' ] );
+		$this->assertSame( [], $config[ 'excluded' ] );
+	}
+
 	public function test_profile_save_resolves_supported_option_types_without_mutating_live_options() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2', 'scan_pluginsthemes_local', 'scan_malware_local', 'scan_files_everywhere' ] );
 		$con = $this->requireController();

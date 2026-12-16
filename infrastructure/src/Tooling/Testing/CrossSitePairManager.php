@@ -346,7 +346,8 @@ class CrossSitePairManager {
 		$this->stage( 'assert scheduled import causality' );
 		$migrationAfterSlaveImport = $this->runHelper( $rootDir, self::MASTER, 'migration-state' );
 		$slaveAfterImport = $this->publicSlaveSnapshot( $rootDir );
-		$this->assertPublicSlaveOptions( $slaveAfterImport, 'light', 'REMOTE_ADDR', 'N', 'after current import' );
+		// The master's old exclusion now only protects the master from imports, so its new profile sends tracking.
+		$this->assertPublicSlaveOptions( $slaveAfterImport, 'light', 'REMOTE_ADDR', 'Y', 'after current import' );
 		$this->assertMigrationStateUnchanged( $migrationBeforeSlaveImport, $migrationAfterSlaveImport );
 		$this->lastDiagnostics[ 'public_migration' ] = [
 			'before_slave_import' => $migrationBeforeSlaveImport,
@@ -356,7 +357,7 @@ class CrossSitePairManager {
 			'slave_before_import' => $slaveBeforeImport,
 			'slave_after_import' => $slaveAfterImport,
 		];
-		$this->assertExportsMatch( $rootDir, (array)( $migrationBeforeSlaveImport[ 'root_xfer_excluded' ] ?? [] ) );
+		$this->assertExportsMatch( $rootDir );
 	}
 
 	public function runImportExportScenario( string $rootDir ) :void {
@@ -1088,12 +1089,13 @@ class CrossSitePairManager {
 		\ksort( $options );
 		$profileableOptions = (array)( $migration[ 'profileable_options' ] ?? [] );
 		\ksort( $profileableOptions );
+		// The master's own import exclusions stay its own; its new profile shares all its current settings.
 		if ( (string)( $options[ 'display_plugin_badge' ] ?? '' ) !== 'light'
 			 || (string)( $options[ 'visitor_address_source' ] ?? '' ) !== 'REMOTE_ADDR'
 			 || (string)( $options[ 'enable_tracking' ] ?? '' ) !== 'Y'
 			 || $options !== $profileableOptions
-			 || \array_values( (array)( $defaultProfile[ 'excluded' ] ?? [] ) ) !== [ 'enable_tracking' ] ) {
-			throw new \RuntimeException( 'Public master default profile did not preserve imported values and exclusions.' );
+			 || \array_values( (array)( $defaultProfile[ 'excluded' ] ?? [] ) ) !== [] ) {
+			throw new \RuntimeException( 'Public master default profile did not share the master’s current settings.' );
 		}
 
 		$registry = (array)( $migration[ 'active_registry' ] ?? [] );
@@ -1612,13 +1614,10 @@ class CrossSitePairManager {
 		return null;
 	}
 
-	/**
-	 * @param string[] $additionalExclusions
-	 */
-	private function assertExportsMatch( string $rootDir, array $additionalExclusions = [] ) :void {
+	private function assertExportsMatch( string $rootDir ) :void {
 		$masterExport = $this->runHelper( $rootDir, self::MASTER, 'export-options' );
 		$slaveExport = $this->runHelper( $rootDir, self::SLAVE, 'export-options' );
-		$exceptions = $this->exportComparisonExclusions( $masterExport, $slaveExport, $additionalExclusions );
+		$exceptions = $this->exportComparisonExclusions( $masterExport, $slaveExport );
 
 		$masterOptions = $this->withoutKeys( (array)( $masterExport[ 'options' ] ?? [] ), $exceptions );
 		$slaveOptions = $this->withoutKeys( (array)( $slaveExport[ 'options' ] ?? [] ), $exceptions );
@@ -1645,13 +1644,12 @@ class CrossSitePairManager {
 	 * @param array<string,mixed> $slaveExport
 	 * @return string[]
 	 */
-	private function exportComparisonExclusions( array $masterExport, array $slaveExport, array $additionalExclusions = [] ) :array {
+	private function exportComparisonExclusions( array $masterExport, array $slaveExport ) :array {
 		return \array_values( \array_unique( \array_merge(
 			(array)( $masterExport[ 'local_state_exceptions' ] ?? [] ),
 			(array)( $slaveExport[ 'local_state_exceptions' ] ?? [] ),
 			(array)( $masterExport[ 'runtime_invariant_keys' ] ?? [] ),
-			(array)( $slaveExport[ 'runtime_invariant_keys' ] ?? [] ),
-			$additionalExclusions
+			(array)( $slaveExport[ 'runtime_invariant_keys' ] ?? [] )
 		) ) );
 	}
 
