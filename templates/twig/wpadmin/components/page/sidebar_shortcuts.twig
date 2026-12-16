@@ -1,13 +1,14 @@
 {% set strings = shortcuts.strings %}
-<div class="sidebar-shortcuts" hidden
+<div class="sidebar-shortcuts" role="group" aria-label="{{ strings.title|e('html_attr') }}"
 	 data-shortcut-items="{{ shortcuts.items|e('html_attr') }}"
 	 data-shortcut-action="{{ shortcuts.action|e('html_attr') }}"
 	 data-shortcut-group="{{ shortcuts.group|e('html_attr') }}"
 	 data-shortcut-page="{{ shortcuts.page|e('html_attr') }}">
 	<div class="sidebar-sep"></div>
-	<div class="shortcut-heading">
-		<span>{{ strings.title|e }}</span>
-		<button type="button" class="shortcut-add">
+	<div class="shortcut-heading" data-bs-toggle="tooltip">
+		<button type="button" class="shortcut-add" aria-disabled="true"
+				data-disabled="{{ strings.disabled|e('html_attr') }}"
+				data-saved="{{ strings.saved|e('html_attr') }}">
 			<span>{{ strings.add|e }}</span>
 			<i class="bi bi-plus-lg" aria-hidden="true"></i>
 		</button>
@@ -18,6 +19,7 @@
 	<div id="ShieldShortcutChoices" class="shortcut-panel" hidden>
 		{% for id,choice in shortcuts.choices %}
 			<button type="button" data-shortcut-add="{{ id|e('html_attr') }}"
+					data-choose-label="{{ choice.choose_label|e('html_attr') }}"
 					data-add-label="{{ choice.add_label|e('html_attr') }}" hidden>
 				<i class="bi {{ choice.icon|e('html_attr') }}" aria-hidden="true"></i>
 				<span><small>{{ choice.kind_label|e }}</small> {{ choice.label|e }}</span>
@@ -30,16 +32,16 @@
 			<a class="shortcut-link">
 				<i class="bi shortcut-icon" aria-hidden="true"></i>
 				<span><span class="shortcut-name"></span> <small></small></span>
-				<i class="shortcut-synced bi bi-link-45deg" title="{{ strings.synced|e('html_attr') }}"
+				<i class="shortcut-synced bi bi-link-45deg" data-bs-toggle="tooltip" data-bs-title="{{ strings.synced|e('html_attr') }}"
 				   role="img" aria-label="{{ strings.synced|e('html_attr') }}"></i>
 			</a>
-			<button type="button" class="shortcut-remove" aria-label="{{ strings.remove|e('html_attr') }}"
-					title="{{ strings.remove|e('html_attr') }}" aria-expanded="false">
+			<button type="button" class="shortcut-remove"
+					data-bs-toggle="tooltip" data-bs-title="{{ strings.remove|e('html_attr') }}" aria-expanded="false">
 				<i class="bi bi-x-lg" aria-hidden="true"></i>
 			</button>
 			<div class="shortcut-confirm shortcut-panel" role="group" hidden>
 				<span>{{ strings.confirm|e }}</span>
-				<button type="button" class="shortcut-cancel">{{ strings.cancel|e }}</button>
+				<button type="button" class="shortcut-cancel">{{ strings.no|e }}</button>
 				<button type="button" class="shortcut-yes">{{ strings.yes|e }}</button>
 			</div>
 		</div>

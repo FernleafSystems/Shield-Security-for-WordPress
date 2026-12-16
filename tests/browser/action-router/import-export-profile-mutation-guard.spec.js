@@ -328,8 +328,8 @@ test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved
 				await expect( sidebar.getByRole( 'group', { name: /Remove this shortcut/ } ) )
 					.toHaveAccessibleDescription( 'Shared with connected sites' );
 				await expect( reminder ).toBeVisible();
-				await sidebar.getByRole( 'button', { name: 'Remove', exact: true } ).click();
-				await expect( add ).toHaveAccessibleName( 'Add shortcut' );
+				await sidebar.getByRole( 'button', { name: 'Yes', exact: true } ).click();
+				await expect( add ).toHaveAccessibleName( /Import \/ Export.*Network Sync/ );
 			}
 		}
 	}, PROFILE_CLIENT_FIXTURE_ARGS );
