@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\WebApplicationFirewall;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * The firewall rules: what's in force, the last 7 days, and a tab each for the rules, the requests they blocked, and
@@ -51,7 +52,7 @@ class PageFirewallRules extends PageModeLandingBase {
 			$lastCheck = $data->lastDownloadAt();
 			if ( $lastCheck > 0 ) {
 				$status[] = \sprintf( __( 'Checked for updates %s.', 'wp-simple-firewall' ),
-					Services::Request()->carbon( true )->setTimestamp( $lastCheck )->diffForHumans() );
+					Timestamp::Relative( $lastCheck ) );
 			}
 		}
 		if ( $enabled && !$data->selfTestPasses() ) {

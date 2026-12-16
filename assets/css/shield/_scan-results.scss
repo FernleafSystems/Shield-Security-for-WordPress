@@ -54,8 +54,7 @@
 		}
 	}
 
-	> .dt-search,
-	> .dataTables_filter {
+	> .dt-search {
 		align-items: center;
 		display: flex;
 		gap: 0.4rem;
@@ -79,6 +78,87 @@
 	flex-wrap: wrap;
 	gap: 0.4rem 0.75rem;
 	order: -1;
+}
+
+.wp-content-filters:not([hidden]) {
+	display: grid;
+	gap: 0.4rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+	width: 100%;
+
+	.form-select, .form-control {
+		min-width: 0;
+		width: 100%;
+		max-width: none;
+	}
+}
+
+.wp-content-filters__list {
+	display: none;
+}
+
+// Keep the sortable date and both row actions visible on phones without a second table.
+@container (max-width: 599px) {
+	.scan-results-layout__grid:has(.wp-content-filters) {
+		.scan-results-toolbar > .dt-search {
+			width: 100%;
+
+			input {
+				flex: 1;
+				min-width: 0;
+			}
+		}
+
+		table.dataTable, thead, tbody {
+			display: block;
+		}
+
+		table.dataTable tr {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) 6rem;
+			grid-template-areas:
+				"file file detected"
+				"type size actions"
+				"status status status";
+			height: auto;
+		}
+
+		// Override the fixed column widths, including the shared 10rem minimum for actions.
+		table.dataTable tr > :is(th, td) {
+			width: auto !important;
+			min-width: 0 !important;
+			max-width: none;
+			border: 0;
+			overflow-wrap: anywhere;
+		}
+
+		th:not(.file_as_href, .detected) {
+			position: absolute;
+			clip-path: inset(50%);
+			padding: 0;
+		}
+
+		.file_as_href { grid-area: file; }
+		.detected { grid-area: detected; }
+		.status_file_type { grid-area: type; }
+		.status_file_size { grid-area: size; }
+		td.actions { grid-area: actions; }
+		.dt-empty { grid-column: 1 / -1; }
+
+		td.status {
+			grid-area: status;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.5rem;
+			font-size: 12px;
+
+			ul, li {
+				list-style: none;
+				margin: 0;
+			}
+		}
+	}
 }
 
 .scan-results-actions__status {
@@ -160,6 +240,69 @@
 
 		&:first-child {
 			margin-top: 0.25rem;
+		}
+	}
+
+	.scan-results-actions:has(.wp-content-filters) {
+		max-height: calc(100vh - 10rem);
+		overflow-y: auto;
+	}
+
+	.wp-content-filters {
+		padding-bottom: 0.65rem;
+		border-bottom: 1px solid #dcdcde;
+	}
+
+	// On short screens keep the dropdown. Otherwise let only the folder list shrink.
+	@media (min-height: 600px) {
+		.scan-results-actions:has(.wp-content-filters:not([hidden])) {
+			grid-template-rows: minmax(0, 1fr) auto auto;
+		}
+
+		.wp-content-filters__compact {
+			display: none;
+		}
+
+		.wp-content-filters__list {
+			display: grid;
+		}
+	}
+
+	.wp-content-filters__list {
+		overflow: auto;
+		max-height: min(16rem, 30vh);
+
+		button {
+			display: flex;
+			justify-content: space-between;
+			gap: 0.4rem;
+			padding: 0.35rem 0.5rem;
+			border: 1px solid transparent;
+			border-radius: 6px;
+			background: transparent;
+			color: #2271b1;
+			text-align: left;
+			overflow-wrap: anywhere;
+			font-size: 13px;
+
+			span {
+				white-space: nowrap;
+				font-variant-numeric: tabular-nums;
+			}
+
+			&:hover, &[aria-pressed=true] {
+				background: #f0f6fc;
+			}
+
+			&[aria-pressed=true] {
+				border-color: #2271b1;
+				font-weight: 600;
+			}
+
+			&:focus-visible {
+				outline: 2px solid #2271b1;
+				outline-offset: -2px;
+			}
 		}
 	}
 }

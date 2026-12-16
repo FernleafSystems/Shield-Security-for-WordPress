@@ -14,6 +14,7 @@ use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\ApiPing;
 use FernleafSystems\Wordpress\Services\Utilities\Licenses;
 use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
 use FernleafSystems\Wordpress\Services\Utilities\ServiceProviders;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class Collate {
 
@@ -199,7 +200,7 @@ class Collate {
 		}
 		$cleanedAt = ( new CleanDatabases() )->logsCleanedAt();
 		$DBs[ __( 'Expired logs last cleared', 'wp-simple-firewall' ) ] = $cleanedAt > 0 ?
-			Services::Request()->carbon( true )->setTimestamp( $cleanedAt )->diffForHumans()
+			Timestamp::Relative( $cleanedAt )
 			: __( 'Never', 'wp-simple-firewall' );
 		return $DBs;
 	}
@@ -216,7 +217,7 @@ class Collate {
 						/* translators: %1$s: entries count, %2$s: time difference */
 						__( 'entries: %1$s (previous: %2$s)', 'wp-simple-firewall' ),
 						\count( $snapshot->data ),
-						Services::Request()->carbon( true )->setTimestamp( $snapshot->created_at )->diffForHumans()
+						Timestamp::Relative( $snapshot->created_at )
 					);
 				}
 			}
@@ -261,10 +262,7 @@ class Collate {
 		}
 		else {
 			/* translators: %s: how long ago the last attempt was */
-			$sPrev = sprintf( __( 'Last Attempt: %s', 'wp-simple-firewall' ), Services::Request()
-											  ->carbon()
-											  ->setTimestamp( $nPrevAttempt )
-											  ->diffForHumans() );
+			$sPrev = sprintf( __( 'Last Attempt: %s', 'wp-simple-firewall' ), Timestamp::Relative( $nPrevAttempt ) );
 		}
 
 		$data = [

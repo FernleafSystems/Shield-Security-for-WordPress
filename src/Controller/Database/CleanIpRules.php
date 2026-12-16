@@ -44,9 +44,7 @@ class CleanIpRules {
 		$deleter
 			->filterByType( IpRulesDB\Handler::T_AUTO_BLOCK )
 			->addWhereOlderThan(
-				Services::Request()
-						->carbon()
-						->subSeconds( self::con()->comps->opts_lookup->getIpAutoBlockTTL() )->timestamp,
+				Services::Request()->ts() - self::con()->comps->opts_lookup->getIpAutoBlockTTL(),
 				'last_access_at'
 			)
 			->query();

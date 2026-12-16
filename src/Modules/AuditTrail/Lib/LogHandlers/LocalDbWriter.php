@@ -85,7 +85,7 @@ class LocalDbWriter extends AbstractProcessingHandler {
 			),
 			$this->log[ 'context' ][ 'event_slug' ],
 			$ipRecordID,
-			Services::Request()->carbon()->subDay()->timestamp
+			Services::Request()->ts() - \DAY_IN_SECONDS
 		) );
 
 		if ( $existingLogID > 0 ) {

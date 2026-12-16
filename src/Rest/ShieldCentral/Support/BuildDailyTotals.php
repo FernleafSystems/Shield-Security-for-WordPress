@@ -2,10 +2,9 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops as EventsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Time\CalendarIntervalWindowResolver;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * The daily security totals ShieldCentral asks for on each sync: for each full day in the site's time zone, from the
@@ -54,26 +53,21 @@ class BuildDailyTotals {
 	 * Null when the counts couldn't be read, so the sync leaves the totals out and Central asks for the same days again.
 	 * @return array{from:string, through:string, days:array<string,array<string,int>>}|null
 	 */
-	public function build( ?string $since, Carbon $now ) :?array {
-		$today = ( clone $now )->setTimezone( \wp_timezone() )->startOfDay();
-		$through = ( clone $today )->subDay();
-		$asked = $this->askedFrom( $since, $today, $through );
+	public function build( ?string $since, int $now ) :?array {
+		$today = Timestamp::StartOf( 'day', $now );
+		$through = $today - 1;
+		$asked = $this->askedFrom( $since, $today );
 
-		$resolver = new CalendarIntervalWindowResolver();
 		$dates = [];
 		$windowStarts = [];
-		// Each step goes back to the start of the day, as in zones whose clocks jump at midnight a day can start at 01:00.
-		for ( $day = clone $asked; $day->toDateString() <= $through->toDateString(); $day->addDay()->startOfDay() ) {
-			$dates[] = $day->toDateString();
-			$windowStarts[] = $resolver->resolveWindowContaining( 'daily', $day )->start_at;
+		// A day can start at 01:00 when the clocks jump at midnight.
+		for ( $day = $asked; $day < $today; $day = Timestamp::EndOf( 'day', $day ) + 1 ) {
+			$dates[] = $this->dateString( $day );
+			$windowStarts[] = $day;
 		}
 
 		try {
-			$totals = $this->selector()->sumEventsPerWindow(
-				self::EVENTS,
-				$windowStarts,
-				$resolver->resolveWindowContaining( 'daily', $through )->end_at
-			);
+			$totals = $this->selector()->sumEventsPerWindow( self::EVENTS, $windowStarts, $through );
 			$from = $this->firstDayWithData( $asked );
 		}
 		catch ( \RuntimeException $e ) {
@@ -90,8 +84,8 @@ class BuildDailyTotals {
 		\ksort( $days );
 
 		return [
-			'from'    => $from->toDateString(),
-			'through' => $through->toDateString(),
+			'from'    => $this->dateString( $from ),
+			'through' => $this->dateString( $through ),
 			'days'    => $days,
 		];
 	}
@@ -99,28 +93,35 @@ class BuildDailyTotals {
 	/**
 	 * The day Central asked from, within MAX_DAYS_BACK and yesterday, or DEFAULT_DAYS_BACK when it sent no valid date.
 	 */
-	private function askedFrom( ?string $since, Carbon $today, Carbon $through ) :Carbon {
+	private function askedFrom( ?string $since, int $today ) :int {
 		$asked = null;
 		if ( \is_string( $since ) && \preg_match( '/^\d{4}-\d{2}-\d{2}$/', $since ) === 1 ) {
-			$parsed = Carbon::createFromFormat( '!Y-m-d', $since, \wp_timezone() );
-			$asked = $parsed instanceof Carbon && $parsed->toDateString() === $since ? $parsed : null;
+			$parsed = \DateTimeImmutable::createFromFormat( '!Y-m-d', $since, \wp_timezone() );
+			if ( $parsed && $parsed->format( 'Y-m-d' ) === $since ) {
+				$asked = $parsed->getTimestamp();
+			}
 		}
-		$asked ??= ( clone $today )->subDays( self::DEFAULT_DAYS_BACK );
+		$asked ??= Timestamp::Shift( $today, '-'.self::DEFAULT_DAYS_BACK.' days' );
+		$earliest = Timestamp::Shift( $today, '-'.self::MAX_DAYS_BACK.' days' );
 
-		return $asked->max( ( clone $today )->subDays( self::MAX_DAYS_BACK ) )->min( $through );
+		return Timestamp::StartOf( 'day', \min( $today - 1, \max( $earliest, $asked ) ) );
 	}
 
 	/**
 	 * The later of the day asked from and the oldest day the events table holds; the day asked from when it holds none.
 	 * @throws \RuntimeException when the oldest event can't be read
 	 */
-	private function firstDayWithData( Carbon $asked ) :Carbon {
+	private function firstDayWithData( int $asked ) :int {
 		$oldest = $this->selector()->getOldestCreatedAt();
 		if ( $oldest === null ) {
 			return $asked;
 		}
 
-		return $asked->max( Carbon::createFromTimestamp( $oldest, \wp_timezone() )->startOfDay() );
+		return \max( $asked, Timestamp::StartOf( 'day', $oldest ) );
+	}
+
+	private function dateString( int $at ) :string {
+		return ( new \DateTimeImmutable( '@'.$at ) )->setTimezone( \wp_timezone() )->format( 'Y-m-d' );
 	}
 
 	private function selector() :EventsDB\Select {

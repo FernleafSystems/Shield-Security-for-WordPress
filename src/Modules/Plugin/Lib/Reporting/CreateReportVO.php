@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops as ReportsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
@@ -72,13 +71,14 @@ class CreateReportVO {
 			throw new Exceptions\ReportTypeDisabledException( 'Attempting to create a report for a disabled interval.' );
 		}
 
-		$window = $resolver->resolveCompletedWindow( $interval, $this->currentRequestCarbon() );
+		$now = $this->currentRequestTs();
+		$window = $resolver->resolveCompletedWindow( $interval, $now, \wp_timezone()->getName() );
 
 		if ( $previous !== null && $window->end_at <= $previous->interval_end_at ) {
 			throw new Exceptions\DuplicateReportException( 'Attempting to create a duplicate report based on interval.' );
 		}
 
-		if ( $window->end_at >= $this->currentRequestCarbon()->timestamp ) { // sanity check
+		if ( $window->end_at >= $now ) { // sanity check
 			throw new \Exception( 'Attempting to create for an interval greater than the current interval.' );
 		}
 
@@ -103,7 +103,7 @@ class CreateReportVO {
 		return new ReportIntervalWindowResolver();
 	}
 
-	protected function currentRequestCarbon() :Carbon {
-		return Carbon::createFromTimestamp( Services::Request()->ts(), \wp_timezone() );
+	protected function currentRequestTs() :int {
+		return Services::Request()->ts();
 	}
 }

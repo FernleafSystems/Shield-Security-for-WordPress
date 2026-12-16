@@ -38,6 +38,10 @@ class ActivityLogTableDisplayTest extends BaseUnitTest {
 		parent::setUp();
 
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( '_n' )->alias(
+			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
+		);
+		Functions\when( 'wp_date' )->alias( static fn( string $format, int $ts ) :string => \gmdate( $format, $ts ) );
 		Functions\when( 'esc_html' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES ) );
 		Functions\when( 'esc_attr' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES ) );
 		Functions\when( 'esc_url' )->alias( static fn( $text ) :string => \htmlspecialchars( (string)$text, \ENT_QUOTES ) );

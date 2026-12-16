@@ -73,6 +73,11 @@ class LatestScanResultWheresBuilder {
 	 */
 	public function forResultsDisplayWithOptions( string $scanSlug, array $options = [] ) :array {
 		$options = ( new ScanResultsDisplayOptions() )->normalize( $options );
+		// The review table and its folder action must agree even for older resolved rows
+		// without a resolution reason.
+		if ( $this->wpContentOnly && !$options[ 'include_ignored' ] && !$options[ 'include_repaired' ] && !$options[ 'include_deleted' ] ) {
+			return $this->forActiveProblems( $scanSlug );
+		}
 		$wheres = \array_merge( $this->buildBase( $scanSlug ), [
 			"`ri`.`auto_filtered_at`=0",
 			"`ri`.`resolution_reason`!='clean_rescan'",

@@ -94,7 +94,7 @@ class ShieldNetApiController extends DynPropertiesClass {
 
 	private function sendIPReputationData() {
 		$req = Services::Request();
-		if ( $req->carbon()->subDay()->timestamp > $this->vo->last_send_iprep_at ) {
+		if ( $req->ts() - \DAY_IN_SECONDS > $this->vo->last_send_iprep_at ) {
 			$this->vo->last_send_iprep_at = $req->ts();
 			$this->storeVoData();
 
@@ -142,7 +142,7 @@ class ShieldNetApiController extends DynPropertiesClass {
 	 * store data.
 	 */
 	public function canStoreDataReliably() :bool {
-		if ( Services::Request()->carbon()->subHours( 2 )->timestamp > $this->vo->data_last_saved_at ) {
+		if ( ( Services::Request()->ts() - 2*\HOUR_IN_SECONDS ) > $this->vo->data_last_saved_at ) {
 			$can = false;
 			$this->storeVoData();
 		}

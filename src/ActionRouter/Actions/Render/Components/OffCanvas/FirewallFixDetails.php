@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\A
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\LogRows;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * Fixing one blocked request, built from its activity log row. The browser sends back only the row's ID and the choice,
@@ -72,7 +73,7 @@ class FirewallFixDetails extends OffCanvasBase {
 		$arg = (string)( $row[ 'arg' ] ?? '' );
 		$param = (string)( $row[ 'param' ] ?? '' );
 		$isOffense = ( $row[ 'event' ] ?? '' ) === 'firewall_offense';
-		$ago = Services::Request()->carbon( true )->setTimestamp( (int)$row[ 'created_at' ] )->diffForHumans();
+		$ago = Timestamp::Relative( (int)$row[ 'created_at' ] );
 
 		$visitor = \ucfirst( Labels::level( (string)( $row[ 'visitor' ] ?? 'anon' ) ) );
 		if ( ( $row[ 'captcha' ] ?? '' ) === 'passed' ) {

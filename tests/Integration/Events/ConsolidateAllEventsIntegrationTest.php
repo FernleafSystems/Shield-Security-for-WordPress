@@ -2,16 +2,18 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Events;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\FileLocker\Ops\Handler as FileLockerHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Ops\TableIndices;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	private const EVENT_PREFIX = 'reporting_compact_';
+
+	private const TIMEZONE = 'America/New_York';
 
 	private string $timezoneSnapshot = '';
 
@@ -23,7 +25,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->requireDb( 'events' );
 		$this->timezoneSnapshot = (string)\get_option( 'timezone_string', '' );
 		$this->gmtOffsetSnapshot = \get_option( 'gmt_offset', 0 );
-		\update_option( 'timezone_string', 'America/New_York' );
+		\update_option( 'timezone_string', self::TIMEZONE );
 		\update_option( 'gmt_offset', 0 );
 	}
 
@@ -44,17 +46,17 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	#[\PHPUnit\Framework\Attributes\Group( 'database-compat' )]
 	public function test_compaction_preserves_sum_latest_identity_and_timestamp() :void {
 		$event = self::EVENT_PREFIX.'sum';
-		$start = Carbon::create( 2026, 6, 22, 0, 0, 0, 'America/New_York' );
-		$anchorAt = ( clone $start )->addHours( 20 )->timestamp;
+		$start = $this->local( '2026-06-22 00:00:00' );
+		$anchorAt = $start + 20*\HOUR_IN_SECONDS;
 		$anchorID = $this->insertEvent( $event, 5, $anchorAt );
-		$this->insertEvent( $event, 2, ( clone $start )->addHours( 2 )->timestamp );
-		$this->insertEvent( $event, 3, ( clone $start )->addHours( 8 )->timestamp );
+		$this->insertEvent( $event, 2, $start + 2*\HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $start + 8*\HOUR_IN_SECONDS );
 
 		$handler = self::con()->db_con->events;
 		$latest = $handler->getQuerySelector()->getLatestForAllEvents();
 		$this->assertSame( $anchorID, $latest[ $event ]->id );
 		$this->assertSame( $anchorAt, $latest[ $event ]->created_at );
-		$this->assertTrue( $handler->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+		$this->assertTrue( $handler->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 		$this->assertSame( 10, $this->sumEvent( $event ) );
 		$this->assertSame( 1, $this->countEvent( $event ) );
 		$this->assertSame( [ $event => $anchorAt ], $handler->getQuerySelector()->getLatestTimestampsForEvents( [ $event ] ) );
@@ -62,7 +64,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		$record = $handler->getQuerySelector()->filterByEvent( $event )->first();
 		$this->assertSame( $anchorID, $record->id );
 		$this->assertSame( $anchorAt, $record->created_at );
-		$this->assertTrue( $handler->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+		$this->assertTrue( $handler->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 		$this->assertSame( 10, $this->sumEvent( $event ) );
 	}
 
@@ -98,9 +100,9 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	#[\PHPUnit\Framework\Attributes\Group( 'database-compat' )]
 	public function test_update_and_cleanup_failures_never_create_a_loss_window() :void {
 		$event = self::EVENT_PREFIX.'failures';
-		$start = Carbon::create( 2026, 6, 23, 0, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 4, ( clone $start )->addHour()->timestamp );
-		$this->insertEvent( $event, 6, ( clone $start )->addHours( 2 )->timestamp );
+		$start = $this->local( '2026-06-23 00:00:00' );
+		$this->insertEvent( $event, 4, $start + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 6, $start + 2*\HOUR_IN_SECONDS );
 		$handler = self::con()->db_con->events;
 		$wpdb = Services::WpDb()->loadWpdb();
 		$oldSuppress = $wpdb->suppress_errors( true );
@@ -112,7 +114,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		};
 		\add_filter( 'query', $failUpdate );
 		try {
-			$this->assertFalse( $handler->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+			$this->assertFalse( $handler->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 		}
 		finally {
 			\remove_filter( 'query', $failUpdate );
@@ -127,7 +129,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		};
 		\add_filter( 'query', $failDelete );
 		try {
-			$this->assertFalse( $handler->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+			$this->assertFalse( $handler->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 		}
 		finally {
 			\remove_filter( 'query', $failDelete );
@@ -136,7 +138,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 10, $this->sumEvent( $event ) );
 		$this->assertSame( 2, $this->countEvent( $event ) );
 
-		$this->assertTrue( $handler->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+		$this->assertTrue( $handler->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 		$this->assertSame( 10, $this->sumEvent( $event ) );
 		$this->assertSame( 1, $this->countEvent( $event ) );
 	}
@@ -144,22 +146,22 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	#[\PHPUnit\Framework\Attributes\Group( 'database-compat' )]
 	public function test_newer_interleaved_row_survives_captured_id_cleanup() :void {
 		$event = self::EVENT_PREFIX.'interleaved';
-		$start = Carbon::create( 2026, 6, 24, 0, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 2, ( clone $start )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $start )->addHours( 2 )->timestamp );
+		$start = $this->local( '2026-06-24 00:00:00' );
+		$this->insertEvent( $event, 2, $start + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $start + 2*\HOUR_IN_SECONDS );
 		$inserted = false;
 		$interleave = function ( string $query ) use ( $event, $start, &$inserted ) :string {
 			if ( !$inserted && \stripos( $query, 'DELETE FROM ' ) !== false && \strpos( $query, $event ) !== false ) {
 				$inserted = true;
-				$this->insertEvent( $event, 7, ( clone $start )->addHours( 3 )->timestamp );
+				$this->insertEvent( $event, 7, $start + 3*\HOUR_IN_SECONDS );
 			}
 			return $query;
 		};
 		\add_filter( 'query', $interleave );
 		try {
 			$this->assertTrue( self::con()->db_con->events->compactBoundary(
-				$start->timestamp,
-				( clone $start )->endOfDay()->timestamp
+				$start,
+				Timestamp::EndOf( 'day', $start, self::TIMEZONE )
 			) );
 		}
 		finally {
@@ -172,14 +174,14 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_daily_orchestration_compacts_today_recent_and_historical_days() :void {
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
+		$reference = $this->local( '2026-07-20 12:00:00' );
 		$events = [];
 		foreach ( [ 0, 1, 13, 14 ] as $age ) {
 			$event = self::EVENT_PREFIX.'day_'.$age;
 			$events[ $event ] = 5 + $age;
-			$day = ( clone $reference )->subDays( $age )->startOfDay();
-			$this->insertEvent( $event, 2, ( clone $day )->addHour()->timestamp );
-			$this->insertEvent( $event, 3 + $age, ( clone $day )->addHours( 20 )->timestamp );
+			$day = Timestamp::StartOf( 'day', Timestamp::Shift( $reference, '-'.$age.' days', self::TIMEZONE ), self::TIMEZONE );
+			$this->insertEvent( $event, 2, $day + \HOUR_IN_SECONDS );
+			$this->insertEvent( $event, 3 + $age, $day + 20*\HOUR_IN_SECONDS );
 		}
 
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
@@ -191,12 +193,12 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_daily_compaction_includes_both_repeated_dst_fallback_hours() :void {
 		$event = self::EVENT_PREFIX.'dst_fallback';
-		$reference = Carbon::create( 2026, 11, 1, 12, 0, 0, 'America/New_York' );
+		$reference = $this->local( '2026-11-01 12:00:00' );
 		foreach ( [
-			[ 1, Carbon::create( 2026, 11, 1, 5, 10, 0, 'UTC' )->timestamp ],
-			[ 2, Carbon::create( 2026, 11, 1, 5, 40, 0, 'UTC' )->timestamp ],
-			[ 3, Carbon::create( 2026, 11, 1, 6, 10, 0, 'UTC' )->timestamp ],
-			[ 4, Carbon::create( 2026, 11, 1, 6, 40, 0, 'UTC' )->timestamp ],
+			[ 1, gmmktime( 5, 10, 0, 11, 1, 2026 ) ],
+			[ 2, gmmktime( 5, 40, 0, 11, 1, 2026 ) ],
+			[ 3, gmmktime( 6, 10, 0, 11, 1, 2026 ) ],
+			[ 4, gmmktime( 6, 40, 0, 11, 1, 2026 ) ],
 		] as [ $count, $createdAt ] ) {
 			$this->insertEvent( $event, $count, $createdAt );
 		}
@@ -208,14 +210,14 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_current_day_recompaction_merges_later_rows() :void {
 		$event = self::EVENT_PREFIX.'current_day';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$day = ( clone $reference )->startOfDay();
-		$this->insertEvent( $event, 2, ( clone $day )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $day )->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$day = Timestamp::StartOf( 'day', $reference, self::TIMEZONE );
+		$this->insertEvent( $event, 2, $day + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $day + 2*\HOUR_IN_SECONDS );
 
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
 		$this->assertSame( 1, $this->countEvent( $event ) );
-		$this->insertEvent( $event, 7, ( clone $day )->addHours( 10 )->timestamp );
+		$this->insertEvent( $event, 7, $day + 10*\HOUR_IN_SECONDS );
 
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
 		$this->assertSame( 1, $this->countEvent( $event ) );
@@ -225,15 +227,15 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	#[\PHPUnit\Framework\Attributes\Group( 'database-compat' )]
 	public function test_occupied_guard_suppresses_nested_compaction() :void {
 		$event = self::EVENT_PREFIX.'guarded_overlap';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$day = ( clone $reference )->startOfDay();
-		$this->insertEvent( $event, 2, ( clone $day )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $day )->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$day = Timestamp::StartOf( 'day', $reference, self::TIMEZONE );
+		$this->insertEvent( $event, 2, $day + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $day + 2*\HOUR_IN_SECONDS );
 		$nested = false;
 		$interleave = function ( string $query ) use ( $event, $day, $reference, &$nested ) :string {
 			if ( !$nested && \stripos( $query, 'UPDATE ' ) !== false && \strpos( $query, $event ) !== false ) {
 				$nested = true;
-				$this->insertEvent( $event, 7, ( clone $day )->addHours( 10 )->timestamp );
+				$this->insertEvent( $event, 7, $day + 10*\HOUR_IN_SECONDS );
 				$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
 			}
 			return $query;
@@ -256,9 +258,9 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_existing_guard_skips_without_changing_events_or_cursor() :void {
 		$event = self::EVENT_PREFIX.'guard_skip';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 2, ( clone $reference )->startOfDay()->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $reference )->startOfDay()->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$this->insertEvent( $event, 2, Timestamp::StartOf( 'day', $reference, self::TIMEZONE ) + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, Timestamp::StartOf( 'day', $reference, self::TIMEZONE ) + 2*\HOUR_IN_SECONDS );
 		$cursorKey = self::con()->prefix( ConsolidateAllEvents::CURSOR_OPTION );
 		\add_option( $cursorKey, 123, '', false );
 		\set_transient( $this->guardKey(), 'existing-owner', 600 );
@@ -271,9 +273,9 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_network_transient_does_not_block_per_site_guard() :void {
 		$event = self::EVENT_PREFIX.'site_guard';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 2, ( clone $reference )->startOfDay()->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $reference )->startOfDay()->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$this->insertEvent( $event, 2, Timestamp::StartOf( 'day', $reference, self::TIMEZONE ) + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, Timestamp::StartOf( 'day', $reference, self::TIMEZONE ) + 2*\HOUR_IN_SECONDS );
 		\set_site_transient( $this->guardKey(), 'network-owner', 600 );
 
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
@@ -284,10 +286,10 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_run_does_not_delete_replacement_guard() :void {
 		$event = self::EVENT_PREFIX.'guard_owner';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$day = ( clone $reference )->startOfDay();
-		$this->insertEvent( $event, 2, ( clone $day )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $day )->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$day = Timestamp::StartOf( 'day', $reference, self::TIMEZONE );
+		$this->insertEvent( $event, 2, $day + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $day + 2*\HOUR_IN_SECONDS );
 		$replacement = 'replacement-owner';
 		$replaced = false;
 		$replaceGuard = function ( string $query ) use ( $event, $replacement, &$replaced ) :string {
@@ -311,11 +313,11 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_historical_catchup_is_bounded_and_converges() :void {
 		$event = self::EVENT_PREFIX.'catchup';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
+		$reference = $this->local( '2026-07-20 12:00:00' );
 		for ( $day = 0; $day < 16; $day++ ) {
-			$start = Carbon::create( 2026, 5, 1, 0, 0, 0, 'America/New_York' )->addDays( $day );
-			$this->insertEvent( $event, 1, ( clone $start )->addHour()->timestamp );
-			$this->insertEvent( $event, 2, ( clone $start )->addHours( 2 )->timestamp );
+			$start = Timestamp::Shift( $this->local( '2026-05-01 00:00:00' ), '+'.$day.' days', self::TIMEZONE );
+			$this->insertEvent( $event, 1, $start + \HOUR_IN_SECONDS );
+			$this->insertEvent( $event, 2, $start + 2*\HOUR_IN_SECONDS );
 		}
 
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run( $reference ) );
@@ -329,10 +331,10 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_historical_cursor_does_not_advance_when_discovery_query_fails() :void {
 		$event = self::EVENT_PREFIX.'cursor_failure';
-		$reference = Carbon::create( 2026, 7, 20, 12, 0, 0, 'America/New_York' );
-		$oldDay = Carbon::create( 2026, 5, 1, 0, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 2, ( clone $oldDay )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $oldDay )->addHours( 2 )->timestamp );
+		$reference = $this->local( '2026-07-20 12:00:00' );
+		$oldDay = $this->local( '2026-05-01 00:00:00' );
+		$this->insertEvent( $event, 2, $oldDay + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $oldDay + 2*\HOUR_IN_SECONDS );
 		$wpdb = Services::WpDb()->loadWpdb();
 		$oldSuppress = $wpdb->suppress_errors( true );
 		$failDiscovery = static function ( string $query ) :string {
@@ -356,26 +358,26 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_high_cardinality_boundary_reduces_to_one_row_per_event() :void {
-		$day = Carbon::create( 2026, 6, 29, 0, 0, 0, 'America/New_York' );
+		$day = $this->local( '2026-06-29 00:00:00' );
 		for ( $i = 0; $i < 100; $i++ ) {
 			$event = self::EVENT_PREFIX.'volume_'.\str_pad( (string)$i, 3, '0', \STR_PAD_LEFT );
-			$this->insertEvent( $event, 1, ( clone $day )->addHour()->timestamp );
-			$this->insertEvent( $event, 2, ( clone $day )->addHours( 2 )->timestamp );
+			$this->insertEvent( $event, 1, $day + \HOUR_IN_SECONDS );
+			$this->insertEvent( $event, 2, $day + 2*\HOUR_IN_SECONDS );
 		}
 
 		$this->assertSame( [ 200, 300 ], $this->prefixCardinalityAndTotal( self::EVENT_PREFIX.'volume_' ) );
 		$this->assertTrue( self::con()->db_con->events->compactBoundary(
-			$day->timestamp,
-			( clone $day )->endOfDay()->timestamp
+			$day,
+			Timestamp::EndOf( 'day', $day, self::TIMEZONE )
 		) );
 		$this->assertSame( [ 100, 300 ], $this->prefixCardinalityAndTotal( self::EVENT_PREFIX.'volume_' ) );
 	}
 
 	public function test_compaction_queries_use_portable_sql_only() :void {
 		$event = self::EVENT_PREFIX.'sql';
-		$start = Carbon::create( 2026, 6, 25, 0, 0, 0, 'America/New_York' );
-		$this->insertEvent( $event, 1, ( clone $start )->addHour()->timestamp );
-		$this->insertEvent( $event, 1, ( clone $start )->addHours( 2 )->timestamp );
+		$start = $this->local( '2026-06-25 00:00:00' );
+		$this->insertEvent( $event, 1, $start + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 1, $start + 2*\HOUR_IN_SECONDS );
 		$queries = [];
 		$capture = static function ( string $query ) use ( &$queries ) :string {
 			$queries[] = $query;
@@ -384,8 +386,8 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		\add_filter( 'query', $capture );
 		try {
 			$this->assertTrue( self::con()->db_con->events->compactBoundary(
-				$start->timestamp,
-				( clone $start )->endOfDay()->timestamp
+				$start,
+				Timestamp::EndOf( 'day', $start, self::TIMEZONE )
 			) );
 		}
 		finally {
@@ -756,7 +758,7 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 			$this->markTestSkipped( 'Current SQL backend does not expose SHOW INDEX.' );
 		}
 		$event = self::EVENT_PREFIX.'no_index';
-		$start = Carbon::create( 2026, 6, 27, 0, 0, 0, 'America/New_York' );
+		$start = $this->local( '2026-06-27 00:00:00' );
 		$this->runWithPersistentDatabaseMutation(
 			function () use ( $existing, $wpdb, $table, $event, $start, $dbh ) :void {
 				if ( \in_array( 'created_at_event', \array_column( $existing, 'Key_name' ), true ) ) {
@@ -766,9 +768,9 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 				$this->assertIsArray( $withoutIndex );
 				$this->assertNotContains( 'created_at_event', \array_column( $withoutIndex, 'Key_name' ) );
 
-				$this->insertEvent( $event, 11, ( clone $start )->addHour()->timestamp );
-				$this->insertEvent( $event, 12, ( clone $start )->addHours( 2 )->timestamp );
-				$this->assertTrue( $dbh->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+				$this->insertEvent( $event, 11, $start + \HOUR_IN_SECONDS );
+				$this->insertEvent( $event, 12, $start + 2*\HOUR_IN_SECONDS );
+				$this->assertTrue( $dbh->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 				$this->assertSame( 23, $this->sumEvent( $event ) );
 				$this->assertSame( 1, $this->countEvent( $event ) );
 			},
@@ -795,13 +797,13 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 
 		$event = self::EVENT_PREFIX.'myisam';
-		$start = Carbon::create( 2026, 6, 26, 0, 0, 0, 'America/New_York' );
+		$start = $this->local( '2026-06-26 00:00:00' );
 		$this->runWithPersistentDatabaseMutation(
 			function () use ( $wpdb, $table, $event, $start, $dbh ) :void {
 				$this->assertNotFalse( $wpdb->query( "ALTER TABLE `{$table}` ENGINE=MyISAM" ) );
-				$this->insertEvent( $event, 8, ( clone $start )->addHour()->timestamp );
-				$this->insertEvent( $event, 9, ( clone $start )->addHours( 2 )->timestamp );
-				$this->assertTrue( $dbh->compactBoundary( $start->timestamp, ( clone $start )->endOfDay()->timestamp ) );
+				$this->insertEvent( $event, 8, $start + \HOUR_IN_SECONDS );
+				$this->insertEvent( $event, 9, $start + 2*\HOUR_IN_SECONDS );
+				$this->assertTrue( $dbh->compactBoundary( $start, Timestamp::EndOf( 'day', $start, self::TIMEZONE ) ) );
 				$this->assertSame( 17, $this->sumEvent( $event ) );
 				$this->assertSame( 1, $this->countEvent( $event ) );
 			},
@@ -812,6 +814,10 @@ class ConsolidateAllEventsIntegrationTest extends ShieldIntegrationTestCase {
 				) );
 			}
 		);
+	}
+
+	private function local( string $datetime ) :int {
+		return ( new \DateTimeImmutable( $datetime, new \DateTimeZone( self::TIMEZONE ) ) )->getTimestamp();
 	}
 
 	private function insertEvent( string $event, int $count, int $createdAt ) :int {

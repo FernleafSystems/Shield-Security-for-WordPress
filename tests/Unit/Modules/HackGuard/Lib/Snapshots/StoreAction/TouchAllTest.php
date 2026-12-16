@@ -322,7 +322,7 @@ class TouchAllTest extends BaseUnitTest {
 	private function installEnvironment( array $plugins, array $themes ) :void {
 		$root = \str_replace( '\\', '/', $this->createTrackedTempDir( 'shield-touch-all-root-' ) );
 		ServicesState::installItems( [
-			'service_request'   => new UnitTestRequest(),
+			'service_request'   => new UnitTestRequest( [], '127.0.0.1', \time() ),
 			'service_wpfs'      => $this->fs = new CacheStoreTestFs(),
 			'service_wpcron'    => new TouchAllTestCron(),
 			'service_wpplugins' => new SnapshotPlugins( $plugins ),

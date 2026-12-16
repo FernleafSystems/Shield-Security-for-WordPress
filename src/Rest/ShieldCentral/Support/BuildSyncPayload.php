@@ -20,7 +20,7 @@ class BuildSyncPayload {
 	];
 
 	public function build( ?string $dailyTotalsSince ) :array {
-		$dailyTotals = ( new BuildDailyTotals() )->build( $dailyTotalsSince, Services::Request()->carbon( true ) );
+		$dailyTotals = ( new BuildDailyTotals() )->build( $dailyTotalsSince, Services::Request()->ts() );
 
 		return [
 			'success'            => true,

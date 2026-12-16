@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginDumpTelem
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\Calculator\CalculateVisitorBotScores;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class StringsOptions {
 
@@ -1121,10 +1122,7 @@ class StringsOptions {
 						__( 'This key is automatically regenerated every 24hrs.', 'wp-simple-firewall' ),
 						/* translators: %s: time until the key expires, such as "in 23 hours" */
 						sprintf( __( 'Key set to expire: %s', 'wp-simple-firewall' ),
-							Services::Request()
-									->carbon()
-									->timestamp( $con->opts->optGet( 'importexport_secretkey_expires_at' ) )
-									->diffForHumans() )
+							Timestamp::Relative( (int)$con->opts->optGet( 'importexport_secretkey_expires_at' ) ) )
 					)
 				];
 				break;

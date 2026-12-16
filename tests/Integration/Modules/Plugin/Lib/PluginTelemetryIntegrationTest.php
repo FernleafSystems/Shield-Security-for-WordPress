@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\PluginTelemetry;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -74,15 +73,15 @@ class PluginTelemetryIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_compaction_preserves_lifetime_event_totals() :void {
 		$event = 'reporting_telemetry_total';
-		$day = Carbon::create( 2026, 6, 22, 0, 0, 0, 'UTC' );
-		$this->insertEvent( $event, 13, ( clone $day )->addHour()->timestamp );
-		$this->insertEvent( $event, 17, ( clone $day )->addHours( 2 )->timestamp );
+		$day = gmmktime( 0, 0, 0, 6, 22, 2026 );
+		$this->insertEvent( $event, 13, $day + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 17, $day + 2*\HOUR_IN_SECONDS );
 		$before = ( new PluginTelemetry() )->collectTrackingData()[ 'events' ][ 'stats' ][ $event ] ?? null;
 		$this->assertSame( 2, self::con()->db_con->events->getQuerySelector()->filterByEvent( $event )->count() );
 
 		$this->assertTrue( self::con()->db_con->events->compactBoundary(
-			$day->timestamp,
-			( clone $day )->endOfDay()->timestamp
+			$day,
+			$day + \DAY_IN_SECONDS - 1
 		) );
 		$after = ( new PluginTelemetry() )->collectTrackingData()[ 'events' ][ 'stats' ][ $event ] ?? null;
 

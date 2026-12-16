@@ -18,8 +18,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPInfo;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\GetIPReputation;
-use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-type SignalRow array{key:string,name:string,when:string,score:int}
@@ -351,10 +351,7 @@ class IpAnalysisDataBuilder {
 				: __( 'Never Recorded', 'wp-simple-firewall' );
 		}
 
-		return Services::Request()
-					   ->carbon()
-					   ->setTimestamp( $record->{$column} )
-					   ->diffForHumans();
+		return Timestamp::Relative( $record->{$column} );
 	}
 
 	protected function clampPercent( int $value ) :int {

@@ -206,8 +206,49 @@ class ActionsQueueFixtureBuilder {
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
+	private function seedWpContentFolders( array &$state ) :array {
+		RuntimeTestState::applyPremiumCapabilities( [ 'scan_files_everywhere' ] );
+		$options = [ 'enable_core_file_integrity_scan' => 'Y', 'file_scan_areas' => [ 'wp', 'wpcontent' ] ];
+		foreach ( $options as $key => $value ) {
+			RuntimeTestState::controller()->opts->optSet( $key, $value );
+		}
+		RuntimeTestState::controller()->opts->store();
+		RuntimeTestState::forcePersistOptions( $options );
+		$id = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->trackId( $state, 'scan_ids', $id );
+		$dir = \trailingslashit( WP_CONTENT_DIR ).'shield-folders-'.\wp_generate_uuid4();
+		if ( !\mkdir( $dir ) ) {
+			throw new \RuntimeException( 'Could not create the WP Content fixture.' );
+		}
+		$state[ 'core_fixture_paths' ][] = $dir;
+		foreach ( [ $dir.'/one.js', $dir.'/two.js', $dir.'/three.php', $dir.'.php' ] as $path ) {
+			if ( \file_put_contents( $path, "fixture\n" ) === false ) {
+				throw new \RuntimeException( 'Could not write the WP Content fixture.' );
+			}
+			$state[ 'core_fixture_paths' ][] = $path;
+			$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked(
+				$id, $path, [ 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ]
+			) );
+		}
+		return [
+			'scenario'                             => 'wp_content_folders',
+			'target_group_key'                     => 'wpcontent',
+			'expected_interactivity'               => true,
+			'expected_detail_shell'                => 'direct_table',
+			'expected_lazy_panel'                  => false,
+			'require_scan_results_table'           => true,
+			'require_populated_scan_results_table' => true,
+		];
+	}
+
+	/**
+	 * @phpstan-param FixtureState $state
+	 * @return ScenarioDefinition
+	 */
 	private function seedScenario( string $scenario, array &$state ) :array {
 		switch ( $scenario ) {
+			case 'wp_content_folders':
+				return $this->seedWpContentFolders( $state );
 			case 'direct_table':
 				return $this->seedDirectTable( $state );
 			case 'unavailable_file_direct_table':

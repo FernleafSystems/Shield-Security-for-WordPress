@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Components\CompCons\ImportExport;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Common\TableReadyCache;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionProcessor;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ImportExportSitesTableAction;
@@ -4425,10 +4424,6 @@ class ImportExportSitesExportRequestStub extends Request {
 		parent::__construct();
 		$this->query = $queryData;
 		$this->post = [];
-	}
-
-	public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-		return Carbon::createFromTimestampUTC( $this->ts() );
 	}
 
 	public function ts( bool $update = true ) :int {

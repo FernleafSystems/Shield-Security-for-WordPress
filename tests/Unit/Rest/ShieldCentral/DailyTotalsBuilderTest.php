@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Rest\ShieldCentral;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops\Handler as EventHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops\Select as EventSelect;
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\BuildDailyTotals;
@@ -43,20 +42,20 @@ class DailyTotalsBuilderTest extends BaseUnitTest {
 
 	public function test_full_days_in_the_sites_time_zone_end_yesterday_and_a_summer_time_day_is_25_hours() :void {
 		// 03:00 UTC on 3 Nov is still 2 Nov in New York, so yesterday there is 1 Nov, the day the clocks go back.
-		$totals = ( new BuildDailyTotals() )->build( '2026-10-31', Carbon::create( 2026, 11, 3, 3, 0, 0, 'UTC' ) );
+		$totals = ( new BuildDailyTotals() )->build( '2026-10-31', gmmktime( 3, 0, 0, 11, 3, 2026 ) );
 
 		$this->assertSame( [ '2026-10-31', '2026-11-01' ], [ $totals[ 'from' ], $totals[ 'through' ] ] );
 		$query = $this->queries[ 0 ];
 		$this->assertSame( BuildDailyTotals::EVENTS, $query[ 'events' ] );
 		$this->assertSame( [
-			Carbon::create( 2026, 10, 31, 0, 0, 0, self::TIMEZONE )->timestamp,
-			Carbon::create( 2026, 11, 1, 0, 0, 0, self::TIMEZONE )->timestamp,
+			self::local( '2026-10-31 00:00:00' ),
+			self::local( '2026-11-01 00:00:00' ),
 		], $query[ 'starts' ] );
 		$this->assertSame( 25*3600, $query[ 'end' ] - $query[ 'starts' ][ 1 ] + 1 );
 	}
 
 	public function test_the_day_asked_from_is_kept_between_400_days_ago_and_yesterday_and_defaults_to_365(): void {
-		$now = Carbon::create( 2026, 10, 19, 12, 0, 0, self::TIMEZONE );
+		$now = self::local( '2026-10-19 12:00:00' );
 		$builder = new BuildDailyTotals();
 
 		foreach ( [
@@ -72,27 +71,27 @@ class DailyTotalsBuilderTest extends BaseUnitTest {
 	}
 
 	public function test_from_is_the_oldest_day_held_when_that_is_later_than_the_day_asked_from(): void {
-		$this->selector->method( 'getOldestCreatedAt' )->willReturn( Carbon::create( 2026, 10, 10, 23, 30, 0, self::TIMEZONE )->timestamp );
+		$this->selector->method( 'getOldestCreatedAt' )->willReturn( self::local( '2026-10-10 23:30:00' ) );
 
-		$totals = ( new BuildDailyTotals() )->build( '2026-09-01', Carbon::create( 2026, 10, 19, 12, 0, 0, self::TIMEZONE ) );
+		$totals = ( new BuildDailyTotals() )->build( '2026-09-01', self::local( '2026-10-19 12:00:00' ) );
 
 		$this->assertSame( [ '2026-10-10', '2026-10-18' ], [ $totals[ 'from' ], $totals[ 'through' ] ] );
 		// The query still covers every day asked for: the oldest row only moves the answer's from.
-		$this->assertSame( Carbon::create( 2026, 9, 1, 0, 0, 0, self::TIMEZONE )->timestamp, $this->queries[ 0 ][ 'starts' ][ 0 ] );
+		$this->assertSame( self::local( '2026-09-01 00:00:00' ), $this->queries[ 0 ][ 'starts' ][ 0 ] );
 	}
 
 	public function test_a_zone_whose_clocks_jump_at_midnight_still_has_every_day_through_yesterday(): void {
 		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'America/Santiago' ) );
 
 		// Santiago's clocks go forward at midnight on 6 Sep 2026, so that day starts at 01:00.
-		$totals = ( new BuildDailyTotals() )->build( '2026-09-04', Carbon::create( 2026, 9, 8, 12, 0, 0, 'UTC' ) );
+		$totals = ( new BuildDailyTotals() )->build( '2026-09-04', gmmktime( 12, 0, 0, 9, 8, 2026 ) );
 
 		$this->assertSame( '2026-09-07', $totals[ 'through' ] );
 		$this->assertSame( [
-			Carbon::create( 2026, 9, 4, 0, 0, 0, 'America/Santiago' )->timestamp,
-			Carbon::create( 2026, 9, 5, 0, 0, 0, 'America/Santiago' )->timestamp,
-			Carbon::create( 2026, 9, 6, 1, 0, 0, 'America/Santiago' )->timestamp,
-			Carbon::create( 2026, 9, 7, 0, 0, 0, 'America/Santiago' )->timestamp,
+			self::local( '2026-09-04 00:00:00', 'America/Santiago' ),
+			self::local( '2026-09-05 00:00:00', 'America/Santiago' ),
+			self::local( '2026-09-06 01:00:00', 'America/Santiago' ),
+			self::local( '2026-09-07 00:00:00', 'America/Santiago' ),
 		], $this->queries[ 0 ][ 'starts' ] );
 	}
 
@@ -108,7 +107,7 @@ class DailyTotalsBuilderTest extends BaseUnitTest {
 			$handler->method( 'getQuerySelector' )->willReturn( $selector );
 			UnitTestControllerFactory::install( null, null, (object)[ 'db_con' => (object)[ 'events' => $handler ] ] );
 
-			$this->assertNull( ( new BuildDailyTotals() )->build( '2026-10-16', Carbon::create( 2026, 10, 19, 12, 0, 0, self::TIMEZONE ) ) );
+			$this->assertNull( ( new BuildDailyTotals() )->build( '2026-10-16', self::local( '2026-10-19 12:00:00' ) ) );
 		}
 	}
 
@@ -123,11 +122,15 @@ class DailyTotalsBuilderTest extends BaseUnitTest {
 		$handler->method( 'getQuerySelector' )->willReturn( $selector );
 		UnitTestControllerFactory::install( null, null, (object)[ 'db_con' => (object)[ 'events' => $handler ] ] );
 
-		$totals = ( new BuildDailyTotals() )->build( '2026-10-16', Carbon::create( 2026, 10, 19, 12, 0, 0, self::TIMEZONE ) );
+		$totals = ( new BuildDailyTotals() )->build( '2026-10-16', self::local( '2026-10-19 12:00:00' ) );
 
 		$this->assertSame( [
 			'2026-10-16' => [ 'user_login' => 1 ],
 			'2026-10-18' => [ 'firewall_block' => 4 ],
 		], $totals[ 'days' ] );
+	}
+
+	private static function local( string $date, string $timezone = self::TIMEZONE ) :int {
+		return ( new \DateTimeImmutable( $date, new \DateTimeZone( $timezone ) ) )->getTimestamp();
 	}
 }

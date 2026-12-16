@@ -27,9 +27,7 @@ class PluginTelemetry {
 
 	private function canSend() :bool {
 		return apply_filters( 'shield/can_send_telemetry', self::con()->comps->opts_lookup->enabledTelemetry() )
-			   && Services::Request()
-						  ->carbon()
-						  ->subDay()->timestamp > self::con()->opts->optGet( 'tracking_last_sent_at' );
+			   && ( Services::Request()->ts() - \DAY_IN_SECONDS ) > self::con()->opts->optGet( 'tracking_last_sent_at' );
 	}
 
 	/**

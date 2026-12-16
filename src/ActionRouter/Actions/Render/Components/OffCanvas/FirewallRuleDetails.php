@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\A
 	RuleRows
 };
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * One firewall rule: its action, its hits over 30 days, the places it blocked that aren't allowed yet, and its allows.
@@ -117,7 +118,7 @@ class FirewallRuleDetails extends OffCanvasBase {
 				$group[ 'count' ], Labels::levels( $group[ 'levels' ] )
 			);
 			$desc[] = \sprintf( __( 'Last %s.', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )->setTimestamp( $group[ 'last_at' ] )->diffForHumans() );
+				Timestamp::Relative( $group[ 'last_at' ] ) );
 			$places[] = [
 				'place'  => Labels::place( $group[ 'path' ] ),
 				'desc'   => \implode( ' ', $desc ),

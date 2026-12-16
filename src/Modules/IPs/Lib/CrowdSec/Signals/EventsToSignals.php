@@ -111,18 +111,9 @@ class EventsToSignals extends \FernleafSystems\Wordpress\Plugin\Shield\Events\Ev
 		}
 	}
 
-	private function getMilliseconds() :string {
-		$milli = '0';
-		if ( \function_exists( '\microtime' ) ) {
-			$ts = \microtime();
-			if ( \strpos( $ts, ' ' ) ) {
-				$ts = \explode( ' ', $ts )[ 0 ];
-				if ( \strpos( $ts, '.' ) ) {
-					$milli = \rtrim( \substr( \explode( '.', $ts )[ 1 ] ?? '', 0, 6 ), '0' );
-				}
-			}
-		}
-		return \strlen( $milli ) > 0 ? $milli : '0';
+	private function getMilliseconds() :int {
+		// The first three fraction digits of microtime()'s "0.12345600 1700000000"; no large integers on 32-bit PHP.
+		return (int)\substr( \microtime(), 2, 3 );
 	}
 
 	private function getSignalDef( string $evt ) :array {

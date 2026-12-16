@@ -4,7 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\CentralController;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * Linking the site to a Shield Central account: whether it's linked now, and the one-use code that Central asks
@@ -53,7 +53,7 @@ class PageToolCentral extends PageModeLandingBase {
 			],
 			'vars'    => [
 				'site_address' => \untrailingslashit( \home_url() ),
-				'linked_since' => $linkedAt > 0 ? Services::Request()->carbon()->setTimestamp( $linkedAt )->diffForHumans() : '',
+				'linked_since' => $linkedAt > 0 ? Timestamp::Relative( $linkedAt ) : '',
 				'code_minutes' => (int)( CentralController::PAIRING_TOKEN_TTL/60 ),
 			],
 		] );

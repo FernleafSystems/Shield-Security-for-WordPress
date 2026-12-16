@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Reporting;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	Constants,
 	ReportVO
@@ -21,12 +20,12 @@ class BuildForScansRepairsIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_compaction_preserves_scan_repair_report_count() :void {
 		$event = 'scan_item_repair_success';
-		$day = Carbon::create( 2030, 6, 22, 0, 0, 0, 'UTC' );
-		$this->insertEvent( $event, 2, ( clone $day )->addHour()->timestamp );
-		$this->insertEvent( $event, 3, ( clone $day )->addHours( 2 )->timestamp );
+		$day = gmmktime( 0, 0, 0, 6, 22, 2030 );
+		$this->insertEvent( $event, 2, $day + \HOUR_IN_SECONDS );
+		$this->insertEvent( $event, 3, $day + 2*\HOUR_IN_SECONDS );
 		$report = new ReportVO();
-		$report->start_at = $day->timestamp;
-		$report->end_at = ( clone $day )->endOfDay()->timestamp;
+		$report->start_at = $day;
+		$report->end_at = $day + \DAY_IN_SECONDS - 1;
 		$report->areas = [ Constants::REPORT_AREA_SCANS => [ 'scan_repairs' ] ];
 
 		$before = ( new BuildForScans( $report ) )->build()[ 'scan_repairs' ][ $event ][ 'count' ] ?? null;

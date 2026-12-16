@@ -6,7 +6,6 @@ use CrowdSec\CapiClient\ClientException;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\CrowdSecSignals\Ops as CrowdsecSignalsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 /**
@@ -65,19 +64,25 @@ class PushSignalsToCS {
 	}
 
 	private function convertRecordsToSignal( CrowdsecSignalsDB\Record $record ) :array {
-		$carbon = Services::Request()->carbon();
-		$carbon->setTimezone( 'UTC' );
-		$carbon->setTimestamp( $record->created_at );
-		$carbon->setMillis( $record->milli_at );
+		$utc = new \DateTimeZone( 'UTC' );
+		// Records stored before 22.5.3 can hold up to six fractional digits here; keep those within their second.
+		$createdAt = \DateTimeImmutable::createFromFormat(
+			'U.v',
+			\sprintf( '%d.%03d', $record->created_at, $record->milli_at%1000 ),
+			$utc
+		);
+		if ( !$createdAt instanceof \DateTimeImmutable ) {
+			$createdAt = new \DateTimeImmutable( '@'.$record->created_at, $utc );
+		}
 
 		return self::con()->comps->crowdsec->getCApiWatcher()->buildSignal(
 			[
 				'scenario'         => 'shield/'.$record->scenario,
 				'scenario_version' => '0.1',
 				'message'          => sprintf( '%s reporting scenario %s', self::con()->labels->Name, $record->scenario ),
-				'created_at'       => $carbon,
-				'start_at'         => $carbon,
-				'stop_at'          => $carbon,
+				'created_at'       => $createdAt,
+				'start_at'         => $createdAt,
+				'stop_at'          => $createdAt,
 				/** doesn't appear to be used in CAPI wrapper */
 				'context'          => $this->buildContext( $record ),
 			],

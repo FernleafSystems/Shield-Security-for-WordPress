@@ -7,7 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\A
 	Labels
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\Schema;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * The Blocked requests tab: the last 30 days of Block and Offense rows, one line per rule, page and parameter.
@@ -72,7 +72,7 @@ class BuildBlockedTableData extends BaseFirewallRulesTableData {
 			'requests'      => \sprintf( '%d<br><small>%s</small>',
 				$group[ 'count' ],
 				esc_html( \sprintf( __( 'Last %s', 'wp-simple-firewall' ),
-					Services::Request()->carbon( true )->setTimestamp( $group[ 'last_at' ] )->diffForHumans() ) )
+					Timestamp::Relative( $group[ 'last_at' ] ) ) )
 			),
 			'fix'           => $group[ 'name' ] === '' ? '' : FixButton::forPlace( $group[ 'state' ], $group[ 'newest_id' ] ),
 			'rule'          => (string)$group[ 'rule' ],

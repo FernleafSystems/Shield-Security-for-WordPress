@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Rest\ShieldCentral;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\ShieldCentral\Support\BuildDailyTotals;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
@@ -46,18 +45,18 @@ class DailyTotalsIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_counts_are_summed_by_the_sites_days_across_the_summer_time_change(): void {
 		// The clocks go back at 02:00 on 2 Nov 2031 in New York, so 1:30 comes twice and the day is 25 hours long.
 		foreach ( [
-			[ 'firewall_block', 2, Carbon::create( 2031, 11, 2, 5, 30, 0, 'UTC' ) ],
-			[ 'firewall_block', 3, Carbon::create( 2031, 11, 2, 6, 30, 0, 'UTC' ) ],
-			[ 'firewall_block', 4, Carbon::create( 2031, 11, 3, 4, 30, 0, 'UTC' ) ],
-			[ 'firewall_block', 7, Carbon::create( 2031, 11, 3, 5, 30, 0, 'UTC' ) ],
-			[ 'conn_kill', 1, Carbon::create( 2031, 11, 1, 12, 0, 0, 'UTC' ) ],
-			[ 'ip_offense', 9, Carbon::create( 2031, 11, 2, 12, 0, 0, 'UTC' ) ],
-			[ 'user_login', 5, Carbon::create( 2031, 11, 4, 12, 0, 0, 'UTC' ) ],
+			[ 'firewall_block', 2, gmmktime( 5, 30, 0, 11, 2, 2031 ) ],
+			[ 'firewall_block', 3, gmmktime( 6, 30, 0, 11, 2, 2031 ) ],
+			[ 'firewall_block', 4, gmmktime( 4, 30, 0, 11, 3, 2031 ) ],
+			[ 'firewall_block', 7, gmmktime( 5, 30, 0, 11, 3, 2031 ) ],
+			[ 'conn_kill', 1, gmmktime( 12, 0, 0, 11, 1, 2031 ) ],
+			[ 'ip_offense', 9, gmmktime( 12, 0, 0, 11, 2, 2031 ) ],
+			[ 'user_login', 5, gmmktime( 12, 0, 0, 11, 4, 2031 ) ],
 		] as [ $event, $count, $at ] ) {
-			$this->insertEvent( $event, $count, $at->timestamp );
+			$this->insertEvent( $event, $count, $at );
 		}
 
-		$totals = ( new BuildDailyTotals() )->build( '2031-11-01', Carbon::create( 2031, 11, 4, 12, 0, 0, 'America/New_York' ) );
+		$totals = ( new BuildDailyTotals() )->build( '2031-11-01', ( new \DateTimeImmutable( '2031-11-04 12:00:00', new \DateTimeZone( 'America/New_York' ) ) )->getTimestamp() );
 
 		$this->assertSame( '2031-11-03', $totals[ 'through' ] );
 		$this->assertSame( [
@@ -68,9 +67,9 @@ class DailyTotalsIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_a_single_day_asked_for_comes_back(): void {
-		$this->insertEvent( 'bottrack_404', 6, Carbon::create( 2031, 11, 3, 15, 0, 0, 'UTC' )->timestamp );
+		$this->insertEvent( 'bottrack_404', 6, gmmktime( 15, 0, 0, 11, 3, 2031 ) );
 
-		$totals = ( new BuildDailyTotals() )->build( '2031-11-03', Carbon::create( 2031, 11, 4, 12, 0, 0, 'America/New_York' ) );
+		$totals = ( new BuildDailyTotals() )->build( '2031-11-03', ( new \DateTimeImmutable( '2031-11-04 12:00:00', new \DateTimeZone( 'America/New_York' ) ) )->getTimestamp() );
 
 		$this->assertSame( [ '2031-11-03' => [ 'bottrack_404' => 6 ] ], $totals[ 'days' ] );
 	}

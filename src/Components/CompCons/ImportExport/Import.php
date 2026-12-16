@@ -170,7 +170,7 @@ class Import {
 			// Begin the handshake process.
 			$optsCon->optSet(
 				'importexport_handshake_expires_at',
-				Services::Request()->carbon()->addMinutes( 20 )->timestamp
+				Services::Request()->ts() + 20*\MINUTE_IN_SECONDS
 			);
 
 			$optsCon->store();
