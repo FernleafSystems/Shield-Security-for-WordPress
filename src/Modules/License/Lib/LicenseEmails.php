@@ -45,9 +45,7 @@ class LicenseEmails {
 
 	private function sendThrottledNoticeEmail( string $throttleOption, string $subject, array $lines, string $event = '' ) :void {
 		$con = self::con();
-		$canSend = Services::Request()
-						   ->carbon()
-						   ->subDay()->timestamp > $con->opts->optGet( $throttleOption );
+		$canSend = ( Services::Request()->ts() - \DAY_IN_SECONDS ) > $con->opts->optGet( $throttleOption );
 
 		if ( $canSend ) {
 			$con->opts

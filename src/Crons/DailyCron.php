@@ -29,14 +29,10 @@ class DailyCron extends BaseCron {
 			$chosenHour = $hour;
 		}
 
-		$carbon = Services::Request()
-						  ->carbon( true )
-						  ->minute( wp_rand( 1, 59 ) )
-						  ->second( wp_rand( 1, 59 ) );
-		if ( $carbon->hour >= $chosenHour ) {
-			$carbon->addDay();
-		}
-		return $carbon->hour( $chosenHour )->timestamp;
+		$now = ( new \DateTimeImmutable( '@'.Services::Request()->ts() ) )->setTimezone( \wp_timezone() );
+		// Pick the day before setting the time: on the day clocks go forward, that hour may not exist today.
+		$day = (int)$now->format( 'G' ) >= $chosenHour ? $now->modify( '+1 day' ) : $now;
+		return $day->setTime( $chosenHour, wp_rand( 1, 59 ), wp_rand( 1, 59 ) )->getTimestamp();
 	}
 
 	/**

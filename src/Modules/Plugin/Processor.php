@@ -18,6 +18,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Users\{
 	UserMetas
 };
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class Processor {
 
@@ -132,7 +133,7 @@ class Processor {
 		self::con()->comps->events->fireEvent( 'test_cron_run' );
 		self::con()->comps->mu->run();
 		( new Lib\PluginTelemetry() )->collectAndSend();
-		( new Events\ConsolidateAllEvents() )->run( Services::Request()->carbon( true ) );
+		( new Events\ConsolidateAllEvents() )->run( Services::Request()->ts() );
 		( new Components\CleanRubbish() )->execute();
 	}
 
@@ -173,9 +174,6 @@ class Processor {
 
 						$meta = $con->user_metas->for( $user );
 						$lastLoginAt = $meta->record->last_login_at;
-						$carbon = Services::Request()
-										  ->carbon()
-										  ->setTimestamp( $lastLoginAt );
 
 						$ipRef = (int)$meta->record->ip_ref;
 						/** @var IpRecord|null $ip */
@@ -190,9 +188,9 @@ class Processor {
 							apply_filters( 'shield/user_status_column', [
 								$content,
 								sprintf( '<em title="%s">%s</em>: %s',
-									$lastLoginAt > 0 ? $carbon->toIso8601String() : esc_attr__( 'Not Recorded', 'wp-simple-firewall' ),
+									$lastLoginAt > 0 ? \gmdate( 'c', $lastLoginAt ) : esc_attr__( 'Not Recorded', 'wp-simple-firewall' ),
 									esc_html__( 'Last Login', 'wp-simple-firewall' ),
-									$lastLoginAt > 0 ? $carbon->diffForHumans() : esc_html__( 'Not Recorded', 'wp-simple-firewall' )
+									$lastLoginAt > 0 ? Timestamp::Relative( $lastLoginAt ) : esc_html__( 'Not Recorded', 'wp-simple-firewall' )
 								),
 								sprintf( '<em title="%s">%s</em>: %s',
 									empty( $ip->ip ) ? esc_attr__( 'Unknown', 'wp-simple-firewall' ) : $ip->ip, esc_html__( 'Last Known IP', 'wp-simple-firewall' ),

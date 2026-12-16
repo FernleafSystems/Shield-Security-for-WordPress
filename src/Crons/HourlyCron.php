@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Crons;
 
 use FernleafSystems\Wordpress\Plugin\Shield;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class HourlyCron extends BaseCron {
 
@@ -19,11 +20,7 @@ class HourlyCron extends BaseCron {
 	}
 
 	public function getFirstRunTimestamp() :int {
-		return Services::Request()
-					   ->carbon( true )
-					   ->addHour()
-					   ->minute( wp_rand( 1, 59 ) )
-					   ->second( 0 )->timestamp;
+		return Timestamp::StartOf( 'hour', Services::Request()->ts() + \HOUR_IN_SECONDS ) + wp_rand( 1, 59 )*\MINUTE_IN_SECONDS;
 	}
 
 	public function runCron() {

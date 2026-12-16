@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Reporting;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	Constants,
@@ -13,10 +12,13 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Data\BuildForStats;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCase {
 
 	private const EVENT_PREFIX = 'reporting_continuity_';
+
+	private const TIMEZONE = 'America/New_York';
 
 	private string $timezoneSnapshot = '';
 	private string $phpTimezoneSnapshot = '';
@@ -33,7 +35,7 @@ class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCas
 		$this->gmtOffsetSnapshot = \get_option( 'gmt_offset', 0 );
 		$this->phpTimezoneSnapshot = \date_default_timezone_get();
 		$this->frequencyInfoSnapshot = (string)self::con()->opts->optGet( 'frequency_info' );
-		\update_option( 'timezone_string', 'America/New_York' );
+		\update_option( 'timezone_string', self::TIMEZONE );
 		\update_option( 'gmt_offset', 0 );
 		\date_default_timezone_set( 'UTC' );
 		self::con()->opts->optSet( 'frequency_info', 'weekly' );
@@ -60,18 +62,17 @@ class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCas
 			self::EVENT_PREFIX.'blocked',
 			self::EVENT_PREFIX.'killed',
 		];
-		$firstReport = $this->createReportAt( Carbon::create( 2026, 7, 6, 12, 0, 0, 'America/New_York' ) );
-		$secondReport = $this->createReportAt( Carbon::create( 2026, 7, 13, 12, 0, 0, 'America/New_York' ) );
+		$firstReport = $this->createReportAt( $this->local( '2026-07-06 12:00:00' ) );
+		$secondReport = $this->createReportAt( $this->local( '2026-07-13 12:00:00' ) );
 		$this->assertSame( $firstReport->start_at, $secondReport->previous_start_at );
 		$this->assertSame( $firstReport->end_at, $secondReport->previous_end_at );
 
-		$firstDay = Carbon::createFromTimestamp( $firstReport->start_at, 'America/New_York' );
 		for ( $day = 0; $day < 7; $day++ ) {
-			$dayStart = ( clone $firstDay )->addDays( $day );
-			$this->insertEvent( $events[ 0 ], 10 + $day, ( clone $dayStart )->addHours( 2 )->timestamp );
-			$this->insertEvent( $events[ 0 ], 20 + $day, ( clone $dayStart )->addHours( 20 )->timestamp );
-			$this->insertEvent( $events[ 1 ], 3 + $day, ( clone $dayStart )->addHours( 4 )->timestamp );
-			$this->insertEvent( $events[ 1 ], 7 + $day, ( clone $dayStart )->addHours( 22 )->timestamp );
+			$dayStart = Timestamp::Shift( $firstReport->start_at, '+'.$day.' days', self::TIMEZONE );
+			$this->insertEvent( $events[ 0 ], 10 + $day, $dayStart + 2*\HOUR_IN_SECONDS );
+			$this->insertEvent( $events[ 0 ], 20 + $day, $dayStart + 20*\HOUR_IN_SECONDS );
+			$this->insertEvent( $events[ 1 ], 3 + $day, $dayStart + 4*\HOUR_IN_SECONDS );
+			$this->insertEvent( $events[ 1 ], 7 + $day, $dayStart + 22*\HOUR_IN_SECONDS );
 		}
 
 		$current = ( new BuildForStats( $firstReport ) )->buildForGroup( $events );
@@ -79,7 +80,7 @@ class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCas
 			$this->assertSame( 14, $this->countEventRows( $event, $firstReport ) );
 		}
 		$this->assertTrue( ( new ConsolidateAllEvents() )->run(
-			Carbon::create( 2026, 7, 6, 12, 0, 0, 'America/New_York' )
+			$this->local( '2026-07-06 12:00:00' )
 		) );
 		$following = ( new BuildForStats( $secondReport ) )->buildForGroup( $events );
 
@@ -95,7 +96,7 @@ class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCas
 	}
 
 	public function test_statistics_period_contract_uses_same_query_boundaries_and_site_dates() :void {
-		$report = $this->createReportAt( Carbon::create( 2026, 7, 6, 12, 0, 0, 'America/New_York' ) );
+		$report = $this->createReportAt( $this->local( '2026-07-06 12:00:00' ) );
 		$periods = ( new ResolveReportViewContracts() )->statisticsPeriods( $report );
 		$WP = Services::WpGeneral();
 
@@ -105,18 +106,22 @@ class ReportStatisticsContinuityIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( $WP->getTimeStringForDisplay( $report->previous_end_at, false ), $periods[ 'previous' ][ 'date_end' ] );
 	}
 
-	private function createReportAt( Carbon $reference ) :ReportVO {
+	private function createReportAt( int $reference ) :ReportVO {
 		return ( new class( $reference ) extends CreateReportVO {
-			private Carbon $reference;
+			private int $reference;
 
-			public function __construct( Carbon $reference ) {
+			public function __construct( int $reference ) {
 				$this->reference = $reference;
 			}
 
-			protected function currentRequestCarbon() :Carbon {
-				return clone $this->reference;
+			protected function currentRequestTs() :int {
+				return $this->reference;
 			}
 		} )->create( Constants::REPORT_TYPE_INFO );
+	}
+
+	private function local( string $datetime ) :int {
+		return ( new \DateTimeImmutable( $datetime, new \DateTimeZone( self::TIMEZONE ) ) )->getTimestamp();
 	}
 
 	private function insertEvent( string $event, int $count, int $createdAt ) :void {

@@ -6,6 +6,7 @@ use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Exceptions\DecisionsStreamDataIntegrityFailedException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @property int   $minimum_expires_at
@@ -106,10 +107,9 @@ abstract class ProcessBase extends DynPropertiesClass {
 			throw new \Exception( sprintf( "Decision duration not of the correct format (123h): %s", $decision[ 'duration' ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.
 		}
 
-		$carbon = Services::Request()->carbon();
 		switch ( $matches[ 2 ] ) {
 			case 'h':
-				$expiresAt = $carbon->startOfHour()->addHours( (int)$matches[ 1 ] )->timestamp;
+				$expiresAt = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' ) + (int)$matches[ 1 ]*\HOUR_IN_SECONDS;
 				break;
 			default:
 				throw new \Exception( sprintf( "Unsupported decision format notation: '%s'", $matches[ 2 ] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: caught and discarded by ProcessIPs::extractScopeDecisionData_New() and _Deleted(); never shown.

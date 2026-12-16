@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\FileScanning;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class PageScansRun extends PageScansBase {
 
@@ -161,7 +162,7 @@ class PageScansRun extends PageScansBase {
 					'last_ran' => $lastRanBySlug[ $slug ] > 0
 						/* translators: %s: how long ago the scan last ran, such as "2 hours ago" */
 						? \sprintf( __( 'Last ran %s', 'wp-simple-firewall' ),
-							Services::Request()->carbon( true )->setTimestamp( $lastRanBySlug[ $slug ] )->diffForHumans() )
+							Timestamp::Relative( $lastRanBySlug[ $slug ] ) )
 						: __( 'Not run yet', 'wp-simple-firewall' ),
 				],
 			];

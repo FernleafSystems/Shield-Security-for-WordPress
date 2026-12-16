@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDi
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\InstallationID;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class PageLicense extends PageModeLandingBase {
 
@@ -15,7 +16,6 @@ class PageLicense extends PageModeLandingBase {
 	protected function getRenderData() :array {
 		$con = self::con();
 		$config = $con->cfg->configuration;
-		$carb = Services::Request()->carbon();
 
 		$lic = $con->comps->license->getLicense();
 		$isPro = $con->isPremiumActive();
@@ -26,12 +26,9 @@ class PageLicense extends PageModeLandingBase {
 		if ( $expiresAt > 0 && $expiresAt != \PHP_INT_MAX ) {
 			// Expires At has a random addition added to disperse future license lookups
 			// So we bring the license expiration back down to normal for user display.
-			$endOfExpireDay = Services::Request()
-									  ->carbon()
-									  ->setTimestamp( $expiresAt )
-									  ->startOfDay()->timestamp - 1;
+			$endOfExpireDay = Timestamp::StartOf( 'day', $expiresAt, 'UTC' ) - 1;
 			$expiresAtHuman = sprintf( '%s<br/><small>%s</small>',
-				$carb->setTimestamp( $endOfExpireDay )->diffForHumans(),
+				Timestamp::Relative( $endOfExpireDay ),
 				Services::WpGeneral()->getTimeStampForDisplay( $endOfExpireDay )
 			);
 		}
@@ -45,7 +42,7 @@ class PageLicense extends PageModeLandingBase {
 		}
 		else {
 			$checked = sprintf( '%s<br/><small>%s</small>',
-				$carb->setTimestamp( $lastReqAt )->diffForHumans(),
+				Timestamp::Relative( (int)$lastReqAt ),
 				Services::WpGeneral()->getTimeStampForDisplay( $lastReqAt )
 			);
 		}

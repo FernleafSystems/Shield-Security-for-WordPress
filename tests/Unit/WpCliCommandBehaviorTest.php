@@ -138,7 +138,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 		Data,
 		HttpRequest
 	};
-	use Carbon\Carbon;
 
 	class WpCliCommandBehaviorTest extends BaseUnitTest {
 
@@ -682,11 +681,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 	}
 
 	class WpCliImportRequest extends Request {
-
-		public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-			unset( $setTimezone, $userLocale );
-			return Carbon::createFromTimestampUTC( $this->ts() );
-		}
 
 		public function ts( bool $update = true ) :int {
 			unset( $update );

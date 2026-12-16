@@ -11,7 +11,6 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Components\CompCons\ImportExport;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	PluginImportExport_NetworkInviteRequest,
 	PluginImportExport_UpdateNotified
@@ -1606,10 +1605,6 @@ class ImportExportGeneralStub extends General {
 }
 
 class ImportExportRequestStub extends Request {
-
-	public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-		return Carbon::createFromTimestampUTC( $this->ts() );
-	}
 
 	public function ts( bool $update = true ) :int {
 		return 1712620800;

@@ -17,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ResultItem;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Decorate\FormatBytes;
 use FernleafSystems\Wordpress\Services\Utilities\File\Paths;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @property int                      $limit
@@ -88,10 +89,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			'rid'              => $item->VO->resultitem_id,
 			'file'             => $item->path_fragment,
 			'created_at'       => $item->VO->created_at,
-			'detected_since'   => Services::Request()
-			                              ->carbon( true )
-			                              ->setTimestamp( $item->VO->created_at )
-			                              ->diffForHumans(),
+			'detected_since'   => Timestamp::Relative( $item->VO->created_at ),
 			'file_as_href'     => $this->getColumnContent_FileAction( $item ),
 			'file_type'        => $this->column_fileTypeLabel( $item ),
 			'status_file_size' => $this->column_fileSize( $item ),
@@ -315,7 +313,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 		}
 		if ( Services::WpFs()->isAccessibleFile( $item->path_full ) ) {
 			$meta[] = esc_html( sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
-				Services::Request()->carbon()->setTimestamp( Services::WpFs()->getModifiedTime( $item->path_full ) )->diffForHumans()
+				Timestamp::Relative( Services::WpFs()->getModifiedTime( $item->path_full ) )
 			) );
 		}
 		return sprintf(
@@ -334,7 +332,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 	protected function getColumnContent_FileStatus( ResultItem $item ): string {
 		$FS = Services::WpFs();
-		$carbon = Services::Request()->carbon( true );
 
 		$content = \implode( ' / ', \array_map( function ( string $status ) {
 			return \sprintf( '<span class="badge text-bg-secondary">%s</span>', esc_html( $status ) );
@@ -343,7 +340,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 		$meta = [];
 		if ( $FS->isAccessibleFile( $item->path_full ) ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $FS->getModifiedTime( $item->path_full ) )->diffForHumans()
+				Timestamp::Relative( $FS->getModifiedTime( $item->path_full ) )
 			);
 			if ( $this->isOldWpCoreFile( $item ) ) {
 				$meta[] = __( 'Obsolete WP core file', 'wp-simple-firewall' );
@@ -351,21 +348,19 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 		}
 		elseif ( $item->VO->isDeleted() ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Deleted', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $item->VO->resolved_at )->diffForHumans()
+				Timestamp::Relative( $item->VO->resolved_at )
 			);
 		}
 
 		if ( $item->VO->isRepaired() ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Repaired', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $item->VO->resolved_at )->diffForHumans()
+				Timestamp::Relative( $item->VO->resolved_at )
 			);
 		}
 
 		if ( $item->VO->ignored_at > 0 ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Ignored', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )
-				        ->setTimestamp( $item->VO->ignored_at )
-				        ->diffForHumans()
+				Timestamp::Relative( $item->VO->ignored_at )
 			);
 		}
 

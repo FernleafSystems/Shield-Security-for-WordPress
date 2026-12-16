@@ -20,7 +20,7 @@ class CleanScansDB {
 		/** @var ScansDB\Delete $deleter */
 		$deleter = self::con()->db_con->scans->getQueryDeleter();
 		$deleter->filterByNotFinished()
-				->filterByCreatedAt( Services::Request()->carbon()->subDay()->timestamp, '<' )
+				->filterByCreatedAt( Services::Request()->ts() - \DAY_IN_SECONDS, '<' )
 				->query();
 
 		Services::WpDb()->doSql( sprintf(
@@ -29,7 +29,7 @@ class CleanScansDB {
 			   AND `status`='failed'
 			   AND `finished_at`<%d;",
 			self::con()->db_con->scans->getTable(),
-			Services::Request()->carbon()->subDay()->timestamp
+			Services::Request()->ts() - \DAY_IN_SECONDS
 		) );
 	}
 
@@ -41,7 +41,7 @@ class CleanScansDB {
 			   AND `scope_type`!='full'
 			   AND `finished_at`<%d;",
 			self::con()->db_con->scans->getTable(),
-			Services::Request()->carbon()->subDay()->timestamp
+			Services::Request()->ts() - \DAY_IN_SECONDS
 		) );
 	}
 

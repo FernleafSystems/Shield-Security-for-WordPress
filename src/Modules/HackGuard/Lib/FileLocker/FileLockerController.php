@@ -276,7 +276,7 @@ class FileLockerController {
 	public function canEncrypt( bool $forceCheck = false ): bool {
 		$state = $this->getState();
 
-		if ( $forceCheck || Services::Request()->carbon()->subDay()->timestamp > $state[ 'cipher_last_checked_at' ] ) {
+		if ( $forceCheck || ( Services::Request()->ts() - \DAY_IN_SECONDS ) > $state[ 'cipher_last_checked_at' ] ) {
 
 			$state[ 'cipher_last_checked_at' ] = Services::Request()->ts();
 			$this->setState( $state );

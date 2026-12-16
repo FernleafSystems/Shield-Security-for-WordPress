@@ -11,9 +11,9 @@ use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
 	WpPluginVo,
 	WpThemeVo
 };
-use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Assets\DetectInstallationDate;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 abstract class PluginThemesBase extends Base {
 
@@ -66,8 +66,6 @@ abstract class PluginThemesBase extends Base {
 	}
 
 	protected function buildPluginData( WpPluginVo $plugin, bool $queryWpOrgData = false ) :array {
-		$carbon = Services::Request()->carbon();
-
 		$abandoned = $this->getAbandoned()->getItemForSlug( $plugin->file );
 
 		$resultsLoader = new LoadFileScanResultsTableData();
@@ -111,11 +109,10 @@ abstract class PluginThemesBase extends Base {
 				'author'       => $plugin->AuthorName,
 				'author_url'   => $plugin->AuthorURI,
 				'file'         => $plugin->file,
-				'installed_at' => $carbon->setTimestamp( ( new DetectInstallationDate() )->plugin( $plugin ) )
-										 ->diffForHumans(),
+				'installed_at' => Timestamp::Relative( ( new DetectInstallationDate() )->plugin( $plugin ) ),
 				'dir'          => '/'.\str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $plugin->getInstallDir() ) ),
 				'abandoned_at' => empty( $abandoned ) ? 0
-					: $carbon->setTimestamp( $abandoned->last_updated_at )->diffForHumans(),
+					: Timestamp::Relative( $abandoned->last_updated_at ),
 			],
 			'hrefs' => [
 				'vul_info' => self::con()->plugin_urls->vulnerabilityLookupByPlugin( $plugin->slug, $plugin->Version ),
@@ -128,8 +125,6 @@ abstract class PluginThemesBase extends Base {
 	}
 
 	protected function buildThemeData( WpThemeVo $theme, bool $queryWpOrgData = false ) :array {
-		$carbon = Services::Request()->carbon();
-
 		$abandoned = $this->getAbandoned()->getItemForSlug( $theme->stylesheet );
 
 		$resultsLoader = new LoadFileScanResultsTableData();
@@ -209,9 +204,8 @@ abstract class PluginThemesBase extends Base {
 				'file'         => $theme->stylesheet,
 				'dir'          => '/'.\str_replace( wp_normalize_path( ABSPATH ), '', wp_normalize_path( $theme->getInstallDir() ) ),
 				'abandoned_at' => empty( $abandoned ) ? 0
-					: $carbon->setTimestamp( $abandoned->last_updated_at )->diffForHumans(),
-				'installed_at' => $carbon->setTimestamp( ( new DetectInstallationDate() )->theme( $theme ) )
-										 ->diffForHumans(),
+					: Timestamp::Relative( $abandoned->last_updated_at ),
+				'installed_at' => Timestamp::Relative( ( new DetectInstallationDate() )->theme( $theme ) ),
 				'child_theme'  => $theme->is_parent ? $theme->child_theme->Name : '',
 				'parent_theme' => $theme->is_child ? $theme->parent_theme->Name : '',
 			],

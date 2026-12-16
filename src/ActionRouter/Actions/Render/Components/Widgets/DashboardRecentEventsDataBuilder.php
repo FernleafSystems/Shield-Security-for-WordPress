@@ -2,11 +2,11 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets;
 
-use Carbon\CarbonInterface;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\DashboardEventIcons;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops as EventsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-type DashboardRecentEvent array{
@@ -58,7 +58,7 @@ class DashboardRecentEventsDataBuilder {
 			$latest[ 'comment_spam_block' ] = \max( $latest[ 'comment_spam_block' ] ?? 0, $latest[ $event ] ?? 0 );
 		}
 
-		$now = Services::Request()->carbon();
+		$now = Services::Request()->ts();
 		$weekly = $this->countsForPastWeek( \array_keys( $labels ), $now );
 		$items = [];
 		foreach ( $labels as $key => $label ) {
@@ -77,10 +77,10 @@ class DashboardRecentEventsDataBuilder {
 	 * @param list<string> $keys
 	 * @return array<string,int>
 	 */
-	private function countsForPastWeek( array $keys, CarbonInterface $now ) :array {
+	private function countsForPastWeek( array $keys, int $now ) :array {
 		/** @var EventsDB\Select $selector */
 		$selector = self::con()->db_con->events->getQuerySelector();
-		$counts = $selector->filterByBoundary( $now->getTimestamp() - \WEEK_IN_SECONDS, $now->getTimestamp() )
+		$counts = $selector->filterByBoundary( $now - \WEEK_IN_SECONDS, $now )
 						   ->sumEventsSeparately( \array_merge( $keys, self::COMMENT_SPAM_EVENTS ) );
 		$counts[ 'comment_spam_block' ] = \array_sum( \array_intersect_key( $counts, \array_flip( self::COMMENT_SPAM_EVENTS ) ) );
 		return \array_map( 'intval', $counts );
@@ -89,11 +89,11 @@ class DashboardRecentEventsDataBuilder {
 	/**
 	 * @return DashboardRecentEvent
 	 */
-	private function buildItem( string $key, string $label, int $latestAt, int $weekCount, CarbonInterface $now ) :array {
+	private function buildItem( string $key, string $label, int $latestAt, int $weekCount, int $now ) :array {
 		$hasRecord = $latestAt > 0;
-		$ageSeconds = \max( 0, $now->getTimestamp() - $latestAt );
+		$ageSeconds = \max( 0, $now - $latestAt );
 		$timeAgo = $hasRecord
-			? ( clone $now )->subSeconds( $ageSeconds )->diffForHumans( $now, CarbonInterface::DIFF_RELATIVE_TO_NOW, false, 2 )
+			? Timestamp::Relative( $now - $ageSeconds, $now, 2 )
 			: __( 'Not yet recorded', 'wp-simple-firewall' );
 		/* translators: %1$s: event label, %2$s: latest event time */
 		$accessibleLabel = \sprintf( __( '%1$s. Latest event %2$s.', 'wp-simple-firewall' ), $label, $timeAgo );

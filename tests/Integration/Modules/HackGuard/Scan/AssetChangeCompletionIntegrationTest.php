@@ -15,6 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\HackGuard\Scan\Support\AfsAssetChangeIntegrationSupport;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class AssetChangeCompletionIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -1016,14 +1017,14 @@ class AssetChangeCompletionIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	private function buildAlertReport() :ReportVO {
-		$carbon = Services::Request()->carbon( true )->subDay();
+		$yesterday = Timestamp::Shift( Services::Request()->ts(), '-1 day' );
 
 		$report = new ReportVO();
 		$report->type = Constants::REPORT_TYPE_ALERT;
 		$report->interval = 'daily';
 		$report->title = 'Alert :: Daily :: Auto-Generated';
-		$report->start_at = ( clone $carbon )->startOfDay()->timestamp;
-		$report->end_at = ( clone $carbon )->endOfDay()->timestamp;
+		$report->start_at = Timestamp::StartOf( 'day', $yesterday );
+		$report->end_at = Timestamp::EndOf( 'day', $yesterday );
 		$report->areas = [
 			Constants::REPORT_AREA_SCANS => [ 'scan_results' ],
 		];

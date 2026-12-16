@@ -11,7 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\ScanResu
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\UiPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\Modules\ModuleScans;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
@@ -76,7 +76,7 @@ trait BuildsActionsQueueLandingData {
 			? \sprintf(
 				/* translators: %s: how long ago the last scan ran, such as "2 hours ago" */
 				__( 'Last scan: %s', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )->setTimestamp( $latestScanAt )->diffForHumans()
+				Timestamp::Relative( $latestScanAt )
 			)
 			: '';
 	}

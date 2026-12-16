@@ -3,11 +3,10 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\CustomReportAreaNormalizer;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Exceptions\ReportDataEmptyException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportGenerator;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class ReportCreateCustom extends BaseAction {
 
@@ -27,16 +26,16 @@ class ReportCreateCustom extends BaseAction {
 				throw new \Exception( __( 'Please provide a title for the report.', 'wp-simple-firewall' ) );
 			}
 
-			$startDate = $this->carbonFromFormDate( (string)( $form[ 'start_date' ] ?? '' ) )->startOfDay();
-			$endDate = $this->carbonFromFormDate( (string)( $form[ 'end_date' ] ?? '' ) )->endOfDay();
-			if ( $endDate->lessThan( $startDate ) ) {
+			$startAt = Timestamp::StartOf( 'day', $this->timestampFromFormDate( (string)( $form[ 'start_date' ] ?? '' ) ) );
+			$endAt = Timestamp::EndOf( 'day', $this->timestampFromFormDate( (string)( $form[ 'end_date' ] ?? '' ) ) );
+			if ( $endAt < $startAt ) {
 				throw new \Exception( __( 'Please ensure the end date is on or after the start date.', 'wp-simple-firewall' ) );
 			}
 
 			( new ReportGenerator() )->custom(
 				$title,
-				$startDate->timestamp,
-				$endDate->timestamp,
+				$startAt,
+				$endAt,
 				[
 					'areas' => ( new CustomReportAreaNormalizer(
 						self::con()->comps->reports->getReportAreas( true )
@@ -61,7 +60,10 @@ class ReportCreateCustom extends BaseAction {
 		] )->setPayloadSuccess( $success );
 	}
 
-	private function carbonFromFormDate( string $date ) :Carbon {
+	/**
+	 * A time on the given date, in the site's timezone.
+	 */
+	private function timestampFromFormDate( string $date ) :int {
 		if ( !\preg_match( '#^\d{4}-\d{2}-\d{2}$#', $date ) ) {
 			throw new \Exception( __( 'Please provide a valid date using YYYY-MM-DD format.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ReportCreateCustom::exec() returns it as the AJAX JSON message.
 		}
@@ -70,8 +72,7 @@ class ReportCreateCustom extends BaseAction {
 			throw new \Exception( __( 'Please provide a valid date.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ReportCreateCustom::exec() returns it as the AJAX JSON message.
 		}
 
-		return Services::Request()
-					   ->carbon( true )
-					   ->setDate( $date[ 0 ], $date[ 1 ], $date[ 2 ] );
+		// Midday, which exists on every date, even where clocks change at midnight.
+		return Timestamp::Parse( \sprintf( '%04d-%02d-%02d 12:00:00', $date[ 0 ], $date[ 1 ], $date[ 2 ] ) );
 	}
 }

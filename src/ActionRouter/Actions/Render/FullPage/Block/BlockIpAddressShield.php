@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\IpAutoUnblockSh
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Traits\ByPassIpBlock;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class BlockIpAddressShield extends BaseBlock {
 
@@ -108,10 +109,7 @@ class BlockIpAddressShield extends BaseBlock {
 		return \array_merge(
 			[
 				__( 'Restrictions Lifted', 'wp-simple-firewall' ) =>
-					Services::Request()
-							->carbon()
-							->addSeconds( self::con()->comps->opts_lookup->getIpAutoBlockTTL() )
-							->diffForHumans(),
+					Timestamp::Relative( Services::Request()->ts() + self::con()->comps->opts_lookup->getIpAutoBlockTTL() ),
 			],
 			parent::getRestrictionDetailsPoints()
 		);

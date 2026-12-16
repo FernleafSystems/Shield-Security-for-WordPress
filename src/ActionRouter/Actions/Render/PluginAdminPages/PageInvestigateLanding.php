@@ -9,7 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanDatabases;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type DrillLayerHeader from OperatorChromeContract
@@ -161,7 +161,7 @@ class PageInvestigateLanding extends PageDrillDownLandingBase {
 				sprintf(
 					/* translators: %s: how long ago, e.g. "3 days ago" */
 					__( 'Expired logs were last cleared %s.', 'wp-simple-firewall' ),
-					Services::Request()->carbon( true )->setTimestamp( $cleanedAt )->diffForHumans()
+					Timestamp::Relative( $cleanedAt )
 				)
 				: __( 'No complete clear of expired logs has been recorded yet.', 'wp-simple-firewall' ),
 			__( 'Clearing is scheduled every hour using WordPress scheduled tasks (WP-Cron).', 'wp-simple-firewall' ),

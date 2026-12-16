@@ -27,10 +27,10 @@ class IntegrationsCon {
 			], $opts->optGet( 'auto_integrations_track' ) );
 
 			$currentHash = $this->buildCurrentProfileHash();
-			if ( Services::Request()->carbon()->subMinute()->timestamp > $trk[ 'last_check_at' ]
+			if ( ( Services::Request()->ts() - \MINUTE_IN_SECONDS ) > $trk[ 'last_check_at' ]
 				 && !\hash_equals( $trk[ 'profile_hash' ], $currentHash ) ) {
 
-				$trk[ 'last_check_at' ] = Services::Request()->carbon()->timestamp;
+				$trk[ 'last_check_at' ] = Services::Request()->ts();
 				$trk[ 'profile_hash' ] = $currentHash;
 				$opts->optSet( 'auto_integrations_track', $trk );
 

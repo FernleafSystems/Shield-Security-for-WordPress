@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Tables\Traffic;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ReqLogs\{
 	LogRecord,
 	Ops\Handler
@@ -24,6 +23,10 @@ class BuildTrafficTableDataPathRedactionTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( '_n' )->alias(
+			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
+		);
+		Functions\when( 'wp_date' )->alias( static fn( string $format, int $ts ) :string => \gmdate( $format, $ts ) );
 		Functions\when( 'esc_html__' )->alias( static fn( string $text ) :string => $text );
 		Functions\when( 'apply_filters' )->alias( static fn( string $tag, $value ) => $value );
 		Functions\when( 'esc_html' )->alias(
@@ -33,8 +36,8 @@ class BuildTrafficTableDataPathRedactionTest extends BaseUnitTest {
 		ServicesState::installItems( [
 			'service_ip' => new IpUtils(),
 			'service_request' => new class extends Request {
-				public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-					return Carbon::createFromTimestampUTC( 1713278100 );
+				public function ts( bool $update = true ) :int {
+					return 1713278100;
 				}
 			},
 			'service_wpgeneral' => new class extends General {

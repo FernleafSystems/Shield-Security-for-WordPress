@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\ExternalEntryRefusalAssertions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	ActionData,
 	ActionProcessor,
@@ -83,11 +82,11 @@ class ReportCreateCustomIntegrationTest extends ShieldIntegrationTestCase {
 			60
 		) );
 		$this->assertFalse( self::con()->comps->scans->isReadyForScanResultNotifications() );
-		$start = Carbon::create( 2026, 1, 1, 0, 0, 0, \wp_timezone() );
-		$end = Carbon::create( 2026, 1, 2, 23, 59, 59, \wp_timezone() );
-		$this->insertEvent( 'ip_blocked', 2, ( clone $start )->addHour()->timestamp );
-		$this->insertEvent( 'ip_blocked', 3, ( clone $start )->addHours( 2 )->timestamp );
-		$this->assertTrue( self::con()->db_con->events->compactBoundary( $start->timestamp, $end->timestamp ) );
+		$start = ( new \DateTimeImmutable( '2026-01-01 00:00:00', \wp_timezone() ) )->getTimestamp();
+		$end = ( new \DateTimeImmutable( '2026-01-02 23:59:59', \wp_timezone() ) )->getTimestamp();
+		$this->insertEvent( 'ip_blocked', 2, $start + \HOUR_IN_SECONDS );
+		$this->insertEvent( 'ip_blocked', 3, $start + 2*\HOUR_IN_SECONDS );
+		$this->assertTrue( self::con()->db_con->events->compactBoundary( $start, $end ) );
 		$this->captureShieldEvents();
 		$this->requireController()->this_req->wp_is_ajax = true;
 		$this->mergeCurrentRequestTransport( [
@@ -116,8 +115,8 @@ class ReportCreateCustomIntegrationTest extends ShieldIntegrationTestCase {
 			->first();
 		$this->assertSame( Constants::REPORT_TYPE_CUSTOM, $report->type );
 		$this->assertSame( Constants::REPORT_INTERVAL_CUSTOM, $report->interval_length );
-		$this->assertSame( $start->timestamp, $report->interval_start_at );
-		$this->assertSame( $end->timestamp, $report->interval_end_at );
+		$this->assertSame( $start, $report->interval_start_at );
+		$this->assertSame( $end, $report->interval_end_at );
 		$this->assertNotSame( '', (string)$report->content );
 		$content = \function_exists( '\\gzinflate' ) ? \gzinflate( $report->content ) : $report->content;
 		$this->assertIsString( $content );
