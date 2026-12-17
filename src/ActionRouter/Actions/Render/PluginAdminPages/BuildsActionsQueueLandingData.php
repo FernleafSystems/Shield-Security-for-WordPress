@@ -74,7 +74,7 @@ trait BuildsActionsQueueLandingData {
 
 		return $latestScanAt > 0
 			? \sprintf(
-				/* translators: %s: how long ago the last scan ran, such as "2 hours ago" */
+				/* translators: %s: how long ago the last scan finished, such as "2 hours ago". */
 				__( 'Last scan: %s', 'wp-simple-firewall' ),
 				Timestamp::Relative( $latestScanAt )
 			)

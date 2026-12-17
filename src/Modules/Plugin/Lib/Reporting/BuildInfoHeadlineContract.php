@@ -169,7 +169,7 @@ class BuildInfoHeadlineContract {
 				'key'    => 'scans',
 				'label'  => __( 'Scan Status', 'wp-simple-firewall' ),
 				'value'  => \sprintf(
-					/* translators: %s: how long ago the last scan finished, such as '2 hours ago' */
+					/* translators: %s: how long ago the last scan finished, such as "2 hours ago". */
 					__( 'Last scan: %s', 'wp-simple-firewall' ),
 					$this->formatTimestampDiff( $latestCompletedAt )
 				),

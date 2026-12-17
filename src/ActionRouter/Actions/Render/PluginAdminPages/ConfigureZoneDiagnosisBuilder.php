@@ -276,8 +276,12 @@ class ConfigureZoneDiagnosisBuilder {
 		$rowTitle = \trim( $rowTitle );
 
 		$accessibleLabel = $label !== '' && $rowTitle !== ''
-			/* translators: %1$s: label of the setting group, %2$s: title of the setting */
-			? \sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), $label, $rowTitle )
+			? \sprintf(
+				/* translators: %1$s: label, such as a setting group, column heading or "File", %2$s: corresponding title or file path. */
+				__( '%1$s: %2$s', 'wp-simple-firewall' ),
+				$label,
+				$rowTitle
+			)
 			: ( $label !== '' ? $label : $rowTitle );
 		if ( $accessibleLabel === '' ) {
 			throw new \LogicException( 'Expandable configure diagnosis rows require a non-empty accessible label.' );

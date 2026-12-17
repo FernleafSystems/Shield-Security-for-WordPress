@@ -319,7 +319,7 @@ class BuildOptionsForDisplay {
 
 			case 'user_auto_recover':
 				$option[ 'value_options' ][ 'gasp' ][ 'name' ] = esc_html( sprintf(
-					/* translators: %s: name of the silent CAPTCHA feature */
+					/* translators: %s: name of the plugin or feature providing protection. The name may include a line break and HTML formatting. */
 					__( 'Protected By %s', 'wp-simple-firewall' ),
 					self::con()->labels->getBrandName( 'silentcaptcha' )
 				) );

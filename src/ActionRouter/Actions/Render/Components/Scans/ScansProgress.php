@@ -203,8 +203,11 @@ class ScansProgress extends BaseScans {
 		}
 
 		$heading = $total > 0
-			/* translators: %s: how many issues the scans found */
-			? \sprintf( _n( 'Scan finished: %s issue found', 'Scan finished: %s issues found', $total, 'wp-simple-firewall' ), $total )
+			? \sprintf(
+				/* translators: %s: number of issues found by the scan. */
+				_n( 'Scan finished: %s issue found', 'Scan finished: %s issues found', $total, 'wp-simple-firewall' ),
+				$total
+			)
 			: ( $warnings[ 'title' ] ?? __( 'Scan finished: nothing found', 'wp-simple-firewall' ) );
 		if ( $hasContentReview && $total === 0 && empty( $warnings ) ) {
 			$heading = __( 'Scan finished with files to review', 'wp-simple-firewall' );
@@ -287,7 +290,7 @@ class ScansProgress extends BaseScans {
 	 */
 	public static function ScanLabel( array $row ) :string {
 		$scope = self::scopeLabel( $row[ 'scope_type' ], $row[ 'scope_key' ] );
-		/* translators: %1$s: a scan's name, %2$s: what the scan is limited to, such as one plugin */
+		/* translators: %1$s: name of a scan, plugin, theme or WordPress itself, %2$s: scan scope or a count such as "3 files". */
 		return $scope === '' ? $row[ 'name' ] : \sprintf( __( '%1$s (%2$s)', 'wp-simple-firewall' ), $row[ 'name' ], $scope );
 	}
 
@@ -370,7 +373,7 @@ class ScansProgress extends BaseScans {
 				$text = _n( '%s abandoned plugin', '%s abandoned plugins', $count, 'wp-simple-firewall' );
 				break;
 			default:
-				/* translators: %s: how many issues the scan found */
+				/* translators: %s: number of issues. */
 				$text = _n( '%s issue', '%s issues', $count, 'wp-simple-firewall' );
 				break;
 		}

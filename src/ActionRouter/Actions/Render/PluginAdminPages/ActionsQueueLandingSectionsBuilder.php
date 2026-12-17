@@ -386,8 +386,12 @@ class ActionsQueueLandingSectionsBuilder {
 			'count'          => $count,
 			'show_count'     => false,
 			'summary'        => \count( $names ) > 3
-				/* translators: %1$s: the first few check names, %2$s: how many more */
-				? \sprintf( __( '%1$s and %2$s more', 'wp-simple-firewall' ), \implode( ', ', \array_slice( $names, 0, 3 ) ), \count( $names ) - 3 )
+				? \sprintf(
+					/* translators: %1$s: comma-separated names of the first three checks, %2$s: number of additional checks. */
+					__( '%1$s and %2$s more', 'wp-simple-firewall' ),
+					\implode( ', ', \array_slice( $names, 0, 3 ) ),
+					\count( $names ) - 3
+				)
 				: \implode( ', ', $names ),
 			'breakdown'      => [],
 			'selection_json' => '',

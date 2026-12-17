@@ -25,10 +25,16 @@ class FormAuthoriseUrls extends BaseRender {
 				'master_secret_key' => __( 'Master site secret key', 'wp-simple-firewall' ),
 				'master_secret_help' => __( 'Share this key privately with the client administrator only.', 'wp-simple-firewall' ),
 				'key_expiry'       => $hours > 0
-					/* translators: %d: hours until the master site key expires. */
-					? sprintf( _n( 'Key expires in %d hour.', 'Key expires in %d hours.', $hours, 'wp-simple-firewall' ), $hours )
-					/* translators: %d: minutes until the master site key expires. */
-					: sprintf( _n( 'Key expires in %d minute.', 'Key expires in %d minutes.', $minutes, 'wp-simple-firewall' ), $minutes ),
+					? sprintf(
+						/* translators: %d: hours until the master site key expires. */
+						_n( 'Key expires in %d hour.', 'Key expires in %d hours.', $hours, 'wp-simple-firewall' ),
+						$hours
+					)
+					: sprintf(
+						/* translators: %d: minutes until the master site key expires. */
+						_n( 'Key expires in %d minute.', 'Key expires in %d minutes.', $minutes, 'wp-simple-firewall' ),
+						$minutes
+					),
 				'copy_key'         => __( 'Copy key', 'wp-simple-firewall' ),
 				'key_copied'       => __( 'Key copied.', 'wp-simple-firewall' ),
 				'copy_manually'    => __( 'Copy the selected key manually.', 'wp-simple-firewall' ),

@@ -21,10 +21,16 @@ class EmailInstantAlertCloakedPlugins extends EmailSecurityAlert {
 			'subject'    => $count === 1 ? sprintf( __( 'Hidden plugin detected — %s', 'wp-simple-firewall' ), $name ) : null,
 			'category'   => _n( 'Hidden plugin', 'Hidden plugins', $count, 'wp-simple-firewall' ),
 			'title'      => $count === 1
-				/* translators: %s: plugin name */
-				? sprintf( __( 'WordPress isn’t listing %s', 'wp-simple-firewall' ), $name )
-				/* translators: %s: number of plugins missing from the WordPress list */
-				: sprintf( _n( 'WordPress isn’t listing %s plugin', 'WordPress isn’t listing %s plugins', $count, 'wp-simple-firewall' ), $count ),
+				? sprintf(
+					/* translators: %s: name of a plugin missing from the WordPress plugins list. */
+					__( 'WordPress isn’t listing %s', 'wp-simple-firewall' ),
+					$name
+				)
+				: sprintf(
+					/* translators: %s: number of plugins missing from the WordPress list */
+					_n( 'WordPress isn’t listing %s plugin', 'WordPress isn’t listing %s plugins', $count, 'wp-simple-firewall' ),
+					$count
+				),
 			'intro'      => _n( 'Check whether this plugin belongs on your site.', 'Check whether these plugins belong on your site.', $count, 'wp-simple-firewall' ),
 			'lines'      => $lines,
 			'review'     => __( 'Review hidden plugins', 'wp-simple-firewall' ),

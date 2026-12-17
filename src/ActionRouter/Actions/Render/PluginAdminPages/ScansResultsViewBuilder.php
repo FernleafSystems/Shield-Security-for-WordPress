@@ -892,8 +892,12 @@ class ScansResultsViewBuilder {
 		$rowTitle = \trim( $rowTitle );
 
 		$accessibleLabel = $label !== '' && $rowTitle !== ''
-			/* translators: %1$s: column label, %2$s: row title */
-			? \sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), $label, $rowTitle )
+			? \sprintf(
+				/* translators: %1$s: label, such as a setting group, column heading or "File", %2$s: corresponding title or file path. */
+				__( '%1$s: %2$s', 'wp-simple-firewall' ),
+				$label,
+				$rowTitle
+			)
 			: ( $label !== '' ? $label : $rowTitle );
 		if ( $accessibleLabel === '' ) {
 			throw new \LogicException( 'Expandable scan result rows require a non-empty accessible label.' );

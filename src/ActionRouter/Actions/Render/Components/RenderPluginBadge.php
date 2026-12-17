@@ -35,7 +35,7 @@ class RenderPluginBadge extends \FernleafSystems\Wordpress\Plugin\Shield\ActionR
 		}
 
 		// The template prints this as HTML, so the translation and the name in it are escaped.
-		/* translators: %s: plugin name, preceded by a line break and wrapped in a span tag */
+		/* translators: %s: name of the plugin or feature providing protection. The name may include a line break and HTML formatting. */
 		$protectedBy = sprintf( esc_html__( 'Protected By %s', 'wp-simple-firewall' ),
 			'<br/><span class="plugin-badge-name">'.esc_html( $name ).'</span>' );
 

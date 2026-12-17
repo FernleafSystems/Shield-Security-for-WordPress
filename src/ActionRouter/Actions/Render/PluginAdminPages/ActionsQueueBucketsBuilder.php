@@ -379,10 +379,10 @@ class ActionsQueueBucketsBuilder {
 			case 'maintenance':
 				return \sprintf(
 					$useChecksLabel
-						/* translators: %s: number of checks */
-						? _n( '%s check', '%s checks', $count, 'wp-simple-firewall' )
-						/* translators: %s: number of to-do items */
-						: _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ),
+						? /* translators: %s: number of checks */
+							_n( '%s check', '%s checks', $count, 'wp-simple-firewall' )
+						: /* translators: %s: number of to-do items. */
+							_n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ),
 					$count
 				);
 
