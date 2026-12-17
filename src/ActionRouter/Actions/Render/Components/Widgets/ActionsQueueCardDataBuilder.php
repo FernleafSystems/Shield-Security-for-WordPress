@@ -249,6 +249,10 @@ class ActionsQueueCardDataBuilder {
 	) :array {
 		$count = $group[ 'total' ];
 		$status = $this->localDashboardStatus( $group );
+		// Opens the queue at the lane holding the group's most pressing items, rather than at its first lane.
+		if ( $status !== 'good' ) {
+			$href = URL::Build( $href, [ 'aq_section' => $status === 'critical' ? 'critical' : 'review' ] );
+		}
 		if ( $id === 'maintenance' && $status === 'critical' ) {
 			$status = 'warning';
 		}

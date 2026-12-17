@@ -22,6 +22,7 @@ class AjaxRenderTargetPolicy {
 		Actions\Render\Components\OffCanvas\AdminTwoFactorDetails::class,
 		Actions\Render\Components\OffCanvas\ConfigurationIssuesDetails::class,
 		Actions\Render\Components\OffCanvas\ConfigurationIssueTopic::class,
+		Actions\Render\Components\OffCanvas\ImportExportSettings::class,
 		Actions\Render\Components\OffCanvas\ImportExportSitesAuthoriseUrls::class,
 		Actions\Render\Components\OffCanvas\IpRuleAddForm::class,
 		Actions\Render\Components\Rules\RuleBuilder::class,

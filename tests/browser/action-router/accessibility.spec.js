@@ -18,27 +18,75 @@ function isReportsChartRequest( request ) {
 
 async function exerciseReportsChart( page ) {
 	const form = page.locator( '[data-reports-trends-form="1"]' );
-	const event = form.locator( 'input[name="event_keys[]"]' ).first();
-	const submit = form.locator( '[data-reports-chart-submit="1"]' );
+	const events = form.locator( 'input[name="event_keys[]"]' );
+	const period = form.locator( 'select[name="period_key"]' );
+	const pause = form.locator( '#ShieldReportsTrendsPause' );
+	const results = form.locator( '[data-reports-chart-results="1"]' );
+	const chartPeriod = results.locator( '[data-reports-chart-period="1"]' );
+	await expect( results ).toBeVisible( { timeout: 20_000 } );
+	await expect( pause ).not.toBeChecked();
 
-	// The chart opens drawn, with every event selected; unticking and reticking one works by keyboard.
-	await expect( event ).toBeVisible();
-	await expect( event ).toBeChecked();
-	await expect( page.locator( '[data-reports-chart-results="1"]' ) ).toBeVisible( { timeout: 20_000 } );
-	await event.focus();
-	await event.press( 'Space' );
-	await expect( event ).not.toBeChecked();
-	await event.press( 'Space' );
-	await expect( event ).toBeChecked();
-	await expect( submit ).toBeEnabled();
+	const initialPeriod = await period.inputValue();
+	const otherPeriod = period.locator( 'option:not(:checked)' ).first();
+	const otherLabel = await otherPeriod.textContent();
+	const requests = [];
+	await page.route( '**/admin-ajax.php*', ( route ) => {
+		if ( !isReportsChartRequest( route.request() ) ) {
+			return route.fallback();
+		}
+		requests.push( route );
+		// Hold the first update so the busy state can be checked without racing WordPress.
+		if ( requests.length > 1 ) {
+			return route.continue();
+		}
+	} );
 
-	const response = page.waitForResponse(
-		( candidate ) => isReportsChartRequest( candidate.request() ),
-		{ timeout: 20_000 }
-	);
-	await submit.click();
-	await response;
-	await expect( page.locator( '[data-reports-chart-results="1"]' ) ).toBeVisible( { timeout: 20_000 } );
+	await period.selectOption( await otherPeriod.getAttribute( 'value' ) );
+	await expect.poll( () => requests.length ).toBe( 1 );
+	await expect( period ).toBeDisabled();
+	await expect( form.locator( 'input[name="event_keys[]"]:enabled' ) ).toHaveCount( 0 );
+	await expect( form.getByRole( 'status' ) ).toBeVisible();
+	await requests[ 0 ].fulfill( { json: { success: false, data: {} } } );
+	await expect( form.getByRole( 'alert' ) ).toBeVisible();
+	await expect( period ).toBeEnabled();
+
+	// Keep a valid selection even when the saved chart has only one event.
+	const initialEvents = await events.evaluateAll( inputs => inputs.map( input => input.checked ) );
+	const legend = results.locator( '[data-reports-chart-legend="1"]' );
+	const initialLegend = await legend.textContent();
+	const toggled = initialEvents.slice( 1 ).some( Boolean ) ? events.first() : events.nth( 1 );
+	await toggled.press( 'Space' );
+	await expect( chartPeriod ).toHaveText( otherLabel );
+	await expect( toggled ).toBeFocused();
+	await expect( results ).toBeVisible();
+	await expect( legend ).not.toHaveText( initialLegend );
+	expect( requests ).toHaveLength( 2 );
+
+	await pause.check();
+	for ( const event of await events.all() ) {
+		if ( await event.isChecked() ) {
+			await event.press( 'Space' );
+		}
+	}
+	await pause.uncheck();
+	await expect( form.locator( '[data-reports-chart-empty="1"]' ) ).toBeVisible();
+	await expect( results ).toBeHidden();
+	expect( requests ).toHaveLength( 2 );
+
+	await pause.check();
+	for ( const [ index, selected ] of initialEvents.entries() ) {
+		if ( selected ) {
+			await events.nth( index ).press( 'Space' );
+		}
+	}
+	await period.selectOption( initialPeriod );
+	expect( requests ).toHaveLength( 2 );
+	await pause.uncheck();
+	await expect( chartPeriod ).toHaveText( await period.locator( 'option:checked' ).textContent() );
+	await expect( results ).toBeVisible();
+	await expect( pause ).toBeEnabled();
+	expect( requests ).toHaveLength( 3 );
+	await expect( legend ).toHaveText( initialLegend );
 }
 
 const routeAccessibilitySmokeScenarios = [

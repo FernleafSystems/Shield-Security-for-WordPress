@@ -57,6 +57,16 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsF
  */
 class ActionsQueueLandingSectionsBuilder {
 
+	/** @return array<string,string> */
+	public static function tabLabels() :array {
+		return [
+			'critical'    => __( 'Fix now', 'wp-simple-firewall' ),
+			'review'      => __( 'Review next', 'wp-simple-firewall' ),
+			'passing'     => __( 'Passing', 'wp-simple-firewall' ),
+			'not_covered' => __( 'Not covered', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * Each kind of problem gets a box of its own: Shield's own to-dos first (choosing a report email, while Shield holds
 	 * alerts for it, and scans that can't run), then the most serious. Anything else follows in the order it came.
@@ -371,7 +381,7 @@ class ActionsQueueLandingSectionsBuilder {
 			'status'         => 'good',
 			/* translators: %s: number of checks */
 			'label'          => \sprintf( __( '%s checks passing', 'wp-simple-firewall' ), $count ),
-			'tab_label'      => __( 'Passing', 'wp-simple-firewall' ),
+			'tab_label'      => self::tabLabels()[ 'passing' ],
 			'icon_class'     => 'bi bi-check-circle-fill',
 			'count'          => $count,
 			'show_count'     => false,
@@ -404,8 +414,8 @@ class ActionsQueueLandingSectionsBuilder {
 		return [
 			'key'            => 'not_covered',
 			'status'         => empty( $switchedOff ) ? 'pro' : 'neutral',
-			'label'          => __( 'Not covered', 'wp-simple-firewall' ),
-			'tab_label'      => __( 'Not covered', 'wp-simple-firewall' ),
+			'label'          => self::tabLabels()[ 'not_covered' ],
+			'tab_label'      => self::tabLabels()[ 'not_covered' ],
 			'icon_class'     => empty( $switchedOff ) ? 'bi bi-lock-fill' : 'bi bi-slash-circle',
 			'count'          => \count( $notCovered ),
 			'show_count'     => true,

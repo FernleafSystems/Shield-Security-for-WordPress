@@ -11,7 +11,7 @@ abstract class OptionsBase extends Base {
 		$opts = self::con()->opts;
 
 		$all = [];
-		foreach ( ( new Export() )->getRawOptionsExport() as $optKey ) {
+		foreach ( \array_keys( ( new Export() )->getFullTransferableOptionsExport() ) as $optKey ) {
 			if ( $opts->optExists( $optKey ) ) {
 				$all[] = [
 					'key'    => $optKey,

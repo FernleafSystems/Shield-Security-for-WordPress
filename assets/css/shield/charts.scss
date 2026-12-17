@@ -29,7 +29,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.9rem 1rem;
-  justify-content: space-between;
 }
 
 .shield-reports-trends__period-field {
@@ -53,12 +52,17 @@
   flex: 1 1 280px;
   flex-wrap: wrap;
   gap: 0.7rem 1rem;
-  justify-content: flex-end;
+  min-height: 2.375rem;
 }
 
-.shield-reports-trends__selection-note {
+.shield-reports-trends__loading {
   color: #50575e;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
+  visibility: hidden;
+}
+
+.shield-reports-trends__controls:disabled .shield-reports-trends__loading {
+  visibility: visible;
 }
 
 .shield-reports-trends__events-block {
@@ -78,7 +82,9 @@
   position: relative;
 }
 
-.shield-reports-trends__event-input {
+// WordPress gives disabled checkboxes their own opacity, so keep these hidden while a refresh locks the controls.
+.shield-reports-trends__event-input,
+.shield-reports-trends__event-chip .shield-reports-trends__event-input:disabled {
   height: 1px;
   margin: 0;
   opacity: 0;
@@ -139,6 +145,11 @@
 .shield-reports-trends__event-input:focus-visible + .shield-reports-trends__event-label {
   box-shadow: 0 0 0 3px rgba($mode-reports, 0.18);
   outline: 0;
+}
+
+.shield-reports-trends__event-input:disabled + .shield-reports-trends__event-label {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .shield-reports-trends__chart-area {
@@ -226,10 +237,6 @@
 }
 
 @media (max-width: 991.98px) {
-  .shield-reports-trends__actions {
-    justify-content: flex-start;
-  }
-
   .shield-reports-trends-chart {
     height: clamp(320px, 44vh, 460px);
   }

@@ -122,10 +122,7 @@ class AssetsCustomizerReportsRouteIntegrationTest extends ShieldIntegrationTestC
 			ReportingChartTrends::SLUG,
 			$comps[ 'reports_trends' ][ 'ajax' ][ 'render_chart' ][ ActionData::FIELD_EXECUTE ] ?? ''
 		);
-		$this->assertArrayHasKey( 'selection_none', $comps[ 'reports_trends' ][ 'strings' ] ?? [] );
-		$this->assertArrayHasKey( 'selection_one', $comps[ 'reports_trends' ][ 'strings' ] ?? [] );
-		$this->assertArrayHasKey( 'selection_many', $comps[ 'reports_trends' ][ 'strings' ] ?? [] );
-		$this->assertArrayHasKey( 'select_events_error', $comps[ 'reports_trends' ][ 'strings' ] ?? [] );
+		$this->assertNotEmpty( $comps[ 'reports_trends' ][ 'strings' ][ 'chart_error' ] );
 	}
 
 	private function assertReportsCreateFormLocalized( array $comps ) :void {

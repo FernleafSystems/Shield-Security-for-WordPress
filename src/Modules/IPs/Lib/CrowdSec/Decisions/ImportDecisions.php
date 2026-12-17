@@ -2,11 +2,9 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\CrowdSec\Decisions;
 
-use CrowdSec\CapiClient\ClientException;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 class ImportDecisions {
 
@@ -25,49 +23,29 @@ class ImportDecisions {
 		$cfg->decisions_update_attempt_at = Services::Request()->ts();
 		$csCon->storeCfg( $cfg );
 
-		$this->runImport();
-
-		$cfg = $csCon->cfg();
-		$cfg->decisions_updated_at = Services::Request()->ts();
-		$csCon->storeCfg( $cfg );
+		$counts = $this->importDecisions();
+		if ( $counts !== null ) {
+			$cfg = $csCon->cfg();
+			$cfg->decisions_updated_at = Services::Request()->ts();
+			$cfg->decisions_ip_counts = $counts;
+			$csCon->storeCfg( $cfg );
+		}
 	}
 
-	public function runImport() {
-		// We currently only import decisions that have a TTL of at least 5 days.
-		$minimumExpiresAt = Services::Request()->ts() + 3*\DAY_IN_SECONDS;
+	public function runImport() :bool {
+		return $this->importDecisions() !== null;
+	}
+
+	private function importDecisions() :?array {
 		try {
-			$decisionStream = $this->downloadDecisions();
-			foreach ( $this->enumSupportedScopeProcessors() as $supportedScopeProcessor ) {
-				try {
-					$processor = new $supportedScopeProcessor();
-					$processor->minimum_expires_at = $minimumExpiresAt;
-					$processor->run( $decisionStream );
-				}
-				catch ( \Exception $e ) {
-				}
-			}
+			$processor = new Scopes\V2\ProcessIPs();
+			$processor->minimum_expires_at = Services::Request()->ts() + 3*\DAY_IN_SECONDS;
+			return $processor->run( self::con()->comps->crowdsec->getCApiWatcher()->getStreamDecisions() );
 		}
-		catch ( ClientException $ce ) {
-			// TODO: if 403 reset auth.
-			ErrorLog::write( sprintf( 'client exception: "%s" : "%s"', $ce->getCode(), $ce->getMessage() ) );
+		catch ( \Throwable $e ) {
+			// The client can also throw a TypeError for scalar JSON. Leave the next attempt to cron.
+			return null;
 		}
-		catch ( \Exception $e ) {
-			ErrorLog::write( $e->getMessage() );
-		}
-	}
-
-	/**
-	 * @return class-string<Scopes\V2\ProcessBase>[]
-	 */
-	private function enumSupportedScopeProcessors() :array {
-		return [
-			Scopes\V2\ProcessIPs::class,
-		];
-	}
-
-	/** @throws ClientException */
-	private function downloadDecisions() :array {
-		return self::con()->comps->crowdsec->getCApiWatcher()->getStreamDecisions();
 	}
 
 	private function getImportInterval() :int {

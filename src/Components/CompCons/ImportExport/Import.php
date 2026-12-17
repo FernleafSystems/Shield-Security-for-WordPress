@@ -383,6 +383,8 @@ class Import {
 			throw new \Exception( __( 'The imported sidebar shortcuts were invalid.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text import error.
 		}
 
+		// Older exports can contain their own exclusions. Only this site chooses which settings to keep.
+		unset( $options[ 'xfer_excluded' ] );
 		return [
 			'options'           => AlertPreferences::migrate( $options ),
 			'ip_rules'          => $ipRules,

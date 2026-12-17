@@ -30,28 +30,6 @@
 				<p>{{ network_sync.disabled.summary }}</p>
 			</div>
 		</div>
-	{% elseif network_sync.active_task == 'profile' %}
-		<div class="import-export-detail" data-import-export-pane="profile">
-			<a class="d-inline-block mb-3" href="{{ network_sync.profile.back_url|e }}">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i> {{ network_sync.profile.back_label }}
-			</a>
-			<header class="import-export-pane__header">
-				<div>
-					<h3 class="h5">{{ network_sync.profile.title }}</h3>
-					<p>{{ network_sync.profile.summary }}</p>
-				</div>
-				<button type="button"
-						id="{{ network_sync.profile.copy_from_master.id }}"
-						class="btn btn-outline-primary btn-sm"
-						data-import-export-profile-copy-from-master="1"
-						data-confirm-message="{{ network_sync.profile.copy_from_master.confirm_message }}"
-						data-confirm-label="{{ network_sync.profile.copy_from_master.confirm_label }}">
-					<i class="{{ network_sync.profile.copy_from_master.icon_class }}" aria-hidden="true"></i>
-					<span>{{ network_sync.profile.copy_from_master.label }}</span>
-				</button>
-			</header>
-			{{ network_sync.profile.form_html|raw }}
-		</div>
 	{% elseif network_sync.is_enabled %}
 		<div class="import-export-workbench" data-import-export-workbench="1">
 			<div class="import-export-task-list">
@@ -110,6 +88,7 @@
 								</div>
 								<small data-import-export-local-import-id="{{ network_sync.connect.connected.import_id.value }}">{{ network_sync.connect.connected.import_id.label }}: {{ network_sync.connect.connected.import_id.value }}</small>
 								<small>{{ network_sync.connect.disconnect.summary }}</small>
+								{% include '/components/importexport/exclusions_link.twig' with { consent: consent } only %}
 								<button type="button"
 										id="{{ network_sync.connect.sync_now.id }}"
 										class="btn btn-primary btn-sm import-export-primary-action"
@@ -120,89 +99,84 @@
 							</div>
 						</div>
 					{% else %}
-						<form id="{{ network_sync.connect.form.id }}" class="import-export-connect-form" autocomplete="off">
-							<div data-import-setup>
-								<div class="mb-3">
-									<label class="form-label" for="{{ network_sync.connect.form.master_site_url_id }}">
-										{{ network_sync.connect.form.master_site_url_label }}
-									</label>
-									<input class="form-control"
-										   id="{{ network_sync.connect.form.master_site_url_id }}"
-										   name="{{ network_sync.connect.form.master_site_url_name }}"
-										   type="url" required
-										   placeholder="{{ network_sync.connect.form.master_site_url_placeholder }}"
-										   value="{{ network_sync.connect.form.master_site_url_value }}">
-								</div>
-
-								<fieldset class="import-export-choice-group">
-									<legend>{{ network_sync.connect.form.import_mode_label }}</legend>
-									<div class="import-export-choice-group__options">
-										{% for option in network_sync.connect.form.import_mode_options %}
-											<label class="import-export-choice" for="{{ option.id }}">
-												<input class="form-check-input"
-													   type="radio"
-													   id="{{ option.id }}"
-													   name="ShieldNetwork"
-													   value="{{ option.value }}"
-													   data-import-export-link-choice="1"
-													   data-summary="{{ option.summary }}"
-													   data-action-label="{{ option.action_label }}"
-													   {% if option.is_checked %}checked{% endif %}>
-												<span>
-													<strong>{{ option.label }}</strong>
-													<small>{{ option.summary }}</small>
-												</span>
-											</label>
-										{% endfor %}
-									</div>
-								</fieldset>
-
-								<fieldset class="import-export-choice-group">
-									<legend>{{ network_sync.connect.form.verification_label }}</legend>
-									<div class="import-export-choice-group__options">
-										{% for option in network_sync.connect.form.verification_options %}
-											<label class="import-export-choice" for="{{ option.id }}">
-												<input class="form-check-input"
-													   type="radio"
-													   id="{{ option.id }}"
-													   name="MasterSiteVerification"
-													   value="{{ option.value }}"
-													   data-import-export-auth-choice="{{ option.value }}"
-													   {% if option.is_checked %}checked{% endif %}>
-												<span>
-													<strong>{{ option.label }}</strong>
-													<small>{{ option.summary }}</small>
-												</span>
-											</label>
-										{% endfor %}
-									</div>
-									<div class="import-export-secret-field d-none" data-import-export-secret-field="1">
-										<label class="form-label" for="{{ network_sync.connect.form.secret_key_id }}">
-											{{ network_sync.connect.form.secret_key_label }}
-										</label>
-										<input class="form-control"
-											   id="{{ network_sync.connect.form.secret_key_id }}"
-											   name="{{ network_sync.connect.form.secret_key_name }}"
-											   type="password" autocomplete="new-password" required
-											   placeholder="{{ network_sync.connect.form.secret_key_placeholder }}"
-											   disabled>
-									</div>
-								</fieldset>
-								<button type="submit" class="btn btn-primary mt-3">{{ network_sync.connect.form.continue_label }}</button>
+						<form id="{{ network_sync.connect.form.id }}" class="import-export-connect-form import-export-connect-form--join" autocomplete="off">
+							<div>
+								<label class="form-label fw-bold" for="{{ network_sync.connect.form.master_site_url_id }}">
+									{{ network_sync.connect.form.master_site_url_label }}
+								</label>
+								<input class="form-control"
+									   id="{{ network_sync.connect.form.master_site_url_id }}"
+									   name="{{ network_sync.connect.form.master_site_url_name }}"
+									   type="url" required
+									   placeholder="{{ network_sync.connect.form.master_site_url_placeholder }}"
+									   value="{{ network_sync.connect.form.master_site_url_value }}">
 							</div>
-							<fieldset data-import-review hidden disabled>
-								<legend class="h6 text-break" tabindex="-1"></legend>
-								<p data-import-summary></p>
-								{% include '/wpadmin_pages/insights/importexport/network_consent.twig' with { consent: consent } only %}
-								<div role="status" data-import-result data-error="{{ consent.error }}"></div>
-								<div class="import-export-connect-form__footer">
-									<button type="button" class="btn btn-outline-secondary" data-import-back>{{ network_sync.connect.form.back_label }}</button>
-									<button type="submit" class="btn btn-primary import-export-primary-action" data-import-export-primary-action>
-										<i class="{{ network_sync.connect.form.submit_icon_class }}" aria-hidden="true"></i>
-										<span></span>
-									</button>
+
+							<fieldset class="import-export-choice-group">
+								<legend>{{ network_sync.connect.form.import_mode_label }}</legend>
+								<div class="import-export-choice-group__options">
+									{% for option in network_sync.connect.form.import_mode_options %}
+										<div class="import-export-choice">
+											<input class="form-check-input"
+												   type="radio"
+												   id="{{ option.id }}"
+												   name="ShieldNetwork"
+												   value="{{ option.value }}"
+												   data-import-export-link-choice="1"
+												   data-action-label="{{ option.action_label }}"
+												   {% if option.is_checked %}checked{% endif %}>
+											<label for="{{ option.id }}">
+												<strong>{{ option.label }}</strong>
+												<small>{{ option.summary }}</small>
+											</label>
+										</div>
+									{% endfor %}
 								</div>
 							</fieldset>
+
+							<fieldset class="import-export-choice-group">
+								<legend>{{ network_sync.connect.form.verification_label }}</legend>
+								<div class="import-export-choice-group__options">
+									{% for option in network_sync.connect.form.verification_options %}
+										<div class="import-export-choice">
+											<input class="form-check-input"
+												   type="radio"
+												   id="{{ option.id }}"
+												   name="MasterSiteVerification"
+												   value="{{ option.value }}"
+												   data-import-export-auth-choice="{{ option.value }}"
+												   {% if option.is_checked %}checked{% endif %}>
+											<label for="{{ option.id }}">
+												<strong>{{ option.label }}</strong>
+												<small>{{ option.summary }}</small>
+											</label>
+											{% if option.value == 'key' %}
+												<div class="import-export-secret-field d-none" data-import-export-secret-field="1">
+													<label class="visually-hidden" for="{{ network_sync.connect.form.secret_key_id }}">
+														{{ network_sync.connect.form.secret_key_label }}
+													</label>
+													<input class="form-control"
+														   id="{{ network_sync.connect.form.secret_key_id }}"
+														   name="{{ network_sync.connect.form.secret_key_name }}"
+														   type="password" autocomplete="new-password" required
+														   placeholder="{{ network_sync.connect.form.secret_key_placeholder }}"
+														   disabled>
+												</div>
+											{% endif %}
+										</div>
+									{% endfor %}
+								</div>
+							</fieldset>
+
+							<div>
+								{% include '/wpadmin_pages/insights/importexport/network_consent.twig' with { consent: consent } only %}
+								<div role="status" data-import-result data-error="{{ consent.error }}"></div>
+							</div>
+
+							<button type="submit" class="btn btn-primary import-export-primary-action" data-import-export-primary-action>
+								<i class="{{ network_sync.connect.form.submit_icon_class }}" aria-hidden="true"></i>
+								<span>{% for option in network_sync.connect.form.import_mode_options %}{% if option.is_checked %}{{ option.action_label }}{% endif %}{% endfor %}</span>
+							</button>
 						</form>
 					{% endif %}
 				</div>
@@ -213,14 +187,20 @@
 						<div>
 							<h3 class="h5">{{ network_sync.clients.title }}</h3>
 							<p>{{ network_sync.clients.summary }}</p>
-							<a class="small" href="{{ network_sync.profile.url|e }}"><i class="bi bi-sliders" aria-hidden="true"></i> {{ network_sync.profile.title }}</a>
 						</div>
-						<button type="button"
-								class="btn btn-primary btn-sm"
-								data-import-export-add-clients="1">
-							<i class="bi bi-plus-lg" aria-hidden="true"></i>
-							<span>{{ network_sync.clients.add_label }}</span>
-						</button>
+						<div class="import-export-pane__actions">
+							<a class="btn btn-outline-secondary btn-sm" href="{{ network_sync.profile.url|e }}" data-sync-profile aria-haspopup="dialog"
+							   {% if network_sync.profile.open %}data-open-profile{% endif %}>
+								<i class="bi bi-sliders" aria-hidden="true"></i>
+								<span>{{ network_sync.profile.title }}</span>
+							</a>
+							<button type="button"
+									class="btn btn-primary btn-sm"
+									data-import-export-add-clients="1">
+								<i class="bi bi-plus-lg" aria-hidden="true"></i>
+								<span>{{ network_sync.clients.add_label }}</span>
+							</button>
+						</div>
 					</header>
 
 					{% if network_sync.clients.has_connected_sites %}

@@ -125,7 +125,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertFalse( $probe->canRunForTest() );
 	}
 
-	public function test_export_payload_contains_machine_contract_and_excludes_transfer_opt_outs() :void {
+	public function test_export_payload_contains_machine_contract_and_ignores_import_exclusions() :void {
 		$con = $this->requireController();
 		$con->opts
 			->optSet( 'importexport_enable', 'Y' )
@@ -167,7 +167,8 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertArrayHasKey( 'visitor_address_source', $export[ 'options' ] );
 		$this->assertSame( 'light', $export[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'REMOTE_ADDR', $export[ 'options' ][ 'visitor_address_source' ] );
-		$this->assertArrayNotHasKey( 'enable_tracking', $export[ 'options' ] );
+		// Options import exclusions only protect this site's settings from imports, so the export still includes them.
+		$this->assertSame( 'Y', $export[ 'options' ][ 'enable_tracking' ] );
 		$this->assertArrayNotHasKey( 'enable_logger', $export[ 'options' ] );
 		$this->assertArrayNotHasKey( 'xfer_excluded', $export[ 'options' ] );
 		$this->assertArrayNotHasKey( NetworkInviteRepository::OPTION_KEY, $export[ 'options' ] );
@@ -567,7 +568,7 @@ class ImportExportContractsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 'email', $export[ 'scan_alert_vulnerabilities' ] );
 		$this->assertSame( 'disabled', $export[ 'scan_alert_malware' ] );
 		$this->assertSame( 'disabled', $export[ 'scan_alert_abandoned' ] );
-		$this->assertArrayNotHasKey( 'scan_alert_core', $export );
+		$this->assertSame( 'email', $export[ 'scan_alert_core' ] );
 		$this->assertArrayNotHasKey( 'frequency_alert', $export );
 		$this->assertArrayNotHasKey( 'instant_alert_vulnerabilities', $export );
 	}

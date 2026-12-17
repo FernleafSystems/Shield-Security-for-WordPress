@@ -1,6 +1,6 @@
-<div class="shield-reports-trends" data-reports-trends="1">
+<div class="shield-reports-trends">
 	<form id="ShieldReportsTrendsForm" class="shield-reports-trends__form" data-reports-trends-form="1">
-		<div class="shield-reports-trends__controls">
+		<fieldset class="shield-reports-trends__controls">
 			<div class="shield-reports-trends__toolbar">
 				<div class="shield-reports-trends__toolbar-main">
 					<div class="shield-reports-trends__period-field">
@@ -13,8 +13,14 @@
 					</div>
 
 					<div class="shield-reports-trends__actions">
-						<button class="btn btn-primary" type="submit" data-reports-chart-submit="1">{{ strings.update_chart }}</button>
-						<p class="shield-reports-trends__selection-note mb-0" data-reports-chart-selection-note="1">{{ strings.selection_none }}</p>
+						<div class="form-check mb-0">
+							<input class="form-check-input" type="checkbox" id="ShieldReportsTrendsPause" autocomplete="off">
+							<label class="form-check-label" for="ShieldReportsTrendsPause">{{ strings.pause_updates }}</label>
+						</div>
+						<span class="shield-reports-trends__loading" role="status">
+							<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+							{{ strings.loading }}
+						</span>
 					</div>
 				</div>
 
@@ -38,11 +44,11 @@
 					</div>
 				</div>
 			</div>
-		</div>
+		</fieldset>
 
 		<div class="shield-reports-trends__chart-area">
-			<div class="shield-reports-trends__chart-placeholder" data-reports-chart-empty="1">{{ strings.empty_state }}</div>
-			<div class="alert alert-warning d-none mb-0" data-reports-chart-error="1"></div>
+			<div class="shield-reports-trends__chart-placeholder d-none" data-reports-chart-empty="1" role="status">{{ strings.empty_state }}</div>
+			<div class="alert alert-warning d-none mb-0" data-reports-chart-error="1" role="alert"></div>
 
 			<div class="d-none shield-reports-trends__results" data-reports-chart-results="1">
 				<div class="shield-reports-trends__chart-meta mb-3">

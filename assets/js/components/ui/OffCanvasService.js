@@ -10,6 +10,7 @@ export class OffCanvasService extends BaseComponent {
 
 	static bsCanvas;
 	static canvasTracker;
+	static closingAll = false;
 	static offCanvasEl;
 	static rootOpenerEl;
 	/**
@@ -53,7 +54,7 @@ export class OffCanvasService extends BaseComponent {
 			if ( evt.target instanceof Element
 				 && OffCanvasService.offCanvasEl.contains( evt.target )
 				 && evt.target.closest( '[data-bs-dismiss="offcanvas"]' ) ) {
-				OffCanvasService.canvasTracker = [];
+				OffCanvasService.closingAll = true;
 			}
 		}, true );
 
@@ -61,7 +62,12 @@ export class OffCanvasService extends BaseComponent {
 		// Otherwise closing leaves the drawers altogether. It's settled as the drawer starts to close, so a drawer
 		// opened while it closes is the one that counts.
 		OffCanvasService.offCanvasEl.addEventListener( 'hide.bs.offcanvas', ( evt ) => {
-			if ( OffCanvasService.HasPrevious() ) {
+			const back = OffCanvasService.ShouldGoBack();
+			OffCanvasService.closingAll = false;
+			if ( evt.defaultPrevented ) {
+				return;
+			}
+			if ( back ) {
 				evt.preventDefault();
 				OffCanvasService.Back().finally();
 				return;
@@ -72,6 +78,7 @@ export class OffCanvasService extends BaseComponent {
 		} );
 
 		OffCanvasService.offCanvasEl.addEventListener( 'hidden.bs.offcanvas', () => {
+			OffCanvasService.closingAll = false;
 			UiContentActivator.disposeBootstrapTabsWithin( OffCanvasService.offCanvasEl );
 
 			const openerEl = OffCanvasService.rootOpenerEl;
@@ -105,6 +112,17 @@ export class OffCanvasService extends BaseComponent {
 	 */
 	static HasPrevious() {
 		return OffCanvasService.canvasTracker.length > 1;
+	}
+
+	// A cancelled close must leave the previous drawer available.
+	static ShouldGoBack() {
+		return !OffCanvasService.closingAll && OffCanvasService.HasPrevious();
+	}
+
+	static onBackClick( event ) {
+		if ( !event.defaultPrevented ) {
+			OffCanvasService.Back().finally();
+		}
 	}
 
 	/**
@@ -200,6 +218,9 @@ export class OffCanvasService extends BaseComponent {
 				if ( OffCanvasService.HasPrevious() ) {
 					OffCanvasService.addBackButton();
 				}
+				if ( transition === 'back' ) {
+					OffCanvasService.offCanvasEl.dispatchEvent( new CustomEvent( 'shield:offcanvas-return' ) );
+				}
 				if ( transition !== '' ) {
 					OffCanvasService.offCanvasEl.querySelector( ':scope > .offcanvas-body' )
 						?.classList.add( transition === 'back' ? 'offcanvas-body--back' : 'offcanvas-body--forward' );
@@ -294,7 +315,7 @@ export class OffCanvasService extends BaseComponent {
 		drawer.style.width = `${shot.width}px`;
 		drawer.innerHTML = shot.html;
 		layer.appendChild( drawer );
-		layer.addEventListener( 'click', () => OffCanvasService.Back().finally() );
+		layer.addEventListener( 'click', OffCanvasService.onBackClick );
 		if ( slideIn ) {
 			layer.classList.add( 'is-entering' );
 		}
@@ -322,7 +343,7 @@ export class OffCanvasService extends BaseComponent {
 			back.setAttribute( 'aria-label', label );
 			back.title = label;
 			back.innerHTML = '<i class="bi bi-arrow-left" aria-hidden="true"></i>';
-			back.addEventListener( 'click', () => OffCanvasService.Back().finally() );
+			back.addEventListener( 'click', OffCanvasService.onBackClick );
 			header.prepend( back );
 		}
 	}
@@ -435,7 +456,8 @@ export class OffCanvasService extends BaseComponent {
 	 * Closes every drawer, however many were opened one from another.
 	 */
 	static CloseCanvas() {
-		OffCanvasService.canvasTracker = [];
+		OffCanvasService.closingAll = true;
 		OffCanvasService.bsCanvas.hide();
+		OffCanvasService.closingAll = false;
 	};
 }

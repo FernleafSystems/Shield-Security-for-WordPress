@@ -52,13 +52,15 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 		} );
 
 		// A link to one kind of problem, such as from the admin bar, names it: it's opened and shown once it's there.
-		this.focusKind = new URLSearchParams( window.location.search ).get( 'aq_focus' ) || '';
+		const params = new URLSearchParams( window.location.search );
+		this.focusKind = params.get( 'aq_focus' ) || '';
+		this.linkedSection = params.get( 'aq_section' ) || '';
 
 		// The landing is re-rendered after actions, bringing its own choice each time; it always moves up.
-		this.placeViewChoice();
+		this.initializeSections();
 		this.focusLinkedKind();
 		new MutationObserver( () => {
-			this.placeViewChoice();
+			this.initializeSections();
 			this.focusLinkedKind();
 		} ).observe( document.body, { childList: true, subtree: true } );
 	}
@@ -104,17 +106,38 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 		setTimeout( () => target.classList.remove( 'is-linked' ), 4000 );
 	}
 
-	/**
-	 * Moves the Sections / Tabs choice up to the end of the breadcrumb line, replacing any moved there before.
-	 */
-	placeViewChoice() {
-		const view = document.querySelector( `${ActionsQueueSections.ROOT_SELECTOR} .actions-queue-sections__view` );
+	// A refresh replaces the sections and restores the selection before this observer runs.
+	initializeSections() {
+		const root = document.querySelector( ActionsQueueSections.ROOT_SELECTOR );
+		const view = root?.querySelector( '.actions-queue-sections__view' );
 		const nav = document.querySelector( '[data-operator-step-tabs="1"]' );
-		if ( view === null || nav === null ) {
+		if ( !view || !nav ) {
 			return;
 		}
+		this.syncCurrentTab( root );
+		if ( this.linkedSection ) {
+			const section = root.querySelector( '[data-actions-queue-section-key="' + CSS.escape( this.linkedSection ) + '"]' );
+			this.linkedSection = '';
+			if ( section ) {
+				this.selectTab( root, section.dataset.actionsQueueSectionKey );
+				if ( root.dataset.view === 'sections' ) {
+					section.querySelector( '[data-actions-queue-section-toggle][aria-expanded="false"]' )?.click();
+					section.scrollIntoView( { block: 'center' } );
+				}
+			}
+		}
+
+		// Move the layout choice up to the breadcrumb line, replacing any moved there before.
 		nav.querySelectorAll( ':scope > .actions-queue-sections__view' ).forEach( ( old ) => old.remove() );
 		nav.insertBefore( view, nav.querySelector( ':scope > .operator-step-tabs__actions' ) );
+	}
+
+	syncCurrentTab( root ) {
+		const landing = root.closest( '[data-actions-landing]' );
+		if ( landing ) {
+			const selected = root.querySelector( '[data-actions-queue-tab][aria-selected="true"]' );
+			landing.dataset.actionsCurrentTab = root.dataset.view === 'tabs' ? selected?.dataset.actionsQueueTab || '' : '';
+		}
 	}
 
 	/**
@@ -133,6 +156,7 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 		root.querySelectorAll( '[data-actions-queue-section-key]' ).forEach( ( section ) => {
 			section.dataset.tabSelected = section.dataset.actionsQueueSectionKey === key ? '1' : '0';
 		} );
+		this.syncCurrentTab( root );
 	}
 
 	/**
@@ -157,6 +181,9 @@ export class ActionsQueueSections extends BaseAutoExecComponent {
 		if ( view === 'tabs' ) {
 			const selected = root.querySelector( '[data-actions-queue-tab][aria-selected="true"]' );
 			this.selectTab( root, selected?.dataset.actionsQueueTab || '' );
+		}
+		else {
+			this.syncCurrentTab( root );
 		}
 
 		try {

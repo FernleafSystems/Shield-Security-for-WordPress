@@ -31,42 +31,13 @@
 		opacity: 0.6;
 	}
 
-	.shortcut-heading, .shortcut-add, .shortcut-row, .shortcut-link, [data-shortcut-add] {
+	.shortcut-add, .shortcut-row, .shortcut-link, [data-shortcut-add] {
 		align-items: center;
 		display: flex;
 	}
 
 	.shortcut-heading {
-		justify-content: space-between;
-		padding: 0.24rem 0.16rem 0 0.62rem;
-	}
-
-	.shortcut-heading > span {
-		color: #546378;
-		font-size: 0.68rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	.shortcut-add span, &.is-empty .shortcut-heading > span {
-		display: none;
-	}
-
-	&.is-empty {
-		.shortcut-heading {
-			padding-left: 0;
-		}
-
-		.shortcut-add {
-			justify-content: space-between;
-			padding-left: 0.62rem;
-			width: 100%;
-		}
-
-		.shortcut-add span {
-			display: inline;
-		}
+		padding: 0.24rem 0.16rem 0 0;
 	}
 
 	.shortcut-add, .shortcut-remove, .shortcut-synced {
@@ -74,6 +45,19 @@
 		flex: none;
 		line-height: 1;
 		padding: 0.5rem;
+	}
+
+	.shortcut-add {
+		color: $mode-configure;
+		justify-content: space-between;
+		padding-left: 0.62rem;
+		width: 100%;
+
+		&[aria-disabled='true'] {
+			background: transparent;
+			color: #5f6b78;
+			cursor: not-allowed;
+		}
 	}
 
 	.shortcut-synced {
@@ -169,6 +153,13 @@
 
 @include media-breakpoint-down(lg) {
 	#PageMainSide-Apto:not(:hover):not(:focus-within) .sidebar-shortcuts {
-		display: none;
+		.shortcut-add {
+			justify-content: center;
+			padding-inline: 0;
+		}
+
+		.shortcut-add span, .shortcut-list, #ShieldShortcutSharing {
+			display: none;
+		}
 	}
 }

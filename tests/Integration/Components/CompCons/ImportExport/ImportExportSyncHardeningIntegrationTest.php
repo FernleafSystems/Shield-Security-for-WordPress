@@ -43,6 +43,8 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			'fw_rule_overrides',
 			'fw_rule_allows',
 			'fw_rules_state',
+			'enable_tracking',
+			'xfer_excluded',
 			SetupGuideState::OPT_KEY,
 		] );
 		$this->notifyCronHook = $this->requireController()->prefix( PluginImportExport_UpdateNotified::SLUG );
@@ -137,6 +139,27 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
 		$this->requireController()->opts->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )->store();
 		$this->assertSame( [], $store->synced(), 'Changing master outside Network Sync must also release shortcuts.' );
+	}
+
+	public function test_join_and_subsequent_sync_keep_local_exclusions_even_with_an_older_master() :void {
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'display_plugin_badge', 'disabled' )
+			 ->optSet( 'enable_tracking', 'N' )
+			 ->optSet( 'xfer_excluded', [ 'enable_tracking' ] )->store();
+		$this->stubImportResponse( [
+			'display_plugin_badge' => 'light',
+			'enable_tracking'      => 'Y',
+			'xfer_excluded'        => [ 'display_plugin_badge' ],
+		] );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( 'light', $opts->optGet( 'display_plugin_badge' ) );
+		$this->assertSame( 'N', $opts->optGet( 'enable_tracking' ) );
+		$this->assertSame( [ 'enable_tracking' ], $opts->optGet( 'xfer_excluded' ) );
+		( new Import() )->fromSite();
+		$this->assertSame( 'N', $opts->optGet( 'enable_tracking' ) );
+		$opts->optSet( 'xfer_excluded', [] )->store();
+		( new Import() )->fromSite();
+		$this->assertSame( 'Y', $opts->optGet( 'enable_tracking' ) );
 	}
 
 	public function test_explicit_url_import_restores_local_master_url_and_enables_sync() :void {
