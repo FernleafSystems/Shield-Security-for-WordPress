@@ -72,6 +72,8 @@ test( 'a managed shortcut is announced and cannot be removed or added again', as
 } );
 
 test( 'the sidebar explains unavailable shortcuts and names the default tab before saving', async ( { page, fixtureApi } ) => {
+	// Leave room for all three links so focusing the saved shortcut does not scroll Add away from the pointer.
+	await page.setViewportSize( { width: 1440, height: 960 } );
 	await fixtureApi.withImportExportNetworkFixture( async () => {
 		const sidebar = page.locator( '#NavSideBar' );
 		const add = sidebar.getByRole( 'button', { name: 'Add shortcut' } );
