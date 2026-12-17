@@ -193,7 +193,7 @@ class Export {
 	}
 
 	public function getExportData() :array {
-		return $this->buildExportData( $this->getRawOptionsExport(), true );
+		return $this->buildExportData( $this->getFullTransferableOptionsExport(), true );
 	}
 
 	public function getExportDataForProfile( ?ImportExportProfileRecord $profile ) :array {
@@ -249,10 +249,12 @@ class Export {
 	}
 
 	/**
-	 * Removes any options marked as to be excluded from import/export
+	 * Kept for code from the previous release still running during an in-place upgrade. Options import exclusions only
+	 * protect settings from imports, so exports no longer leave them out.
+	 * @deprecated 22.5.3 Use getFullTransferableOptionsExport().
 	 */
 	public function getRawOptionsExport() :array {
-		return \array_diff_key( $this->getFullTransferableOptionsExport(), \array_flip( self::con()->comps->opts_lookup->getXferExcluded() ) );
+		return $this->getFullTransferableOptionsExport();
 	}
 
 	/**

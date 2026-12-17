@@ -1,3 +1,5 @@
+import { Tooltip } from 'bootstrap';
+import { BootstrapTooltips } from "../ui/BootstrapTooltips";
 import { AjaxService } from "../services/AjaxService";
 
 export class SidebarShortcuts {
@@ -6,6 +8,12 @@ export class SidebarShortcuts {
 		this.root = root;
 		this.list = root.querySelector( '.shortcut-list' );
 		this.add = root.querySelector( '.shortcut-add' );
+		// Keep Bootstrap's aria-describedby on the wrapper, separate from the button's sharing reminder.
+		this.tooltip = new Tooltip( this.add.parentElement, {
+			title: () => this.tooltipText,
+			placement: 'right',
+			animation: false,
+		} );
 		this.choices = root.querySelector( '#ShieldShortcutChoices' );
 		this.action = root.dataset.shortcutAction;
 		this.hint = root.querySelector( '#ShieldShortcutSharing' );
@@ -35,10 +43,14 @@ export class SidebarShortcuts {
 		}
 		this.render( JSON.parse( root.dataset.shortcutItems ) );
 		this.add.addEventListener( 'click', () => {
+			if ( this.add.getAttribute( 'aria-disabled' ) === 'true' ) {
+				return;
+			}
 			if ( this.directChoice ) {
 				this.update( 'add', this.directChoice.dataset.shortcutAdd );
 			}
 			else {
+				this.tooltip.hide();
 				this.toggle( this.add, this.choices );
 			}
 		} );
@@ -64,6 +76,7 @@ export class SidebarShortcuts {
 	}
 
 	render( items ) {
+		BootstrapTooltips.DisposeTooltipsWithin( this.list );
 		this.list.replaceChildren();
 		this.ids = new Set( items.map( item => item.id ) );
 		for ( const item of items ) {
@@ -79,12 +92,16 @@ export class SidebarShortcuts {
 			const confirm = row.querySelector( '.shortcut-confirm' );
 			confirm.setAttribute( 'aria-label', confirm.querySelector( 'span' ).textContent + ' ' + item.label );
 			remove.hidden = item.synced || !this.action;
-			remove.setAttribute( 'aria-label', remove.title + ' ' + item.label );
-			remove.addEventListener( 'click', () => this.toggle( remove, confirm ) );
+			remove.setAttribute( 'aria-label', remove.dataset.bsTitle + ' ' + item.label );
+			remove.addEventListener( 'click', () => {
+				Tooltip.getInstance( remove )?.hide();
+				this.toggle( remove, confirm );
+			} );
 			confirm.querySelector( '.shortcut-cancel' ).addEventListener( 'click', () => this.close( true ) );
 			confirm.querySelector( '.shortcut-yes' ).addEventListener( 'click', () => this.update( 'remove', item.id ) );
 			this.list.append( row );
 		}
+		BootstrapTooltips.RegisterNewTooltipsWithin( this.list );
 		this.refresh();
 	}
 
@@ -106,9 +123,18 @@ export class SidebarShortcuts {
 		}
 		const available = this.choices.querySelectorAll( 'button:not([hidden])' );
 		this.directChoice = available.length === 1 ? available[ 0 ] : null;
-		this.add.hidden = available.length === 0;
-		this.add.title = this.directChoice ? this.directChoice.dataset.addLabel : this.add.querySelector( 'span' ).textContent;
-		this.add.setAttribute( 'aria-label', this.add.title );
+		this.add.setAttribute( 'aria-disabled', String( available.length === 0 ) );
+		if ( available.length === 0 ) {
+			const saved = this.action && ( this.ids.has( page ) || this.ids.has( tab ) );
+			this.tooltipText = saved ? this.add.dataset.saved : this.add.dataset.disabled;
+			this.add.setAttribute( 'aria-label', this.add.querySelector( 'span' ).textContent + '. ' + this.tooltipText );
+		}
+		else {
+			// With two choices the whole page comes first, then its current tab.
+			this.tooltipText = this.directChoice ? this.directChoice.dataset.addLabel : available[ 1 ].dataset.chooseLabel;
+			this.add.setAttribute( 'aria-label', this.tooltipText );
+		}
+		this.tooltip.setContent( { '.tooltip-inner': this.tooltipText } );
 		if ( available.length > 1 ) {
 			this.add.setAttribute( 'aria-controls', this.choices.id );
 			this.add.setAttribute( 'aria-expanded', 'false' );
@@ -118,8 +144,6 @@ export class SidebarShortcuts {
 			this.add.removeAttribute( 'aria-expanded' );
 		}
 		this.refreshSharing();
-		this.root.classList.toggle( 'is-empty', this.ids.size === 0 );
-		this.root.hidden = this.ids.size === 0 && this.add.hidden;
 		for ( const link of this.list.querySelectorAll( 'a' ) ) {
 			link.classList.toggle( 'is-current', link.dataset.shortcut === ( this.ids.has( tab ) ? tab : page ) );
 		}
@@ -128,7 +152,7 @@ export class SidebarShortcuts {
 	refreshSharing() {
 		const removing = this.trigger && this.trigger !== this.add;
 		const target = removing ? this.panel : this.add;
-		this.hint.hidden = !this.sharing || ( !removing && this.add.hidden );
+		this.hint.hidden = !this.sharing;
 		if ( removing ) {
 			this.panel.querySelector( 'span' ).after( this.hint );
 		}
@@ -182,8 +206,8 @@ export class SidebarShortcuts {
 				this.render( response.data.items );
 				if ( focus ) {
 					const saved = this.list.querySelector( '[data-shortcut="' + shortcut + '"]' );
-					const target = saved || ( this.add.hidden ? this.list.querySelector( 'a' ) : this.add );
-					( target || this.root.parentElement.querySelector( '.sidebar-guidance button' ) )?.focus();
+					const target = saved || this.add;
+					target.focus();
 				}
 			}
 		}

@@ -51,8 +51,8 @@ export function buildScanResultsToolbarButtons( {
 				'data-scan-results-display-collection': '1',
 			},
 			buttons: [
-				...( displayFilters.predictedCleanLabel ? [ {
-					text: Html.Escape( displayFilters.predictedCleanLabel ),
+				...( displayFilters.predictedClean ? [ {
+					text: 'Show Predicted Clean Results',
 					name: 'display-filter-predicted-clean',
 					className: 'scan-results-display-filter btn-outline-secondary',
 					attr: {

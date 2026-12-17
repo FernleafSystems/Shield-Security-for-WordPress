@@ -44,6 +44,7 @@ class ImportExportNetworkFixtureBuilder {
 		'license_deactivated_at',
 		'importexport_enable',
 		'importexport_masterurl',
+		'xfer_excluded',
 		NetworkInviteRepository::OPTION_KEY,
 	];
 
@@ -72,6 +73,7 @@ class ImportExportNetworkFixtureBuilder {
 			$con->opts
 				->optSet( 'importexport_enable', 'Y' )
 				->optSet( 'importexport_masterurl', $masterUrl )
+				->optSet( 'xfer_excluded', [] )
 				->optSet( NetworkInviteRepository::OPTION_KEY, [] )
 				->store();
 

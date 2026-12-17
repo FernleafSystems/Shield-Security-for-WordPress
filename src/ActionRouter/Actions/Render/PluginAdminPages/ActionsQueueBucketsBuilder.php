@@ -403,14 +403,15 @@ class ActionsQueueBucketsBuilder {
 	 * }>
 	 */
 	private function getBucketDefinitions() :array {
+		$labels = ActionsQueueLandingSectionsBuilder::tabLabels();
 		return [
 			'critical' => [
-				'label' => __( 'Fix now', 'wp-simple-firewall' ),
+				'label' => $labels[ 'critical' ],
 				'meta' => __( 'Critical queue', 'wp-simple-firewall' ),
 				'icon_class' => 'bi bi-exclamation-triangle-fill',
 			],
 			'review' => [
-				'label' => __( 'Review next', 'wp-simple-firewall' ),
+				'label' => $labels[ 'review' ],
 				'meta' => __( 'Review queue', 'wp-simple-firewall' ),
 				'icon_class' => 'bi bi-eye-fill',
 			],

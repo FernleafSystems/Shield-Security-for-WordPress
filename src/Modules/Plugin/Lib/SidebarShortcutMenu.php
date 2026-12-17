@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\SidebarShortcutUpdate;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
+	ActionsQueueLandingSectionsBuilder,
 	ConfigureGoalPanels,
 	InvestigateTabs,
 	PageImportExport,
@@ -12,6 +13,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAd
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
  * Only lasting Shield destinations belong here. Resolve labels and links on the receiving site, never
@@ -26,12 +28,15 @@ class SidebarShortcutMenu {
 	/**
 	 * @return array{
 	 *   items:string,
-	 *   choices:array<string,array{label:string,kind_label:string,icon:string,add_label:string}>,
+	 *   choices:array<string,array{label:string,kind_label:string,icon:string,add_label:string,choose_label:string}>,
 	 *   sharing:bool,
 	 *   page:string,
 	 *   group:string,
 	 *   action:string,
-	 *   strings:array<string,string>
+	 *   strings:array{
+	 *     title:string,add:string,saved:string,disabled:string,synced:string,
+	 *     sharing:string,remove:string,confirm:string,no:string,yes:string
+	 *   }
 	 * }
 	 */
 	public function build( string $nav, string $subNav ) :array {
@@ -50,11 +55,15 @@ class SidebarShortcutMenu {
 			foreach ( $destinations as $id => $item ) {
 				if ( $id === $page || ( $item[ 'parent' ] !== '' && \strpos( $id, $group.':' ) === 0 ) ) {
 					$choices[ $id ] = [
-						'label'      => $item[ 'label' ],
-						'kind_label' => $id === $page ? __( 'Whole page', 'wp-simple-firewall' ) : __( 'Current tab', 'wp-simple-firewall' ),
-						'icon'       => $this->icon( $item ),
+						'label'        => $item[ 'label' ],
+						'kind_label'   => $id === $page ? __( 'Whole page', 'wp-simple-firewall' ) : __( 'Current tab', 'wp-simple-firewall' ),
+						'icon'         => $this->icon( $item ),
 						/* translators: %s is the page or tab name. */
-						'add_label'  => \sprintf( __( 'Add shortcut to %s', 'wp-simple-firewall' ), $item[ 'label' ] ),
+						'add_label'    => \sprintf( __( 'Add shortcut to %s', 'wp-simple-firewall' ), $item[ 'label' ] ),
+						'choose_label' => $id !== $page && isset( $destinations[ $page ] )
+							/* translators: %1$s: page name, %2$s: tab name. */
+							? \sprintf( __( 'Add shortcut to %1$s or %2$s', 'wp-simple-firewall' ), $destinations[ $page ][ 'label' ], $item[ 'label' ] )
+							: '',
 					];
 				}
 			}
@@ -67,14 +76,20 @@ class SidebarShortcutMenu {
 			'group'   => $group,
 			'action'  => $canEdit ? ActionData::BuildJson( SidebarShortcutUpdate::class ) : '',
 			'strings' => [
-				'title'   => __( 'Shortcuts', 'wp-simple-firewall' ),
-				'add'     => __( 'Add shortcut', 'wp-simple-firewall' ),
-				'synced'  => __( 'Managed by your master site', 'wp-simple-firewall' ),
-				'sharing' => __( 'Shared with connected sites', 'wp-simple-firewall' ),
-				'remove'  => __( 'Remove shortcut', 'wp-simple-firewall' ),
-				'confirm' => __( 'Remove this shortcut?', 'wp-simple-firewall' ),
-				'cancel'  => __( 'Cancel', 'wp-simple-firewall' ),
-				'yes'     => __( 'Remove', 'wp-simple-firewall' ),
+				'title'    => __( 'Shortcuts', 'wp-simple-firewall' ),
+				'add'      => __( 'Add shortcut', 'wp-simple-firewall' ),
+				'saved'    => __( 'This shortcut already exists.', 'wp-simple-firewall' ),
+				'disabled' => !$canEdit
+					? __( 'Only Security Admins can add shortcuts.', 'wp-simple-firewall' )
+					: ( $nav === PluginNavs::NAV_DASHBOARD
+						? __( 'Shortcuts are unavailable on top-level pages.', 'wp-simple-firewall' )
+						: __( 'No shortcut is available for this view.', 'wp-simple-firewall' ) ),
+				'synced'   => __( 'Managed by your master site', 'wp-simple-firewall' ),
+				'sharing'  => __( 'Shared with connected sites', 'wp-simple-firewall' ),
+				'remove'   => __( 'Remove shortcut', 'wp-simple-firewall' ),
+				'confirm'  => __( 'Remove this shortcut?', 'wp-simple-firewall' ),
+				'no'       => __( 'No', 'wp-simple-firewall' ),
+				'yes'      => __( 'Yes', 'wp-simple-firewall' ),
 			],
 		];
 	}
@@ -135,15 +150,22 @@ class SidebarShortcutMenu {
 			}
 		}
 
+		$queue = $urls->actionsQueueScans( '' );
+		foreach ( ActionsQueueLandingSectionsBuilder::tabLabels() as $key => $label ) {
+			$items[ 'actions:'.$key ] = [
+				'label'  => $label,
+				'href'   => URL::Build( $queue, [ 'aq_section' => $key ] ),
+				'parent' => PluginNavs::modeLabel( PluginNavs::MODE_ACTIONS ),
+			];
+		}
+
 		$investigate = ( new InvestigateTabs() )->build( '' );
 		foreach ( $investigate[ 'tabs' ] as $tab ) {
-			if ( $tab[ 'key' ] !== InvestigateTabs::LOOKUP ) {
-				$items[ 'investigate:'.$tab[ 'key' ] ] = [
-					'label'  => $tab[ 'label' ],
-					'href'   => $tab[ 'href' ],
-					'parent' => $investigate[ 'label' ],
-				];
-			}
+			$items[ 'investigate:'.$tab[ 'key' ] ] = [
+				'label'  => $tab[ 'label' ],
+				'href'   => $tab[ 'href' ],
+				'parent' => $investigate[ 'label' ],
+			];
 		}
 		foreach ( PluginNavs::reportsWorkspaceDefinitions() as $key => $workspace ) {
 			$items[ 'reports:'.$key ] = [
@@ -153,6 +175,11 @@ class SidebarShortcutMenu {
 			];
 		}
 		$configure = PluginNavs::modeLabel( PluginNavs::MODE_CONFIGURE );
+		$items[ 'configure:search' ] = [
+			'label'  => __( 'Search', 'wp-simple-firewall' ),
+			'href'   => $urls->configureHome(),
+			'parent' => $configure,
+		];
 		foreach ( ConfigureGoalPanels::labels()[ 'goals' ] as $key => $goal ) {
 			if ( $key !== PageReportsLanding::SETTINGS_GOAL ) {
 				$items[ 'configure:'.$key ] = [

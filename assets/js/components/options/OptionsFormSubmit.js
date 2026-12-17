@@ -5,28 +5,27 @@ import { sendEncodedOptionsSave } from "./OptionsSaveRequest";
 
 export class OptionsFormSubmit extends BaseComponent {
 
-	static profileMutationRoot( form ) {
-		const pane = form.closest( '[data-import-export-pane="profile"]' );
-		return pane instanceof HTMLElement ? pane : form;
-	}
+	static savedProfiles = new WeakMap();
 
 	static beginProfileMutation( form ) {
 		if ( !( form instanceof HTMLFormElement ) || !form.matches( 'form.import-export-profile-options-form' ) ) {
 			return true;
 		}
-		if ( form.dataset.importExportProfileMutationBusy === '1' ) {
+		if ( form.getAttribute( 'aria-busy' ) === 'true' ) {
 			return false;
 		}
 
-		form.dataset.importExportProfileMutationBusy = '1';
 		form.setAttribute( 'aria-busy', 'true' );
-		OptionsFormSubmit.profileMutationRoot( form ).querySelectorAll( [
+		form.querySelectorAll( [
 			'[data-import-export-profile-sync-toggle]',
 			'[data-import-export-profile-group-sync-toggle]',
 			'[data-import-export-profile-copy-from-master]',
 			'button[type="submit"]',
 		].join( ',' ) ).forEach( ( control ) => {
 			if ( control instanceof HTMLButtonElement && !control.disabled ) {
+				if ( control === document.activeElement ) {
+					control.dataset.restoreFocus = '1';
+				}
 				control.dataset.importExportProfileMutationDisabled = '1';
 				control.disabled = true;
 			}
@@ -40,15 +39,21 @@ export class OptionsFormSubmit extends BaseComponent {
 			return;
 		}
 
-		OptionsFormSubmit.profileMutationRoot( form )
-			.querySelectorAll( '[data-import-export-profile-mutation-disabled="1"]' ).forEach( ( control ) => {
+		form.querySelectorAll( '[data-import-export-profile-mutation-disabled="1"]' ).forEach( ( control ) => {
 			if ( control instanceof HTMLButtonElement ) {
 				control.disabled = false;
 				delete control.dataset.importExportProfileMutationDisabled;
 			}
 		} );
-		delete form.dataset.importExportProfileMutationBusy;
 		form.removeAttribute( 'aria-busy' );
+		const previous = form.querySelector( '[data-restore-focus]' );
+		if ( previous ) {
+			delete previous.dataset.restoreFocus;
+			if ( form.isConnected && document.activeElement === document.body ) {
+				const target = previous.offsetParent ? previous : form.querySelector( '[data-excluded-only]' );
+				target?.focus( { preventScroll: true } );
+			}
+		}
 	}
 
 	init() {
@@ -106,8 +111,9 @@ export class OptionsFormSubmit extends BaseComponent {
 
 		request
 		.then( ( resp ) => {
-			if ( form.dataset.context === 'import_export_profile' && !resp.data.page_reload ) {
-				if ( resp.success ) {
+			if ( form.dataset.context === 'import_export_profile' && !resp?.data?.page_reload ) {
+				if ( resp?.success ) {
+					OptionsFormSubmit.savedProfiles.set( form, JSON.stringify( formData ) );
 					form.dispatchEvent( new CustomEvent( 'shield:import-export-profile-saved', {
 						bubbles: true,
 						detail: { shareShortcuts: resp.data.share_shortcuts },

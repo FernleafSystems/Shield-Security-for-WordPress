@@ -9,14 +9,10 @@ export class ConfigImport extends BaseComponent {
 
 	init() {
 		shieldEventsHandler_Main.add_Submit( 'form#ImportSiteForm', ( form ) => {
-			if ( form.querySelector( '[data-import-review]' ).hidden ) {
-				this.showReview( form, true );
-				return;
-			}
 			this.submitImport( form, this._base_data.ajax.import_from_site, Forms.Serialize( form ) );
 		} );
-		shieldEventsHandler_Main.add_Click( '[data-import-back]', ( button ) => {
-			this.showReview( button.closest( 'form' ), false );
+		shieldEventsHandler_Main.add_Change( '[data-import-export-link-choice]', ( choice ) => {
+			choice.form.querySelector( '[data-import-export-primary-action] span' ).textContent = choice.dataset.actionLabel;
 		} );
 		shieldEventsHandler_Main.add_Submit( '#ImportExportNetworkInviteAcceptForm, #ImportExportNetworkInviteRejectForm', ( form ) => {
 			const action = form.id === 'ImportExportNetworkInviteAcceptForm'
@@ -48,6 +44,10 @@ export class ConfigImport extends BaseComponent {
 		shieldEventsHandler_Main.add_Click( '[data-import-export-add-clients]', ( targetEl ) => {
 			this.openAddClientSites( targetEl );
 		} );
+		shieldEventsHandler_Main.add_Click( '[data-sync-profile]', button => this.openProfile( button ) );
+		shieldEventsHandler_Main.add_Click( '[data-sync-exclusions]', button => {
+			OffCanvasService.RenderCanvas( this._base_data.ajax.render_sync_exclusions, { launcher: button } );
+		} );
 		shieldEventsHandler_Main.add_Click( '[data-import-export-profile-copy-from-master]', ( targetEl ) => {
 			this.copyProfileFromMaster( targetEl );
 		} );
@@ -56,29 +56,21 @@ export class ConfigImport extends BaseComponent {
 			( targetEl ) => this.submitAuthoriseUrlsForm( targetEl )
 		);
 
+		const profile = document.querySelector( '[data-open-profile]' );
+		const canvas = document.getElementById( 'AptoOffcanvas' );
+		canvas?.addEventListener( 'hide.bs.offcanvas', event => this.leaveEditor( event ), true );
+		canvas?.addEventListener( 'click', event => {
+			if ( event.target.closest( '.offcanvas-back' ) ) {
+				this.leaveEditor( event );
+			}
+		}, true );
+		if ( profile ) {
+			this.openProfile( profile );
+			const url = new URL( window.location.href );
+			url.searchParams.delete( 'sync_profile' );
+			window.history.replaceState( window.history.state, '', url );
+		}
 		document.querySelectorAll( 'form#ImportSiteForm' ).forEach( ( form ) => this.syncConnectionFormState( form ) );
-	}
-
-	showReview( form, reviewing ) {
-		const setup = form.querySelector( '[data-import-setup]' );
-		const review = form.querySelector( '[data-import-review]' );
-		setup.hidden = reviewing;
-		review.hidden = !reviewing;
-		review.disabled = !reviewing;
-		if ( reviewing ) {
-			const mode = form.querySelector( '[data-import-export-link-choice]:checked' );
-			const address = review.querySelector( 'legend' );
-			address.textContent = form.elements.MasterSiteUrl.value;
-			review.querySelector( '[data-import-summary]' ).textContent = mode.dataset.summary;
-			review.querySelector( '[data-import-export-primary-action] span' ).textContent = mode.dataset.actionLabel;
-			address.focus();
-		}
-		else {
-			form.elements.trust.checked = false;
-			form.elements.confirm.checked = false;
-			review.querySelector( '[data-import-result]' ).textContent = '';
-			form.elements.MasterSiteUrl.focus();
-		}
 	}
 
 	async submitImport( container, action, params ) {
@@ -125,7 +117,7 @@ export class ConfigImport extends BaseComponent {
 			const isActive = pane.dataset.importExportPane === key;
 			pane.hidden = !isActive;
 			if ( isActive ) {
-				pane.querySelector( '[data-import-review]:not([hidden]) legend, [data-import-setup]:not([hidden]) #MasterSiteUrl' )?.focus();
+				pane.querySelector( '#MasterSiteUrl' )?.focus();
 			}
 		} );
 	}
@@ -184,7 +176,6 @@ export class ConfigImport extends BaseComponent {
 		const button = targetEl instanceof Element ? targetEl.closest( '[data-import-export-sync-now]' ) : null;
 		if ( button instanceof HTMLButtonElement ) {
 			this.submitImport( button.closest( '[data-import-export-connected-master]' ), this._base_data.ajax.import_from_site, {
-				trust: 'Y',
 				confirm: 'Y',
 				MasterSiteUrl: '',
 				MasterSiteSecretKey: '',
@@ -199,6 +190,72 @@ export class ConfigImport extends BaseComponent {
 			this._base_data.ajax.render_authorise_urls_offcanvas,
 			{ launcher: button instanceof HTMLElement ? button : null }
 		).finally();
+	}
+
+	openProfile( button ) {
+		const addSites = button.closest( '#ImportExportSitesAuthoriseUrlsForm' );
+		if ( addSites ) {
+			// Back renders a fresh drawer. Restore the draft, keeping the freshly rendered master key.
+			const canvas = addSites.closest( '.offcanvas' );
+			const urls = addSites.elements.urls.value;
+			const confirmed = addSites.elements.confirm.checked;
+			const sendInvites = addSites.querySelector( '#ImportExportSitesSendInvites' ).checked;
+			const restore = () => {
+				const form = canvas.querySelector( '#ImportExportSitesAuthoriseUrlsForm' );
+				if ( !form ) {
+					return;
+				}
+				form.elements.urls.value = urls;
+				form.elements.confirm.checked = confirmed;
+				const invites = form.querySelector( '#ImportExportSitesSendInvites' );
+				invites.checked = sendInvites;
+				invites.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+			};
+			canvas.addEventListener( 'shield:offcanvas-return', restore, { once: true } );
+			canvas.addEventListener( 'hidden.bs.offcanvas', () => canvas.removeEventListener( 'shield:offcanvas-return', restore ), { once: true } );
+		}
+		this.renderProfile( { launcher: button } );
+	}
+
+	async renderProfile( options ) {
+		if ( await OffCanvasService.RenderCanvas( this._base_data.ajax.render_sync_profile, options ) ) {
+			const form = document.querySelector( '#AptoOffcanvas form[data-context="import_export_profile"]' );
+			if ( form ) {
+				OptionsFormSubmit.savedProfiles.set( form, Forms.Serialize( form, true ) );
+				if ( options.historyMode === OffCanvasService.HISTORY_MODE_REPLACE ) {
+					form.querySelector( '[data-import-export-profile-copy-from-master]' )?.focus();
+				}
+			}
+		}
+	}
+
+	async leaveEditor( event ) {
+		const form = event.currentTarget.querySelector( 'form.import-export-profile-options-form' );
+		if ( !form ) {
+			return;
+		}
+		if ( form.getAttribute( 'aria-busy' ) === 'true' ) {
+			event.preventDefault();
+			return;
+		}
+		const saved = OptionsFormSubmit.savedProfiles.get( form );
+		if ( saved && saved !== Forms.Serialize( form, true ) ) {
+			event.preventDefault();
+			const back = event.type === 'click';
+			if ( await shieldServices.dialog().confirm( {
+				message: form.dataset.discardMessage,
+				confirmLabel: form.dataset.discardLabel,
+				launcher: document.activeElement,
+			} ) ) {
+				OptionsFormSubmit.savedProfiles.delete( form );
+				if ( back ) {
+					OffCanvasService.Back();
+				}
+				else {
+					OffCanvasService.CloseCanvas();
+				}
+			}
+		}
 	}
 
 	async copyMasterKey( button ) {
@@ -226,31 +283,16 @@ export class ConfigImport extends BaseComponent {
 		result.textContent = copied ? button.dataset.copied : button.dataset.manual;
 	}
 
-	async copyProfileFromMaster( targetEl ) {
-		const button = targetEl instanceof Element ? targetEl.closest( '[data-import-export-profile-copy-from-master]' ) : null;
-		if ( !( button instanceof HTMLButtonElement ) || button.disabled || this.profileCopyRequestRunning ) {
+	async copyProfileFromMaster( button ) {
+		if ( button.disabled || this.profileCopyRequestRunning ) {
 			return;
 		}
-		const form = button.closest( '[data-import-export-pane="profile"]' )
-			?.querySelector( 'form.import-export-profile-options-form' );
-		if ( !( form instanceof HTMLFormElement ) ) {
-			return;
-		}
-
-		const message = button.dataset.confirmMessage;
-		if ( typeof message !== 'string' || message.length < 1 ) {
-			return;
-		}
-		const confirmLabel = button.dataset.confirmLabel;
-		if ( typeof confirmLabel !== 'string' || confirmLabel.length < 1 ) {
-			return;
-		}
-
+		const form = button.form;
 		this.profileCopyRequestRunning = true;
 		try {
 			const confirmed = await shieldServices.dialog().confirm( {
-				message,
-				confirmLabel,
+				message: button.dataset.confirmMessage,
+				confirmLabel: button.dataset.confirmLabel,
 				launcher: button,
 			} );
 			if ( !confirmed || !OptionsFormSubmit.beginProfileMutation( form ) ) {
@@ -258,7 +300,12 @@ export class ConfigImport extends BaseComponent {
 			}
 
 			try {
-				await ( new AjaxService() ).send( this._base_data.ajax.profile_copy_from_master );
+				const response = await ( new AjaxService() ).send( this._base_data.ajax.profile_copy_from_master );
+				if ( response?.success && form.isConnected ) {
+					await this.renderProfile( {
+						historyMode: OffCanvasService.HISTORY_MODE_REPLACE,
+					} );
+				}
 			}
 			finally {
 				OptionsFormSubmit.endProfileMutation( form );

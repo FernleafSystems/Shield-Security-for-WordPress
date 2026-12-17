@@ -325,6 +325,12 @@ test( 'dashboard status strip renders all real attention outcomes', async ( { pa
 			const fileLockerOverview = page.locator( '.operator-mode-landing__overview' );
 			await expect( fileLockerOverview ).toHaveAttribute( 'data-shield-status', 'critical' );
 			await expect( fileLockerOverview.locator( '[data-summary-id="scans"]' ) ).toHaveClass( /status-critical/ );
+			// To-dos waiting beside critical security issues open the queue at Review next, not at Fix now.
+			const toDos = fileLockerOverview.locator( '[data-summary-id="maintenance"]' );
+			await expect( toDos ).toHaveClass( /status-warning/ );
+			await toDos.click();
+			await expect( page.locator( '[data-actions-queue-tab="review"]' ) ).toHaveAttribute( 'aria-selected', 'true' );
+			await expect( page.locator( '[data-actions-queue-tab="critical"]' ) ).toHaveAttribute( 'aria-selected', 'false' );
 		} );
 
 		await fixtureApi.withActionsQueueFixture( 'direct_table', async () => {

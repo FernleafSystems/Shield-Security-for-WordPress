@@ -50,19 +50,12 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_INCLUDING_IGNORED, $notice[ 'mode' ] );
 	}
 
-	public function test_malware_notice_tracks_visibility_without_changing_active_counts() :void {
+	public function test_malware_counts_separate_predicted_clean_from_active_results() :void {
 		[ $builder ] = $this->newBuilder( 3, 0, 7 );
-
-		$hidden = $builder->buildNoticeForActionScope( 'malware', 'malware', null );
-		$shown = $builder->buildNoticeForActionScope( 'malware', 'malware', [ 'include_predicted_clean' => true ] );
 
 		$counts = $builder->buildCountsForActionScope( 'malware', 'malware' );
 		$this->assertSame( 3, $counts[ 'active_count' ] );
 		$this->assertSame( 4, $counts[ 'predicted_clean_count' ] );
-		$this->assertSame( $builder->predictionSummary( 4, false ), $hidden[ 'predicted_clean_text' ] );
-		$this->assertSame( $builder->predictionToggleLabel( false ), $hidden[ 'predicted_clean_toggle' ] );
-		$this->assertSame( $builder->predictionSummary( 4, true ), $shown[ 'predicted_clean_text' ] );
-		$this->assertSame( $builder->predictionToggleLabel( true ), $shown[ 'predicted_clean_toggle' ] );
 	}
 
 	public function test_repaired_and_deleted_filters_need_no_extra_notice_count() :void {
@@ -75,12 +68,10 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 		$this->assertCount( 1, $calls->displayOptions );
 	}
 
-	public function test_ignored_malware_notice_skips_prediction_counts() :void {
+	public function test_malware_notice_counts_only_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
-		$options = ( new ScanResultsDisplayOptions() )->ignoredOnly();
-		$notice = $builder->buildNoticeForActionScope( 'malware', 'malware', $options );
-		$this->assertSame( [ $options ], $calls->displayOptions );
-		$this->assertSame( '', $notice[ 'predicted_clean_text' ] );
+		$builder->buildNoticeForActionScope( 'malware', 'malware', [ 'include_predicted_clean' => true ] );
+		$this->assertSame( [ ( new ScanResultsDisplayOptions() )->ignoredOnly() ], $calls->displayOptions );
 	}
 
 	public function test_notice_stays_hidden_when_scope_has_no_ignored_results() :void {

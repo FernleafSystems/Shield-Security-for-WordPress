@@ -263,24 +263,24 @@
         },
         {
             "name": "crowdsec/capi-client",
-            "version": "v3.5.3",
+            "version": "v3.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/crowdsecurity/php-capi-client.git",
-                "reference": "fe366acb0a035eee4f8dc92c16015e4a1de5004a"
+                "reference": "71f9c0041305d4cf68ced53972c746b057cbde96"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/crowdsecurity/php-capi-client/zipball/fe366acb0a035eee4f8dc92c16015e4a1de5004a",
-                "reference": "fe366acb0a035eee4f8dc92c16015e4a1de5004a",
+                "url": "https://api.github.com/repos/crowdsecurity/php-capi-client/zipball/71f9c0041305d4cf68ced53972c746b057cbde96",
+                "reference": "71f9c0041305d4cf68ced53972c746b057cbde96",
                 "shasum": ""
             },
             "require": {
-                "crowdsec/common": "^3.0.0",
+                "crowdsec/common": "^3.1.0",
                 "ext-json": "*",
                 "php": "^7.2.5 || ^8.0",
-                "symfony/config": "^4.4.44 || ^5.4.11 || ^6.0.11 || ^7.2.0",
-                "symfony/uid": "^5.4.19 || ^6.2.5 || ^7.2.0"
+                "symfony/config": "^4.4.44 || ^5.4.11 || ^6.0.11 || ^7.2.0 || ^8.0",
+                "symfony/uid": "^5.4.19 || ^6.2.5 || ^7.2.0 || ^8.0"
             },
             "require-dev": {
                 "ext-curl": "*",
@@ -323,22 +323,22 @@
             ],
             "support": {
                 "issues": "https://github.com/crowdsecurity/php-capi-client/issues",
-                "source": "https://github.com/crowdsecurity/php-capi-client/tree/v3.5.3"
+                "source": "https://github.com/crowdsecurity/php-capi-client/tree/v3.6.0"
             },
-            "time": "2026-06-03T10:11:23+00:00"
+            "time": "2026-12-09T16:47:14+00:00"
         },
         {
             "name": "crowdsec/common",
-            "version": "v3.0.1",
+            "version": "v3.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/crowdsecurity/php-common.git",
-                "reference": "52c8481abdfe5f3c5f42b302ef12024bce62e349"
+                "reference": "984942c412539a75fe5487c37febcbf01990ce4e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/crowdsecurity/php-common/zipball/52c8481abdfe5f3c5f42b302ef12024bce62e349",
-                "reference": "52c8481abdfe5f3c5f42b302ef12024bce62e349",
+                "url": "https://api.github.com/repos/crowdsecurity/php-common/zipball/984942c412539a75fe5487c37febcbf01990ce4e",
+                "reference": "984942c412539a75fe5487c37febcbf01990ce4e",
                 "shasum": ""
             },
             "require": {
@@ -346,7 +346,7 @@
                 "monolog/monolog": "^1.17 || ^2.1 || ^3.8",
                 "php": "^7.2.5 || ^8.0",
                 "psr/log": "^1.0 || ^2.0 || ^3.0",
-                "symfony/config": "^4.4.44 || ^5.4.11 || ^6.0.11 || ^7.2.0"
+                "symfony/config": "^4.4.44 || ^5.4.11 || ^6.0.11 || ^7.2.0 || ^8.0"
             },
             "require-dev": {
                 "ext-curl": "*",
@@ -391,9 +391,9 @@
             ],
             "support": {
                 "issues": "https://github.com/crowdsecurity/php-common/issues",
-                "source": "https://github.com/crowdsecurity/php-common/tree/v3.0.1"
+                "source": "https://github.com/crowdsecurity/php-common/tree/v3.1.0"
             },
-            "time": "2025-12-19T09:26:01+00:00"
+            "time": "2026-12-09T16:30:47+00:00"
         },
         {
             "name": "dolondro/google-authenticator",
@@ -6486,16 +6486,16 @@
         },
         {
             "name": "symfony/string",
-            "version": "v5.4.47",
+            "version": "v5.4.59",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/string.git",
-                "reference": "136ca7d72f72b599f2631aca474a4f8e26719799"
+                "reference": "f5266c4b64a048d78ef724d5dc4be0e92ca2a89f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/string/zipball/136ca7d72f72b599f2631aca474a4f8e26719799",
-                "reference": "136ca7d72f72b599f2631aca474a4f8e26719799",
+                "url": "https://api.github.com/repos/symfony/string/zipball/f5266c4b64a048d78ef724d5dc4be0e92ca2a89f",
+                "reference": "f5266c4b64a048d78ef724d5dc4be0e92ca2a89f",
                 "shasum": ""
             },
             "require": {
@@ -6552,7 +6552,7 @@
                 "utf8"
             ],
             "support": {
-                "source": "https://github.com/symfony/string/tree/v5.4.47"
+                "source": "https://github.com/symfony/string/tree/v5.4.59"
             },
             "funding": [
                 {
@@ -6564,11 +6564,15 @@
                     "type": "github"
                 },
                 {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
                     "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
                     "type": "tidelift"
                 }
             ],
-            "time": "2024-11-10T20:33:58+00:00"
+            "time": "2026-12-09T10:53:55+00:00"
         },
         {
             "name": "szepeviktor/phpstan-wordpress",
@@ -6765,5 +6769,5 @@
     "platform-overrides": {
         "php": "7.4"
     },
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }

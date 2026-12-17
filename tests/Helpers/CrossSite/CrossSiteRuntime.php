@@ -165,7 +165,7 @@ try {
 		 */
 		private function applyCorpus() :array {
 			$con = RuntimeTestState::controller();
-			$exportBefore = ( new Export() )->getRawOptionsExport();
+			$exportBefore = ( new Export() )->getFullTransferableOptionsExport();
 			$nonCorpusKeys = $this->nonCorpusKeys();
 			$applied = [];
 			$generated = [];
@@ -195,7 +195,7 @@ try {
 				}
 			}
 
-			$stored = ( new Export() )->getRawOptionsExport();
+			$stored = ( new Export() )->getFullTransferableOptionsExport();
 			$uncovered = \array_values( \array_diff(
 				\array_keys( $stored ),
 				\array_merge( $applied, $nonCorpusKeys )
@@ -795,7 +795,7 @@ try {
 		 */
 		private function exportOptions() :array {
 			return [
-				'options' => ( new Export() )->getRawOptionsExport(),
+				'options' => ( new Export() )->getFullTransferableOptionsExport(),
 				'local_state_exceptions' => self::LOCAL_STATE_EXCEPTIONS,
 				'runtime_invariant_keys' => self::RUNTIME_INVARIANT_KEYS,
 			];

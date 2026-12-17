@@ -173,8 +173,8 @@ async function openProfileSurface( page ) {
 		nav_sub: 'importexport',
 	} );
 
-	await page.locator( '[data-import-export-pane="clients"] a[href*="sync_profile"]' ).click();
-	const pane = page.locator( '[data-import-export-pane="profile"]' );
+	await page.locator( '[data-import-export-pane="clients"] [data-sync-profile]' ).click();
+	const pane = page.locator( '#AptoOffcanvas' );
 	const form = pane.locator( 'form.import-export-profile-options-form' );
 	const save = form.locator( 'button[type="submit"]' );
 	const copy = pane.locator( '[data-import-export-profile-copy-from-master]' );
@@ -296,9 +296,60 @@ async function expectNoAdditionalMutation( page, gate, attempt ) {
 	expect( gate.seen ).toHaveLength( beforeCount );
 }
 
+test( 'client exclusions persist locally and can be removed from the filtered drawer', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async () => {
+		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport' } );
+		const launcher = page.locator( '[data-import-export-panel="network_sync"] [data-sync-exclusions]' );
+		const drawer = page.locator( '#AptoOffcanvas' );
+		const search = drawer.getByRole( 'searchbox' );
+		const exclude = drawer.locator( '[data-key="display_plugin_badge"]' );
+		await launcher.click();
+		await search.fill( 'display_plugin_badge' );
+		await expect( exclude ).toHaveAttribute( 'aria-pressed', 'false' );
+		await exclude.click();
+		await expect( exclude ).toHaveAttribute( 'aria-pressed', 'true' );
+		await expectNoAxeViolations( page, '#AptoOffcanvas' );
+		await page.keyboard.press( 'Escape' );
+		await expect( launcher ).toBeFocused();
+		await page.reload();
+		await expect( launcher ).toHaveAccessibleDescription( /1/ );
+		await expect( page.locator( '[data-import-export-panel="file"] [data-sync-exclusions]' ) ).toHaveCount( 0 );
+		await launcher.click();
+		await drawer.locator( '[data-excluded-only]' ).check();
+		await expect( exclude ).toBeVisible();
+		await exclude.click();
+		await expect( drawer.locator( '[data-import-export-profile-empty]' ) ).toBeVisible();
+		await expect( drawer.locator( '[data-excluded-count]' ) ).toHaveText( '0' );
+		await drawer.locator( '[data-excluded-only]' ).uncheck();
+		const group = drawer.locator( '[data-import-export-profile-group]' ).first();
+		const toggle = group.locator( '[data-import-export-profile-group-sync-toggle]' );
+		const size = await group.locator( '[data-import-export-profile-option]' ).count();
+		await toggle.click();
+		await expect( drawer.locator( '[data-excluded-count]' ) ).toHaveText( String( size ) );
+		await toggle.click();
+		await expect( drawer.locator( '[data-excluded-count]' ) ).toHaveText( '0' );
+	}, [ 'connected-master' ] );
+} );
+
+test( 'closing a changed profile asks before discarding and returns to the original task', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async () => {
+		const { form, pane } = await openProfileSurface( page );
+		const sharing = form.locator( '[name="include_shortcuts"]' );
+		await sharing.check();
+		await pane.locator( '.btn-close' ).click();
+		const dialog = page.locator( ACTIVE_DIALOG_SELECTOR );
+		await expect( dialog ).toBeVisible();
+		await dialog.locator( DIALOG_CONFIRM_SELECTOR ).click();
+		await expect( pane ).toBeHidden();
+		await expect( page.locator( '[data-sync-profile]' ).first() ).toBeFocused();
+		await page.locator( '[data-sync-profile]' ).first().click();
+		await expect( sharing ).not.toBeChecked();
+	}, PROFILE_CLIENT_FIXTURE_ARGS );
+} );
+
 test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved and can be switched off', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withImportExportNetworkFixture( async () => {
-		const { form, save } = await openProfileSurface( page );
+		const { form, save, pane } = await openProfileSurface( page );
 		const sharing = form.locator( 'input[name="include_ip_rules"]' );
 		const shortcuts = form.locator( 'input[name="include_shortcuts"]' );
 		const sidebar = page.locator( '#NavSideBar' );
@@ -314,11 +365,17 @@ test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved
 			await save.click();
 			await saved;
 			await expect( reminder ).toBeVisible( { visible: enabled } );
+			await page.keyboard.press( 'Escape' );
+			await expect( form ).toBeHidden();
 			await page.reload();
 			await expect( reminder ).toBeVisible( { visible: enabled } );
+			await page.locator( '[data-sync-profile]' ).click();
 			await expect( sharing ).toBeChecked( { checked: enabled } );
 			await expect( shortcuts ).toBeChecked( { checked: enabled } );
 			if ( enabled ) {
+				await expect( pane ).toBeFocused();
+				await page.keyboard.press( 'Escape' );
+				await expect( form ).toBeHidden();
 				await expect( add ).toHaveAccessibleDescription( 'Shared with connected sites' );
 				await add.click();
 				await sidebar.getByRole( 'button', { name: /Whole page/ } ).click();
@@ -328,8 +385,10 @@ test( 'profile sharing of manual IP rules and shortcuts must be explicitly saved
 				await expect( sidebar.getByRole( 'group', { name: /Remove this shortcut/ } ) )
 					.toHaveAccessibleDescription( 'Shared with connected sites' );
 				await expect( reminder ).toBeVisible();
-				await sidebar.getByRole( 'button', { name: 'Remove', exact: true } ).click();
-				await expect( add ).toHaveAccessibleName( 'Add shortcut' );
+				await sidebar.getByRole( 'button', { name: 'Yes', exact: true } ).click();
+				await expect( add ).toHaveAccessibleName( /Import \/ Export.*Network Sync/ );
+				await page.locator( '[data-sync-profile]' ).click();
+				await expect( form ).toBeVisible();
 			}
 		}
 	}, PROFILE_CLIENT_FIXTURE_ARGS );
@@ -340,7 +399,7 @@ for ( const originCase of ORIGIN_CASES ) {
 		await fixtureApi.withImportExportNetworkFixture( async () => {
 			const surface = await openProfileSurface( page );
 			if ( originCase.origin === 'save' ) {
-				await expectNoAxeViolations( page, '#PageContainer-Apto' );
+				await expectNoAxeViolations( page, '#AptoOffcanvas' );
 			}
 			const before = await captureControlState( surface );
 			expectAllControlsEnabled( before );
@@ -360,6 +419,9 @@ for ( const originCase of ORIGIN_CASES ) {
 				gate.release();
 				await gate.waitForCompletion();
 				await expectMutationRestored( surface, before );
+				if ( originCase.origin === 'copy' ) {
+					await expect( surface.copy ).toBeFocused();
+				}
 			}
 			finally {
 				await gate.dispose();

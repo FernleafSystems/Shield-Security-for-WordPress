@@ -107,8 +107,8 @@
 {% macro password_control(option, strings) %}
 	{# The Security Admin PIN says what it is; other secrets keep the general wording. #}
 	{% set is_pin = option.key == 'admin_access_key' %}
-	{% set supply_text = is_pin and strings.supply_pin is defined ? strings.supply_pin : strings.supply_password %}
-	{% set confirm_text = is_pin and strings.confirm_pin is defined ? strings.confirm_pin : strings.confirm_password %}
+	{% set supply_text = is_pin ? strings.supply_pin : strings.supply_password %}
+	{% set confirm_text = is_pin ? strings.confirm_pin : strings.confirm_password %}
 	<div class="shield-option-stacked-control">
 		<input type="password" name="{{ option.key }}"
 			   id="Opt-{{ option.key }}"

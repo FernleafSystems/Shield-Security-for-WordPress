@@ -15,6 +15,18 @@ class OptionsFormFor extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRout
 	public const SLUG = 'render_options_form_for';
 	public const TEMPLATE = '/components/config/panel_form.twig';
 
+	/** @return array{opt_edit:string,opt_none_selected:string,supply_password:string,confirm_password:string,supply_pin:string,confirm_pin:string} */
+	public static function controlStrings() :array {
+		return [
+			'opt_edit'            => __( 'Edit', 'wp-simple-firewall' ),
+			'opt_none_selected'   => __( 'None selected', 'wp-simple-firewall' ),
+			'supply_password'     => __( 'Enter a new value', 'wp-simple-firewall' ),
+			'confirm_password'    => __( 'Confirm the new value', 'wp-simple-firewall' ),
+			'supply_pin'          => __( 'Enter a new PIN', 'wp-simple-firewall' ),
+			'confirm_pin'         => __( 'Confirm your new PIN', 'wp-simple-firewall' ),
+		];
+	}
+
 	/**
 	 * @throws ActionException
 	 */
@@ -36,17 +48,11 @@ class OptionsFormFor extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRout
 		}
 
 		return [
-			'strings' => [
+			'strings' => self::controlStrings() + [
 				'opt_unsaved'               => __( 'Unsaved', 'wp-simple-firewall' ),
 				'opt_pro_only'              => BuildOptionsForDisplay::outsidePlanLabel(),
-				'opt_edit'                  => __( 'Edit', 'wp-simple-firewall' ),
-				'opt_none_selected'         => __( 'None selected', 'wp-simple-firewall' ),
 				'opt_help'                  => __( 'Display help for this configuration option', 'wp-simple-firewall' ),
 				'opt_details'               => __( 'View details for this option', 'wp-simple-firewall' ),
-				'supply_password'           => __( 'Enter a new value', 'wp-simple-firewall' ),
-				'confirm_password'          => __( 'Confirm the new value', 'wp-simple-firewall' ),
-				'supply_pin'                => __( 'Enter a new PIN', 'wp-simple-firewall' ),
-				'confirm_pin'               => __( 'Confirm your new PIN', 'wp-simple-firewall' ),
 			],
 			'vars'    => [
 				'all_opts_keys' => $shownKeys,

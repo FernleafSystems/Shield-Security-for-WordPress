@@ -306,7 +306,7 @@ class Import {
 		$con = self::con();
 		$opts = $con->opts;
 
-		foreach ( \array_diff_key( $data[ 'options' ] ?? [], \array_flip( $con->comps->opts_lookup->getXferExcluded() ) ) as $optKey => $value ) {
+		foreach ( \array_diff_key( $data[ 'options' ], \array_flip( $con->comps->opts_lookup->getXferExcluded() ) ) as $optKey => $value ) {
 			$opts->optSet( $optKey, $value );
 		}
 
@@ -369,6 +369,8 @@ class Import {
 			throw new \Exception( __( 'The imported sidebar shortcuts were invalid.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text import error.
 		}
 
+		// Older exports can contain their own exclusions. Only this site chooses which settings to keep.
+		unset( $options[ 'xfer_excluded' ] );
 		$data[ 'options' ] = AlertPreferences::migrate( $options );
 		$data[ 'ip_rules' ] = $ipRules;
 		$data[ 'sidebar_shortcuts' ] = $shortcuts;

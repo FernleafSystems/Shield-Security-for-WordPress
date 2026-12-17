@@ -480,20 +480,13 @@ class ProfileRepository {
 	}
 
 	/**
+	 * A new profile shares the master's current settings. The master's own options import exclusions only protect
+	 * it from imports, so they don't decide what it sends.
 	 * @return ProfileConfig
 	 */
 	private function initialConfigFromCurrentSite() :array {
-		$options = $this->currentSiteOptionValues();
-
-		$xferExcluded = self::con()->opts->optGet( 'xfer_excluded' );
-		$excluded = \array_values( \array_intersect(
-			\is_array( $xferExcluded ) ? $xferExcluded : [],
-			\array_keys( $options )
-		) );
-
 		return \array_replace( $this->emptyConfig(), [
-			'options'  => $options,
-			'excluded' => $excluded,
+			'options' => $this->currentSiteOptionValues(),
 		] );
 	}
 

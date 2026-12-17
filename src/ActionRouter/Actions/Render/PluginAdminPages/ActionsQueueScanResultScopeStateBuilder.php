@@ -18,8 +18,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  *   mode:'none'|'hidden_ignored'|'including_ignored'|'showing_ignored',
  *   status:string,
  *   text:string,
- *   predicted_clean_text:string,
- *   predicted_clean_toggle:string,
  *   ignored_count:int
  * }
  * @phpstan-type ActionsQueueScopeCounts array{
@@ -60,42 +58,14 @@ class ActionsQueueScanResultScopeStateBuilder {
 	}
 
 	/**
-	 * Only malware needs active totals to calculate how many predictions are hidden.
 	 * @param array<string,mixed>|null $currentOptions
 	 * @return ScanResultsDisplayNotice
 	 */
 	public function buildNoticeForActionScope( string $type, string $file, ?array $currentOptions ) :array {
-		$options = $this->displayOptions->normalize( $currentOptions );
 		$query = ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver );
-		if ( !$query[ 'malware_only' ] || $options[ 'ignored_only' ] ) {
-			$ignored = $this->buildCounterForScope( $query )->countForResultsDisplay( $this->displayOptions->ignoredOnly() );
-			return $this->buildDisplayNotice( $options, $ignored );
-		}
-
-		$counts = $this->countsForQuery( $query );
-		$notice = $this->buildDisplayNotice( $options, $counts[ 'ignored_count' ] );
-		if ( $counts[ 'predicted_clean_count' ] > 0 ) {
-			$showing = $options[ 'include_predicted_clean' ];
-			$notice[ 'predicted_clean_text' ] = $this->predictionSummary( $counts[ 'predicted_clean_count' ], $showing );
-			$notice[ 'predicted_clean_toggle' ] = $this->predictionToggleLabel( $showing );
-		}
-		return $notice;
-	}
-
-	public function predictionToggleLabel( bool $showing ) :string {
-		return $showing
-			? __( 'Hide predicted clean results', 'wp-simple-firewall' )
-			: __( 'Show predicted clean results', 'wp-simple-firewall' );
-	}
-
-	public function predictionSummary( int $count, bool $showing = false ) :string {
-		return \sprintf(
-			$showing
-				/* translators: %s: number of malware findings predicted clean */
-				? _n( 'Showing %s file predicted clean.', 'Showing %s files predicted clean.', $count, 'wp-simple-firewall' )
-				/* translators: %s: number of malware findings predicted clean */
-				: _n( '%s file hidden as predicted clean.', '%s files hidden as predicted clean.', $count, 'wp-simple-firewall' ),
-			\number_format_i18n( $count )
+		return $this->buildDisplayNotice(
+			$this->displayOptions->normalize( $currentOptions ),
+			$this->buildCounterForScope( $query )->countForResultsDisplay( $this->displayOptions->ignoredOnly() )
 		);
 	}
 
@@ -144,8 +114,6 @@ class ActionsQueueScanResultScopeStateBuilder {
 			'is_visible'    => false,
 			'mode'          => self::MODE_NONE,
 			'status'        => 'info',
-			'predicted_clean_text' => '',
-			'predicted_clean_toggle' => '',
 			'text'          => '',
 			'ignored_count' => 0,
 		];
@@ -210,8 +178,6 @@ class ActionsQueueScanResultScopeStateBuilder {
 			'is_visible'    => true,
 			'mode'          => $mode,
 			'status'        => 'info',
-			'predicted_clean_text' => '',
-			'predicted_clean_toggle' => '',
 			'text'          => \sprintf( $text, \number_format_i18n( $ignoredCount ) ),
 			'ignored_count' => $ignoredCount,
 		];

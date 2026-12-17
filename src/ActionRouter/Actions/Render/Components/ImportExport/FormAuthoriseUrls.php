@@ -38,7 +38,7 @@ class FormAuthoriseUrls extends BaseRender {
 				'send_invites'     => __( 'Send an invitation to each site.', 'wp-simple-firewall' ),
 				'confirm'          => __( 'I trust these sites to receive the settings in my sync profile.', 'wp-simple-firewall' ),
 				'profile'          => __( 'Configure sync profile', 'wp-simple-firewall' ),
-				'profile_help'     => __( 'Opens in a new tab. Changes apply to all sites using this profile. Return here to finish adding sites.', 'wp-simple-firewall' ),
+				'profile_help'     => __( 'Changes apply to all sites using this profile. Use Back to finish adding sites.', 'wp-simple-firewall' ),
 				'invite'           => __( 'Send invitations', 'wp-simple-firewall' ),
 				'error'            => __( 'Shield could not confirm which sites were added. Reload the list before trying again.', 'wp-simple-firewall' ),
 				'submit'           => __( 'Add sites', 'wp-simple-firewall' ),

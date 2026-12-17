@@ -15,15 +15,10 @@ class CrowdsecDebug extends CrowdsecBase {
 	}
 
 	protected function cmdShortDescription() :string {
-		return 'Perform actions with pending CrowdSec signals.';
+		return 'Import CrowdSec decisions.';
 	}
 
 	public function runCmd() :void {
-		try {
-			( new ImportDecisions() )->runImport();
-		}
-		catch ( \Exception $e ) {
-			\WP_CLI::line( $e->getMessage() );
-		}
+		( new ImportDecisions() )->runImport();
 	}
 }

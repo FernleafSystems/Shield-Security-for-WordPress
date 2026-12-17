@@ -307,17 +307,13 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( self::COOLDOWN_MASTER_URL, $repo->first()[ 'master_url' ] );
 	}
 
-	/**
-	 * @dataProvider incompleteConsentProvider
-	 */
-	public function test_accept_requires_both_checkboxes_and_keeps_invite_on_failure( string $checked ) :void {
+	public function test_accept_requires_confirmation_and_keeps_invite_on_failure() :void {
 		$this->enableSync();
 		$invite = ( new NetworkInviteRepository() )->receive( self::CONFIRM_MASTER_URL );
 
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				$checked    => 'Y',
 			],
 		] ) )->payload();
 
@@ -326,20 +322,12 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( '', (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
 	}
 
-	public static function incompleteConsentProvider() :array {
-		return [ 'trust only' => [ 'trust' ], 'overwrite only' => [ 'confirm' ] ];
-	}
-
-	/**
-	 * @dataProvider incompleteConsentProvider
-	 */
-	public function test_manual_import_requires_both_checkboxes_before_contacting_master( string $checked ) :void {
+	public function test_manual_import_requires_confirmation_before_contacting_master() :void {
 		$this->enableSync();
 		$payload = ( new ActionProcessor() )->processAction( PluginImportFromSite::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'MasterSiteUrl' => self::ACCEPT_MASTER_URL,
 				'ShieldNetwork' => 'Y',
-				$checked        => 'Y',
 			],
 		] ) )->payload();
 
@@ -356,7 +344,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -375,7 +362,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -395,7 +381,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -439,7 +424,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		\add_filter( 'pre_update_option_'.$optionKey, $rejectUpdate, 10, 2 );
 		$this->applyCurrentRequestState( [], [], [
 			'form_params' => [
-				'trust'               => 'Y',
 				'confirm'             => 'Y',
 				'MasterSiteUrl'       => self::HOSTILE_REJECTION_MASTER_URL,
 				'MasterSiteSecretKey' => '',
@@ -476,7 +460,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$hostile = '<script>remote secret</script>';
 		$this->applyCurrentRequestState( [], [], [
 			'form_params' => [
-				'trust'               => 'Y',
 				'confirm'             => 'Y',
 				'MasterSiteUrl'       => self::HOSTILE_REJECTION_MASTER_URL,
 				'MasterSiteSecretKey' => '',
@@ -508,7 +491,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -528,7 +510,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 				'form_params' => [
 					'invite_id' => $invite[ 'id' ],
-					'trust'     => 'Y',
 					'confirm'   => 'Y',
 				],
 			] ) )->payload();
@@ -560,7 +541,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 				'form_params' => [
 					'invite_id' => $invite[ 'id' ],
-					'trust'     => 'Y',
 					'confirm'   => 'Y',
 				],
 			] ) )->payload();
@@ -582,7 +562,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -600,7 +579,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -627,7 +605,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$payload = ( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $id,
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) )->payload();
@@ -647,7 +624,6 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		( new ActionProcessor() )->processAction( ImportExportNetworkInviteAccept::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
 			'form_params' => [
 				'invite_id' => $invite[ 'id' ],
-				'trust'     => 'Y',
 				'confirm'   => 'Y',
 			],
 		] ) );

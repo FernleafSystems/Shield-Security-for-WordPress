@@ -583,7 +583,7 @@ class CrossSitePairManagerTest extends TestCase {
 					'visitor_address_source' => 'REMOTE_ADDR',
 					'enable_tracking' => 'Y',
 				],
-				'excluded' => [ 'enable_tracking' ],
+				'excluded' => [],
 				'non_profileable_option_keys' => [],
 			] ],
 			'active_registry' => [ [
@@ -765,7 +765,6 @@ class CrossSitePairManagerTest extends TestCase {
 					'local_state_exceptions' => [ 'importexport_masterurl' ],
 					'runtime_invariant_keys' => [ 'importexport_enable' ],
 				],
-				[ 'enable_tracking' ],
 			]
 		);
 
@@ -774,7 +773,6 @@ class CrossSitePairManagerTest extends TestCase {
 				'importexport_masterurl',
 				'global_enable_plugin_features',
 				'importexport_enable',
-				'enable_tracking',
 			],
 			$exclusions
 		);

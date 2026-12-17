@@ -6,7 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportFromFileUpload;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\ImportExport\ProfileOptionsForm;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileOptionsCatalog;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\ImportExportController;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\NetworkInviteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
@@ -46,13 +46,20 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *     icon_class:string
  *   }
  * }
- * @phpstan-type ChoiceOption array{
+ * @phpstan-type ImportModeOption array{
  *   id:string,
- *   value:string,
+ *   value:'Y'|'NC',
  *   label:string,
  *   summary:string,
  *   is_checked:bool,
- *   action_label?:string
+ *   action_label:string
+ * }
+ * @phpstan-type VerificationOption array{
+ *   id:string,
+ *   value:'trusted'|'key',
+ *   label:string,
+ *   summary:string,
+ *   is_checked:bool
  * }
  * @phpstan-type NetworkSyncConnectedMaster array{
  *   master_host:string,
@@ -68,15 +75,13 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *   master_site_url_placeholder:string,
  *   master_site_url_value:string,
  *   import_mode_label:string,
- *   import_mode_options:list<ChoiceOption>,
+ *   import_mode_options:list<ImportModeOption>,
  *   verification_label:string,
- *   verification_options:list<ChoiceOption>,
+ *   verification_options:list<VerificationOption>,
  *   secret_key_id:string,
  *   secret_key_name:string,
  *   secret_key_label:string,
  *   secret_key_placeholder:string,
- *   continue_label:string,
- *   back_label:string,
  *   submit_icon_class:string
  * }
  * @phpstan-type NetworkSyncConnect array{
@@ -101,7 +106,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *     title:string,
  *     summary:string
  *   },
- *   active_task:string,
+ *   active_task:''|'connect'|'clients',
  *   toggle:array{id:string,label:string,is_checked:bool},
  *   disabled:array{title:string,summary:string},
  *   tasks:list<array{key:'connect'|'clients',title:string,summary:string,icon_class:string}>,
@@ -116,15 +121,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *     active_count:int,
  *     has_connected_sites:bool
  *   },
- *   profile:array{
- *     url:string,
- *     title:string,
- *     summary:string,
- *     back_url:string,
- *     back_label:string,
- *     copy_from_master:array{id:string,label:string,icon_class:string,confirm_message:string,confirm_label:string},
- *     form_html:string
- *   }
+ *   profile:array{url:string,title:string,open:bool}
  * }
  * @phpstan-type NetworkInviteReviewContract array{
  *   invite:array{id:string,master_url:string,created_at:int,updated_at:int,review_url:string},
@@ -143,7 +140,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sit
  *     import_export_tabs:list<ImportExportTab>,
  *     file_transfer:FileTransferContract,
  *     network_sync:NetworkSyncContract,
- *     network_consent:array<string,string>,
+ *     network_consent:array{
+ *       exclusions:string,excluded:string,count:int,summary:string,
+ *       confirm:string,backup:string,href:string,error:string
+ *     },
  *     upgrade_feature:array{title:string,icon_class:string,summary:string},
  *     network_invite_review:NetworkInviteReviewContract|null
  *   },
@@ -192,10 +192,12 @@ class PageImportExport extends PageModeLandingBase {
 				'file_transfer'         => $fileTransfer,
 				'network_sync'          => $this->buildNetworkSync( $networkSyncState, $importMasterURL, $activeClientCount ),
 				'network_consent'       => [
+					'exclusions' => __( 'Manage options import exclusions', 'wp-simple-firewall' ),
+					'excluded'   => __( 'excluded', 'wp-simple-firewall' ),
+					'count'      => \count( ( new ProfileOptionsCatalog() )->localExclusions() ),
 					'summary'   => __( 'The master site’s sync profile determines which settings you receive. If it includes IP bypass rules, restoring a settings backup won’t remove them.', 'wp-simple-firewall' ),
-					'trust'     => __( 'I trust this master site to change my Shield settings.', 'wp-simple-firewall' ),
-					'overwrite' => __( 'I understand that imported settings will overwrite my current settings.', 'wp-simple-firewall' ),
-					'backup'    => __( 'Download my current settings as a backup', 'wp-simple-firewall' ),
+					'confirm'   => __( 'I trust this master site and understand that imported settings will overwrite my current settings.', 'wp-simple-firewall' ),
+					'backup'    => __( 'Back up settings included in file exports', 'wp-simple-firewall' ),
 					'href'      => $canImportExportFile ? $fileTransfer[ 'export' ][ 'href' ] : '',
 					'error'     => __( 'Shield could not confirm the result. Reload this page before trying again.', 'wp-simple-firewall' ),
 				],
@@ -330,7 +332,7 @@ class PageImportExport extends PageModeLandingBase {
 				'title'            => $isEnabled ? __( 'Network sync enabled', 'wp-simple-firewall' ) : __( 'Network sync disabled', 'wp-simple-firewall' ),
 				'summary'          => $this->buildNetworkSummary( $isEnabled, $hasMasterURL, $activeClientCount ),
 			],
-			'active_task'          => $editProfile ? 'profile' : $activeTask,
+			'active_task'          => $editProfile ? 'clients' : $activeTask,
 			'toggle'               => [
 				'id'          => 'ImportExportNetworkToggle',
 				'label'       => __( 'Automatic Network Import/Export', 'wp-simple-firewall' ),
@@ -365,7 +367,11 @@ class PageImportExport extends PageModeLandingBase {
 				'active_count'       => $activeClientCount,
 				'has_connected_sites' => $activeClientCount > 0,
 			],
-			'profile'              => $this->buildNetworkProfile( $editProfile ),
+			'profile'              => [
+				'title' => __( 'Configure sync profile', 'wp-simple-firewall' ),
+				'url'   => self::con()->plugin_urls->syncProfile(),
+				'open'  => $editProfile,
+			],
 		];
 	}
 
@@ -434,24 +440,6 @@ class PageImportExport extends PageModeLandingBase {
 		];
 	}
 
-	private function buildNetworkProfile( bool $editProfile ) :array {
-		return [
-			'title'            => __( 'Configure sync profile', 'wp-simple-firewall' ),
-			'url'              => self::con()->plugin_urls->syncProfile(),
-			'summary'          => __( 'This profile is shared. Saved changes and inclusion choices apply to every site using it.', 'wp-simple-firewall' ),
-			'back_url'         => self::con()->plugin_urls->adminTopNav( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_IMPORT ),
-			'back_label'       => __( 'Back to Network Sync', 'wp-simple-firewall' ),
-			'copy_from_master' => [
-				'id'              => 'ImportExportProfileCopyFromMaster',
-				'label'           => __( 'Copy from this Site Configuration', 'wp-simple-firewall' ),
-				'icon_class'      => 'bi bi-copy',
-				'confirm_message' => __( 'Copy the current site configuration into this sync profile? Existing profile will be overwritten, but transfer exclusions will be preserved.', 'wp-simple-firewall' ),
-				'confirm_label'   => __( 'Copy', 'wp-simple-firewall' ),
-			],
-			'form_html'        => $editProfile ? self::con()->action_router->render( ProfileOptionsForm::class ) : '',
-		];
-	}
-
 	private function displayImportID( string $importID ) :string {
 		$importID = \trim( $importID );
 		return empty( $importID ) ? __( 'Not generated yet', 'wp-simple-firewall' ) : $importID;
@@ -471,20 +459,20 @@ class PageImportExport extends PageModeLandingBase {
 			'import_mode_label'           => __( 'Import type', 'wp-simple-firewall' ),
 			'import_mode_options'         => [
 				[
-					'id'           => 'ShieldNetworkImportOnce',
-					'value'        => 'NC',
-					'label'        => __( 'Import once', 'wp-simple-firewall' ),
-					'summary'      => __( 'Import the master site’s sync profile once without joining its network.', 'wp-simple-firewall' ),
-					'is_checked'   => true,
-					'action_label' => __( 'Import settings', 'wp-simple-firewall' ),
-				],
-				[
 					'id'           => 'ShieldNetworkJoin',
 					'value'        => 'Y',
 					'label'        => __( 'Join network', 'wp-simple-firewall' ),
 					'summary'      => __( 'Import now and accept future updates automatically.', 'wp-simple-firewall' ),
-					'is_checked'   => false,
+					'is_checked'   => true,
 					'action_label' => __( 'Join network', 'wp-simple-firewall' ),
+				],
+				[
+					'id'           => 'ShieldNetworkImportOnce',
+					'value'        => 'NC',
+					'label'        => __( 'Import once', 'wp-simple-firewall' ),
+					'summary'      => __( 'Import the sync profile without joining the network.', 'wp-simple-firewall' ),
+					'is_checked'   => false,
+					'action_label' => __( 'Import settings', 'wp-simple-firewall' ),
 				],
 			],
 			'verification_label'          => __( 'Master site verification', 'wp-simple-firewall' ),
@@ -500,16 +488,14 @@ class PageImportExport extends PageModeLandingBase {
 					'id'         => 'MasterSiteUseKey',
 					'value'      => 'key',
 					'label'      => __( 'Use master site secret key', 'wp-simple-firewall' ),
-					'summary'    => __( 'Paste key from master site.', 'wp-simple-firewall' ),
+					'summary'    => __( 'Copy the key from the master site.', 'wp-simple-firewall' ),
 					'is_checked' => false,
 				],
 			],
 			'secret_key_id'               => 'MasterSiteSecretKey',
 			'secret_key_name'             => 'MasterSiteSecretKey',
 			'secret_key_label'            => __( 'Master site secret key', 'wp-simple-firewall' ),
-			'secret_key_placeholder'      => __( 'Paste secret key from master site', 'wp-simple-firewall' ),
-			'continue_label'              => __( 'Continue', 'wp-simple-firewall' ),
-			'back_label'                  => __( 'Back', 'wp-simple-firewall' ),
+			'secret_key_placeholder'      => __( 'Paste secret key', 'wp-simple-firewall' ),
 			'submit_icon_class'           => 'bi bi-cloud-download',
 		];
 	}
