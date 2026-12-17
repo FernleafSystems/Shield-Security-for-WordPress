@@ -110,6 +110,24 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, \get_current_user_id() );
 	}
 
+	public function test_mfa_verify_away_from_the_login_url_does_nothing() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->applyCurrentRequestState( [
+			'REQUEST_METHOD' => 'POST',
+			'REQUEST_URI'    => '/sample-page/',
+		], [], [
+			'wp_user_id'  => (string)$user->ID,
+			'login_nonce' => 'no-such-intent',
+		] );
+		$this->usersSpy->lookupCount = 0;
+
+		$this->runMfaVerifyStep();
+
+		// A refusal here would redirect to the login URL, which may be renamed and private.
+		$this->assertSame( 0, $this->responseCapture->callCount );
+		$this->assertSame( 0, $this->usersSpy->lookupCount );
+	}
+
 	public function test_malformed_nonce_is_rejected_before_user_lookup() :void {
 		$user = \get_user_by( 'id', $this->createAdministratorUser() );
 		$this->seedLoginIntent( $user, 'valid-cancel-nonce' );

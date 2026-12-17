@@ -34,6 +34,7 @@ class ExternalEntryGuardTest extends BaseUnitTest {
 	private const REVIEWED_NO_NONCE = [
 		ExternalEntryGuard::ENTRY_ORDINARY => [
 			Actions\MfaEmailAutoLogin::class                           => 'Email login link; verifies its own login nonce for the user.',
+			Actions\MfaLoginVerifyStep::class                          => '2FA login form, shown logged out, where an action nonce is the same for everyone; the login capture verifies the login nonce and code, only at the login URL.',
 			Actions\MfaCanEmailSendVerify::class                       => 'Email link to the report address, which may not be the sending admin; administrators only, verifies its own per-send token.',
 			Actions\FullPageDisplay\DisplayReport::class               => 'Public redirect to the admin report view; no state change.',
 			Actions\FullPageDisplay\DisplayReportAdmin::class          => 'Read-only admin report view; the action checks capability and admin context.',
