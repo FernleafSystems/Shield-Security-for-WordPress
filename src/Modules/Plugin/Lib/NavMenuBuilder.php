@@ -176,7 +176,7 @@ class NavMenuBuilder {
 				[
 					'text'   => (string)$actionsSummary[ 'warning_items' ],
 					'status' => 'warning',
-					/* translators: %s: number of to-do items */
+					/* translators: %s: number of to-do items. */
 					'label'  => \sprintf( _n( '%s to-do', '%s to-dos', $actionsSummary[ 'warning_items' ], 'wp-simple-firewall' ), $actionsSummary[ 'warning_items' ] ),
 				],
 			], fn( array $badge ) :bool => $badge[ 'text' ] !== '0' ) ),

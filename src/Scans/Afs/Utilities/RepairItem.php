@@ -86,7 +86,7 @@ class RepairItem {
 				if ( !$asset->isWpOrg() ) {
 					// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: canRepair() failures are caught by RepairItem::repairItem(), LoadFileScanResultsTableData and the scan item action callers, never shown.
 					throw new \Exception( sprintf(
-						/* translators: %s: type of asset, such as Plugin */
+						/* translators: %s: type of software, either "Plugin" or "Theme". */
 						__( '%s not installed from WordPress.org.', 'wp-simple-firewall' ),
 						__( 'Plugin', 'wp-simple-firewall' )
 					) );
@@ -126,7 +126,7 @@ class RepairItem {
 				if ( !$asset->isWpOrg() ) {
 					// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: canRepair() failures are caught by RepairItem::repairItem(), LoadFileScanResultsTableData and the scan item action callers, never shown.
 					throw new \Exception( sprintf(
-						/* translators: %s: type of asset, such as Theme */
+						/* translators: %s: type of software, either "Plugin" or "Theme". */
 						__( '%s not installed from WordPress.org.', 'wp-simple-firewall' ),
 						__( 'Theme', 'wp-simple-firewall' )
 					) );

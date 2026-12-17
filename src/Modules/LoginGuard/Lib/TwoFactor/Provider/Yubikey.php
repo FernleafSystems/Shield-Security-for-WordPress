@@ -64,7 +64,7 @@ class Yubikey extends AbstractShieldProviderMfaDB {
 					'no_active_yubi_ids'    => __( 'There are no registered Yubikey devices on this profile.', 'wp-simple-firewall' ),
 					'yubikey'               => __( 'YubiKey', 'wp-simple-firewall' ),
 					'used'                  => __( 'Used', 'wp-simple-firewall' ),
-					'registered'            => __( 'Registered', 'wp-simple-firewall' ),
+					'registered'            => __( 'Registration time', 'wp-simple-firewall' ),
 					'action'                => __( 'Action', 'wp-simple-firewall' ),
 					'placeholder_enter_otp' => __( 'Enter One Time Password From Yubikey', 'wp-simple-firewall' ),
 					'enter_otp'             => __( 'To register a new Yubikey device, enter a One Time Password from the Yubikey.', 'wp-simple-firewall' ),

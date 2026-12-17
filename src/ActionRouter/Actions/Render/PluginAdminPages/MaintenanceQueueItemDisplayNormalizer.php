@@ -595,15 +595,21 @@ class MaintenanceQueueItemDisplayNormalizer {
 
 	private function buildVersionContext( string $version ) :string {
 		return $version !== ''
-			/* translators: %s: version number */
-			? \sprintf( __( 'Version: %s', 'wp-simple-firewall' ), $version )
+			? \sprintf(
+				/* translators: %s: version number */
+				__( 'Version: %s', 'wp-simple-firewall' ),
+				$version
+			)
 			: __( 'Version unavailable', 'wp-simple-firewall' );
 	}
 
 	private function buildInlineVersionMeta( string $version ) :string {
 		return $version !== ''
-			/* translators: %s: version number */
-			? \sprintf( __( 'Version %s', 'wp-simple-firewall' ), $version )
+			? \sprintf(
+				/* translators: %s: version number */
+				__( 'Version %s', 'wp-simple-firewall' ),
+				$version
+			)
 			: '';
 	}
 

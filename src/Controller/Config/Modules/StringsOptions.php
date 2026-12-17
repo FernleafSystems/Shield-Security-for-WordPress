@@ -190,8 +190,11 @@ class StringsOptions {
 				$desc[] = sprintf( '%s - %s', __( 'Note', 'wp-simple-firewall' ),
 					$con->isPremiumActive() ?
 						__( "See the 'File Scan Areas' option to specify which files should be scanned.", 'wp-simple-firewall' )
-						/* translators: %s: plugin name */
-						: sprintf( __( 'Only core WordPress files are scanned in the free version of %s.', 'wp-simple-firewall' ), $pluginName )
+						: sprintf(
+							/* translators: %s: plugin name */
+							__( 'Only core WordPress files are scanned in the free version of %s.', 'wp-simple-firewall' ),
+							$pluginName
+						)
 				);
 				break;
 			case 'file_scan_areas':
@@ -458,8 +461,11 @@ class StringsOptions {
 					__( "Every IP address accessing your site gets its own unique visitor score - the higher the score, the better the visitor i.e. the more likely it's human.", 'wp-simple-firewall' ),
 					__( "A score of '100' would mean it's almost certainly good, a score of '0' means it's highly likely to be a bad bot.", 'wp-simple-firewall' ),
 					__( 'When a bot tries to login, or post a comment, we test its visitor score.', 'wp-simple-firewall' )
-					/* translators: %s: name of the bot-detection (silentCAPTCHA) technology */
-					.' '.sprintf( __( 'If the visitor score fails to meet your Minimum %s Score, we may prevent the request (such as login, WP comment etc.). If its higher, we allow it.', 'wp-simple-firewall' ), $silentCaptcha ),
+					.' '.sprintf(
+						/* translators: %s: name of the bot-detection (silentCAPTCHA) technology */
+						__( 'If the visitor score fails to meet your Minimum %s Score, we may prevent the request (such as login, WP comment etc.). If its higher, we allow it.', 'wp-simple-firewall' ),
+						$silentCaptcha
+					),
 					__( "This means: choose a higher minimum score to be more strict and capture more bots (but potentially block someone that appears to be a bot, but isn't).", 'wp-simple-firewall' )
 					.' '.__( "Or choose a lower minimum score to perhaps allow through more bots (but reduce the chances of accidentally blocking legitimate visitors).", 'wp-simple-firewall' ),
 					/* translators: %s: name of the bot-detection (silentCAPTCHA) technology */
@@ -508,8 +514,11 @@ class StringsOptions {
 					sprintf( '%s: <a href="%s" target="_blank">%s</a>', __( 'Login or Signup for your free CrowdSec console', 'wp-simple-firewall' ),
 						'https://clk.shldscrty.com/crowdsecapp', 'https://app.crowdsec.net' ),
 					empty( $machID ) ? __( "Your site isn't registered with CrowdSec yet.", 'wp-simple-firewall' )
-						/* translators: %s: CrowdSec machine ID, wrapped in HTML markup */
-						: sprintf( __( "Your registered machine ID with CrowdSec is: %s", 'wp-simple-firewall' ), '<code>'.$machID.'</code>' ),
+						: sprintf(
+							/* translators: %s: CrowdSec machine ID, wrapped in HTML markup */
+							__( "Your registered machine ID with CrowdSec is: %s", 'wp-simple-firewall' ),
+							'<code>'.$machID.'</code>'
+						),
 				];
 				break;
 			case 'track_loginfailed':
@@ -654,17 +663,20 @@ class StringsOptions {
 				];
 				break;
 			case 'disable_xmlrpc':
-				/* translators: %s: name of the feature, XML-RPC */
+				/* translators: Action label. %s: name of the plugin or feature to disable. */
 				$name = sprintf( __( 'Disable %s', 'wp-simple-firewall' ), 'XML-RPC' );
-				/* translators: %s: name of the system, XML-RPC */
+				/* translators: %s: name of the system to disable, such as XML-RPC. */
 				$summary = sprintf( __( 'Disable The %s System', 'wp-simple-firewall' ), 'XML-RPC' );
 				/* translators: %s: name of the system, XML-RPC */
 				$desc = [ sprintf( __( 'Checking this option will completely turn off the whole %s system.', 'wp-simple-firewall' ), 'XML-RPC' ) ];
 				break;
 			case 'disable_anonymous_restapi':
 				$name = __( 'Anonymous Rest API', 'wp-simple-firewall' );
-				/* translators: %s: name of the system being disabled */
-				$summary = sprintf( __( 'Disable The %s System', 'wp-simple-firewall' ), __( 'Anonymous Rest API', 'wp-simple-firewall' ) );
+				$summary = sprintf(
+					/* translators: %s: name of the system to disable, such as XML-RPC. */
+					__( 'Disable The %s System', 'wp-simple-firewall' ),
+					__( 'Anonymous Rest API', 'wp-simple-firewall' )
+				);
 				$desc = [
 					__( 'You can completely disable anonymous access to the REST API.', 'wp-simple-firewall' ),
 					sprintf( '%s: %s', __( 'Important', 'wp-simple-firewall' ), __( 'Disabling anonymous access may break plugins that use the REST API for your site visitors.', 'wp-simple-firewall' ) ),
@@ -840,8 +852,15 @@ class StringsOptions {
 				$name = sprintf( '%s - %s', __( 'Enforce', 'wp-simple-firewall' ), __( 'Email Authentication', 'wp-simple-firewall' ) );
 				$summary = __( 'All User Roles Subject To Email Authentication', 'wp-simple-firewall' );
 				$desc = [
-					/* translators: %s: name of the feature this setting applies to */
-					sprintf( '<strong>%s</strong>: %s', __( 'Important', 'wp-simple-firewall' ), sprintf( __( 'This setting only applies to %s.', 'wp-simple-firewall' ), __( 'Email Authentication', 'wp-simple-firewall' ) ) ),
+					sprintf(
+						'<strong>%s</strong>: %s',
+						__( 'Important', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: name of the feature this setting applies to */
+							__( 'This setting only applies to %s.', 'wp-simple-firewall' ),
+							__( 'Email Authentication', 'wp-simple-firewall' )
+						)
+					),
 					__( 'Enforces email-based authentication on all users with the selected roles.', 'wp-simple-firewall' ),
 					__( 'If a user has multiple roles assigned to it, all roles will be checked against this list.', 'wp-simple-firewall' ),
 					sprintf( '%s:<br /><code>%s</code>', __( 'All User Roles Available On This Site', 'wp-simple-firewall' ),
@@ -855,8 +874,15 @@ class StringsOptions {
 					/* translators: %s: plugin name */
 					sprintf( __( '%s will protect WordPress forms from bots by limiting attempts against them using our silentCAPTCH technology.', 'wp-simple-firewall' ), $pluginName ),
 					__( 'Choose the forms for which bot protection measures will be deployed.', 'wp-simple-firewall' ),
-					/* translators: %s: name of a third-party plugin */
-					sprintf( '%s - %s', __( 'Note', 'wp-simple-firewall' ), sprintf( __( "Use with 3rd party systems such as %s, requires a Pro license.", 'wp-simple-firewall' ), 'WooCommerce' ) ),
+					sprintf(
+						'%s - %s',
+						__( 'Note', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: name of a third-party plugin */
+							__( "Use with 3rd party systems such as %s, requires a Pro license.", 'wp-simple-firewall' ),
+							'WooCommerce'
+						)
+					),
 				];
 				break;
 			case 'login_limit_interval':
@@ -1049,8 +1075,11 @@ class StringsOptions {
 							sprintf( __( "%s currently can't locate a temporary directory, so you'll need to provide one here.", 'wp-simple-firewall' ), $pluginName ) ),
 						/* translators: %s: plugin name */
 						sprintf( __( '%s needs to store data temporarily to disk.', 'wp-simple-firewall' ), $pluginName )
-						/* translators: %s: plugin name */
-						.' '.sprintf( __( "It'll find a suitable location automatically, but if this fails, you may see PHP warnings on your site and certain %s functionality won't be available.", 'wp-simple-firewall' ), $pluginName ),
+						.' '.sprintf(
+							/* translators: %s: plugin name */
+							__( "It'll find a suitable location automatically, but if this fails, you may see PHP warnings on your site and certain %s functionality won't be available.", 'wp-simple-firewall' ),
+							$pluginName
+						),
 						/* translators: %s: name of the PHP directive, wrapped in HTML markup */
 						sprintf( __( "If you use the %s directive, this automatic process may fail and you'll need to use this option to specify a directory that WordPress can write to.", 'wp-simple-firewall' ),
 							sprintf( '<code>%s</code>', 'open_basedir' ) ),
@@ -1061,8 +1090,11 @@ class StringsOptions {
 					$desc = [
 						/* translators: %s: plugin name */
 						sprintf( __( '%s needs to store data temporarily to disk.', 'wp-simple-firewall' ), $pluginName )
-						/* translators: %s: plugin name */
-						.' '.sprintf( __( "It'll find a suitable location automatically, but if this fails, you may see PHP warnings on your site and certain %s functionality won't be available.", 'wp-simple-firewall' ), $pluginName ),
+						.' '.sprintf(
+							/* translators: %s: plugin name */
+							__( "It'll find a suitable location automatically, but if this fails, you may see PHP warnings on your site and certain %s functionality won't be available.", 'wp-simple-firewall' ),
+							$pluginName
+						),
 						sprintf(
 						/* translators: %1$s: plugin name, %2$s: directory path */
 							__( '%1$s has successfully chosen the following location to create its temporary directory: %2$s', 'wp-simple-firewall' ), $pluginName,
@@ -1266,8 +1298,15 @@ class StringsOptions {
 				$summary = __( 'Restrict Access To Key WordPress Posts And Pages Actions', 'wp-simple-firewall' );
 				$desc = [
 					sprintf( '%s: %s', __( 'Careful', 'wp-simple-firewall' ), __( 'This will restrict access to page/post creation, editing and deletion.', 'wp-simple-firewall' ) ),
-					/* translators: %s: name of a permission option */
-					sprintf( '%s: %s', __( 'Note', 'wp-simple-firewall' ), sprintf( __( 'Selecting "%s" will also restrict all other options.', 'wp-simple-firewall' ), __( 'Edit', 'wp-simple-firewall' ) ) )
+					sprintf(
+						'%s: %s',
+						__( 'Note', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: one permission option or two option names joined by "and". */
+							__( 'Selecting "%s" will also restrict all other options.', 'wp-simple-firewall' ),
+							__( 'Edit', 'wp-simple-firewall' )
+						)
+					)
 				];
 				break;
 			case 'admin_access_restrict_plugins':
@@ -1275,8 +1314,15 @@ class StringsOptions {
 				$summary = __( 'Restrict Access To Key WordPress Plugin Actions', 'wp-simple-firewall' );
 				$desc = [
 					sprintf( '%s: %s', __( 'Careful', 'wp-simple-firewall' ), __( 'This will restrict access to plugin installation, update, activation and deletion.', 'wp-simple-firewall' ) ),
-					/* translators: %s: name of a permission option */
-					sprintf( '%s: %s', __( 'Note', 'wp-simple-firewall' ), sprintf( __( 'Selecting "%s" will also restrict all other options.', 'wp-simple-firewall' ), __( 'Activate', 'wp-simple-firewall' ) ) )
+					sprintf(
+						'%s: %s',
+						__( 'Note', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: one permission option or two option names joined by "and". */
+							__( 'Selecting "%s" will also restrict all other options.', 'wp-simple-firewall' ),
+							__( 'Activate', 'wp-simple-firewall' )
+						)
+					)
 				];
 				break;
 			case 'admin_access_restrict_options':
@@ -1313,7 +1359,7 @@ class StringsOptions {
 						__( 'This will restrict access to theme installation, update, activation and deletion.', 'wp-simple-firewall' ) ),
 					sprintf( '%s: %s', __( 'Note', 'wp-simple-firewall' ),
 						sprintf(
-							/* translators: %s: names of two permission options */
+							/* translators: %s: one permission option or two option names joined by "and". */
 							__( 'Selecting "%s" will also restrict all other options.', 'wp-simple-firewall' ),
 							sprintf(
 							/* translators: %1$s: first option, %2$s: second option */
@@ -1362,8 +1408,11 @@ class StringsOptions {
 				$desc = [
 					__( 'The URL of the icon to display in the menu.', 'wp-simple-firewall' ),
 					sprintf(
-					/* translators: %1$s: item type (icon), %2$s: dimensions */
-						__( 'The %1$s should measure %2$s.', 'wp-simple-firewall' ), __( 'icon', 'wp-simple-firewall' ), '16px x 16px' )
+						/* translators: %1$s: image type (icon or logo), %2$s: required width and height in pixels. */
+						__( 'The %1$s should measure %2$s.', 'wp-simple-firewall' ),
+						__( 'icon', 'wp-simple-firewall' ),
+						'16px x 16px'
+					)
 				];
 				break;
 			case 'wl_dashboardlogourl':
@@ -1372,8 +1421,11 @@ class StringsOptions {
 				$desc = [
 					__( 'The URL of the logo to display in the plugin badge.', 'wp-simple-firewall' ),
 					sprintf(
-					/* translators: %1$s: item type (logo), %2$s: dimensions */
-						__( 'The %1$s should measure %2$s.', 'wp-simple-firewall' ), __( 'logo', 'wp-simple-firewall' ), '128px x 128px' )
+						/* translators: %1$s: image type (icon or logo), %2$s: required width and height in pixels. */
+						__( 'The %1$s should measure %2$s.', 'wp-simple-firewall' ),
+						__( 'logo', 'wp-simple-firewall' ),
+						'128px x 128px'
+					)
 				];
 				break;
 			case 'wl_login2fa_logourl':

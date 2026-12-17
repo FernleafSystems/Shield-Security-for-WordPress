@@ -20,7 +20,7 @@ class IsServerLoad extends Base {
 	}
 
 	public function getDescription() :string {
-		return __( 'Is a given theme installed & active.', 'wp-simple-firewall' );
+		return __( 'Does the average server load over the selected interval meet the specified condition?', 'wp-simple-firewall' );
 	}
 
 	public function getParamsDef() :array {

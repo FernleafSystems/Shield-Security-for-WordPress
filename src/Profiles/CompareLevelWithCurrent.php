@@ -150,8 +150,11 @@ class CompareLevelWithCurrent {
 		// A stored value can be anything, and one that isn't a number or text has nothing to show.
 		$value = \is_scalar( $value ) ? (string)$value : '';
 		return \in_array( $optKey, self::IN_SECONDS, true )
-			/* translators: %s: a number of seconds */
-			? sprintf( __( '%s sec', 'wp-simple-firewall' ), $value )
+			? sprintf(
+				/* translators: %s: a number of seconds */
+				__( '%s sec', 'wp-simple-firewall' ),
+				$value
+			)
 			: $value;
 	}
 

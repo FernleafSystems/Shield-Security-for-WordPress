@@ -46,12 +46,18 @@ class ProtectionLevelPicker {
 				'strings'     => [
 					'changes'  => $changes === 0
 						? __( 'Matches your site now', 'wp-simple-firewall' )
-						/* translators: %s: number of settings */
-						: sprintf( _n( '%s setting changes', '%s settings change', $changes, 'wp-simple-firewall' ), $changes ),
+						: sprintf(
+							/* translators: %s: number of settings */
+							_n( '%s setting changes', '%s settings change', $changes, 'wp-simple-firewall' ),
+							$changes
+						),
 					// Said on the level's own card, so a level that loosens the site is plain before it's chosen.
 					'loosens'  => $comparison[ 'looser' ] === 0 ? ''
-						/* translators: %s: number of settings */
-						: sprintf( _n( 'Makes %s setting less strict', 'Makes %s settings less strict', $comparison[ 'looser' ], 'wp-simple-firewall' ), $comparison[ 'looser' ] ),
+						: sprintf(
+							/* translators: %s: number of settings */
+							_n( 'Makes %s setting less strict', 'Makes %s settings less strict', $comparison[ 'looser' ], 'wp-simple-firewall' ),
+							$comparison[ 'looser' ]
+						),
 					/* translators: %s: name of a protection level */
 					'compared' => sprintf( __( '%s compared with your site now', 'wp-simple-firewall' ), $title ),
 					'apply'    => $changes === 0

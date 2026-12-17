@@ -40,10 +40,20 @@ class OptionsCorrections {
 		$this->requestLogging();
 		$this->alerts();
 		$this->actionsQueueKinds( $previousVersion );
+		$this->removeIpReputationTimestamp();
 		$this->dashboardDisplay();
 		$this->pluginBadgeMode();
 		$this->reporting();
 		$this->silentCaptcha();
+	}
+
+	private function removeIpReputationTimestamp() :void {
+		$con = self::con();
+		$data = $con->opts->optGet( 'snapi_data' );
+		if ( isset( $data[ 'last_send_iprep_at' ] ) ) {
+			unset( $data[ 'last_send_iprep_at' ], $con->comps->shieldnet->vo );
+			$con->opts->optSet( 'snapi_data', $data );
+		}
 	}
 
 	/**

@@ -287,11 +287,11 @@ class ActionsQueueCardDataBuilder {
 		// Security issues can be critical findings or items to review, such as critical files left unlocked; the
 		// status says which.
 		if ( $id === 'scans' ) {
-			/* translators: %s: number of issues */
+			/* translators: %s: number of issues. */
 			return sprintf( _n( '%s issue', '%s issues', $count, 'wp-simple-firewall' ), $count );
 		}
 
-		/* translators: %s: number of to-dos */
+		/* translators: %s: number of to-do items. */
 		return sprintf( _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ), $count );
 	}
 
@@ -313,8 +313,11 @@ class ActionsQueueCardDataBuilder {
 		}
 
 		return $criticalCount > 0
-			/* translators: %s: number of critical to-dos */
-			? sprintf( _n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ), $criticalCount )
+			? sprintf(
+				/* translators: %s: number of critical to-dos */
+				_n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ),
+				$criticalCount
+			)
 			: __( 'Routine items to review when you have time.', 'wp-simple-firewall' );
 	}
 

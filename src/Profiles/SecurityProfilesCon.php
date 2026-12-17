@@ -52,7 +52,7 @@ class SecurityProfilesCon {
 	public function meta( string $level ) :array {
 		return [
 				   Levels::LIGHT   => [
-					   'title'    => __( 'Light', 'wp-simple-firewall' ),
+					   'title'    => _x( 'Light', 'Security profile intensity', 'wp-simple-firewall' ),
 					   'subtitle' => __( 'A light-touch security profile', 'wp-simple-firewall' ),
 				   ],
 				   Levels::MEDIUM  => [

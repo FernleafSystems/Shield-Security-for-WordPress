@@ -25,7 +25,7 @@ class Idle extends Base {
 				\implode( ' ', [
 					esc_html__( 'Sorry, this account is suspended because of inactivity.', 'wp-simple-firewall' ),
 					esc_html__( 'Please reset your password to regain access.', 'wp-simple-firewall' ),
-					sprintf( '<a href="%s">%s &rarr;</a>', $this->getResetPasswordURL( 'idle' ), esc_html__( 'Reset', 'wp-simple-firewall' ) ),
+					sprintf( '<a href="%s">%s &rarr;</a>', $this->getResetPasswordURL( 'idle' ), esc_html_x( 'Reset', 'Reset a password', 'wp-simple-firewall' ) ),
 				] )
 			);
 		}

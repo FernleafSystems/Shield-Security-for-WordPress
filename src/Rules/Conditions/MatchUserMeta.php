@@ -24,7 +24,7 @@ class MatchUserMeta extends Base {
 	}
 
 	public function getDescription() :string {
-		return __( 'Does the request path match the given path.', 'wp-simple-firewall' );
+		return __( 'Does the specified user metadata field match the expected value?', 'wp-simple-firewall' );
 	}
 
 	public function getParamsDef() :array {

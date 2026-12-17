@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "50100997fb566e92c09d87eeb71dd833",
+    "content-hash": "6bc66c15c21c6e01a145969aa465c347",
     "packages": [
         {
             "name": "beberlei/assert",
@@ -530,16 +530,16 @@
         },
         {
             "name": "fernleafsystems/wordpress-plugin-core",
-            "version": "2.4.14",
+            "version": "2.4.15",
             "source": {
                 "type": "git",
                 "url": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core.git",
-                "reference": "60f3a35516922e05e6efac0e7b5fa9f2583bc546"
+                "reference": "30824c95b6285622e3e03f2fb316dd27ade30777"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-plugin-core/repository/archive.zip?sha=60f3a35516922e05e6efac0e7b5fa9f2583bc546",
-                "reference": "60f3a35516922e05e6efac0e7b5fa9f2583bc546",
+                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-plugin-core/repository/archive.zip?sha=30824c95b6285622e3e03f2fb316dd27ade30777",
+                "reference": "30824c95b6285622e3e03f2fb316dd27ade30777",
                 "shasum": ""
             },
             "require": {
@@ -567,9 +567,9 @@
             "description": "AptoWeb Plugin Core",
             "support": {
                 "issues": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/issues",
-                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/tree/2.4.14"
+                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-plugin-core/-/tree/2.4.15"
             },
-            "time": "2026-12-16T13:22:34+00:00"
+            "time": "2026-12-17T13:18:23+00:00"
         },
         {
             "name": "fernleafsystems/wordpress-services",

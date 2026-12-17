@@ -74,7 +74,7 @@ trait BuildsActionsQueueLandingData {
 
 		return $latestScanAt > 0
 			? \sprintf(
-				/* translators: %s: how long ago the last scan ran, such as "2 hours ago" */
+				/* translators: %s: how long ago the last scan finished, such as "2 hours ago". */
 				__( 'Last scan: %s', 'wp-simple-firewall' ),
 				Timestamp::Relative( $latestScanAt )
 			)
@@ -179,7 +179,7 @@ trait BuildsActionsQueueLandingData {
 					'turned_off_pill' => __( 'Turned off', 'wp-simple-firewall' ),
 					'compare_plans'  => __( 'Compare plans', 'wp-simple-firewall' ),
 					'turn_on'        => __( 'Turn on', 'wp-simple-firewall' ),
-					'review'         => __( 'Review', 'wp-simple-firewall' ),
+					'review'         => _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 					'more_info'      => __( 'More info', 'wp-simple-firewall' ),
 					/* translators: %s: name of a link, such as "Manage Vulnerable Plugins" */
 					'opens_new_tab'  => __( '%s (opens in a new tab)', 'wp-simple-firewall' ),

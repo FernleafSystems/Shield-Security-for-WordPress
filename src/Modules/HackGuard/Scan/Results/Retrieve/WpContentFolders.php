@@ -97,6 +97,7 @@ final class WpContentFolders {
 					$label = __( 'Other paths', 'wp-simple-firewall' );
 				}
 				elseif ( $name === '' ) {
+					/* translators: Scan results filter for files in the folder itself, excluding subfolders. %s: folder label, such as wp-content. */
 					$label = \sprintf( __( 'Directly in %s', 'wp-simple-firewall' ), $label );
 				}
 				else {

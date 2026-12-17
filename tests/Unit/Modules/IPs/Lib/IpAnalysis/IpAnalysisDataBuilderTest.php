@@ -38,10 +38,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 				'is_available' => true,
 				'hostname'     => 'crawler.example.test',
 			],
-			'snapi'   => [
-				'is_available' => true,
-				'score'        => 72,
-			],
 			'scores'  => [
 				'known' => 100,
 			],
@@ -52,8 +48,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 		$this->assertSame( 'US', $data[ 'geo' ][ 'country_code' ] );
 		$this->assertTrue( $data[ 'rdns' ][ 'is_available' ] );
 		$this->assertSame( 'crawler.example.test', $data[ 'rdns' ][ 'hostname' ] );
-		$this->assertTrue( $data[ 'shieldnet_reputation' ][ 'is_available' ] );
-		$this->assertSame( 72, $data[ 'shieldnet_reputation' ][ 'score' ] );
 		$this->assertTrue( $data[ 'bot' ][ 'is_available' ] );
 		$this->assertSame( 82, $data[ 'bot' ][ 'human_probability' ] );
 		$this->assertCount( 1, $data[ 'signals' ][ 'positive_rows' ] );
@@ -67,10 +61,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 				'is_available' => false,
 				'hostname'     => '',
 			],
-			'snapi'   => [
-				'is_available' => false,
-				'score'        => null,
-			],
 			'scores'  => [
 				'brandnew' => -25,
 				'mystery'  => -30,
@@ -80,8 +70,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 
 		$this->assertSame( '', $data[ 'geo' ][ 'country_code' ] );
 		$this->assertFalse( $data[ 'rdns' ][ 'is_available' ] );
-		$this->assertFalse( $data[ 'shieldnet_reputation' ][ 'is_available' ] );
-		$this->assertNull( $data[ 'shieldnet_reputation' ][ 'score' ] );
 		$this->assertSame( 'Unknown', $data[ 'signals' ][ 'negative_rows' ][ 0 ][ 'name' ] );
 		$this->assertSame( -25, $data[ 'signals' ][ 'negative_rows' ][ 0 ][ 'score' ] );
 		$this->assertArrayHasKey( 'Unknown', $data[ 'signals' ][ 'rest_map' ] );
@@ -133,11 +121,6 @@ class IpAnalysisDataBuilderTest extends BaseUnitTest {
 			protected function buildRdns( string $ip ) :array {
 				unset( $ip );
 				return $this->contract[ 'rdns' ];
-			}
-
-			protected function buildShieldNetReputation( string $ip ) :array {
-				unset( $ip );
-				return $this->contract[ 'snapi' ];
 			}
 
 			protected function buildBotAnalysis( string $ip, ?BotSignalRecord $record ) :array {

@@ -107,7 +107,10 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\Modules\Int
 				/* translators: %s: number of seconds */
 				sprintf( __( 'Please wait %s seconds before attempting this action again.', 'wp-simple-firewall' ), self::con()->comps->cool_down->cooldownRemaining( $this->getCooldownContext() ) )
 			] )
-			/* translators: %s: plugin name */
-			: sprintf( __( '%s Bot Check Failed.', 'wp-simple-firewall' ), self::con()->labels->Name ) );
+			: sprintf(
+				/* translators: %s: plugin name */
+				__( '%s Bot Check Failed.', 'wp-simple-firewall' ),
+				self::con()->labels->Name
+			) );
 	}
 }

@@ -39,7 +39,7 @@ abstract class Base extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRoute
 				'name'             => $common[ 'name_label' ],
 				'abandoned'        => __( 'Abandoned', 'wp-simple-firewall' ),
 				'vulnerable'       => __( 'Vulnerable', 'wp-simple-firewall' ),
-				'installed_at'     => __( 'Installed', 'wp-simple-firewall' ),
+				'installed_at'     => __( 'Installation time', 'wp-simple-firewall' ),
 				'child_theme'      => __( 'Linked To Child Theme', 'wp-simple-firewall' ),
 				'parent_theme'     => __( 'Linked To Parent Theme', 'wp-simple-firewall' ),
 			],

@@ -24,7 +24,7 @@ class PhpDefineIs extends Base {
 	}
 
 	public function getDescription() :string {
-		return __( 'Does the request path match the given path.', 'wp-simple-firewall' );
+		return __( 'Is the PHP constant defined and does its value match the expected value?', 'wp-simple-firewall' );
 	}
 
 	public function getParamsDef() :array {

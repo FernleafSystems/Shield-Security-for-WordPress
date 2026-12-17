@@ -110,7 +110,7 @@ class ConfigurePanelBuilder {
 			'custom'    => __( 'Custom', 'wp-simple-firewall' ),
 			'back'      => __( 'Back to my alerts', 'wp-simple-firewall' ),
 			'edit'      => __( 'Customise alerts', 'wp-simple-firewall' ),
-			'done'      => __( 'Done', 'wp-simple-firewall' ),
+			'done'      => _x( 'Done', 'Finish editing alerts', 'wp-simple-firewall' ),
 			'active'    => __( 'Your selected alerts', 'wp-simple-firewall' ),
 			'changes'   => __( 'What will change', 'wp-simple-firewall' ),
 			'unchanged' => __( 'Staying on', 'wp-simple-firewall' ),
