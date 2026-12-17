@@ -194,8 +194,8 @@ class IpSqlCallsitesAndCrowdSecSqlTest extends BaseUnitTest {
 	public function testCrowdsecV2GeneratesValidSqlForMixedValidInvalidIpsInSqliteMode() :void {
 		$this->installController();
 		$decisions = [
-			'127.0.0.1' => [ 'expires_at' => 2000 ],
-			'not-an-ip' => [ 'expires_at' => 3000 ],
+			'127.0.0.1' => 2000,
+			'not-an-ip' => 3000,
 		];
 
 		SqlBackend::setSqliteOverrideForTests( true );

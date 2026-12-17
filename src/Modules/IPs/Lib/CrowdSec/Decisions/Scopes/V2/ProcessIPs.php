@@ -55,7 +55,7 @@ class ProcessIPs extends ProcessBase {
 				$ip = \inet_ntop( $ipRecord[ 'ip' ] );
 				if ( isset( $slice[ $ip ] ) ) {
 					$insertValues[] = sprintf( "( %s, %s, '%s', %s, %s, %s, %s )",
-						$ipRecord[ 'id' ], 32, IpRulesDB\Handler::T_CROWDSEC, $now, $slice[ $ip ][ 'expires_at' ], $now, $now );
+						$ipRecord[ 'id' ], 32, IpRulesDB\Handler::T_CROWDSEC, $now, $slice[ $ip ], $now, $now );
 				}
 			}
 
@@ -100,8 +100,8 @@ class ProcessIPs extends ProcessBase {
 			foreach ( $existing as $rule ) {
 				$ip = \inet_ntop( $rule[ 'ip' ] );
 				unset( $this->newDecisions[ $ip ] );
-				if ( $rule[ 'active_single' ] && isset( $slice[ $ip ] ) && $rule[ 'expires_at' ] < $slice[ $ip ][ 'expires_at' ] ) {
-					$renewals[ (int)$rule[ 'id' ] ] = $slice[ $ip ][ 'expires_at' ];
+				if ( $rule[ 'active_single' ] && isset( $slice[ $ip ] ) && $rule[ 'expires_at' ] < $slice[ $ip ] ) {
+					$renewals[ (int)$rule[ 'id' ] ] = $slice[ $ip ];
 				}
 			}
 			foreach ( \array_chunk( $renewals, 100, true ) as $batch ) {
@@ -169,6 +169,7 @@ class ProcessIPs extends ProcessBase {
 		}
 	}
 
+	/** @return array<string, int> Expiry timestamps keyed by canonical IP. */
 	protected function extractScopeDecisionData_New( array $rawDecisionsGroups ) :array {
 		$hourStart = Timestamp::StartOf( 'hour', Services::Request()->ts(), 'UTC' );
 		$decisionsByIP = [];
@@ -193,8 +194,8 @@ class ProcessIPs extends ProcessBase {
 				$eligible++;
 				// Use the same spelling as the packed database address, before splitting into batches.
 				$ip = \inet_ntop( \inet_pton( $ip ) );
-				if ( !isset( $decisionsByIP[ $ip ] ) || $expiresAt > $decisionsByIP[ $ip ][ 'expires_at' ] ) {
-					$decisionsByIP[ $ip ] = [ 'expires_at' => $expiresAt ];
+				if ( !isset( $decisionsByIP[ $ip ] ) || $expiresAt > $decisionsByIP[ $ip ] ) {
+					$decisionsByIP[ $ip ] = $expiresAt;
 				}
 			}
 		}

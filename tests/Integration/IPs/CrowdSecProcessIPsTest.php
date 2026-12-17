@@ -285,9 +285,9 @@ class CrowdSecProcessIPsTest extends ShieldIntegrationTestCase {
 				return $this->processNew();
 			}
 		} )->exposeProcessNew( [
-			$manualBlockIP => [ 'expires_at' => Services::Request()->ts() + WEEK_IN_SECONDS ],
-			$manualBypassIP => [ 'expires_at' => Services::Request()->ts() + WEEK_IN_SECONDS ],
-			$newCrowdsecIP => [ 'expires_at' => Services::Request()->ts() + WEEK_IN_SECONDS ],
+			$manualBlockIP => Services::Request()->ts() + WEEK_IN_SECONDS,
+			$manualBypassIP => Services::Request()->ts() + WEEK_IN_SECONDS,
+			$newCrowdsecIP => Services::Request()->ts() + WEEK_IN_SECONDS,
 		] );
 
 		$this->assertSame( 1, $count );
