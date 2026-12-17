@@ -135,16 +135,20 @@ class BuildOptionsForDisplay {
 				$available = [];
 				$converted = [];
 				$isFileScan = $optDef[ 'key' ] === 'file_scan_areas';
+				$labels = [];
 				if ( $isFileScan ) {
 					$optDef[ 'scan_groups' ] = FileScanAreas::groups();
 					$labels = FileScanAreas::labels();
 					$notes = FileScanAreas::notes();
 				}
+				elseif ( $optDef[ 'key' ] === 'display_plugin_badge' ) {
+					$labels = \array_column( PluginBadgeMode::selectOptions(), 'text', 'value_key' );
+				}
 				foreach ( $optDef[ 'value_options' ] as $valueOpt ) {
 					$key = $valueOpt[ 'value_key' ];
 					$hasAccess = $opts->optValueHasAccess( $optDef[ 'key' ], (string)$key );
 					$converted[ $key ] = [
-						'name'              => esc_html( $isFileScan ? $labels[ $key ] : __( $valueOpt[ 'text' ], 'wp-simple-firewall' ) ),
+						'name'              => esc_html( $labels[ $key ] ?? __( $valueOpt[ 'text' ], 'wp-simple-firewall' ) ),
 						'is_available'      => $hasAccess,
 						// Only plan restrictions get an upgrade prompt. Other choices can be disabled locally.
 						'unavailable_title' => $hasAccess ? '' : self::outsidePlanLabel(),

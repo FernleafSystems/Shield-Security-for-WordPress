@@ -108,7 +108,7 @@ class ActionsQueueScanStateBuilder {
 			\min( 1, $fileCount ),
 			$text,
 			( new WordpressReleaseChannel() )->isDevelopmentBuild()
-				? __( 'Review', 'wp-simple-firewall' )
+				? _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 				: __( 'Repair', 'wp-simple-firewall' )
 		);
 	}
@@ -134,7 +134,7 @@ class ActionsQueueScanStateBuilder {
 					\number_format_i18n( $count )
 				)
 				: __( 'No unidentified files in wp-content need review.', 'wp-simple-firewall' ),
-			__( 'Review', 'wp-simple-firewall' )
+			_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 		);
 	}
 
@@ -236,7 +236,7 @@ class ActionsQueueScanStateBuilder {
 					$count
 				)
 				: __( "There doesn't appear to be any PHP malware files on your site.", 'wp-simple-firewall' ),
-			__( 'Review', 'wp-simple-firewall' )
+			_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 		);
 	}
 
@@ -269,7 +269,7 @@ class ActionsQueueScanStateBuilder {
 				$this->scanSectionLabel( 'file_locker' ),
 				$changedCount,
 				$text,
-				__( 'Review', 'wp-simple-firewall' ),
+				_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 				$pendingCount > 0
 			);
 		}
@@ -285,7 +285,7 @@ class ActionsQueueScanStateBuilder {
 				'severity' => 'warning',
 				'state'    => 'needs_attention',
 				'href'     => self::con()->plugin_urls->actionsQueueScans(),
-				'action'   => __( 'Review', 'wp-simple-firewall' ),
+				'action'   => _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 				'target'   => '',
 			];
 		}

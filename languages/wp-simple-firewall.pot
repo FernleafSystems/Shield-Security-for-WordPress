@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T11:18:54+00:00\n"
+"POT-Creation-Date: 2026-12-17T12:17:19+00:00\n"
 "Project-Id-Version: Shield Security 22.5.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wp-simple-firewall\n"
 "X-Domain: wp-simple-firewall\n"
@@ -1023,7 +1023,6 @@ msgid "Watch the explainer video"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/BaseRender.php:246
-#: src/Tables/DataTables/Build/ForSessions.php:81
 #: src/Tables/DataTables/LoadData/Traffic/BuildTrafficTableData.php:224
 msgid "Logged-In"
 msgstr ""
@@ -1652,7 +1651,7 @@ msgid "Account"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Email/InstantAlerts/EmailInstantAlertAdminLogin.php:24
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:116
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:119
 #: src/ActionRouter/Actions/Render/PluginAdminPages/InvestigateOverviewRowsBuilder.php:33
 #: src/Controller/Config/Modules/StringsOptions.php:833
 #: src/Controller/Config/Modules/StringsSections.php:250
@@ -1725,8 +1724,7 @@ msgstr ""
 #: src/ActionRouter/Actions/Render/Components/Widgets/ActionsQueueScanStateBuilder.php:288
 #: src/ActionRouter/Actions/Render/PluginAdminPages/BuildsActionsQueueLandingData.php:182
 #: src/ActionRouter/Actions/Render/PluginAdminPages/CloakedPluginsQueueIssueProvider.php:87
-#: src/ActionRouter/Actions/Render/PluginAdminPages/ConfigureZoneDiagnosisBuilder.php:205
-#: src/ActionRouter/Actions/Render/PluginAdminPages/ConfigureZoneDiagnosisBuilder.php:418
+msgctxt "Inspect a finding (action)"
 msgid "Review"
 msgstr ""
 
@@ -2255,13 +2253,13 @@ msgid "Hidden"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/ImportExport/ProfileOptionsFormViewBuilder.php:160
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:261
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:265
 #: src/Profiles/CompareLevelWithCurrent.php:140
 msgid "Enabled"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/ImportExport/ProfileOptionsFormViewBuilder.php:160
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:261
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:265
 #: src/Controller/Config/Opts/PluginBadgeMode.php:57
 #: src/Profiles/CompareLevelWithCurrent.php:140
 msgid "Disabled"
@@ -2273,7 +2271,7 @@ msgid "None selected"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/ImportExport/ProfileOptionsFormViewBuilder.php:175
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:269
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:273
 msgid "Blank"
 msgstr ""
 
@@ -2368,10 +2366,7 @@ msgid "Signal Analysis"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/IpAnalyse/GeneralViewDataBuilder.php:174
-#: src/ActionRouter/Actions/Render/Components/IpAnalyse/GeneralViewDataBuilder.php:179
-#: src/ActionRouter/Actions/Render/Components/Rules/RuleBuilder.php:84
-#: src/Modules/UserManagement/Lib/Suspend/Idle.php:28
-#: src/Modules/UserManagement/Lib/Suspend/PasswordExpiry.php:20
+msgctxt "Reset an IP offence counter"
 msgid "Reset"
 msgstr ""
 
@@ -2389,6 +2384,11 @@ msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/IpAnalyse/GeneralViewDataBuilder.php:178
 msgid "Remove from Whitelist"
+msgstr ""
+
+#: src/ActionRouter/Actions/Render/Components/IpAnalyse/GeneralViewDataBuilder.php:179
+msgctxt "Reset an IP bot score"
+msgid "Reset"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/IpAnalyse/GeneralViewDataBuilder.php:180
@@ -2836,7 +2836,7 @@ msgid "Customise alerts"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Options/ConfigurePanelBuilder.php:113
-#: src/Modules/Plugin/Lib/SetupGuideDataBuilder.php:143
+msgctxt "Finish editing alerts"
 msgid "Done"
 msgstr ""
 
@@ -2886,7 +2886,7 @@ msgstr[1] ""
 
 #. translators: %s: number of days
 #: src/ActionRouter/Actions/Render/Components/Options/ConfigurePanelBuilder.php:406
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:65
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:66
 #, php-format
 msgid "%s day"
 msgid_plural "%s days"
@@ -3090,7 +3090,7 @@ msgstr ""
 
 #. translators: %s: name of the plugin or feature providing protection. The name may include a line break and HTML formatting.
 #: src/ActionRouter/Actions/Render/Components/RenderPluginBadge.php:39
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:323
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:327
 #, php-format
 msgid "Protected By %s"
 msgstr ""
@@ -3371,6 +3371,11 @@ msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Rules/RuleBuilder.php:83
 msgid "Then"
+msgstr ""
+
+#: src/ActionRouter/Actions/Render/Components/Rules/RuleBuilder.php:84
+msgctxt "Reset the rule builder"
+msgid "Reset"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Rules/RuleBuilder.php:100
@@ -3757,9 +3762,6 @@ msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Scans/ItemAnalysis/Info.php:300
 #: src/Scans/Afs/ResultItem.php:93
-#: src/Tables/DataTables/Build/ForSecurityRules.php:134
-#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:315
-#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:342
 msgid "Modified"
 msgstr ""
 
@@ -3865,9 +3867,7 @@ msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Scans/Results/Base.php:42
 #: src/ActionRouter/Actions/Render/PluginAdminPages/InvestigateOverviewRowsBuilder.php:115
-#: src/Modules/AuditTrail/Lib/Report/Changes/BaseZoneReportPluginsThemes.php:21
-#: src/Modules/Integrations/Lib/MainWP/Server/Data/ClientPluginStatus.php:98
-msgid "Installed"
+msgid "Installation time"
 msgstr ""
 
 #: src/ActionRouter/Actions/Render/Components/Scans/Results/Base.php:43
@@ -5025,48 +5025,48 @@ msgstr ""
 msgid "No content yet"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:58
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:59
 msgid "Cancel Login"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:59
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:60
 msgid "Calculating"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:60
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:61
 msgid "Verify My Login"
 msgstr ""
 
 #. translators: %s: length of time, such as '3 days'
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:63
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:64
 #, php-format
 msgid "Remember me for %s"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:97
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:98
 #: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/LoginIntentFormWpReplica.php:14
 msgid "Complete Login"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:117
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:120
 msgid "Authenticator"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:118
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:121
 #: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Passkey.php:131
 msgid "Passkey"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:119
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:122
 #: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Yubikey.php:65
 msgid "YubiKey"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:120
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:123
 msgid "Security Key"
 msgstr ""
 
-#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:121
+#: src/ActionRouter/Actions/Render/FullPage/Mfa/Components/BaseForm.php:124
 msgid "Backup code"
 msgstr ""
 
@@ -6759,6 +6759,12 @@ msgid "%s selected"
 msgid_plural "%s selected"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/ActionRouter/Actions/Render/PluginAdminPages/ConfigureZoneDiagnosisBuilder.php:205
+#: src/ActionRouter/Actions/Render/PluginAdminPages/ConfigureZoneDiagnosisBuilder.php:418
+msgctxt "Review needed (status)"
+msgid "Review"
+msgstr ""
 
 #: src/ActionRouter/Actions/Render/PluginAdminPages/ConfigureZoneDiagnosisBuilder.php:332
 msgid "Protect the WordPress login and verify user logins with two-factor authentication."
@@ -10215,7 +10221,7 @@ msgid "Minimum Time Interval Between Comments"
 msgstr ""
 
 #: src/Controller/Config/Modules/StringsOptions.php:46
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:237
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:241
 #: src/Rules/Conditions/IsRateLimitExceeded.php:51
 #: src/Rules/Conditions/ShieldSessionParameterValueMatches.php:41
 #: src/Rules/Conditions/ShieldSessionParameterValueMatches.php:42
@@ -13812,35 +13818,35 @@ msgstr ""
 msgid "Could not parse the definition file."
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:238
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:242
 msgid "minutes"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:239
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:243
 msgid "hours"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:240
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:244
 msgid "days"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:241
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:245
 msgid "comments"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:242
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:246
 msgid "offenses"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:243
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:247
 msgid "requests"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:303
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:307
 msgid "IIS only"
 msgstr ""
 
-#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:307
+#: src/Controller/Config/Opts/BuildOptionsForDisplay.php:311
 msgid "not found"
 msgstr ""
 
@@ -13912,7 +13918,7 @@ msgid "%s (JSON Encoded)"
 msgstr ""
 
 #: src/Controller/Config/Opts/PluginBadgeMode.php:61
-#: src/Profiles/SecurityProfilesCon.php:55
+msgctxt "Badge colour"
 msgid "Light"
 msgstr ""
 
@@ -15184,7 +15190,6 @@ msgstr ""
 #: src/Modules/AuditTrail/Lib/Report/Changes/BaseZoneReportUsers.php:24
 #: src/Modules/AuditTrail/Lib/Report/Changes/ZoneReportComments.php:25
 #: src/Scans/Afs/ResultItem.php:96
-#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:350
 msgid "Deleted"
 msgstr ""
 
@@ -15930,6 +15935,11 @@ msgstr ""
 msgid "Activated"
 msgstr ""
 
+#: src/Modules/AuditTrail/Lib/Report/Changes/BaseZoneReportPluginsThemes.php:21
+#: src/Modules/Integrations/Lib/MainWP/Server/Data/ClientPluginStatus.php:98
+msgid "Installed"
+msgstr ""
+
 #: src/Modules/AuditTrail/Lib/Report/Changes/BaseZoneReportPluginsThemes.php:25
 msgid "Uninstalled"
 msgstr ""
@@ -16000,9 +16010,6 @@ msgid "Password Updated"
 msgstr ""
 
 #: src/Modules/AuditTrail/Lib/Report/Changes/BaseZoneReportUsers.php:21
-#: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Passkey.php:133
-#: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Yubikey.php:67
-#: src/Modules/LoginGuard/Lib/TwoFactor/Utilties/MfaRecordsForDisplay.php:64
 msgid "Registered"
 msgstr ""
 
@@ -17145,6 +17152,12 @@ msgstr ""
 #: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Yubikey.php:66
 #: src/Modules/LoginGuard/Lib/TwoFactor/Utilties/MfaRecordsForDisplay.php:58
 msgid "Used"
+msgstr ""
+
+#: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Passkey.php:133
+#: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Yubikey.php:67
+#: src/Modules/LoginGuard/Lib/TwoFactor/Utilties/MfaRecordsForDisplay.php:64
+msgid "Registration time"
 msgstr ""
 
 #: src/Modules/LoginGuard/Lib/TwoFactor/Provider/Passkey.php:134
@@ -19567,6 +19580,11 @@ msgstr ""
 msgid "Activate %s License"
 msgstr ""
 
+#: src/Modules/Plugin/Lib/SetupGuideDataBuilder.php:143
+msgctxt "Setup step completed"
+msgid "Done"
+msgstr ""
+
 #: src/Modules/Plugin/Lib/SetupGuideDataBuilder.php:144
 msgid "Already set up"
 msgstr ""
@@ -20213,6 +20231,12 @@ msgstr ""
 msgid "Please reset your password to regain access."
 msgstr ""
 
+#: src/Modules/UserManagement/Lib/Suspend/Idle.php:28
+#: src/Modules/UserManagement/Lib/Suspend/PasswordExpiry.php:20
+msgctxt "Reset a password"
+msgid "Reset"
+msgstr ""
+
 #: src/Modules/UserManagement/Lib/Suspend/PasswordExpiry.php:18
 msgid "Sorry, this account is suspended because the password has expired."
 msgstr ""
@@ -20331,6 +20355,11 @@ msgstr ""
 
 #: src/Profiles/ProtectionLevelPicker.php:98
 msgid "Your site already matches this level."
+msgstr ""
+
+#: src/Profiles/SecurityProfilesCon.php:55
+msgctxt "Security profile intensity"
+msgid "Light"
 msgstr ""
 
 #: src/Profiles/SecurityProfilesCon.php:56
@@ -20700,8 +20729,7 @@ msgid "Match Route"
 msgstr ""
 
 #: src/Rules/Conditions/IsServerLoad.php:23
-#: src/Rules/Conditions/IsThemeActive.php:22
-msgid "Is a given theme installed & active."
+msgid "Does the average server load over the selected interval meet the specified condition?"
 msgstr ""
 
 #: src/Rules/Conditions/IsServerLoad.php:28
@@ -20722,6 +20750,10 @@ msgstr ""
 
 #: src/Rules/Conditions/IsServerLoad.php:52
 msgid "Time Range"
+msgstr ""
+
+#: src/Rules/Conditions/IsThemeActive.php:22
+msgid "Is a given theme installed & active."
 msgstr ""
 
 #: src/Rules/Conditions/IsThemeActive.php:46
@@ -20766,8 +20798,7 @@ msgid "Is WordPress Search Request."
 msgstr ""
 
 #: src/Rules/Conditions/MatchRequestCountryCode.php:21
-#: src/Rules/Conditions/MatchRequestMethod.php:16
-msgid "Does the method of the request match the given specified method to match."
+msgid "Does the country code of the request IP address match the specified country code?"
 msgstr ""
 
 #: src/Rules/Conditions/MatchRequestCountryCode.php:28
@@ -20798,12 +20829,15 @@ msgstr ""
 msgid "IP ID To Match"
 msgstr ""
 
+#: src/Rules/Conditions/MatchRequestMethod.php:16
+msgid "Does the method of the request match the given specified method to match."
+msgstr ""
+
 #: src/Rules/Conditions/MatchRequestMethod.php:35
 msgid "Request Method"
 msgstr ""
 
 #: src/Rules/Conditions/MatchRequestParam.php:40
-#: src/Rules/Conditions/RequestTriggersFirewall.php:15
 msgid "Do any parameters in the request match the given set of parameters to test."
 msgstr ""
 
@@ -20824,8 +20858,6 @@ msgid "Do any files uploaded in the request match the given set of filenames."
 msgstr ""
 
 #: src/Rules/Conditions/MatchRequestPath.php:22
-#: src/Rules/Conditions/MatchUserMeta.php:27
-#: src/Rules/Conditions/PhpDefineIs.php:27
 msgid "Does the request path match the given path."
 msgstr ""
 
@@ -20850,12 +20882,15 @@ msgid "Match Useragent"
 msgstr ""
 
 #: src/Rules/Conditions/MatchUserEmail.php:20
-#: src/Rules/Conditions/MatchUsername.php:20
-msgid "Match the username for currently logged-in user."
+msgid "Does the email address of the current user match the specified pattern?"
 msgstr ""
 
 #: src/Rules/Conditions/MatchUserEmail.php:37
 msgid "Match User Email Address"
+msgstr ""
+
+#: src/Rules/Conditions/MatchUserMeta.php:27
+msgid "Does the specified user metadata field match the expected value?"
 msgstr ""
 
 #: src/Rules/Conditions/MatchUserMeta.php:34
@@ -20867,8 +20902,16 @@ msgstr ""
 msgid "Meta Value To Match"
 msgstr ""
 
+#: src/Rules/Conditions/MatchUsername.php:20
+msgid "Match the username for currently logged-in user."
+msgstr ""
+
 #: src/Rules/Conditions/MatchUsername.php:37
 msgid "Match Username"
+msgstr ""
+
+#: src/Rules/Conditions/PhpDefineIs.php:27
+msgid "Is the PHP constant defined and does its value match the expected value?"
 msgstr ""
 
 #: src/Rules/Conditions/PhpDefineIs.php:34
@@ -20945,6 +20988,10 @@ msgstr ""
 #: src/Rules/Conditions/RequestParameterValueMatches.php:85
 #: src/Rules/Conditions/ShieldSessionParameterValueMatches.php:62
 msgid "Compare Parameter Value To"
+msgstr ""
+
+#: src/Rules/Conditions/RequestTriggersFirewall.php:15
+msgid "Does this request trigger an enabled firewall rule?"
 msgstr ""
 
 #. translators: %s: plugin name
@@ -21724,8 +21771,18 @@ msgstr ""
 msgid "Is Viable"
 msgstr ""
 
+#: src/Tables/DataTables/Build/ForSecurityRules.php:134
+#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:315
+#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:342
+msgid "Last modified"
+msgstr ""
+
 #: src/Tables/DataTables/Build/ForSessions.php:70
 msgid "Last Activity"
+msgstr ""
+
+#: src/Tables/DataTables/Build/ForSessions.php:81
+msgid "Login time"
 msgstr ""
 
 #: src/Tables/DataTables/Build/ForTraffic.php:65
@@ -22030,6 +22087,10 @@ msgstr ""
 
 #: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:346
 msgid "Obsolete WP core file"
+msgstr ""
+
+#: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:350
+msgid "Deletion time"
 msgstr ""
 
 #: src/Tables/DataTables/LoadData/Scans/LoadFileScanResultsTableData.php:386

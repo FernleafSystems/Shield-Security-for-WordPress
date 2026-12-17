@@ -112,7 +112,7 @@ class InvestigateOverviewRowsBuilder {
 			],
 			[
 				'key'   => 'installed_at',
-				'label' => __( 'Installed', 'wp-simple-firewall' ),
+				'label' => __( 'Installation time', 'wp-simple-firewall' ),
 				'value' => $info[ 'installed_at' ],
 			],
 			[

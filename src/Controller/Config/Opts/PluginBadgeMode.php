@@ -58,7 +58,7 @@ class PluginBadgeMode {
 			],
 			[
 				'value_key' => self::LIGHT,
-				'text'      => __( 'Light', 'wp-simple-firewall' ),
+				'text'      => _x( 'Light', 'Badge colour', 'wp-simple-firewall' ),
 			],
 			[
 				'value_key' => self::DARK,

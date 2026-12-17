@@ -202,7 +202,7 @@ class ConfigureZoneDiagnosisBuilder {
 			'title'             => $title,
 			'summary'           => $summary,
 			'status'            => 'neutral',
-			'status_label'      => __( 'Review', 'wp-simple-firewall' ),
+			'status_label'      => _x( 'Review', 'Review needed (status)', 'wp-simple-firewall' ),
 			'status_icon_class' => 'bi bi-info-circle-fill',
 			'explanations'      => [],
 			'expand_action'     => $this->buildCollapsedExpandAction(),
@@ -415,7 +415,7 @@ class ConfigureZoneDiagnosisBuilder {
 	 */
 	private function buildReviewBadge( array $zoneTile ) :string {
 		return $zoneTile[ 'key' ] === 'general'
-			? __( 'Review', 'wp-simple-firewall' )
+			? _x( 'Review', 'Review needed (status)', 'wp-simple-firewall' )
 			: $zoneTile[ 'status_label' ];
 	}
 

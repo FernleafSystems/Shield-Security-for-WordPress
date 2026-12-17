@@ -312,7 +312,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			$meta[] = sprintf( '%s: %s', esc_html__( 'Pattern Detected', 'wp-simple-firewall' ), $sig );
 		}
 		if ( Services::WpFs()->isAccessibleFile( $item->path_full ) ) {
-			$meta[] = esc_html( sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
+			$meta[] = esc_html( sprintf( '%s: %s', __( 'Last modified', 'wp-simple-firewall' ),
 				Timestamp::Relative( Services::WpFs()->getModifiedTime( $item->path_full ) )
 			) );
 		}
@@ -339,7 +339,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 		$meta = [];
 		if ( $FS->isAccessibleFile( $item->path_full ) ) {
-			$meta[] = \sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
+			$meta[] = \sprintf( '%s: %s', __( 'Last modified', 'wp-simple-firewall' ),
 				Timestamp::Relative( $FS->getModifiedTime( $item->path_full ) )
 			);
 			if ( $this->isOldWpCoreFile( $item ) ) {
@@ -347,7 +347,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			}
 		}
 		elseif ( $item->VO->isDeleted() ) {
-			$meta[] = \sprintf( '%s: %s', __( 'Deleted', 'wp-simple-firewall' ),
+			$meta[] = \sprintf( '%s: %s', __( 'Deletion time', 'wp-simple-firewall' ),
 				Timestamp::Relative( $item->VO->resolved_at )
 			);
 		}
