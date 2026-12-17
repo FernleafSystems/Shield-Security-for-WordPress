@@ -15,19 +15,16 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 
 class IpGetIpTest extends BaseUnitTest {
 
-	public function test_not_bot_info_preserves_legacy_keys_and_exposes_available_shieldnet_score() :void {
-		$payload = $this->invokeNotBotInfo( $this->process( true, 42 ) );
+	public function test_not_bot_info_preserves_local_scores_and_legacy_keys() :void {
+		$payload = $this->invokeNotBotInfo( $this->process() );
 
 		$this->assertSame( 73, $payload[ 'human_probability' ] );
 		$this->assertSame( -12, $payload[ 'score_local' ] );
-		$this->assertSame( 42, $payload[ 'score_shieldnet' ] );
-		$this->assertTrue( $payload[ 'score_shieldnet_available' ] );
-		$this->assertSame( 42, $payload[ 'score_shieldnet_value' ] );
 		$this->assertSame( [ 'Known' => 'N/A' ], $payload[ 'signals' ] );
 	}
 
 	public function test_not_bot_info_preserves_legacy_unavailable_score_and_exposes_availability() :void {
-		$payload = $this->invokeNotBotInfo( $this->process( false, null ) );
+		$payload = $this->invokeNotBotInfo( $this->process() );
 
 		$this->assertSame( '-', $payload[ 'score_shieldnet' ] );
 		$this->assertFalse( $payload[ 'score_shieldnet_available' ] );
@@ -38,11 +35,10 @@ class IpGetIpTest extends BaseUnitTest {
 	 * Shield has never seen the address, so it has no rating, as IP analysis says: no score is given.
 	 */
 	public function test_not_bot_info_gives_no_score_for_an_address_with_no_rating() :void {
-		$payload = $this->invokeNotBotInfo( $this->process( true, 42, false ) );
+		$payload = $this->invokeNotBotInfo( $this->process( false ) );
 
 		$this->assertNull( $payload[ 'human_probability' ] );
 		$this->assertNull( $payload[ 'score_local' ] );
-		$this->assertSame( 42, $payload[ 'score_shieldnet' ] );
 	}
 
 	private function invokeNotBotInfo( IpGetIp $process ) :array {
@@ -51,28 +47,24 @@ class IpGetIpTest extends BaseUnitTest {
 		return $method->invoke( $process );
 	}
 
-	private function process( bool $shieldNetAvailable, ?int $shieldNetScore, bool $isRated = true ) :IpGetIp {
-		return new class( $shieldNetAvailable, $shieldNetScore, $isRated ) extends IpGetIp {
-			private bool $shieldNetAvailable;
-
+	private function process( bool $isRated = true ) :IpGetIp {
+		return new class( $isRated ) extends IpGetIp {
 			private bool $isRated;
 
-			private ?int $shieldNetScore;
-
-			public function __construct( bool $shieldNetAvailable, ?int $shieldNetScore, bool $isRated ) {
-				$this->shieldNetAvailable = $shieldNetAvailable;
+			public function __construct( bool $isRated ) {
 				$this->isRated = $isRated;
-				$this->shieldNetScore = $shieldNetScore;
 			}
 
 			protected function buildIpAnalysisData() :array {
 				return [
 					'ip'                   => '198.51.100.44',
 					'ip_rules'             => [
-						'offenses'   => 0,
-						'is_blocked' => false,
-						'is_bypass'  => false,
-						'block_type' => '',
+						'offenses'       => 0,
+						'is_blocked'     => false,
+						'is_exempt'      => false,
+						'is_bypass'      => false,
+						'block_type'     => '',
+						'unblock_confirm' => '',
 					],
 					'identity'             => [
 						'key'  => 'unknown',
@@ -84,10 +76,6 @@ class IpGetIpTest extends BaseUnitTest {
 					'rdns'                 => [
 						'is_available' => false,
 						'hostname'     => '',
-					],
-					'shieldnet_reputation' => [
-						'is_available' => $this->shieldNetAvailable,
-						'score'        => $this->shieldNetScore,
 					],
 					'bot'                  => [
 						'is_available'       => true,

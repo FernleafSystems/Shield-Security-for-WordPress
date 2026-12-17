@@ -5,7 +5,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Co
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDisplayStrings;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpAnalysis\IpAnalysisDataBuilder;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 /**
@@ -23,7 +22,7 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *   bypass_ip:string,
  *   unbypass_ip:string,
  *   delete_notbot:string,
- *   see_details:string,
+ *   view_ip_details:string,
  *   signal_score:string,
  *   bot_risk:string,
  *   human:string,
@@ -32,15 +31,15 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *   bot_indicators:string,
  *   none_recorded:string,
  *   total:string,
- *   status:array{offenses:string,is_blocked:string,is_bypass:string,ip_reputation:string,snapi_ip_reputation:string,block_type:string},
+ *   status:array{offenses:string,is_blocked:string,is_bypass:string,ip_reputation:string,block_type:string},
  *   yes:string,
  *   no:string,
- *   identity:array{who_is_it:string,rdns:string,country:string},
+ *   identity:array{ip_information:string,who_is_it:string,rdns:string,country:string},
  *   extras:array{ip_whois:string,query_ip_whois:string}
  * }
  * @phpstan-type GeneralViewVars array{
  *   ip:string,
- *   status:array{offenses:int,is_blocked:bool,is_exempt:bool,is_bypass:bool,unblock_confirm:string,snapi_reputation_score:string},
+ *   status:array{offenses:int,is_blocked:bool,is_exempt:bool,is_bypass:bool,unblock_confirm:string},
  *   overview:array{
  *     verdict_label:string,
  *     never_seen_note:string,
@@ -56,7 +55,6 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *     bot_risk_label:string,
  *     bot_risk_text_class:string,
  *     local_reputation_badge_class:string,
- *     shieldnet_reputation_badge_class:string,
  *     verdict_bar:VerdictBar
  *   },
  *   signals:array{
@@ -67,11 +65,9 @@ use FernleafSystems\Wordpress\Services\Utilities\URL;
  *   identity:array{who_is_it:string,rdns:string,country_name:string},
  *   extras:array{ip_whois:string}
  * }
- * @phpstan-type GeneralViewData array{hrefs:array{snapi_reputation_details:string},strings:GeneralViewStrings,vars:GeneralViewVars}
+ * @phpstan-type GeneralViewData array{hrefs:array{ip_details:string},strings:GeneralViewStrings,vars:GeneralViewVars}
  */
 class GeneralViewDataBuilder {
-
-	use PluginControllerConsumer;
 
 	/**
 	 * @return array
@@ -82,7 +78,6 @@ class GeneralViewDataBuilder {
 		$dataUnavailable = __( 'Data not available', 'wp-simple-firewall' );
 		$bot = $analysis[ 'bot' ];
 		$rules = $analysis[ 'ip_rules' ];
-		$shieldNet = $analysis[ 'shieldnet_reputation' ];
 		// An address Shield has never seen has a score made only of what hasn't happened, so it isn't rated at all:
 		// it's said to have no rating, never to be a bot.
 		$isNeverSeen = $bot[ 'is_available' ] && !$bot[ 'is_rated' ];
@@ -93,7 +88,7 @@ class GeneralViewDataBuilder {
 
 		return [
 			'hrefs'   => [
-				'snapi_reputation_details' => URL::Build( 'https://clk.shldscrty.com/botornot', [ 'ip' => $ip ] ),
+				'ip_details' => URL::Build( 'https://clk.shldscrty.com/botornot', [ 'ip' => $ip ] ),
 			],
 			'strings' => $this->buildStrings( $rules ),
 			'vars'    => [
@@ -104,7 +99,6 @@ class GeneralViewDataBuilder {
 					'is_exempt'              => $rules[ 'is_exempt' ],
 					'is_bypass'              => $rules[ 'is_bypass' ],
 					'unblock_confirm'        => $rules[ 'unblock_confirm' ],
-					'snapi_reputation_score' => $shieldNet[ 'is_available' ] ? (string)$shieldNet[ 'score' ] : $dataUnavailable,
 				],
 				'overview' => [
 					'verdict_label'                    => $scoreAvailable
@@ -125,8 +119,6 @@ class GeneralViewDataBuilder {
 					'bot_risk_label'                   => $scoreAvailable ? \sprintf( '%s%%', $bot[ 'bot_risk_score' ] ) : $notRated,
 					'bot_risk_text_class'              => $riskClass,
 					'local_reputation_badge_class'     => $riskClass,
-					// Coloured by the local verdict, so an address with no rating has a neutral badge.
-					'shieldnet_reputation_badge_class' => $shieldNet[ 'is_available' ] && $scoreAvailable ? ( $isBot ? 'warning text-dark' : 'success' ) : 'secondary',
 					'verdict_bar'                      => $this->buildVerdictBar(
 						$bot[ 'human_probability' ],
 						$bot[ 'human_threshold' ],
@@ -177,7 +169,7 @@ class GeneralViewDataBuilder {
 			'bypass_ip'        => __( 'Add to Whitelist', 'wp-simple-firewall' ),
 			'unbypass_ip'      => __( 'Remove from Whitelist', 'wp-simple-firewall' ),
 			'delete_notbot'    => _x( 'Reset', 'Reset an IP bot score', 'wp-simple-firewall' ),
-			'see_details'      => __( 'See Details', 'wp-simple-firewall' ),
+			'view_ip_details'  => __( 'View IP Details', 'wp-simple-firewall' ),
 			'signal_score'     => __( 'Signal Score', 'wp-simple-firewall' ),
 			'bot_risk'         => __( 'Bot Risk', 'wp-simple-firewall' ),
 			'human'            => __( 'Human', 'wp-simple-firewall' ),
@@ -192,8 +184,6 @@ class GeneralViewDataBuilder {
 				'is_blocked'          => __( 'IP Blocked', 'wp-simple-firewall' ),
 				'is_bypass'           => __( 'Whitelisted', 'wp-simple-firewall' ),
 				'ip_reputation'       => __( 'Local Reputation', 'wp-simple-firewall' ),
-				/* translators: %s: name of the ShieldNET reputation service */
-				'snapi_ip_reputation' => \sprintf( __( '%s Score', 'wp-simple-firewall' ), self::con()->labels->getBrandName( 'shieldnet' ) ),
 				'block_type'          => $this->blockTypeLabel( $rules ),
 			],
 
@@ -201,9 +191,10 @@ class GeneralViewDataBuilder {
 			'no'  => CommonDisplayStrings::get( 'no_label' ),
 
 			'identity' => [
-				'who_is_it' => __( 'Is this a known IP address?', 'wp-simple-firewall' ),
-				'rdns'      => 'rDNS',
-				'country'   => __( 'Country', 'wp-simple-firewall' ),
+				'ip_information' => __( 'IP Information', 'wp-simple-firewall' ),
+				'who_is_it'      => __( 'Is this a known IP address?', 'wp-simple-firewall' ),
+				'rdns'           => 'rDNS',
+				'country'        => __( 'Country', 'wp-simple-firewall' ),
 			],
 
 			'extras' => [

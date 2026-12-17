@@ -2,11 +2,41 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\DBs;
 
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\BotSignal\Ops\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Services;
 
 class BotSignalCrudTest extends ShieldIntegrationTestCase {
+
+	/** @group database-transaction-exception */
+	public function test_upgrade_drops_upload_timestamp_and_preserves_signal_history() :void {
+		$this->requireDb( 'bot_signals' );
+		$schema = $this->requireController()->db_con->bot_signals->getTableSchema();
+		$definition = $schema->getRawData();
+		$definition[ 'slug' ] .= '_upgrade_'.\wp_rand();
+		$handler = new Handler( $definition );
+		$table = $handler->getTable();
+		global $wpdb;
+
+		$this->runWithPersistentDatabaseMutation(
+			function () use ( $wpdb, $table, $schema, $handler ) :void {
+				$this->assertNotFalse( $wpdb->query( "CREATE TABLE `{$table}` LIKE `{$schema->table}`" ) );
+				$this->assertNotFalse( $wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN snsent_at INT UNSIGNED NOT NULL DEFAULT 0" ) );
+				$this->assertSame( 1, $wpdb->insert( $table, [ 'ip_ref' => 1, 'auth_at' => 123, 'snsent_at' => 456 ] ) );
+
+				Services::WpDb()->clearResultShowTables();
+				$handler->execute();
+
+				$this->assertTrue( $handler->isReady() );
+				$this->assertNotContains( 'snsent_at', Services::WpDb()->getColumnsForTable( $table ) );
+				$this->assertSame( 123, (int)$wpdb->get_var( "SELECT auth_at FROM `{$table}` WHERE ip_ref = 1" ) );
+			},
+			static function () use ( $handler ) :void {
+				$handler->tableDelete();
+			}
+		);
+	}
 
 	public function test_insert_and_retrieve_signal() {
 		$this->requireDb( 'bot_signals' );
