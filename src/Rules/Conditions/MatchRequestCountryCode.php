@@ -18,7 +18,7 @@ class MatchRequestCountryCode extends Base {
 	}
 
 	public function getDescription() :string {
-		return __( "Does the method of the request match the given specified method to match.", 'wp-simple-firewall' );
+		return __( 'Does the country code of the request IP address match the specified country code?', 'wp-simple-firewall' );
 	}
 
 	public function getParamsDef() :array {

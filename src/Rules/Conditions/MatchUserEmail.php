@@ -17,7 +17,7 @@ class MatchUserEmail extends Base {
 	}
 
 	public function getDescription() :string {
-		return __( "Match the username for currently logged-in user.", 'wp-simple-firewall' );
+		return __( 'Does the email address of the current user match the specified pattern?', 'wp-simple-firewall' );
 	}
 
 	public function getParamsDef() :array {
