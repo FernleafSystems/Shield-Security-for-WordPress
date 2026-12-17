@@ -227,10 +227,6 @@
                 "bypass_at": {
                     "macro_type": "timestamp",
                     "comment": "Bypass"
-                },
-                "snsent_at": {
-                    "macro_type": "timestamp",
-                    "comment": "Sent To ShieldNET"
                 }
             }
         },

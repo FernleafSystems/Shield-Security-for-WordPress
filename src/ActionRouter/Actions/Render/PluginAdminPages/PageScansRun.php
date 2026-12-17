@@ -160,9 +160,11 @@ class PageScansRun extends PageScansBase {
 				'vars'    => [
 					'slug'     => $slug,
 					'last_ran' => $lastRanBySlug[ $slug ] > 0
-						/* translators: %s: how long ago the scan last ran, such as "2 hours ago" */
-						? \sprintf( __( 'Last ran %s', 'wp-simple-firewall' ),
-							Timestamp::Relative( $lastRanBySlug[ $slug ] ) )
+						? \sprintf(
+							/* translators: %s: how long ago the scan last ran, such as "2 hours ago" */
+							__( 'Last ran %s', 'wp-simple-firewall' ),
+							Timestamp::Relative( $lastRanBySlug[ $slug ] )
+						)
 						: __( 'Not run yet', 'wp-simple-firewall' ),
 				],
 			];

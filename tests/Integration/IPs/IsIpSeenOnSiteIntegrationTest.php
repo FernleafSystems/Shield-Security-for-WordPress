@@ -36,6 +36,12 @@ class IsIpSeenOnSiteIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertFalse( $this->seen( '203.0.113.141' ) );
 	}
 
+	public function test_legacy_upload_timestamp_is_not_a_request() :void {
+		$signals = new BotSignalRecord();
+		$signals->snsent_at = 1700000000;
+		$this->assertFalse( $signals->hasActivity() );
+	}
+
 	public function test_a_signal_of_something_the_address_did_is_a_request() :void {
 		TestDataFactory::insertBotSignal( '203.0.113.142', [ 'frontpage_at' => Services::Request()->ts() - 60 ] );
 		$this->assertTrue( $this->seen( '203.0.113.142' ) );

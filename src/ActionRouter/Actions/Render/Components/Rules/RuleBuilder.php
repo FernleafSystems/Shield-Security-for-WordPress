@@ -81,7 +81,7 @@ class RuleBuilder extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\
 				'update_rule'       => __( 'Update This Rule', 'wp-simple-firewall' ),
 				'if'                => __( 'If', 'wp-simple-firewall' ),
 				'then'              => __( 'Then', 'wp-simple-firewall' ),
-				'reset'             => __( 'Reset', 'wp-simple-firewall' ),
+				'reset'             => _x( 'Reset', 'Reset the rule builder', 'wp-simple-firewall' ),
 			],
 			'vars'    => [
 				'edit_rule_id'         => $parsed->edit_rule_id,

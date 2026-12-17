@@ -332,7 +332,7 @@ class BuildForScans extends BuildBase {
 		foreach ( $groups as $groupKey => $group ) {
 			$items[] = [
 				'label'  => \sprintf(
-					/* translators: %1$s: plugin, theme or WordPress, %2$s: how many of its files changed */
+					/* translators: %1$s: name of a scan, plugin, theme or WordPress itself, %2$s: scan scope or a count such as "3 files". */
 					__( '%1$s (%2$s)', 'wp-simple-firewall' ),
 					$groupKey === '' ? 'WordPress' : $this->assetLabel( (string)$groupKey, false ),
 					\sprintf(

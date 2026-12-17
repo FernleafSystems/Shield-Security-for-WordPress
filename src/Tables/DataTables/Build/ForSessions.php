@@ -78,7 +78,7 @@ class ForSessions extends Base {
 			],
 			'logged_in_at'     => [
 				'data'        => 'logged_in_at',
-				'title'       => __( 'Logged-In', 'wp-simple-firewall' ),
+				'title'       => __( 'Login time', 'wp-simple-firewall' ),
 				'className'   => 'logged_in_at',
 				'orderable'   => false,
 				'searchable'  => false,

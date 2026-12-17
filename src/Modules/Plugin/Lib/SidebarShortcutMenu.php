@@ -61,8 +61,12 @@ class SidebarShortcutMenu {
 						/* translators: %s is the page or tab name. */
 						'add_label'    => \sprintf( __( 'Add shortcut to %s', 'wp-simple-firewall' ), $item[ 'label' ] ),
 						'choose_label' => $id !== $page && isset( $destinations[ $page ] )
-							/* translators: %1$s: page name, %2$s: tab name. */
-							? \sprintf( __( 'Add shortcut to %1$s or %2$s', 'wp-simple-firewall' ), $destinations[ $page ][ 'label' ], $item[ 'label' ] )
+							? \sprintf(
+								/* translators: %1$s: page name, %2$s: tab name. */
+								__( 'Add shortcut to %1$s or %2$s', 'wp-simple-firewall' ),
+								$destinations[ $page ][ 'label' ],
+								$item[ 'label' ]
+							)
 							: '',
 					];
 				}

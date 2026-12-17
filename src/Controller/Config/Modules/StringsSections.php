@@ -79,8 +79,15 @@ class StringsSections {
 				$title = __( 'Vulnerabilities Scanner', 'wp-simple-firewall' );
 				$summary = [
 					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'Regularly scan your WordPress plugins and themes for known security vulnerabilities.', 'wp-simple-firewall' ) ),
-					/* translators: %s: feature name */
-					sprintf( '%s - %s', __( 'Recommendation', 'wp-simple-firewall' ), sprintf( __( 'Keep the %s feature turned on.', 'wp-simple-firewall' ), __( 'Vulnerabilities Scanner', 'wp-simple-firewall' ) ) ),
+					sprintf(
+						'%s - %s',
+						__( 'Recommendation', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: feature name */
+							__( 'Keep the %s feature turned on.', 'wp-simple-firewall' ),
+							__( 'Vulnerabilities Scanner', 'wp-simple-firewall' )
+						)
+					),
 					__( 'Ensure this is turned on and you will always know if any of your assets have known security vulnerabilities.', 'wp-simple-firewall' )
 				];
 				break;
@@ -109,8 +116,15 @@ class StringsSections {
 				$title = sprintf( __( 'Enable Module: %s', 'wp-simple-firewall' ), $modStrings->getFor( EnumModules::IPS )[ 'name' ] );
 				$summary = [
 					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'The IP Manager allows you to whitelist, blacklist and configure auto-blacklist rules.', 'wp-simple-firewall' ) ),
-					/* translators: %s: feature name */
-					sprintf( '%s - %s', __( 'Recommendation', 'wp-simple-firewall' ), sprintf( __( 'Keep the %s feature turned on.', 'wp-simple-firewall' ), __( 'IP Manager', 'wp-simple-firewall' ) ) )
+					sprintf(
+						'%s - %s',
+						__( 'Recommendation', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: feature name */
+							__( 'Keep the %s feature turned on.', 'wp-simple-firewall' ),
+							__( 'IP Manager', 'wp-simple-firewall' )
+						)
+					)
 					.'<br />'.__( 'You should also carefully review the automatic black list settings.', 'wp-simple-firewall' )
 				];
 				break;
@@ -119,8 +133,15 @@ class StringsSections {
 				$short = __( 'Auto Blocking Rules', 'wp-simple-firewall' );
 				$summary = [
 					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'The Automatic IP Black List system will block the IP addresses of naughty visitors after a specified number of offenses.', 'wp-simple-firewall' ) ),
-					/* translators: %s: feature name */
-					sprintf( '%s - %s', __( 'Recommendation', 'wp-simple-firewall' ), sprintf( __( 'Keep the %s feature turned on.', 'wp-simple-firewall' ), __( 'Automatic IP Black List', 'wp-simple-firewall' ) ) ),
+					sprintf(
+						'%s - %s',
+						__( 'Recommendation', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: feature name */
+							__( 'Keep the %s feature turned on.', 'wp-simple-firewall' ),
+							__( 'Automatic IP Black List', 'wp-simple-firewall' )
+						)
+					),
 					__( 'Offenses is simply a counter for the number of times a visitor does something bad.', 'wp-simple-firewall' )
 					.' '.sprintf(
 					/* translators: %1$s: default limit value, %2$s: plugin name */
@@ -256,11 +277,18 @@ class StringsSections {
 				break;
 			case 'section_global_security_options' :
 				$title = __( 'Global Security Plugin Disable', 'wp-simple-firewall' );
-				/* translators: %s: plugin name */
+				/* translators: Action label. %s: name of the plugin or feature to disable. */
 				$short = sprintf( __( 'Disable %s', 'wp-simple-firewall' ), $name );
 				$summary = [
-					/* translators: %s: plugin name */
-					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), sprintf( __( 'Use this option to completely disable all active %s Protection.', 'wp-simple-firewall' ), $name ) ),
+					sprintf(
+						'%s - %s',
+						__( 'Purpose', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: plugin name */
+							__( 'Use this option to completely disable all active %s Protection.', 'wp-simple-firewall' ),
+							$name
+						)
+					),
 				];
 				break;
 			case 'section_defaults' :
@@ -346,8 +374,15 @@ class StringsSections {
 				$title = sprintf( __( 'Enable Module: %s', 'wp-simple-firewall' ), $modStrings->getFor( EnumModules::USERS )[ 'name' ] );
 				$summary = [
 					sprintf( '%s - %s', __( 'Purpose', 'wp-simple-firewall' ), __( 'User Management offers real user sessions, finer control over user session time-out, and ensures users have logged-in in a correct manner.', 'wp-simple-firewall' ) ),
-					/* translators: %s: feature name */
-					sprintf( '%s - %s', __( 'Recommendation', 'wp-simple-firewall' ), sprintf( __( 'Keep the %s feature turned on.', 'wp-simple-firewall' ), __( 'User Management', 'wp-simple-firewall' ) ) )
+					sprintf(
+						'%s - %s',
+						__( 'Recommendation', 'wp-simple-firewall' ),
+						sprintf(
+							/* translators: %s: feature name */
+							__( 'Keep the %s feature turned on.', 'wp-simple-firewall' ),
+							__( 'User Management', 'wp-simple-firewall' )
+						)
+					)
 				];
 				break;
 			case 'section_passwords' :

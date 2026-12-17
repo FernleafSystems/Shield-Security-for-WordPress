@@ -86,8 +86,8 @@ class EmailReportAlert extends EmailReportBase {
 					? __( 'Review the flagged files before deciding whether to remove them.', 'wp-simple-firewall' )
 					: __( 'Review the new findings in your Actions Queue.', 'wp-simple-firewall' ),
 				'review'      => __( 'Review scan results', 'wp-simple-firewall' ),
-				/* translators: %s: number of earlier unresolved findings */
 				'outstanding' => $outstanding > 0 ? \sprintf(
+					/* translators: %s: number of earlier unresolved findings */
 					_n( '%s earlier finding remains open.', '%s earlier findings remain open.', $outstanding, 'wp-simple-firewall' ),
 					$outstanding
 				) : '',

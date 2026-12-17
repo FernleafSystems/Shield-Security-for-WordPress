@@ -141,10 +141,9 @@
 				<div style="font-size:.72rem; font-weight:700; color:#5f6974; text-transform:uppercase; letter-spacing:.06em; margin-bottom:.65rem">{{ strings.title_identity }}</div>
 
 				<div style="display:flex; align-items:center; gap:.5rem; padding:.32rem 0; border-bottom:1px solid #f0f1f0; font-size:.81rem">
-					<i class="bi bi-cloud-check" style="color:#5f6974; width:14px; text-align:center; font-size:.78rem"></i>
-					<span style="flex:1; color:#5f6974">{{ strings.status.snapi_ip_reputation }}</span>
-					<a href="{{ hrefs.snapi_reputation_details }}" target="_blank" class="text-primary" style="font-size:.75rem; white-space:nowrap">{{ strings.see_details }}</a>
-					<span class="badge bg-{{ vars.overview.shieldnet_reputation_badge_class }}" style="font-size:.77rem; padding:.2rem .55rem; border-radius:4px; min-width:72px; text-align:center">{{ vars.status.snapi_reputation_score }}</span>
+					<i class="bi bi-info-circle" style="color:#5f6974; width:14px; text-align:center; font-size:.78rem"></i>
+					<span style="flex:1; color:#5f6974">{{ strings.identity.ip_information }}</span>
+					<a href="{{ hrefs.ip_details|e('html_attr') }}" target="_blank" class="text-primary" style="font-size:.75rem; white-space:nowrap">{{ strings.view_ip_details|e }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
 				</div>
 				<div style="display:flex; align-items:center; gap:.5rem; padding:.32rem 0; border-bottom:1px solid #f0f1f0; font-size:.81rem">
 					<i class="bi bi-globe2" style="color:#5f6974; width:14px; text-align:center; font-size:.78rem"></i>

@@ -118,7 +118,7 @@ class Passkey extends AbstractShieldProviderMfaDB {
 					'no_registered_devices' => __( 'There are no passkeys registered to this account.', 'wp-simple-firewall' ),
 					'passkey'               => __( 'Passkey', 'wp-simple-firewall' ),
 					'used'                  => __( 'Used', 'wp-simple-firewall' ),
-					'registered'            => __( 'Registered', 'wp-simple-firewall' ),
+					'registered'            => __( 'Registration time', 'wp-simple-firewall' ),
 					'action'                => __( 'Action', 'wp-simple-firewall' ),
 				],
 				'flags'   => [

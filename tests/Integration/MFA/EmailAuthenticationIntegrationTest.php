@@ -10,8 +10,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	MfaEmailConfirmDelivery,
 	MfaEmailDisable,
 	MfaEmailSendIntent,
-	ModuleOptionsSave
+	ModuleOptionsSave,
+	Render\FullPage\Mfa\Components\LoginIntentFormShield
 };
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\CapturePluginAction;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\{
 	EmailDeliveryVerification,
 	EmailDeliveryVerificationDialog,
@@ -19,6 +21,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\{
 	Exceptions\CouldNotValidate2FA,
 	Exceptions\OtpVerificationFailedException,
 	LoginIntentRequestValidate,
+	LoginRequestValues,
 	Provider\BackupCodes,
 	Provider\Email,
 	Provider\GoogleAuth,
@@ -27,12 +30,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\{
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
 	ActionRouter\PluginAdminRouteRuntime,
 	RuntimeTestState,
+	ServicesState,
 	TestDataFactory
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support\LocalEmailCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\LoginSuccessFixture;
+use FernleafSystems\Wordpress\Services\Core\Response;
 
 class EmailAuthenticationIntegrationTest extends ShieldIntegrationTestCase {
 
@@ -541,6 +546,40 @@ class EmailAuthenticationIntegrationTest extends ShieldIntegrationTestCase {
 		finally {
 			\remove_filter( 'shield/2fa_email_otp', $invalid, \PHP_INT_MAX );
 		}
+	}
+
+	public function test_email_code_completes_login_when_the_form_query_string_is_lost() :void {
+		\wp_set_current_user( 0 );
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLoginIntent( $user, 'email-form-login' );
+		$form = $this->requireController()->action_router->action(
+			LoginIntentFormShield::class,
+			LoginRequestValues::buildLoginIntentRenderData( [
+				'user_id'           => $user->ID,
+				'include_body'      => true,
+				'plain_login_nonce' => 'email-form-login',
+				'redirect_to'       => '/wp-admin/',
+			], '/wp-login.php' )
+		)->payload();
+		$this->otpSequence = [ 'EE33FF' ];
+		$this->processEmailSendAction( $user, 'email-form-login' );
+
+		// Only the form body survives a rewrite that drops the login URL's query string.
+		$post = \array_map( 'strval', $form[ 'render_data' ][ 'vars' ][ 'form_hidden_fields' ] );
+		$post[ ( new Email( $user ) )->getLoginIntentFormParameter() ] = 'EE33FF';
+		$this->applyCurrentRequestState( [
+			'REQUEST_METHOD' => 'POST',
+			'REQUEST_URI'    => '/wp-login.php',
+		], [], $post );
+		$response = $this->createMock( Response::class );
+		$response->expects( $this->once() )->method( 'redirect' )->with( '/wp-admin/' );
+		ServicesState::mergeItems( [ 'service_response' => $response ] );
+
+		( new CapturePluginAction() )->execute();
+		\do_action( 'wp_loaded' );
+
+		$this->assertMfaLoginCompleted();
+		$this->assertSame( [], $this->requireController()->user_metas->for( $user )->login_intents );
 	}
 
 	public function test_email_auto_login_accepts_latest_otp_and_returns_redirect_payload() :void {

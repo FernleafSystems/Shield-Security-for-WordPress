@@ -81,8 +81,11 @@ class EmailReportInfo extends EmailReportBase {
 				'category'  => self::category( $report ),
 				'title'     => self::title( $report ),
 				'timestamp' => $scan[ 'state' ] === 'completed'
-					/* translators: %s: date and time of the last completed scan */
-					? \sprintf( __( 'Latest scan completed %s', 'wp-simple-firewall' ), $WP->getTimeStringForDisplay( $scan[ 'latest_completed_at' ] ) )
+					? \sprintf(
+						/* translators: %s: date and time of the most recently completed scan. */
+						__( 'Latest scan completed %s', 'wp-simple-firewall' ),
+						$WP->getTimeStringForDisplay( $scan[ 'latest_completed_at' ] )
+					)
 					: $scan[ 'value' ],
 				'vs'        => __( 'vs', 'wp-simple-firewall' ),
 				'review'    => __( 'Review issues', 'wp-simple-firewall' ),

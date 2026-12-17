@@ -94,10 +94,6 @@ class IpAnalysisSeenIntegrationTest extends ShieldIntegrationTestCase {
 			protected function buildRdns( string $ip ) :array {
 				return [ 'is_available' => false, 'hostname' => '' ];
 			}
-
-			protected function buildShieldNetReputation( string $ip ) :array {
-				return [ 'is_available' => false, 'score' => null ];
-			}
 		} )->build( $ip )[ 'bot' ];
 	}
 }

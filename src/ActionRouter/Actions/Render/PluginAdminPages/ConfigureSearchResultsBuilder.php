@@ -332,8 +332,11 @@ class ConfigureSearchResultsBuilder {
 			case 'multiple_select':
 			case 'array':
 				return \is_array( $value ) && !empty( $value )
-					/* translators: %s: number of selected items */
-					? \sprintf( _n( '%s selected', '%s selected', \count( $value ), 'wp-simple-firewall' ), \count( $value ) )
+					? \sprintf(
+						/* translators: %s: number of selected items */
+						_n( '%s selected', '%s selected', \count( $value ), 'wp-simple-firewall' ),
+						\count( $value )
+					)
 					: '';
 			case 'text':
 			case 'email':

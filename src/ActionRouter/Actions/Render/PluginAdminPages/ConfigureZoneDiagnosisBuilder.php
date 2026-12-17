@@ -218,7 +218,7 @@ class ConfigureZoneDiagnosisBuilder {
 			'title'             => $title,
 			'summary'           => $summary,
 			'status'            => 'neutral',
-			'status_label'      => __( 'Review', 'wp-simple-firewall' ),
+			'status_label'      => _x( 'Review', 'Review needed (status)', 'wp-simple-firewall' ),
 			'status_icon_class' => 'bi bi-info-circle-fill',
 			'explanations'      => [],
 			'expand_action'     => $this->buildCollapsedExpandAction(),
@@ -292,8 +292,12 @@ class ConfigureZoneDiagnosisBuilder {
 		$rowTitle = \trim( $rowTitle );
 
 		$accessibleLabel = $label !== '' && $rowTitle !== ''
-			/* translators: %1$s: label of the setting group, %2$s: title of the setting */
-			? \sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), $label, $rowTitle )
+			? \sprintf(
+				/* translators: %1$s: label, such as a setting group, column heading or "File", %2$s: corresponding title or file path. */
+				__( '%1$s: %2$s', 'wp-simple-firewall' ),
+				$label,
+				$rowTitle
+			)
 			: ( $label !== '' ? $label : $rowTitle );
 		if ( $accessibleLabel === '' ) {
 			throw new \LogicException( 'Expandable configure diagnosis rows require a non-empty accessible label.' );
@@ -427,7 +431,7 @@ class ConfigureZoneDiagnosisBuilder {
 	 */
 	private function buildReviewBadge( array $zoneTile ) :string {
 		return $zoneTile[ 'key' ] === 'general'
-			? __( 'Review', 'wp-simple-firewall' )
+			? _x( 'Review', 'Review needed (status)', 'wp-simple-firewall' )
 			: $zoneTile[ 'status_label' ];
 	}
 

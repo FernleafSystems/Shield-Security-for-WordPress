@@ -171,8 +171,11 @@ class PageOperatorModeLanding extends BaseRender {
 			return __( 'No change', 'wp-simple-firewall' );
 		}
 		return \sprintf(
-			/* translators: %s: how much the weekly total changed */
-			$change > 0 ? __( 'Up %s', 'wp-simple-firewall' ) : __( 'Down %s', 'wp-simple-firewall' ),
+			$change > 0
+				? /* translators: %s: absolute change in the weekly total. The word before the number indicates the direction. */
+					__( 'Up %s', 'wp-simple-firewall' )
+				: /* translators: %s: absolute change in the weekly total. The word before the number indicates the direction. */
+					__( 'Down %s', 'wp-simple-firewall' ),
 			\abs( $change )
 		);
 	}

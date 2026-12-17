@@ -38,8 +38,11 @@ class Integrations extends Base {
 		$resp->success = true;
 		$resp->message = empty( $switchedOn )
 			? __( 'No integrations were switched on.', 'wp-simple-firewall' )
-			/* translators: %s: a list of the names of 3rd party plugins */
-			: sprintf( __( 'Integrations switched on: %s', 'wp-simple-firewall' ), \implode( ', ', $switchedOn ) );
+			: sprintf(
+				/* translators: %s: comma-separated names of the integrations just enabled. */
+				__( 'Integrations switched on: %s', 'wp-simple-firewall' ),
+				\implode( ', ', $switchedOn )
+			);
 		return $resp;
 	}
 

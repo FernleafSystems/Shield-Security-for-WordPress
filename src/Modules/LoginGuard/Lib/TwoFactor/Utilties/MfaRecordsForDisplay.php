@@ -61,7 +61,7 @@ class MfaRecordsForDisplay {
 					),
 					'reg_at'        => $this->formatRecordTimestamp(
 						(int)$record->created_at,
-						__( 'Registered', 'wp-simple-firewall' ),
+						__( 'Registration time', 'wp-simple-firewall' ),
 						__( 'Unknown', 'wp-simple-firewall' ),
 						$includeDateLabels
 					)

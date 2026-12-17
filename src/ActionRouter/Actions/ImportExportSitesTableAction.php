@@ -53,9 +53,12 @@ class ImportExportSitesTableAction extends TableActionBase {
 		return [
 			'success'      => true,
 			'table_reload' => true,
-			/* translators: %s: number of sites */
 			'message'      => $count > 0
-				? sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count )
+				? sprintf(
+					/* translators: %s: number of sites queued for synchronization. */
+					_n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ),
+					$count
+				)
 				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}
@@ -80,9 +83,12 @@ class ImportExportSitesTableAction extends TableActionBase {
 		return [
 			'success'      => true,
 			'table_reload' => true,
-			/* translators: %s: number of sites */
 			'message'      => $count > 0
-				? sprintf( _n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ), $count )
+				? sprintf(
+					/* translators: %s: number of sites queued for connection repair. */
+					_n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ),
+					$count
+				)
 				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}

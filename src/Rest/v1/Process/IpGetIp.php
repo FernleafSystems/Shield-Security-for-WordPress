@@ -22,23 +22,23 @@ class IpGetIp extends IpBase {
 	 * @return array{
 	 *   human_probability:?int,
 	 *   score_local:?int,
-	 *   score_shieldnet:int|string,
-	 *   score_shieldnet_available:bool,
-	 *   score_shieldnet_value:?int,
+	 *   score_shieldnet:'-',
+	 *   score_shieldnet_available:false,
+	 *   score_shieldnet_value:null,
 	 *   signals:array<string,string>
 	 * }
 	 */
 	private function getNotBotInfo() :array {
 		$analysis = $this->buildIpAnalysisData();
-		$shieldNet = $analysis[ 'shieldnet_reputation' ];
 		$isRated = $analysis[ 'bot' ][ 'is_rated' ];
 
 		return [
 			'human_probability'         => $isRated ? $analysis[ 'bot' ][ 'human_probability' ] : null,
 			'score_local'               => $isRated ? $analysis[ 'bot' ][ 'local_score' ] : null,
-			'score_shieldnet'           => $shieldNet[ 'is_available' ] ? $shieldNet[ 'score' ] : '-',
-			'score_shieldnet_available' => $shieldNet[ 'is_available' ],
-			'score_shieldnet_value'     => $shieldNet[ 'score' ],
+			// Preserve the unavailable values for existing REST clients.
+			'score_shieldnet'           => '-',
+			'score_shieldnet_available' => false,
+			'score_shieldnet_value'     => null,
 			'signals'                   => $analysis[ 'signals' ][ 'rest_map' ],
 		];
 	}
