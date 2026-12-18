@@ -4,9 +4,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Store;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveItems,
-	ScanResultsScopeResolver
+	ScanResultsQueryBuilder,
+	ScanResultsScopeResolver,
+	WpContentFindings,
+	WpContentFolders
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\BuildScanTableData;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\RetrieveMalwareMalaiStatus;
@@ -42,7 +46,11 @@ class ScanResultsTableAction extends BaseAction {
 					$response = $this->doAction( $subAction, $this->getItemIDs() );
 					break;
 				case 'ignore_all':
-					$response = $this->doScopedAction( 'ignore', ( new ScanResultsDisplayOptions() )->activeOnly() );
+					$response = $this->ignoreAll();
+					break;
+				case 'preview_folder':
+				case 'ignore_folder':
+					$response = $this->folderAction( $subAction );
 					break;
 				default:
 					throw new \Exception( 'Not a supported scan tables sub_action: '.$subAction );
@@ -119,6 +127,9 @@ class ScanResultsTableAction extends BaseAction {
 	 * @throws \Exception
 	 */
 	private function doAction( string $action, array $items ) :array {
+		if ( $action === 'ignore' && $this->fields()->string( 'type', '' ) === WpContentFindings::SCOPE_TYPE ) {
+			return $this->ignoreWpContent( $items );
+		}
 		$itemCount = \count( $items );
 		$successfulItemCount = 0;
 		foreach ( $items as $itemID ) {
@@ -135,32 +146,55 @@ class ScanResultsTableAction extends BaseAction {
 	/**
 	 * @throws \Exception
 	 */
-	private function doScopedAction( string $action, array $resultsDisplayOptions ) :array {
-		$itemIDs = $this->getScopedItemIDs( $resultsDisplayOptions );
-		return empty( $itemIDs )
-			? $this->buildNoMatchingItemsResponse()
-			: $this->doAction( $action, $itemIDs );
-	}
-
-	/**
-	 * @throws \Exception
-	 */
-	private function getScopedItemIDs( array $resultsDisplayOptions ) :array {
+	private function ignoreAll() :array {
 		$type = \trim( $this->fields()->string( 'type', '' ) );
 		$file = \trim( $this->fields()->string( 'file', '' ) );
 		if ( $type === '' || $file === '' ) {
 			throw new \Exception( __( 'No scan results scope was provided.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: ScanResultsTableAction::exec() returns it as the AJAX JSON message.
 		}
 
-		$results = ( new RetrieveItems() )
-			->setScanController( self::con()->comps->scans->AFS() )
-			->addWheres( ( new ScanResultsScopeResolver() )->wheresForActionScope( $type, $file ) )
-			->retrieveForResultsTables( $resultsDisplayOptions );
+		$query = ScanResultsQueryBuilder::forActionScope( $type, $file );
+		if ( $query[ 'scope' ][ 'type' ] === WpContentFindings::SCOPE_TYPE ) {
+			return $this->ignoreWpContent();
+		}
 
-		return \array_values( \array_unique( \array_map(
+		$retriever = new RetrieveItems();
+		$retriever->malwareOnly = $query[ 'malware_only' ];
+		$results = $retriever->setScanController( self::con()->comps->scans->AFS() )
+			->addWheres( $query[ 'wheres' ] )
+			->retrieveForResultsTables( ( new ScanResultsDisplayOptions() )->activeOnly() );
+
+		$itemIDs = \array_values( \array_unique( \array_map(
 			static fn( $item ) :int => (int)$item->VO->resultitem_id,
 			$results->getAllItems()
 		) ) );
+		return empty( $itemIDs ) ? $this->buildNoMatchingItemsResponse() : $this->doAction( 'ignore', $itemIDs );
+	}
+
+	private function folderAction( string $action ) :array {
+		$fields = $this->fields();
+		if ( $fields->string( 'type', '' ) !== WpContentFindings::SCOPE_TYPE
+			 || $fields->string( 'file', '' ) !== WpContentFindings::SCOPE_TYPE ) {
+			throw new \InvalidArgumentException( __( 'Open the active WP Content results to ignore a folder.', 'wp-simple-firewall' ) );
+		}
+		$folders = new WpContentFolders( $fields->string( 'folder', '' ), $fields->string( 'extension', '' ) );
+		$selection = $folders->selection( ( new ScanResultsDisplayOptions() )->normalize( $fields->array( 'results_display_options', [] ) ) );
+		if ( $action === 'preview_folder' ) {
+			return [ 'success' => true, 'count' => \count( $selection[ 'ids' ] ), 'token' => $selection[ 'token' ] ];
+		}
+		if ( !\hash_equals( $selection[ 'token' ], $fields->string( 'token', '' ) ) ) {
+			return [
+				'success'      => false,
+				'table_reload' => true,
+				'message'      => __( 'The results changed. Review the refreshed list and try again.', 'wp-simple-firewall' ),
+			];
+		}
+		return $this->ignoreWpContent( $selection[ 'ids' ] );
+	}
+
+	private function ignoreWpContent( ?array $itemIDs = null ) :array {
+		$count = ( new Store() )->ignoreWpContentDiscoveries( $itemIDs );
+		return $count === 0 ? $this->buildNoMatchingItemsResponse() : $this->buildActionResponse( 'ignore', $count, $count );
 	}
 
 	private function buildActionResponse( string $action, int $itemCount, int $successfulItemCount ) :array {
@@ -239,16 +273,12 @@ class ScanResultsTableAction extends BaseAction {
 	 */
 	private function retrieveTableData() :array {
 		$builder = new BuildScanTableData();
-		$options = new ScanResultsDisplayOptions();
 		$fields = $this->fields();
 		$builder->table_data = $fields->array( 'table_data', [] );
 		$builder->type = $fields->string( 'type', '' );
 		$builder->file = $fields->string( 'file', '' );
 		$builder->scan_results_notice_context = $fields->string( 'scan_results_notice_context', '' );
-		$explicitOptions = $options->explicitOptionsFromActionData( $this->action_data );
-		if ( $explicitOptions !== null ) {
-			$builder->results_display_options = $explicitOptions;
-		}
+		$builder->results_display_options = $this->action_data[ 'results_display_options' ] ?? null;
 		return [
 			'success'        => true,
 			'datatable_data' => $builder->build(),

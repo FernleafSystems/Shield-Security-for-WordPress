@@ -824,7 +824,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 		for ( const table of tables ) {
 			if ( table instanceof HTMLTableElement ) {
 				const resultsDisplayOptions = this.parseResultsDisplayOptionsFromTable( table );
-				if ( !ObjectOps.IsEmpty( resultsDisplayOptions || {} ) ) {
+				if ( resultsDisplayOptions !== null ) {
 					return resultsDisplayOptions;
 				}
 			}
@@ -834,7 +834,7 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 	}
 
 	parseResultsDisplayOptionsFromTable( table ) {
-		const resultsDisplayOptions = this.parseJsonDataset( table.dataset.resultsDisplayOptions || '{}' );
+		const resultsDisplayOptions = this.parseJsonDataset( table.dataset.resultsDisplayOptions );
 		return ObjectOps.IsEmpty( resultsDisplayOptions )
 			? null
 			: resultsDisplayOptions;
@@ -847,13 +847,13 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 	}
 
 	mergeSelectedGroupResultsDisplayOptions( resultsDisplayOptions ) {
-		if ( this.selectedGroup === null || ObjectOps.IsEmpty( resultsDisplayOptions || {} ) ) {
+		if ( this.selectedGroup === null || resultsDisplayOptions === null ) {
 			return;
 		}
 
 		const currentOptions = this.selectedGroup.detail_render_action?.results_display_options || {};
 		if (
-			this.isDefaultActiveOnlyResultsDisplayOptions( resultsDisplayOptions )
+			Object.values( resultsDisplayOptions ).every( ( enabled ) => enabled === false )
 			&& !ObjectOps.IsEmpty( currentOptions )
 		) {
 			return;
@@ -866,13 +866,6 @@ export class ActionsQueueLandingController extends DrillDownAsyncControllerBase 
 				results_display_options: resultsDisplayOptions,
 			},
 		};
-	}
-
-	isDefaultActiveOnlyResultsDisplayOptions( resultsDisplayOptions ) {
-		return resultsDisplayOptions?.include_ignored === false
-			&& resultsDisplayOptions?.include_repaired === false
-			&& resultsDisplayOptions?.include_deleted === false
-			&& resultsDisplayOptions?.ignored_only === false;
 	}
 
 	/**

@@ -34,6 +34,9 @@ class MainWPTabSitesListingTest extends BaseUnitTest {
 	protected function setUp() :void {
 		parent::setUp();
 		Functions\when( '__' )->returnArg();
+		Functions\when( '_n' )->alias(
+			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
+		);
 		$this->servicesSnapshot = ServicesState::snapshot();
 		ServicesState::installItems( [
 			'service_request'   => new UnitTestRequest(),

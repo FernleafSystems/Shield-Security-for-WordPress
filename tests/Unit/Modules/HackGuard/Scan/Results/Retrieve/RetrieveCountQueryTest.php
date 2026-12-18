@@ -41,7 +41,7 @@ class RetrieveCountQueryTest extends BaseUnitTest {
 	 *   rim_meta_keys:list<string>,
 	 *   rim_meta_values:list<string>,
 	 *   uses_count_star:bool,
-	 *   references_result_meta_table:bool
+	 *   joins_result_meta_table:bool
 	 * }
 	 */
 	private function countQueryFeatures( string $query ) :array {
@@ -58,7 +58,7 @@ class RetrieveCountQueryTest extends BaseUnitTest {
 			'rim_meta_keys'                => $rimKeyMatches[ 1 ] ?? [],
 			'rim_meta_values'              => $rimValueMatches[ 1 ] ?? [],
 			'uses_count_star'              => \strpos( $sql, 'count(*)' ) !== false,
-			'references_result_meta_table' => \strpos( $sql, 'shield_scan_result_item_meta' ) !== false,
+			'joins_result_meta_table' => \strpos( $sql, 'join `shield_scan_result_item_meta` as `rim`' ) !== false,
 		];
 	}
 
@@ -106,7 +106,7 @@ class RetrieveCountQueryTest extends BaseUnitTest {
 		$this->assertCount( 1, $queries );
 		$features = $this->countQueryFeatures( $queries[ 0 ] );
 		$this->assertTrue( $features[ 'uses_count_star' ] );
-		$this->assertFalse( $features[ 'references_result_meta_table' ] );
+		$this->assertFalse( $features[ 'joins_result_meta_table' ] );
 		$this->assertContains( 'item_type', $features[ 'ri_columns' ] );
 	}
 
@@ -133,6 +133,11 @@ class RetrieveCountQueryTest extends BaseUnitTest {
 			'scan_result_items' => new class {
 				public function getTable() :string {
 					return 'shield_scan_result_items';
+				}
+			},
+			'malware' => new class {
+				public function getTable() :string {
+					return 'shield_malware';
 				}
 			},
 			'scan_result_item_meta' => new class {

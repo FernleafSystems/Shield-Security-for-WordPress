@@ -182,6 +182,7 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::clearFileLocks();
 		RuntimeTestState::resetScanResultCountMemoization();
 		\delete_option( self::FILE_LOCKER_API_MOCK_OPTION );
+		\delete_option( $this->fileLockerAnalysisStartedAtKey() );
 		RuntimeTestState::restoreOptions(
 			\is_array( $state[ 'options_snapshot' ] ?? null ) ? $state[ 'options_snapshot' ] : []
 		);
@@ -205,8 +206,49 @@ class ActionsQueueFixtureBuilder {
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
+	private function seedWpContentFolders( array &$state ) :array {
+		RuntimeTestState::applyPremiumCapabilities( [ 'scan_files_everywhere' ] );
+		$options = [ 'enable_core_file_integrity_scan' => 'Y', 'file_scan_areas' => [ 'wp', 'wpcontent' ] ];
+		foreach ( $options as $key => $value ) {
+			RuntimeTestState::controller()->opts->optSet( $key, $value );
+		}
+		RuntimeTestState::controller()->opts->store();
+		RuntimeTestState::forcePersistOptions( $options );
+		$id = TestDataFactory::insertCompletedScan( 'afs' );
+		$this->trackId( $state, 'scan_ids', $id );
+		$dir = \trailingslashit( WP_CONTENT_DIR ).'shield-folders-'.\wp_generate_uuid4();
+		if ( !\mkdir( $dir ) ) {
+			throw new \RuntimeException( 'Could not create the WP Content fixture.' );
+		}
+		$state[ 'core_fixture_paths' ][] = $dir;
+		foreach ( [ $dir.'/one.js', $dir.'/two.js', $dir.'/three.php', $dir.'.php' ] as $path ) {
+			if ( \file_put_contents( $path, "fixture\n" ) === false ) {
+				throw new \RuntimeException( 'Could not write the WP Content fixture.' );
+			}
+			$state[ 'core_fixture_paths' ][] = $path;
+			$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked(
+				$id, $path, [ 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ]
+			) );
+		}
+		return [
+			'scenario'                             => 'wp_content_folders',
+			'target_group_key'                     => 'wpcontent',
+			'expected_interactivity'               => true,
+			'expected_detail_shell'                => 'direct_table',
+			'expected_lazy_panel'                  => false,
+			'require_scan_results_table'           => true,
+			'require_populated_scan_results_table' => true,
+		];
+	}
+
+	/**
+	 * @phpstan-param FixtureState $state
+	 * @return ScenarioDefinition
+	 */
 	private function seedScenario( string $scenario, array &$state ) :array {
 		switch ( $scenario ) {
+			case 'wp_content_folders':
+				return $this->seedWpContentFolders( $state );
 			case 'direct_table':
 				return $this->seedDirectTable( $state );
 			case 'unavailable_file_direct_table':
@@ -215,6 +257,8 @@ class ActionsQueueFixtureBuilder {
 				return $this->seedMalaiLookupContexts( $state );
 			case 'malware_direct_table':
 				return $this->seedMalwareDirectTable( $state );
+			case 'predicted_clean_only':
+				return $this->seedMalwareDirectTable( $state, true );
 			case 'malware_assessments':
 				return $this->seedMalwareAssessments( $state );
 			case 'ignored_plugin_direct_table':
@@ -240,24 +284,23 @@ class ActionsQueueFixtureBuilder {
 			case 'configuration':
 				return $this->seedConfiguration();
 			case 'scan_enablement':
-				$definition = $this->seedProUpsell( $state );
+				$definition = $this->seedProUpsell();
 				RuntimeTestState::applyPremiumCapabilities( [ 'scan_file_areas', 'scan_malware_local', 'scan_pluginsthemes_local', 'scan_vulnerabilities', 'scan_file_locker' ] );
 				RuntimeTestState::controller()->cache_dir_handler->buildSubDir( 'browser-fixture' );
 				$definition[ 'scenario' ] = 'scan_enablement';
 				$definition[ 'context' ] = [];
 				return $definition;
 			case 'pro_upsell':
-				return $this->seedProUpsell( $state );
+				return $this->seedProUpsell();
 			default:
 				throw new \RuntimeException( 'Unknown Actions Queue fixture scenario: '.$scenario );
 		}
 	}
 
 	/**
-	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
-	private function seedProUpsell( array &$state ) :array {
+	private function seedProUpsell() :array {
 		RuntimeTestState::disablePremiumCapabilities();
 		RuntimeTestState::controller()->opts
 			->optSet( 'enable_core_file_integrity_scan', 'N' )
@@ -665,7 +708,7 @@ class ActionsQueueFixtureBuilder {
 	 * @phpstan-param FixtureState $state
 	 * @return ScenarioDefinition
 	 */
-	private function seedMalwareDirectTable( array &$state ) :array {
+	private function seedMalwareDirectTable( array &$state, bool $predictedOnly = false ) :array {
 		RuntimeTestState::applyPremiumCapabilities( [
 			'scan_malware_local',
 		] );
@@ -682,18 +725,25 @@ class ActionsQueueFixtureBuilder {
 
 		$scanId = TestDataFactory::insertCompletedScan( 'afs' );
 		$this->trackId( $state, 'scan_ids', $scanId );
-		$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, 'wp-config.php', [
-			'is_mal' => 1,
-		] ) );
+		$meta = [ 'is_mal' => 1 ];
+		if ( $predictedOnly ) {
+			RuntimeTestState::requireDbHandler( 'malware', true );
+			$meta[ 'malware_record_id' ] = TestDataFactory::insertMalwareRecord( 'wp-config.php', 'browser-predicted', [
+				'malai_status'         => 'predicted_clean',
+				'last_malai_status_at' => \time(),
+			] );
+			$this->trackId( $state, 'malware_ids', $meta[ 'malware_record_id' ] );
+		}
+		$this->trackScanResult( $state, TestDataFactory::insertAfsFileScanResultTracked( $scanId, 'wp-config.php', $meta ) );
 
 		return [
-			'scenario'                    => 'malware_direct_table',
+			'scenario'                    => $predictedOnly ? 'predicted_clean_only' : 'malware_direct_table',
 			'target_group_key'            => 'malware',
 			'expected_detail_shell'       => 'direct_table',
 			'expected_lazy_panel'         => false,
 			'expected_interactivity'      => true,
 			'require_scan_results_table'  => true,
-			'require_populated_scan_results_table' => true,
+			'require_populated_scan_results_table' => !$predictedOnly,
 		];
 	}
 
@@ -762,14 +812,8 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::controller()->db_con->file_locker
 			->getQueryUpdater()
 			->updateCurrentHash( $lock, \sha1( 'browser-fixture-lock-diff' ) );
-		$fileLockerState = RuntimeTestState::controller()->comps->file_locker->getState();
-		$fileLockerState[ 'last_analysis_started_at' ] = \time();
-		RuntimeTestState::controller()->opts
-			->optSet( 'filelocker_state', $fileLockerState )
-			->store();
-		RuntimeTestState::forcePersistOptions( [
-			'filelocker_state' => $fileLockerState,
-		] );
+		// Keeps the page's File Locker analysis from reassessing the fixture's lock.
+		\update_option( $this->fileLockerAnalysisStartedAtKey(), \time() );
 		RuntimeTestState::clearFileLocks();
 
 		return [
@@ -1152,6 +1196,12 @@ class ActionsQueueFixtureBuilder {
 		RuntimeTestState::clearFileLocks();
 		RuntimeTestState::resetScanResultCountMemoization();
 		$this->resetCloakedPluginFindingsCache();
+	}
+
+	private function fileLockerAnalysisStartedAtKey() :string {
+		return RuntimeTestState::controller()->prefix(
+			\FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\FileLockerController::ANALYSIS_STARTED_AT_OPTION
+		);
 	}
 
 	/**

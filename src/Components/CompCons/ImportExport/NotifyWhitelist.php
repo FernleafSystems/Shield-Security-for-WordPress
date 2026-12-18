@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport;
 
 use FernleafSystems\Utilities\Logic\ExecOnce;
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
@@ -18,14 +19,10 @@ class NotifyWhitelist {
 	protected function run() {
 		$legacyCronHook = self::con()->prefix( SiteRepository::OLD_NOTIFY_CRON );
 
-		add_action( 'shield/after_form_submit_options_save', function () {
-			// auto-import notify: ONLY when the options are being updated with a MANUAL save.
-			$this->queueActiveSitesForSync();
-		}, 10, 0 );
-
+		// Client sites receive the sync profile, not this site's own settings, so saving those settings syncs nothing.
 		add_action( 'shield/event', function ( string $event ) {
 			if ( $event === 'ip_bypass_add' ) {
-				$this->queueActiveSitesForSync();
+				$this->queueActiveSitesForSync( true );
 			}
 		} );
 
@@ -34,8 +31,11 @@ class NotifyWhitelist {
 		} );
 	}
 
-	private function queueActiveSitesForSync() :void {
+	private function queueActiveSitesForSync( bool $bypassAdded = false ) :void {
 		try {
+			if ( $bypassAdded && !( new ProfileRepository() )->defaultProfileSharesIpRules() ) {
+				return;
+			}
 			self::con()->comps->import_export->queueAllActiveSitesForSync();
 		}
 		catch ( \Throwable $e ) {

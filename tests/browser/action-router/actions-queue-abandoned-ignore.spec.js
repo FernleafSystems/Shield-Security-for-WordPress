@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
@@ -34,8 +34,7 @@ test( 'an abandoned plugin can be ignored in place, seen faded, and restored', a
 		await expect( abandonedGroup( page ).locator( '[data-actions-queue-maintenance-all="ignore"]' ) ).toBeVisible();
 		await expect( ignoredToggle( page ) ).toHaveCount( 0 );
 
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		await ignoreButtons( page ).first().click();
 		await expect( ignoreButtons( page ) ).toHaveCount( 1, { timeout: 20_000 } );
@@ -52,7 +51,7 @@ test( 'an abandoned plugin can be ignored in place, seen faded, and restored', a
 		await restoreButtons( page ).click();
 		await expect( ignoreButtons( page ) ).toHaveCount( 2, { timeout: 20_000 } );
 		await expect( ignoredToggle( page ) ).toHaveCount( 0 );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 	} );
 } );
 

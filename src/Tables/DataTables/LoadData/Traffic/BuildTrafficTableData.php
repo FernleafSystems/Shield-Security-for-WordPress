@@ -77,8 +77,7 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 				$data[ 'details' ] = $this->getColumnContent_Details();
 				$data[ 'response' ] = $this->getColumnContent_Response();
 				$data[ 'created_since' ] = $this->getColumnContent_Date( $this->log->created_at );
-				$data[ 'day' ] = Services::Request()
-										 ->carbon( true )->setTimestamp( $this->log->created_at )->toDateString();
+				$data[ 'day' ] = (string)\wp_date( 'Y-m-d', $this->log->created_at );
 				return $data;
 			},
 			$records
@@ -174,6 +173,8 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 	}
 
 	/**
+	 * No index can answer a search of the request path, so search results are paged in ID order (the order requests
+	 * were logged): MySQL then reads the table once, front to back, instead of reading every row at random by date.
 	 * @return LogRecord[]
 	 */
 	protected function getRecords( array $wheres = [], int $offset = 0, int $limit = 0 ) :array {
@@ -181,7 +182,7 @@ class BuildTrafficTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 		$loader->wheres = $wheres;
 		$loader->limit = $limit;
 		$loader->offset = $offset;
-		$loader->order_by = $this->getOrderBy();
+		$loader->order_by = empty( $this->parseSearchText()[ 'remaining' ] ) ? $this->getOrderBy() : 'id';
 		$loader->order_dir = $this->getOrderDirection();
 		return $loader->select();
 	}

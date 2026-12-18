@@ -25,6 +25,7 @@ use FernleafSystems\Wordpress\Services\Core\VOs\Assets\{
 };
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\StoredOption;
 
 class AssetCoordinator {
 
@@ -52,8 +53,12 @@ class AssetCoordinator {
 		\add_action( 'shield/scan_queue_completed', [ $this, 'onScanQueueCompleted' ], 10, 0 );
 		\add_action( $this->cronHook(), [ $this, 'runDueWork' ], 10, 1 );
 
-		$this->importLegacyCrons();
-		$this->reconcileWakeup();
+		// Both checks read the stored work, so they run only on admin, cron and WP-CLI requests.
+		$req = self::con()->this_req;
+		if ( $req->wp_is_admin || $req->wp_is_cron || $req->wp_is_wpcli ) {
+			$this->importLegacyCrons();
+			$this->reconcileWakeup();
+		}
 	}
 
 	public function onScanQueueCompleted() :void {
@@ -680,62 +685,17 @@ class AssetCoordinator {
 	 * @throws \RuntimeException
 	 */
 	private function readRawPersistedState() :?array {
-		global $wpdb;
-
-		if ( !\is_object( $wpdb ) ) {
-			throw new \RuntimeException( 'Asset coordinator readiness state query failed.' );
-		}
-
-		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- WordPress's own options or sitemeta table put in with sprintf(), whose %% leaves the placeholders for prepare(); every value goes through prepare().
-		if ( \is_multisite() ) {
-			$table = (string)( $wpdb->sitemeta ?? '' );
-			$query = $table === '' ? false : $wpdb->prepare(
-				\sprintf(
-					"SELECT `meta_value` AS `option_value` FROM `%s` WHERE `site_id`=%%d AND `meta_key`=%%s LIMIT 1;",
-					$table
-				),
-				\get_current_network_id(),
-				$this->optionKey()
-			);
-		}
-		else {
-			$table = (string)( $wpdb->options ?? '' );
-			$query = $table === '' ? false : $wpdb->prepare(
-				\sprintf(
-					"SELECT `option_value` FROM `%s` WHERE `option_name`=%%s LIMIT 1;",
-					$table
-				),
-				$this->optionKey()
-			);
-		}
-		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-
-		if ( !\is_string( $query ) || $query === '' ) {
-			throw new \RuntimeException( 'Asset coordinator readiness state query failed.' );
-		}
-
 		try {
-			$rows = Services::WpDb()->selectCustom( $query );
+			$raw = ( new StoredOption() )->read( $this->optionKey() );
 		}
-		catch ( \Throwable $e ) {
+		catch ( \RuntimeException $e ) {
 			throw new \RuntimeException( 'Asset coordinator readiness state query failed.', 0, $e ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: fixed message wrapping the DB error; callers catch it and log it (e.g. ScansController::isReadyForScanResultNotifications()).
 		}
-
-		if ( !\is_array( $rows )
-			 || (string)( $wpdb->last_error ?? '' ) !== '' ) {
-			throw new \RuntimeException( 'Asset coordinator readiness state query failed.' );
-		}
-		if ( $rows === [] ) {
+		if ( $raw === null ) {
 			return null;
 		}
-		if ( \count( $rows ) !== 1
-			 || !\is_array( $rows[ 0 ] )
-			 || !\array_key_exists( 'option_value', $rows[ 0 ] )
-			 || !\is_string( $rows[ 0 ][ 'option_value' ] ) ) {
-			throw new \RuntimeException( 'Asset coordinator readiness state is malformed.' );
-		}
 
-		$state = \maybe_unserialize( $rows[ 0 ][ 'option_value' ] );
+		$state = \maybe_unserialize( $raw );
 		if ( !\is_array( $state ) ) {
 			throw new \RuntimeException( 'Asset coordinator readiness state is malformed.' );
 		}

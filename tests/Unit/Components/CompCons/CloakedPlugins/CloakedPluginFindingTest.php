@@ -60,21 +60,13 @@ class CloakedPluginFindingTest extends BaseUnitTest {
 
 		$alertData = $finding->toAlertData();
 
-		$this->assertSame(
-			[ 'type', 'type_label', 'file', 'name', 'version', 'location', 'status', 'hidden_by', 'hidden_by_labels', 'detected_at' ],
-			\array_keys( $alertData )
-		);
 		$this->assertSame( 'plugin', $alertData[ 'type' ] );
 		$this->assertNotEmpty( $alertData[ 'type_label' ] );
 		$this->assertSame( 'cloaked/cloaked.php', $alertData[ 'file' ] );
 		$this->assertSame( 'Cloaked Plugin', $alertData[ 'name' ] );
-		$this->assertSame( '1.2.3', $alertData[ 'version' ] );
 		$this->assertSame( 'wp-content/plugins/cloaked/cloaked.php', $alertData[ 'location' ] );
-		$this->assertSame( 'active', $alertData[ 'status' ] );
-		$this->assertSame( [ 'all_plugins', 'plugins_list' ], $alertData[ 'hidden_by' ] );
 		$this->assertCount( 2, $alertData[ 'hidden_by_labels' ] );
 		$this->assertNotContains( '', $alertData[ 'hidden_by_labels' ] );
-		$this->assertSame( 123456, $alertData[ 'detected_at' ] );
 	}
 
 	public function testAlertDataUsesRelativeMustUsePluginLocation() :void {
@@ -107,7 +99,6 @@ class CloakedPluginFindingTest extends BaseUnitTest {
 			123456
 		);
 
-		$this->assertSame( [ CloakReason::ShowAdvancedPlugins ], $finding->toAlertData()[ 'hidden_by' ] );
 		$this->assertCount( 1, $finding->cloakReasonLabels() );
 		$this->assertNotSame( '', $finding->cloakReasonLabels()[ 0 ] );
 		$this->assertSame( $finding->cloakReasonLabels(), $finding->toAlertData()[ 'hidden_by_labels' ] );

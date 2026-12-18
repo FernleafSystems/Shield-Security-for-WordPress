@@ -7,7 +7,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Actions\InvestigateLookup,
 	Constants
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanDatabases;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type DrillLayerHeader from OperatorChromeContract
@@ -119,28 +121,51 @@ class PageInvestigateLanding extends PageDrillDownLandingBase {
 	}
 
 	/**
-	 * The log and IP rules tabs. Each table carries its own buttons, downloads among them.
-	 * @return list<array{key:string,table_id:string}>
+	 * The log and IP rules tabs. Each table carries its own buttons, downloads among them. A tab's notice is '' when
+	 * it has nothing to say.
+	 * @return list<array{key:string,table_id:string,notice:string}>
 	 */
 	protected function buildLogTabs() :array {
 		return [
 			[
 				'key'      => InvestigateTabs::ACTIVITY,
 				'table_id' => 'ShieldTable-ActivityLog',
+				'notice'   => '',
 			],
 			[
 				'key'      => InvestigateTabs::REQUESTS,
 				'table_id' => 'ShieldTable-TrafficViewer',
+				'notice'   => $this->buildLogsCleanOverdueNotice(),
 			],
 			[
 				'key'      => InvestigateTabs::IP_RULES,
 				'table_id' => 'ShieldTable-IpRules',
+				'notice'   => '',
 			],
 			[
 				'key'      => InvestigateTabs::SESSIONS,
 				'table_id' => 'ShieldTable-SessionsViewer',
+				'notice'   => '',
 			],
 		];
+	}
+
+	private function buildLogsCleanOverdueNotice() :string {
+		$clean = new CleanDatabases();
+		if ( !$clean->isLogsCleanOverdue() ) {
+			return '';
+		}
+		$cleanedAt = $clean->logsCleanedAt();
+		return \implode( ' ', [
+			$cleanedAt > 0 ?
+				sprintf(
+					/* translators: %s: how long ago, e.g. "3 days ago" */
+					__( 'Expired logs were last cleared %s.', 'wp-simple-firewall' ),
+					Timestamp::Relative( $cleanedAt )
+				)
+				: __( 'No complete clear of expired logs has been recorded yet.', 'wp-simple-firewall' ),
+			__( 'Clearing is scheduled every hour using WordPress scheduled tasks (WP-Cron).', 'wp-simple-firewall' ),
+		] );
 	}
 
 	/**

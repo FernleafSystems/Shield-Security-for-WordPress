@@ -78,10 +78,16 @@ class TwoFactorEmail extends Base {
 				'turn_on_button'  => __( 'Send the test email', 'wp-simple-firewall' ),
 				'waiting_heading' => $isUnsent ? __( "The test email wasn't sent", 'wp-simple-firewall' ) : __( 'Check your email', 'wp-simple-firewall' ),
 				'waiting_text'    => $isUnsent
-					/* translators: %s: email address */
-					? sprintf( __( "Your site couldn't send the test email to %s, so two-factor login isn't on. Check your site's email setup, then send it again.", 'wp-simple-firewall' ), $address )
-					/* translators: %s: email address */
-					: sprintf( __( 'We sent a link to %s. Open it in this browser, where you are logged in, and two-factor login by email turns on. This guide then opens again here.', 'wp-simple-firewall' ), $address ),
+					? sprintf(
+						/* translators: %s: email address used to test two-factor login. */
+						__( "Your site couldn't send the test email to %s, so two-factor login isn't on. Check your site's email setup, then send it again.", 'wp-simple-firewall' ),
+						$address
+					)
+					: sprintf(
+						/* translators: %s: email address that received the link to enable two-factor login. */
+						__( 'We sent a link to %s. Open it in this browser, where you are logged in, and two-factor login by email turns on. This guide then opens again here.', 'wp-simple-firewall' ),
+						$address
+					),
 				// The delivery line only adds to an email that was sent: when it was, or that its link has expired.
 				'waiting_status'  => $isWaiting && !$isUnsent ? $delivery[ 'detail' ] : '',
 				'resend_button'   => __( 'Send it again', 'wp-simple-firewall' ),

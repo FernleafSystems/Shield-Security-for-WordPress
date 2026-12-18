@@ -33,6 +33,7 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 				'results_display_options' => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],
@@ -56,6 +57,7 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 				'results_display_options' => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],
@@ -65,8 +67,8 @@ class ActionsQueueGroupDefinitionsTest extends BaseUnitTest {
 		$this->assertSame( 'asset_cards', $definitions[ 'plugins' ][ 'detail_shell' ] );
 		$this->assertSame( 'asset_cards', $definitions[ 'themes' ][ 'detail_shell' ] );
 		$this->assertSame(
-			[ 'wordpress', 'malware' ],
-			( new ActionsQueueGroupDefinitions() )->ignoredOnlyDirectTableGroupKeys()
+			[ 'wordpress', 'malware', 'wpcontent' ],
+			( new ActionsQueueGroupDefinitions() )->directTableGroupKeysForHiddenResults()
 		);
 		$this->assertNull( $definitions[ 'vulnerabilities' ][ 'render_action_class' ] );
 		$this->assertSame( [], $definitions[ 'vulnerabilities' ][ 'render_action_data' ] );

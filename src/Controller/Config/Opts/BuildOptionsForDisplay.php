@@ -134,18 +134,31 @@ class BuildOptionsForDisplay {
 			if ( \in_array( $optDef[ 'type' ], [ 'select', 'multiple_select' ] ) ) {
 				$available = [];
 				$converted = [];
+				$isFileScan = $optDef[ 'key' ] === 'file_scan_areas';
+				$labels = [];
+				if ( $isFileScan ) {
+					$optDef[ 'scan_groups' ] = FileScanAreas::groups();
+					$labels = FileScanAreas::labels();
+					$notes = FileScanAreas::notes();
+				}
+				elseif ( $optDef[ 'key' ] === 'display_plugin_badge' ) {
+					$labels = \array_column( PluginBadgeMode::selectOptions(), 'text', 'value_key' );
+				}
 				foreach ( $optDef[ 'value_options' ] as $valueOpt ) {
-					$hasAccess = $opts->optValueHasAccess( $optDef[ 'key' ], (string)$valueOpt[ 'value_key' ] );
-
-					$converted[ $valueOpt[ 'value_key' ] ] = [
-						'name'              => esc_html( __( $valueOpt[ 'text' ], 'wp-simple-firewall' ) ), // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText -- Option choice text comes from plugin.json, so it can't be a literal here.
+					$key = $valueOpt[ 'value_key' ];
+					$hasAccess = $opts->optValueHasAccess( $optDef[ 'key' ], (string)$key );
+					$converted[ $key ] = [
+						'name'              => esc_html( $labels[ $key ] ?? __( $valueOpt[ 'text' ], 'wp-simple-firewall' ) ),
 						'is_available'      => $hasAccess,
-						// Why a choice is unavailable, as a hover title: '' when there's nothing to add.
+						// Only plan restrictions get an upgrade prompt. Other choices can be disabled locally.
 						'unavailable_title' => $hasAccess ? '' : self::outsidePlanLabel(),
 					];
 
-					if ( $converted[ $valueOpt[ 'value_key' ] ][ 'is_available' ] ) {
-						$available[] = $valueOpt[ 'value_key' ];
+					if ( $isFileScan ) {
+						$converted[ $key ][ 'note' ] = $notes[ $key ] ?? '';
+					}
+					if ( $hasAccess ) {
+						$available[] = $key;
 					}
 				}
 				$optDef[ 'value_options' ] = $converted;
@@ -271,6 +284,10 @@ class BuildOptionsForDisplay {
 	}
 
 	private function optionValue( string $key ) {
+		if ( $this->valuesAreThisSite && $key === 'importexport_secretkey' ) {
+			// Renew before the option description reads the expiry time.
+			return self::con()->comps->import_export->getImportExportSecretKey( true );
+		}
 		return \array_key_exists( $key, $this->values ) ? $this->values[ $key ] : self::con()->opts->optGet( $key );
 	}
 
@@ -304,25 +321,12 @@ class BuildOptionsForDisplay {
 				$option[ 'value' ] = \str_replace( ',', ', ', (string)$option[ 'value' ] );
 				break;
 
-			case 'importexport_secretkey':
-				// need to dynamically regenerate the key for display if it's required.
-				$option[ 'value' ] = self::con()->comps->import_export->getImportExportSecretKey();
-				break;
-
 			case 'user_auto_recover':
 				$option[ 'value_options' ][ 'gasp' ][ 'name' ] = esc_html( sprintf(
-					/* translators: %s: name of the silent CAPTCHA feature */
+					/* translators: %s: name of the plugin or feature providing protection. The name may include a line break and HTML formatting. */
 					__( 'Protected By %s', 'wp-simple-firewall' ),
 					self::con()->labels->getBrandName( 'silentcaptcha' )
 				) );
-				break;
-
-			case 'file_scan_areas':
-				$option[ 'value_options' ][ 'wp' ][ 'name' ] = sprintf( '%s (%s)', esc_html( __( 'WP core files', 'wp-simple-firewall' ) ),
-					/* translators: %s: directory path, wrapped in code tags */
-					sprintf( esc_html__( 'excludes %s', 'wp-simple-firewall' ), '<code>/wp-content/</code>' ) );
-				/* translators: %s: directory path, wrapped in code tags */
-				$option[ 'value_options' ][ 'wpcontent' ][ 'name' ] = sprintf( esc_html__( '%s directory', 'wp-simple-firewall' ), '<code>/wp-content/</code>' );
 				break;
 
 			case 'visitor_address_source':

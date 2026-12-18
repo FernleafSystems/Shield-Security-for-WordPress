@@ -21,6 +21,9 @@ class ExportWaitState {
 			   && !self::hasQualifyingSuccess( $row );
 	}
 
+	/**
+	 * @deprecated 22.5.3 - exports have no cooldown; kept for code loaded before an in-place update.
+	 */
 	public static function isCooldownBypassed( Record $row, int $now ) :bool {
 		return self::isActiveWait( $row )
 			   && $row->expected_export_by > $now

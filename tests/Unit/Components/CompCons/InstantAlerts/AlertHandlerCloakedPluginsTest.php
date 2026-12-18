@@ -71,9 +71,9 @@ class AlertHandlerCloakedPluginsTest extends BaseUnitTest {
 	}
 
 	public function test_a_new_finding_supersedes_an_older_held_alert_for_the_same_plugin() :void {
-		$earlier = [ 'type' => PluginType::Standard, 'file' => 'suite/main.php', 'version' => '1.0' ];
-		$latest = [ 'type' => PluginType::Standard, 'file' => 'suite/main.php', 'version' => '2.0' ];
-		$another = [ 'type' => PluginType::MustUse, 'file' => 'suite/main.php', 'version' => '1.0' ];
+		$earlier = [ 'type' => PluginType::Standard, 'file' => 'suite/main.php', 'name' => 'Earlier name' ];
+		$latest = [ 'type' => PluginType::Standard, 'file' => 'suite/main.php', 'name' => 'Latest name' ];
+		$another = [ 'type' => PluginType::MustUse, 'file' => 'suite/main.php', 'name' => 'Earlier name' ];
 
 		$this->assertSame(
 			[ 'hidden_plugins' => [ $latest, $another ] ],

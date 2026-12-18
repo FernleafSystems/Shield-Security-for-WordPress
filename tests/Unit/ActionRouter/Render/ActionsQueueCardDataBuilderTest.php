@@ -233,10 +233,6 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 			$this->assertNotSame( '', $summary[ 'value' ] );
 			$this->assertNotSame( '', $summary[ 'summary' ] );
 		}
-		$this->assertSame(
-			$dataHrefs = \array_column( $strip[ 'summaries' ], 'href' ),
-			\array_fill( 0, 2, $dataHrefs[ 0 ] )
-		);
 		$this->assertNotSame( '', $strip[ 'overall' ][ 'icon_class' ] );
 		$this->assertNotSame( '', $strip[ 'overall' ][ 'accessible_label' ] );
 		$this->assertNotSame( '', $strip[ 'summaries' ][ 0 ][ 'accessible_label' ] );
@@ -260,6 +256,30 @@ class ActionsQueueCardDataBuilderTest extends BaseUnitTest {
 		$this->assertMatchesRegularExpression( '/\b9\b/', $toDos[ 'value' ] );
 		$this->assertMatchesRegularExpression( '/\b1\b/', $toDos[ 'summary' ] );
 		$this->assertDoesNotMatchRegularExpression( '/\b9\b/', $toDos[ 'summary' ] );
+	}
+
+	/**
+	 * Each group opens the queue at the lane holding its most pressing items. To-dos waiting alongside critical
+	 * security issues open Review next, not the queue's first lane; one critical to-do opens Fix now, where it's listed.
+	 */
+	public function test_dashboard_strip_groups_open_the_lane_holding_their_items() :void {
+		$hrefs = \array_column( $this->buildCardData( $this->attentionQuery(
+			[ $this->attentionItem( 'malware', 'scans', 2, 'critical' ) ],
+			[ $this->attentionItem( 'wp_plugins_inactive', 'maintenance', 8, 'warning' ) ]
+		) )[ 'dashboard_strip' ][ 'summaries' ], 'href', 'id' );
+		$this->assertStringContainsString( 'aq_section=critical', $hrefs[ 'scans' ] );
+		$this->assertStringContainsString( 'aq_section=review', $hrefs[ 'maintenance' ] );
+
+		$hrefs = \array_column( $this->buildCardData( $this->attentionQuery(
+			[ $this->attentionItem( 'file_locker_unlocked', 'scans', 3, 'warning' ) ],
+			[ $this->attentionItem( 'configuration', 'maintenance', 1, 'critical' ) ]
+		) )[ 'dashboard_strip' ][ 'summaries' ], 'href', 'id' );
+		$this->assertStringContainsString( 'aq_section=review', $hrefs[ 'scans' ] );
+		$this->assertStringContainsString( 'aq_section=critical', $hrefs[ 'maintenance' ] );
+
+		// With nothing waiting, a group opens the queue as it is.
+		$hrefs = \array_column( $this->buildCardData( $this->attentionQuery( [] ) )[ 'dashboard_strip' ][ 'summaries' ], 'href' );
+		$this->assertSame( [ false, false ], \array_map( static fn( string $href ) :bool => \str_contains( $href, 'aq_section' ), $hrefs ) );
 	}
 
 	/**

@@ -6,7 +6,7 @@
 		<div class="import-export-page">
 			{% if flags.has_network_invite_review %}
 				{% include '/wpadmin_pages/insights/importexport/network_invite_review.twig' with {
-					network_invite_review: vars.network_invite_review
+					network_invite_review: vars.network_invite_review, consent: vars.network_consent
 				} only %}
 			{% else %}
 				<ul class="nav nav-tabs import-export-tabs" role="tablist">
@@ -43,7 +43,7 @@
 								{% include '/wpadmin_pages/insights/importexport/file_transfer.twig' with { file_transfer: vars.file_transfer } only %}
 							{% elseif tab.key == 'network_sync' %}
 								{% include '/wpadmin_pages/insights/importexport/network_sync.twig' with {
-									network_sync: vars.network_sync
+									network_sync: vars.network_sync, consent: vars.network_consent
 								} only %}
 							{% endif %}
 						</div>

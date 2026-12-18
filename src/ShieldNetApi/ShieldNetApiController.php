@@ -6,13 +6,8 @@ use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\Crons\PluginCronsConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\ShieldNET\BuildCanonicalEvidence;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\Bots\ShieldNET\BuildLegacySignals;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi;
-use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\IpTelemetryMode;
-use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\SendCanonicalIpEvidence;
-use FernleafSystems\Wordpress\Plugin\Shield\ShieldNetApi\Reputation\SendLegacyIpReputation;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
@@ -87,51 +82,9 @@ class ShieldNetApiController extends DynPropertiesClass {
 	}
 
 	public function runHourlyCron() {
-		if ( $this->canSendShieldNetIpTelemetry() ) {
-			$this->sendIPReputationData();
+		if ( is_main_network() && self::con()->isPremiumActive() && $this->canStoreDataReliably() ) {
+			$this->canHandshake();
 		}
-	}
-
-	private function sendIPReputationData() {
-		$req = Services::Request();
-		if ( $req->carbon()->subDay()->timestamp > $this->vo->last_send_iprep_at ) {
-			$this->vo->last_send_iprep_at = $req->ts();
-			$this->storeVoData();
-
-			switch ( $this->getIpTelemetryMode() ) {
-				case IpTelemetryMode::LEGACY_SIGNALS:
-					$data = ( new BuildLegacySignals() )->build();
-					if ( !empty( $data ) ) {
-						( new SendLegacyIpReputation() )->send( $data );
-					}
-					break;
-				case IpTelemetryMode::CANONICAL_EVIDENCE:
-				default:
-					$data = ( new BuildCanonicalEvidence() )->build();
-					if ( !empty( $data ) ) {
-						( new SendCanonicalIpEvidence() )->send( $data );
-					}
-					break;
-			}
-		}
-	}
-
-	private function canSendShieldNetIpTelemetry() :bool {
-		return is_main_network()
-			   && self::con()->isPremiumActive()
-			   && $this->canStoreDataReliably()
-			   && $this->canHandshake();
-	}
-
-	private function getIpTelemetryMode() :string {
-		$mode = (string)apply_filters(
-			'shield/ip_reputation_telemetry_mode',
-			IpTelemetryMode::CANONICAL_EVIDENCE
-		);
-
-		return \in_array( $mode, IpTelemetryMode::all(), true )
-			? $mode
-			: IpTelemetryMode::CANONICAL_EVIDENCE;
 	}
 
 	/**
@@ -142,7 +95,7 @@ class ShieldNetApiController extends DynPropertiesClass {
 	 * store data.
 	 */
 	public function canStoreDataReliably() :bool {
-		if ( Services::Request()->carbon()->subHours( 2 )->timestamp > $this->vo->data_last_saved_at ) {
+		if ( ( Services::Request()->ts() - 2*\HOUR_IN_SECONDS ) > $this->vo->data_last_saved_at ) {
 			$can = false;
 			$this->storeVoData();
 		}

@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Bootstrap;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n\LoadTextDomain;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TempDirLifecycleTrait;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
@@ -44,17 +45,7 @@ class CacheDirLazyInitIntegrationTest extends ShieldIntegrationTestCase {
 		$con = $this->requireController();
 		$preferredTempDir = $this->createTrackedTempDir( 'cache-dir-', \get_temp_dir() );
 		$expectedLastKnown = [];
-
-		$con->opts
-			->optSet( 'preferred_temp_dir', $preferredTempDir )
-			->optSet( 'last_known_cache_basedirs', $expectedLastKnown );
-		$con->opts->store();
-		$this->resetCacheDirHandlerState();
-
-		$resolvedCacheDir = $con->cache_dir_handler->dir();
-		$this->assertNotSame( '', $resolvedCacheDir );
-		Services::WpFs()->deleteDir( $resolvedCacheDir );
-		$this->assertFalse( Services::WpFs()->isDir( $resolvedCacheDir ) );
+		$resolvedCacheDir = $this->resolveCacheDirThenRemoveIt( $preferredTempDir );
 
 		$this->applyCurrentRequestState( [
 			'REQUEST_METHOD' => 'GET',
@@ -70,6 +61,39 @@ class CacheDirLazyInitIntegrationTest extends ShieldIntegrationTestCase {
 
 		$this->assertTrue( Services::WpFs()->isDir( $resolvedCacheDir ) );
 		$this->assertTrue( Services::WpFs()->isDir( \path_join( $resolvedCacheDir, 'languages' ) ) );
+	}
+
+	public function test_translation_lookup_creates_cache_dir_only_for_a_language_shieldnet_has() :void {
+		$con = $this->requireController();
+		$resolvedCacheDir = $this->resolveCacheDirThenRemoveIt( $this->createTrackedTempDir( 'cache-dir-', \get_temp_dir() ) );
+		$domain = $con->getTextDomain();
+		$originalOverride = $con->opts->optGet( 'language_override' );
+		$originalTranslationCfg = $con->opts->optGet( 'translation_config' );
+		$con->opts
+			->optSet( 'language_override', '' )
+			->optSet( 'translation_config', [ 'locales' => [ 'de_DE' => [ 'hash' => 'de-hash', 'hash_type' => 'sha256' ] ] ] );
+
+		$loader = new LoadTextDomain();
+		$english = fn() => 'en_US';
+		$german = fn() => 'de_DE';
+		try {
+			add_filter( 'determine_locale', $english, \PHP_INT_MAX );
+			$this->assertSame( 'wp.mo', $loader->onLoadTextdomainMofile( 'wp.mo', $domain ) );
+			$this->assertFalse( Services::WpFs()->isDir( $resolvedCacheDir ), 'An English site has no translation to look for.' );
+			remove_filter( 'determine_locale', $english, \PHP_INT_MAX );
+
+			add_filter( 'determine_locale', $german, \PHP_INT_MAX );
+			$loader->onLoadTextdomainMofile( 'wp.mo', $domain );
+			$this->assertTrue( Services::WpFs()->isDir( $resolvedCacheDir ) );
+		}
+		finally {
+			remove_filter( 'determine_locale', $english, \PHP_INT_MAX );
+			remove_filter( 'determine_locale', $german, \PHP_INT_MAX );
+			remove_action( 'shutdown', [ $loader, 'queueLocalesForDownload' ] );
+			$con->opts
+				->optSet( 'language_override', $originalOverride )
+				->optSet( 'translation_config', $originalTranslationCfg );
+		}
 	}
 
 	public function test_legacy_url_keyed_cache_dir_still_seeds_handler_without_migration() :void {
@@ -91,6 +115,27 @@ class CacheDirLazyInitIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( Services::WpFs()->isDir( $resolved ) );
 		$this->assertFalse( Services::WpFs()->isDir( \path_join( $legacyBaseDir, (string)$con->cfg->paths[ 'cache' ] ) ) );
 		$this->assertSame( $storedDirs, $con->opts->optGet( 'last_known_cache_basedirs' ) );
+	}
+
+	/**
+	 * Resolves the cache dir under the given preferred dir, so its path is known, then removes it from disk.
+	 */
+	private function resolveCacheDirThenRemoveIt( string $preferredTempDir ) :string {
+		$con = $this->requireController();
+		$con->opts
+			->optSet( 'preferred_temp_dir', $preferredTempDir )
+			->optSet( 'last_known_cache_basedirs', [] );
+		$con->opts->store();
+		$this->resetCacheDirHandlerState();
+
+		$resolvedCacheDir = $con->cache_dir_handler->dir();
+		$this->assertNotSame( '', $resolvedCacheDir );
+		Services::WpFs()->deleteDir( $resolvedCacheDir );
+		$this->assertFalse( Services::WpFs()->isDir( $resolvedCacheDir ) );
+
+		// A fresh handler, as at the start of a request, which hasn't resolved the dir yet.
+		$this->resetCacheDirHandlerState();
+		return $resolvedCacheDir;
 	}
 
 	private function resetCacheDirHandlerState() :void {

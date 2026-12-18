@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Reporting;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	Constants,
 	CreateReportVO
@@ -51,7 +50,7 @@ class CreateReportVOIntegrationTest extends ShieldIntegrationTestCase {
 		\update_option( 'gmt_offset', 5.5 );
 
 		$report = $this->withFixedRequestTimestamp(
-			Carbon::create( 2024, 4, 19, 0, 15, 0, 'UTC' )->timestamp,
+			gmmktime( 0, 15, 0, 4, 19, 2024 ),
 			fn() => ( new CreateReportVO() )->create( Constants::REPORT_TYPE_ALERT )
 		);
 
@@ -59,8 +58,8 @@ class CreateReportVOIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [
 			Constants::REPORT_AREA_SCANS => [ 'scan_results' ],
 		], $report->areas );
-		$this->assertSame( Carbon::create( 2024, 4, 18, 0, 0, 0, '+05:30' )->timestamp, $report->start_at );
-		$this->assertSame( Carbon::create( 2024, 4, 18, 23, 59, 59, '+05:30' )->timestamp, $report->end_at );
+		$this->assertSame( ( new \DateTimeImmutable( '2024-04-18 00:00:00+05:30' ) )->getTimestamp(), $report->start_at );
+		$this->assertSame( ( new \DateTimeImmutable( '2024-04-18 23:59:59+05:30' ) )->getTimestamp(), $report->end_at );
 	}
 
 	/**

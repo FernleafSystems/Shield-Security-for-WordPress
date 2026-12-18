@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Debug;
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Utility\DbDescribeTable;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\Diagnostics\TestNotBotLoading;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\CleanDatabases;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Adhoc\WorldTimeApi;
 use FernleafSystems\Wordpress\Services\Services;
@@ -13,6 +14,7 @@ use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\ApiPing;
 use FernleafSystems\Wordpress\Services\Utilities\Licenses;
 use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
 use FernleafSystems\Wordpress\Services\Utilities\ServiceProviders;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class Collate {
 
@@ -24,7 +26,7 @@ class Collate {
 	public function run() :array {
 		$pluginsActive = $this->getPlugins( true );
 		$pluginsInactive = $this->getPlugins( false );
-		$themes = $this->getThemes( true );
+		$themes = $this->getThemes();
 		return [
 			/* translators: %s: plugin name */
 			sprintf( __( '%s Info', 'wp-simple-firewall' ), self::con()->labels->Name )    => [
@@ -152,7 +154,7 @@ class Collate {
 		return $data;
 	}
 
-	private function getThemes( bool $filterByActive ) :array {
+	private function getThemes() :array {
 		$WPT = Services::WpThemes();
 
 		$data = [];
@@ -162,7 +164,7 @@ class Collate {
 			$tActive = $T->active ||
 					   ( $WPT->isActiveThemeAChild() && ( $T->is_child || $T->is_parent ) );
 
-			if ( $filterByActive == $tActive ) {
+			if ( $tActive ) {
 				$line = sprintf(
 					'%s / %s / %s',
 					$T->Version,
@@ -196,6 +198,10 @@ class Collate {
 				] )
 			);
 		}
+		$cleanedAt = ( new CleanDatabases() )->logsCleanedAt();
+		$DBs[ __( 'Expired logs last cleared', 'wp-simple-firewall' ) ] = $cleanedAt > 0 ?
+			Timestamp::Relative( $cleanedAt )
+			: __( 'Never', 'wp-simple-firewall' );
 		return $DBs;
 	}
 
@@ -211,7 +217,7 @@ class Collate {
 						/* translators: %1$s: entries count, %2$s: time difference */
 						__( 'entries: %1$s (previous: %2$s)', 'wp-simple-firewall' ),
 						\count( $snapshot->data ),
-						Services::Request()->carbon( true )->setTimestamp( $snapshot->created_at )->diffForHumans()
+						Timestamp::Relative( $snapshot->created_at )
 					);
 				}
 			}
@@ -256,10 +262,7 @@ class Collate {
 		}
 		else {
 			/* translators: %s: how long ago the last attempt was */
-			$sPrev = sprintf( __( 'Last Attempt: %s', 'wp-simple-firewall' ), Services::Request()
-											  ->carbon()
-											  ->setTimestamp( $nPrevAttempt )
-											  ->diffForHumans() );
+			$sPrev = sprintf( __( 'Last Attempt: %s', 'wp-simple-firewall' ), Timestamp::Relative( $nPrevAttempt ) );
 		}
 
 		$data = [
@@ -312,16 +315,10 @@ class Collate {
 
 	private function getWordPressSummary() :array {
 		$WP = Services::WpGeneral();
-		$data = [
-			__( 'URL - Home', 'wp-simple-firewall' ) => $WP->getHomeUrl(),
-			__( 'URL - Site', 'wp-simple-firewall' ) => $WP->getWpUrl(),
-			__( 'WP', 'wp-simple-firewall' )         => $WP->getVersion( true ),
-		];
-
-		return \array_merge( $data, [
+		return [
 			__( 'URL - Home', 'wp-simple-firewall' )  => $WP->getHomeUrl(),
 			__( 'URL - Site', 'wp-simple-firewall' )  => $WP->getWpUrl(),
-			__( 'WP', 'wp-simple-firewall' )          => $WP->getVersion( true ),
+			__( 'WP', 'wp-simple-firewall' )          => $WP->getVersion(),
 			__( 'Locale', 'wp-simple-firewall' )      => $WP->getLocale(),
 			__( 'Multisite', 'wp-simple-firewall' )   => $this->yesNo( $WP->isMultisite() ),
 			__( 'ABSPATH', 'wp-simple-firewall' )     => ABSPATH,
@@ -336,7 +333,7 @@ class Collate {
 				/* translators: %s: database table prefix */
 				sprintf( __( 'Prefix: <code>%s</code>', 'wp-simple-firewall' ), Services::WpDb()->getPrefix() ),
 			],
-		] );
+		];
 	}
 
 	private function yesNo( bool $value ) :string {

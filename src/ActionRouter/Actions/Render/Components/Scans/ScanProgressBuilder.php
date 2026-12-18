@@ -2,8 +2,10 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Scans;
 
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\Scans\Ops\Record;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Init\ScansStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\RunState;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScanStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -34,11 +36,13 @@ class ScanProgressBuilder {
 	 * @return ScanProgressPayload
 	 */
 	public function forScans( array $trackedScanIDs ) :array {
-		$failure = $this->firstFailure( $trackedScanIDs );
+		$records = empty( $trackedScanIDs ) ? [] : self::con()->db_con->scans->getQuerySelector()
+			->filterByIDs( $trackedScanIDs )->queryWithResult() ?? [];
+		$failure = $this->firstFailure( $trackedScanIDs, $records );
 		if ( $failure !== null ) {
 			return $this->forFailure( $failure );
 		}
-		return $this->runningOrFinished( $this->scanSlugsForIDs( $trackedScanIDs ) )
+		return $this->runningOrFinished( $records ?: $this->recentlyFinishedScans( false ) )
 			   ?? $this->payload( ScansProgress::STATE_COMPLETED, [], $this->readyScanSlugs(), '' );
 	}
 
@@ -48,7 +52,7 @@ class ScanProgressBuilder {
 	 * @return ?ScanProgressPayload
 	 */
 	public function forOpeningPage() :?array {
-		return $this->runningOrFinished( [] );
+		return $this->runningOrFinished( $this->recentlyFinishedScans( true ) );
 	}
 
 	/**
@@ -72,36 +76,36 @@ class ScanProgressBuilder {
 	}
 
 	/**
-	 * Scans someone ran by hand that finished a full run in the last few minutes, so Run Manual Scan can open on
-	 * their result. Scheduled scans don't count: otherwise one that finished in the background would open the page
-	 * on a result nobody asked for, in place of choosing scans.
-	 * @return list<string>
+	 * Only a manual scan opens the page on its result. A page already following an active
+	 * scheduled scan must also show its warnings when polling sees it finish.
+	 * @return Record[]
 	 */
-	private function recentlyFinishedScanSlugs() :array {
+	private function recentlyFinishedScans( bool $manualOnly ) :array {
 		try {
-			$records = self::con()->db_con->scans->getQuerySelector()
+			$select = self::con()->db_con->scans->getQuerySelector()
 				->filterByScans( ScansProgress::SCAN_ORDER )
-				->filterByStatus( 'completed' )
+				->filterByStatus( ScanStatus::COMPLETED )
 				->addWhereEquals( 'scope_type', 'full' )
-				->addWhereEquals( 'run_trigger', 'manual' )
-				->addWhereNewerThan( Services::Request()->ts() - self::RECENT_RESULT_WINDOW, 'finished_at' )
-				->queryWithResult();
+				->addWhereNewerThan( Services::Request()->ts() - self::RECENT_RESULT_WINDOW, 'finished_at' );
+			if ( $manualOnly ) {
+				$select->addWhereEquals( 'run_trigger', 'manual' );
+			}
+			return $select->queryWithResult() ?? [];
 		}
 		catch ( \Exception $e ) {
-			$records = [];
+			return [];
 		}
-		$finished = \array_map( fn( $record ) :string => (string)$record->scan, \is_array( $records ) ? $records : [] );
-		return \array_values( \array_intersect( ScansProgress::SCAN_ORDER, $finished ) );
 	}
 
 	/**
 	 * Running while any scan is active, with the scans asked for (or else just finished) shown as finished once
 	 * they're no longer active; when none is active, the result of those scans. Nothing when there's neither.
-	 * @param list<string> $requestedSlugs
+	 * @param Record[] $records
 	 * @return ?ScanProgressPayload
 	 */
-	private function runningOrFinished( array $requestedSlugs ) :?array {
-		$slugs = empty( $requestedSlugs ) ? $this->recentlyFinishedScanSlugs() : $requestedSlugs;
+	private function runningOrFinished( array $records ) :?array {
+		$requested = \array_map( static fn( $record ) :string => (string)$record->scan, $records );
+		$slugs = \array_values( \array_intersect( ScansProgress::SCAN_ORDER, $requested ) );
 		$activeRows = self::con()->comps->scans_queue->getActiveScanProgressRows( ( new ScansStatus() )->activeScans() );
 		if ( !empty( $activeRows ) ) {
 			// The current scan is always the first active row.
@@ -109,7 +113,14 @@ class ScanProgressBuilder {
 			$detail = \sprintf( '%s %d%%', ScansProgress::ScanLabel( $current ), $current[ 'progress' ] );
 			return $this->payload( ScansProgress::STATE_RUNNING, $activeRows, $slugs, '', $detail );
 		}
-		return empty( $slugs ) ? null : $this->payload( ScansProgress::STATE_COMPLETED, [], $slugs, '' );
+		$latest = null;
+		foreach ( $records as $record ) {
+			if ( $record->scan === 'afs' && $record->status === ScanStatus::COMPLETED
+				 && ( $latest === null || $record->id > $latest->id ) ) {
+				$latest = $record;
+			}
+		}
+		return empty( $slugs ) ? null : $this->payload( ScansProgress::STATE_COMPLETED, [], $slugs, '', '', $latest->meta[ RunState::META_KEY_WARNINGS ] ?? [] );
 	}
 
 	/**
@@ -127,12 +138,13 @@ class ScanProgressBuilder {
 	 * @param 'running'|'completed'|'failed' $state
 	 * @param list<ActiveScanProgressRow>    $activeRows
 	 * @param list<string>                   $scanSlugs
+	 * @param array<string,string>           $warnings
 	 * @return ScanProgressPayload
 	 */
-	private function payload( string $state, array $activeRows, array $scanSlugs, string $failureMessage, string $detail = '' ) :array {
+	private function payload( string $state, array $activeRows, array $scanSlugs, string $failureMessage, string $detail = '', array $warnings = [] ) :array {
 		return [
 			'progress_state'  => $state,
-			'progress_html'   => $this->render( $state, $activeRows, $scanSlugs, $failureMessage ),
+			'progress_html'   => $this->render( $state, $activeRows, $scanSlugs, $failureMessage, $warnings ),
 			'progress_detail' => $detail,
 		];
 	}
@@ -141,29 +153,29 @@ class ScanProgressBuilder {
 	 * @param ScanProgressState           $state
 	 * @param list<ActiveScanProgressRow> $activeRows
 	 * @param list<string>                $scanSlugs in scan order
+	 * @param array<string,string>        $warnings
 	 */
-	private function render( string $state, array $activeRows, array $scanSlugs, string $failureMessage ) :string {
+	private function render( string $state, array $activeRows, array $scanSlugs, string $failureMessage, array $warnings = [] ) :string {
 		return self::con()->action_router->render( ScansProgress::class, [
 			'state'           => $state,
 			'scan_rows'       => $activeRows,
 			'scan_slugs'      => $scanSlugs,
 			'failure_message' => $failureMessage,
+			'warnings'        => $warnings,
 		] );
 	}
 
 	/**
 	 * The first of the scans, in the order given, that failed, with why.
 	 * @param list<int> $scanIDs
+	 * @param Record[] $records
 	 */
-	private function firstFailure( array $scanIDs ) :?string {
-		if ( empty( $scanIDs ) ) {
-			return null;
-		}
-
-		$failed = self::con()->db_con->scans->getQuerySelector()->filterByIDs( $scanIDs )->filterByStatus( 'failed' )->queryWithResult();
+	private function firstFailure( array $scanIDs, array $records ) :?string {
 		$failedByID = [];
-		foreach ( \is_array( $failed ) ? $failed : [] as $scan ) {
-			$failedByID[ (int)$scan->id ] = $scan;
+		foreach ( $records as $scan ) {
+			if ( $scan->status === ScanStatus::FAILED ) {
+				$failedByID[ (int)$scan->id ] = $scan;
+			}
 		}
 		foreach ( $scanIDs as $scanID ) {
 			if ( isset( $failedByID[ $scanID ] ) ) {
@@ -174,16 +186,13 @@ class ScanProgressBuilder {
 		return null;
 	}
 
-	/**
-	 * @param list<int> $scanIDs
-	 * @return list<string> in scan order
-	 */
-	private function scanSlugsForIDs( array $scanIDs ) :array {
-		if ( empty( $scanIDs ) ) {
-			return [];
-		}
-		$scans = self::con()->db_con->scans->getQuerySelector()->filterByIDs( $scanIDs )->queryWithResult();
-		$slugs = \array_map( fn( $scan ) :string => (string)$scan->scan, \is_array( $scans ) ? $scans : [] );
-		return \array_values( \array_intersect( ScansProgress::SCAN_ORDER, $slugs ) );
+	/** @return array<string,string> */
+	public function latestFileWarnings() :array {
+		$scan = self::con()->db_con->scans->getQuerySelector()
+				->filterByStatus( ScanStatus::COMPLETED )
+				->filterByFinished()
+				->addWhereEquals( 'scope_type', 'full' )
+				->getLatestForScan( 'afs' );
+		return $scan->meta[ RunState::META_KEY_WARNINGS ] ?? [];
 	}
 }

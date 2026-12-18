@@ -162,6 +162,36 @@ PHP );
 		$this->createVerifier()->verify( $this->tempDir );
 	}
 
+	/**
+	 * @dataProvider providerVendorDirs
+	 */
+	public function testVerifyFailsWhenClassMapIsAuthoritative( string $vendorDir ) :void {
+		$this->setupValidPackage();
+		$this->writeAutoloadReal( 'vendor', false );
+		$this->writeAutoloadReal( 'vendor_prefixed', false );
+		$this->writeAutoloadReal( $vendorDir, true );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( $vendorDir.' authoritative class map' );
+		$this->createVerifier()->verify( $this->tempDir );
+	}
+
+	public function testVerifyPassesWhenClassMapsFallBackToPsr4() :void {
+		$this->setupValidPackage();
+		$this->writeAutoloadReal( 'vendor', false );
+		$this->writeAutoloadReal( 'vendor_prefixed', false );
+
+		$this->expectNotToPerformAssertions();
+		$this->createVerifier()->verify( $this->tempDir );
+	}
+
+	public static function providerVendorDirs() :array {
+		return [
+			'vendor'          => [ 'vendor' ],
+			'vendor_prefixed' => [ 'vendor_prefixed' ],
+		];
+	}
+
 	private function createVerifier(
 		?LegacyPathCompatibilityPlan $plan = null,
 		?callable $logger = null
@@ -203,6 +233,16 @@ PHP );
 
 	private function writeProcessor( string $content ) :void {
 		$this->writePhp( 'src/Modules/Plugin/Processor.php', $content );
+	}
+
+	/**
+	 * Mirrors the lines Composer writes in getLoader().
+	 */
+	private function writeAutoloadReal( string $vendorDir, bool $authoritative ) :void {
+		$this->writePhp(
+			$vendorDir.'/composer/autoload_real.php',
+			"<?php\n".( $authoritative ? "\$loader->setClassMapAuthoritative(true);\n" : '' )."\$loader->register(true);\n"
+		);
 	}
 
 	private function writePhp( string $relativePath, string $content ) :void {

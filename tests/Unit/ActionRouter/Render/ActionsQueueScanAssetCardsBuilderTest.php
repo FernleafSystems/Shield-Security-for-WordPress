@@ -149,6 +149,7 @@ class ActionsQueueScanAssetCardsBuilderTest extends BaseUnitTest {
 		$records = $builder->buildSummaryRecords( 'plugin', [
 			'include_ignored'  => true,
 			'include_repaired' => false,
+			'include_predicted_clean' => false,
 			'include_deleted'  => false,
 			'ignored_only'     => true,
 		] );

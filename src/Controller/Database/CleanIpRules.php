@@ -44,9 +44,7 @@ class CleanIpRules {
 		$deleter
 			->filterByType( IpRulesDB\Handler::T_AUTO_BLOCK )
 			->addWhereOlderThan(
-				Services::Request()
-						->carbon()
-						->subSeconds( self::con()->comps->opts_lookup->getIpAutoBlockTTL() )->timestamp,
+				Services::Request()->ts() - self::con()->comps->opts_lookup->getIpAutoBlockTTL(),
 				'last_access_at'
 			)
 			->query();
@@ -91,6 +89,20 @@ class CleanIpRules {
 	 * Find all records that reference duplicate IP addresses and delete surplus.
 	 */
 	public function duplicates_Crowdsec() {
+		// Single IPs have unique references, but different IPs can resolve to the same subnet.
+		// Only skip the full comparison on zero rows. A failed query returns false.
+		$candidates = Services::WpDb()->doSql( sprintf(
+			"SELECT 1 FROM `%s`
+			 WHERE `type`='%s'
+			 GROUP BY `ip_ref`
+			 HAVING COUNT(*) > 1 OR MAX(`is_range`) > 0
+			 LIMIT 1",
+			self::con()->db_con->ip_rules->getTable(),
+			IpRulesDB\Handler::T_CROWDSEC
+		) );
+		if ( $candidates === 0 ) {
+			return;
+		}
 
 		$allCounts = \array_filter( $this->getIpCountsForType( IpRulesDB\Handler::T_CROWDSEC ), function ( $IDs ) {
 			return \count( $IDs ) > 1;

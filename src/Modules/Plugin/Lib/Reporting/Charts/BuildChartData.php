@@ -2,11 +2,11 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Charts;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops as EventsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Time\CalendarIntervalWindowResolver;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class BuildChartData {
 
@@ -68,45 +68,18 @@ class BuildChartData {
 	 * }>
 	 */
 	private function buildFixedBuckets( string $interval, int $ticks ) :array {
-		$buckets = [];
 		$resolver = new CalendarIntervalWindowResolver();
-		$cursor = Services::Request()->carbon( true );
-		switch ( $interval ) {
-			case 'daily':
-				$cursor->subDays( $ticks - 1 );
-				break;
-			case 'weekly':
-				$cursor->subWeeks( $ticks - 1 );
-				break;
-			case 'monthly':
-				$cursor->day( 15 )->subMonths( $ticks - 1 );
-				break;
-			default:
-				throw new \InvalidArgumentException( 'Unsupported fixed chart interval.' );
-		}
-		$cursor = Carbon::createFromTimestamp(
-			$resolver->resolveWindowContaining( $interval, $cursor )->start_at,
-			\wp_timezone()
-		);
+		$window = $resolver->resolveWindowContaining( $interval, Services::Request()->ts(), \wp_timezone()->getName() );
 
+		// Back one whole interval at a time from the current one, oldest first.
+		$buckets = [];
 		for ( $i = 0; $i < $ticks; $i++ ) {
-			$window = $resolver->resolveWindowContaining( $interval, $cursor );
-			$buckets[] = [
+			\array_unshift( $buckets, [
 				'start_at' => $window->start_at,
 				'end_at'   => $window->end_at,
-				'label'    => $this->formatBucketLabel( $interval, $cursor ),
-			];
-			switch ( $interval ) {
-				case 'daily':
-					$cursor->addDay();
-					break;
-				case 'weekly':
-					$cursor->addWeek();
-					break;
-				case 'monthly':
-					$cursor->addMonth();
-					break;
-			}
+				'label'    => (string)\wp_date( $interval === 'monthly' ? 'M Y' : 'j M Y', $window->start_at ),
+			] );
+			$window = $resolver->resolvePreviousMatchingWindow( $window, $interval );
 		}
 
 		return $buckets;
@@ -121,8 +94,8 @@ class BuildChartData {
 	 * }>
 	 */
 	private function buildYearBuckets( array $eventKeys ) :array {
-		$timezone = \wp_timezone();
-		$currentYear = (int)Services::Request()->carbon( true )->format( 'Y' );
+		$timezone = \wp_timezone()->getName();
+		$currentYear = (int)\wp_date( 'Y', Services::Request()->ts() );
 		$startYear = $currentYear;
 
 		foreach ( $eventKeys as $eventKey ) {
@@ -132,7 +105,7 @@ class BuildChartData {
 			if ( $oldest !== null ) {
 				$startYear = \min(
 					$startYear,
-					(int)Carbon::createFromTimestamp( $oldest->created_at, $timezone )->format( 'Y' )
+					(int)\wp_date( 'Y', $oldest->created_at )
 				);
 			}
 		}
@@ -140,8 +113,7 @@ class BuildChartData {
 		$buckets = [];
 		$resolver = new CalendarIntervalWindowResolver();
 		for ( $year = $startYear; $year <= $currentYear; $year++ ) {
-			$yearStart = Carbon::create( $year, 1, 1, 0, 0, 0, $timezone );
-			$window = $resolver->resolveWindowContaining( 'yearly', $yearStart );
+			$window = $resolver->resolveWindowContaining( 'yearly', Timestamp::Parse( $year.'-01-01', $timezone ), $timezone );
 			$buckets[] = [
 				'start_at' => $window->start_at,
 				'end_at'   => $window->end_at,
@@ -150,23 +122,6 @@ class BuildChartData {
 		}
 
 		return $buckets;
-	}
-
-	private function formatBucketLabel( string $interval, Carbon $bucketStart ) :string {
-		switch ( $interval ) {
-			case 'daily':
-			case 'weekly':
-				return $bucketStart->format( 'j M Y' );
-
-			case 'monthly':
-				return $bucketStart->format( 'M Y' );
-
-			case 'yearly':
-				return $bucketStart->format( 'Y' );
-
-			default:
-				return $bucketStart->format( 'j M Y' );
-		}
 	}
 
 	private function sumEventForBucket( string $eventKey, int $startAt, int $endAt ) :int {

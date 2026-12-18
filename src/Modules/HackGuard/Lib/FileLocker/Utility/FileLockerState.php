@@ -5,7 +5,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLock
 /**
  * @phpstan-type State array{
  *   abspath:string,
- *   last_analysis_started_at:int,
  *   last_locks_created_at:int,
  *   last_locks_created_failed_at:int,
  *   last_error:string,
@@ -14,7 +13,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLock
  * }
  * @phpstan-type StoredState array{
  *   abspath?:string,
- *   last_analysis_started_at?:int,
  *   last_locks_created_at?:int,
  *   last_locks_created_failed_at?:int,
  *   last_error?:string,
@@ -25,7 +23,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLock
 class FileLockerState {
 
 	private const INT_FIELDS = [
-		'last_analysis_started_at',
 		'last_locks_created_at',
 		'last_locks_created_failed_at',
 		'cipher_last_checked_at',
@@ -44,7 +41,6 @@ class FileLockerState {
 
 		return [
 			'abspath'                      => ( new NormalizeAbsPath() )->normalize( $this->pathOrCurrent( $state[ 'abspath' ] ) ),
-			'last_analysis_started_at'     => $this->intOrDefault( $state[ 'last_analysis_started_at' ] ),
 			'last_locks_created_at'        => $this->intOrDefault( $state[ 'last_locks_created_at' ] ),
 			'last_locks_created_failed_at' => $this->intOrDefault( $state[ 'last_locks_created_failed_at' ] ),
 			'last_error'                   => $this->stringOrDefault( $state[ 'last_error' ] ),
@@ -83,7 +79,6 @@ class FileLockerState {
 	private function defaults() :array {
 		return [
 			'abspath'                      => ABSPATH,
-			'last_analysis_started_at'     => 0,
 			'last_locks_created_at'        => 0,
 			'last_locks_created_failed_at' => 0,
 			'last_error'                   => '',

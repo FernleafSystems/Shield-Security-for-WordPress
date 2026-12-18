@@ -9,6 +9,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExp
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_SetEnabled;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\ImportExport\FormAuthoriseUrls;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageImportExport;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\BuildOptionsForDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportProfiles\Ops\Handler as ProfilesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Handler as SitesDB;
@@ -19,11 +20,14 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 	SyncObservation
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
+use FernleafSystems\Wordpress\Services\Core\Request;
 
 class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTestCase {
 
 	private array $optionsSnapshot = [];
+	private ?array $servicesSnapshot = null;
 
 	public function set_up() {
 		parent::set_up();
@@ -31,9 +35,12 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->requireDb( ProfilesDB::DB_KEY );
 		$this->requireDb( SitesDB::DB_KEY );
 		$this->optionsSnapshot = $this->snapshotSelectedOptions( [
+			'xfer_excluded',
 			'import_id',
 			'importexport_enable',
 			'importexport_masterurl',
+			'importexport_secretkey',
+			'importexport_secretkey_expires_at',
 			'importexport_pending_network_invites',
 			'importexport_network_invite_block_until',
 		] );
@@ -41,6 +48,9 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 	}
 
 	public function tear_down() {
+		if ( $this->servicesSnapshot !== null ) {
+			ServicesState::restore( $this->servicesSnapshot );
+		}
 		$this->clearDiagnosticOptions();
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		parent::tear_down();
@@ -51,6 +61,11 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertCapabilityFlags( [ 'import_export_level_1' ], true, true, false );
 		$this->assertCapabilityFlags( [ 'import_export_level_2' ], true, false, true );
 		$this->assertCapabilityFlags( [ 'import_export_level_1', 'import_export_level_2' ], true, true, true );
+	}
+
+	public function test_exclusions_count_includes_only_settings_available_in_the_drawer() :void {
+		$this->requireController()->opts->optSet( 'xfer_excluded', [ 'legacy_key', 'enable_tracking' ] )->store();
+		$this->assertSame( 1, $this->renderVars()[ 'network_consent' ][ 'count' ] );
 	}
 
 	public function test_master_url_value_reflects_network_sync_contract() :void {
@@ -97,6 +112,18 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertSame( [ false, true ], \array_column( $tabs, 'is_available' ) );
 	}
 
+	public function test_invitation_pause_displays_the_site_local_deadline_only_while_active() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$until = \time() + \HOUR_IN_SECONDS;
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'importexport_enable', 'Y' )
+			 ->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, $until )->store();
+		$deadline = wp_date( 'j M Y, H:i T', $until );
+		$this->assertStringContainsString( $deadline, $this->renderVars()[ 'network_sync' ][ 'status' ][ 'summary' ] );
+		$opts->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, 0 )->store();
+		$this->assertStringNotContainsString( $deadline, $this->renderVars()[ 'network_sync' ][ 'status' ][ 'summary' ] );
+	}
+
 	public function test_network_sync_contract_exposes_task_and_connection_modes() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->requireController()->opts
@@ -107,17 +134,13 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$networkSync = $this->renderVars()[ 'network_sync' ];
 
 		$this->assertSame( ImportExportController::SYNC_STATE_ENABLED, $networkSync[ 'sync_state' ] );
-		$this->assertSame( [ 'connect', 'clients', 'profile' ], \array_column( $networkSync[ 'tasks' ], 'key' ) );
+		$this->assertSame( [ 'clients', 'connect' ], \array_column( $networkSync[ 'tasks' ], 'key' ) );
 		$connect = $networkSync[ 'connect' ];
 		$this->assertFalse( (bool)$connect[ 'is_connected' ] );
 		$this->assertArrayHasKey( 'form', $connect );
-		$this->assertArrayHasKey( 'standalone', $connect );
 		$this->assertArrayNotHasKey( 'connected', $connect );
 		$this->assertArrayNotHasKey( 'sync_now', $connect );
-		$this->assertArrayHasKey( 'rail', $networkSync );
-		$this->assertSame( 'ImportSiteFormPanel', $connect[ 'form' ][ 'panel_id' ] );
-		$this->assertSame( 'ImportSiteFormReveal', $connect[ 'form' ][ 'reveal_id' ] );
-		$this->assertSame( [ 'NC', 'Y' ], \array_column( $connect[ 'form' ][ 'import_mode_options' ], 'value' ) );
+		$this->assertSame( [ 'Y', 'NC' ], \array_column( $connect[ 'form' ][ 'import_mode_options' ], 'value' ) );
 		foreach ( $connect[ 'form' ][ 'import_mode_options' ] as $option ) {
 			$this->assertArrayHasKey( 'action_label', $option );
 			$this->assertNotSame( '', $option[ 'action_label' ] );
@@ -125,26 +148,13 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertSame( [ 'trusted', 'key' ], \array_column( $connect[ 'form' ][ 'verification_options' ], 'value' ) );
 	}
 
-	public function test_profile_copy_from_master_contract_is_rendered_for_enabled_sync() :void {
+	public function test_profile_link_opens_the_drawer_over_the_clients_task() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
-		$this->requireController()->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->store();
-		( new SiteRepository() )->upsertActive( 'https://profile-client.example.com', SitesDB::SOURCE_MANUAL );
-
-		$profile = $this->renderVars()[ 'network_sync' ][ 'profile' ];
-		$this->assertTrue( (bool)$profile[ 'is_available' ] );
-		$this->assertArrayHasKey( 'copy_from_master', $profile );
-		$this->assertSame( 'ImportExportProfileCopyFromMaster', $profile[ 'copy_from_master' ][ 'id' ] );
-		$this->assertArrayHasKey( 'confirm_message', $profile[ 'copy_from_master' ] );
-		$this->assertArrayHasKey( 'confirm_label', $profile[ 'copy_from_master' ] );
-		$this->assertNotSame( '', $profile[ 'copy_from_master' ][ 'confirm_message' ] );
-		$this->assertNotSame( '', $profile[ 'copy_from_master' ][ 'confirm_label' ] );
-
-		$html = ( new PageImportExportContractProbe() )->renderOutputForTest();
-		$this->assertStringContainsString( 'id="ImportExportProfileCopyFromMaster"', $html );
-		$this->assertStringContainsString( 'data-import-export-profile-copy-from-master="1"', $html );
-		$this->assertStringContainsString( 'data-confirm-label=', $html );
+		$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
+		$page = new PageImportExportContractProbe( [ 'sync_profile' => '1' ] );
+		$sync = $page->renderDataForTest()[ 'vars' ][ 'network_sync' ];
+		$this->assertTrue( $sync[ 'profile' ][ 'open' ] );
+		$this->assertSame( 'clients', $sync[ 'active_task' ] );
 	}
 
 	public function test_disconnect_control_appears_only_when_master_url_exists() :void {
@@ -194,10 +204,9 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertTrue( (bool)$networkSync[ 'is_enabled' ] );
 		$this->assertSame( 0, $networkSync[ 'clients' ][ 'active_count' ] );
 		$this->assertFalse( (bool)$networkSync[ 'clients' ][ 'has_connected_sites' ] );
-		$this->assertFalse( (bool)$networkSync[ 'profile' ][ 'is_available' ] );
-		$this->assertArrayHasKey( 'empty_message', $networkSync[ 'profile' ] );
-		$this->assertArrayNotHasKey( 'copy_from_master', $networkSync[ 'profile' ] );
-		$this->assertArrayNotHasKey( 'form_html', $networkSync[ 'profile' ] );
+		$this->assertSame( '', $networkSync[ 'active_task' ] );
+		$this->assertFalse( $networkSync[ 'profile' ][ 'open' ] );
+		$this->assertSame( '', $this->renderVars()[ 'network_consent' ][ 'href' ] );
 		$this->assertNotSame( '', $networkSync[ 'clients' ][ 'empty_message' ] );
 
 		$html = ( new PageImportExportContractProbe() )->renderOutputForTest();
@@ -205,17 +214,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertStringContainsString( 'data-import-export-workbench="1"', $html );
 		$this->assertStringContainsString( 'data-import-export-task="connect"', $html );
 		$this->assertStringContainsString( 'data-import-export-task="clients"', $html );
-		$this->assertStringContainsString( 'data-import-export-task="profile"', $html );
-		$this->assertStringContainsString( 'data-import-export-profile-empty="1"', $html );
-		$this->assertStringNotContainsString( 'id="ImportExportProfileCopyFromMaster"', $html );
-		$this->assertStringNotContainsString( 'data-import-export-profile-copy-from-master="1"', $html );
-		$this->assertStringContainsString( 'data-import-export-standalone-site="1"', $html );
-		$this->assertStringContainsString( 'data-import-export-connect-reveal="1"', $html );
-		$this->assertStringContainsString( 'data-import-export-connect-form-panel="1"', $html );
-		$this->assertMatchesRegularExpression(
-			'#<div[^>]+data-import-export-connect-form-panel="1"[^>]+hidden#',
-			$html
-		);
+		$this->assertStringContainsString( 'name="confirm"', $html );
 		$this->assertStringContainsString( $networkSync[ 'clients' ][ 'empty_message' ], $html );
 		$this->assertStringNotContainsString( 'ShieldTable-ImportExportSites', $html );
 		$this->assertStringContainsString( 'name="ShieldNetwork"', $html );
@@ -223,7 +222,7 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertStringContainsString( 'value="Y"', $html );
 		$this->assertStringContainsString( 'data-import-export-auth-choice="trusted"', $html );
 		$this->assertStringContainsString( 'data-import-export-auth-choice="key"', $html );
-		$this->assertStringNotContainsString( 'id="ImportExportClientSecretKey"', $html );
+		$this->assertStringNotContainsString( 'id="ImportExportMasterSecretKey"', $html );
 	}
 
 	public function test_enabled_sync_with_connected_clients_renders_client_table() :void {
@@ -238,9 +237,8 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 
 		$this->assertSame( 1, $networkSync[ 'clients' ][ 'active_count' ] );
 		$this->assertTrue( (bool)$networkSync[ 'clients' ][ 'has_connected_sites' ] );
-		$this->assertTrue( (bool)$networkSync[ 'profile' ][ 'is_available' ] );
-		$this->assertArrayHasKey( 'copy_from_master', $networkSync[ 'profile' ] );
-		$this->assertArrayHasKey( 'form_html', $networkSync[ 'profile' ] );
+		$this->assertSame( 'clients', $networkSync[ 'active_task' ] );
+		$this->assertFalse( $networkSync[ 'profile' ][ 'open' ] );
 		$this->assertStringContainsString(
 			'ShieldTable-ImportExportSites',
 			( new PageImportExportContractProbe() )->renderOutputForTest()
@@ -303,17 +301,38 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		);
 		$this->assertTrue( ( new ObservationStore() )->saveClientImport( $matching ) );
 
-		$diagnostic = $this->renderVars()[ 'network_sync' ][ 'diagnostics' ][ 'client_import' ];
-		$this->assertSame( SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED, $diagnostic[ 'result' ] );
-		$this->assertArrayHasKey( 'observed_at', $diagnostic );
-		$this->assertArrayHasKey( 'next_check', $diagnostic );
-		$html = ( new PageImportExportContractProbe() )->renderOutputForTest();
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'label' ] ), $html );
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'explanation' ] ), $html );
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'next_check' ] ), $html );
+		$status = $this->renderVars()[ 'network_sync' ][ 'client_status' ];
+		$this->assertTrue( $status[ 'success' ] );
+		$this->assertSame( '', $status[ 'help' ] );
+		$this->assertStringContainsString( \esc_html( $status[ 'time' ] ), ( new PageImportExportContractProbe() )->renderOutputForTest() );
+
+		( new SiteRepository() )->upsertActive( 'https://another.example.com', SitesDB::SOURCE_MANUAL );
+		$this->assertSame( 'clients', $this->renderVars()[ 'network_sync' ][ 'active_task' ] );
+		$failure = SyncObservation::create(
+			1712620900,
+			SyncObservation::PHASE_CLIENT_IMPORT,
+			SyncObservation::RESULT_INVALID_RESPONSE,
+			SyncObservation::VERIFICATION_NOT_APPLICABLE,
+			[ 'target_fingerprint' => $matching[ 'target_fingerprint' ], 'http_status' => 403 ]
+		);
+		$store = new ObservationStore();
+		foreach ( [ true, true, false ] as $retrying ) {
+			$this->assertTrue( $store->saveClientImport( $failure, true ) );
+			$network = $this->renderVars()[ 'network_sync' ];
+			$this->assertSame( $retrying, $network[ 'client_status' ][ 'retrying' ] );
+			$this->assertSame( $retrying ? 'clients' : 'connect', $network[ 'active_task' ] );
+		}
+		$this->assertTrue( $store->saveClientImport( $matching, true ) );
+		$this->assertTrue( $this->renderVars()[ 'network_sync' ][ 'client_status' ][ 'success' ] );
+		$this->assertTrue( $store->saveClientImport( $failure ) );
+		$network = $this->renderVars()[ 'network_sync' ];
+		$this->assertSame( 'connect', $network[ 'active_task' ] );
+		$this->assertFalse( $network[ 'client_status' ][ 'success' ] );
+		$this->assertNotEmpty( $network[ 'client_status' ][ 'help' ] );
+		$this->assertStringNotContainsString( '403', $network[ 'client_status' ][ 'help' ] );
 
 		$con->opts->optSet( 'importexport_masterurl', 'https://different.example.com' )->store();
-		$this->assertNull( $this->renderVars()[ 'network_sync' ][ 'diagnostics' ][ 'client_import' ] );
+		$this->assertNull( $this->renderVars()[ 'network_sync' ][ 'client_status' ] );
 	}
 
 	public function test_unassociated_rejection_contract_is_bounded_and_omits_untrusted_identity() :void {
@@ -328,33 +347,17 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		);
 		$this->assertTrue( ( new ObservationStore() )->saveUnassociatedRejection( $observation ) );
 
-		$diagnostic = $this->renderVars()[ 'network_sync' ][ 'diagnostics' ][ 'unassociated_rejection' ];
-		$this->assertSame( SyncObservation::RESULT_NO_AUTHORIZED_ROW, $diagnostic[ 'result' ] );
-		$this->assertSame( 403, $diagnostic[ 'http_status' ] );
-		$this->assertArrayNotHasKey( 'target_fingerprint', $diagnostic );
-		$html = ( new PageImportExportContractProbe() )->renderOutputForTest();
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'label' ] ), $html );
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'explanation' ] ), $html );
-		$this->assertStringContainsString( \esc_html( $diagnostic[ 'next_check' ] ), $html );
-		$this->assertStringNotContainsString( 'claimed-client.example.com', $html );
+		$network = $this->renderVars()[ 'network_sync' ];
+		$this->assertArrayNotHasKey( 'diagnostics', $network );
+		$this->assertNull( $network[ 'client_status' ] );
+		$this->assertSame( $observation, ( new ObservationStore() )->readUnassociatedRejection() );
 	}
 
-	public function test_diagnostic_render_discards_untrusted_extra_fields() :void {
-		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
-		$con = $this->requireController();
-		$con->opts->optSet( 'importexport_enable', 'Y' )->store();
-		$option = SyncObservation::create(
-			1712620800,
-			SyncObservation::PHASE_VERIFICATION,
-			SyncObservation::RESULT_INVALID_CLAIMED_URL,
-			SyncObservation::VERIFICATION_FAILED
-		);
-		$option[ 'message' ] = '<script>hostile diagnostic</script>';
-		\update_option( $con->prefix( 'importexport_unassociated_rejection', '_' ), $option, false );
-
-		$data = $this->renderVars()[ 'network_sync' ][ 'diagnostics' ][ 'unassociated_rejection' ];
-		$this->assertSame( SyncObservation::RESULT_INVALID_CLAIMED_URL, $data[ 'result' ] );
-		$this->assertStringNotContainsString( 'hostile diagnostic', ( new PageImportExportContractProbe() )->renderOutputForTest() );
+	public function test_backup_uses_the_existing_file_export() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_1', 'import_export_level_2' ] );
+		$vars = $this->renderVars();
+		$this->assertNotEmpty( $vars[ 'network_consent' ][ 'href' ] );
+		$this->assertSame( $vars[ 'file_transfer' ][ 'export' ][ 'href' ], $vars[ 'network_consent' ][ 'href' ] );
 	}
 
 	public function test_sync_pro_gate_is_not_replaced_by_disabled_gate() :void {
@@ -369,12 +372,49 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 		$this->assertStringNotContainsString( 'ShieldTable-ImportExportSites', $html );
 	}
 
+	public function test_only_displaying_a_key_with_at_most_five_minutes_left_renews_it_early() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$con = $this->requireController();
+		$sync = $con->comps->import_export;
+		$now = $this->freezeRequestTime();
+		$key = $sync->getImportExportSecretKey();
+		$con->opts->optSet( 'importexport_secretkey_expires_at', $now + 301 )->store();
+		$this->assertStringContainsString( $key, $con->action_router->render( FormAuthoriseUrls::class ) );
+		$this->assertSame( $now + 301, $con->opts->optGet( 'importexport_secretkey_expires_at' ) );
+
+		$con->opts->optSet( 'importexport_secretkey_expires_at', $now + 300 )->store();
+		$this->assertTrue( $sync->verifySecretKey( $key ) );
+		$this->assertSame( $now + 300, $con->opts->optGet( 'importexport_secretkey_expires_at' ) );
+
+		$html = $con->action_router->render( FormAuthoriseUrls::class );
+		$renewed = $sync->getImportExportSecretKey();
+		$this->assertFalse( $sync->verifySecretKey( $key ) );
+		$this->assertTrue( $sync->verifySecretKey( $renewed ) );
+		$this->assertSame( $now + \DAY_IN_SECONDS, $con->opts->optGet( 'importexport_secretkey_expires_at' ) );
+		$this->assertStringContainsString( $renewed, $html );
+		$this->assertStringContainsString( $renewed, $con->action_router->render( FormAuthoriseUrls::class ) );
+	}
+
+	public function test_master_key_option_renews_a_key_with_ten_seconds_left_before_display() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+		$con = $this->requireController();
+		$now = $this->freezeRequestTime();
+		$old = $con->comps->import_export->getImportExportSecretKey();
+		$con->opts->optSet( 'importexport_secretkey_expires_at', $now + 10 )->store();
+
+		$sections = ( new BuildOptionsForDisplay( [ 'importexport_secretkey' ] ) )->standard();
+		$option = \reset( $sections )[ 'options' ][ 0 ];
+		$this->assertSame( $now + \DAY_IN_SECONDS, $con->opts->optGet( 'importexport_secretkey_expires_at' ) );
+		$this->assertFalse( $con->comps->import_export->verifySecretKey( $old ) );
+		$this->assertTrue( $con->comps->import_export->verifySecretKey( $option[ 'value' ] ) );
+	}
+
 	public function test_authorise_client_sites_form_contains_readonly_secret_key() :void {
 		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 
 		$html = self::con()->action_router->render( FormAuthoriseUrls::class );
 
-		$this->assertStringContainsString( 'id="ImportExportClientSecretKey"', $html );
+		$this->assertStringContainsString( 'id="ImportExportMasterSecretKey"', $html );
 		$this->assertStringContainsString( 'readonly', $html );
 		$this->assertStringContainsString( $this->requireController()->comps->import_export->getImportExportSecretKey(), $html );
 	}
@@ -515,6 +555,17 @@ class ImportExportPageRenderContractIntegrationTest extends ShieldIntegrationTes
 
 		$this->assertFalse( (bool)$data[ 'flags' ][ 'has_network_invite_review' ] );
 		$this->assertNull( $data[ 'vars' ][ 'network_invite_review' ] );
+	}
+
+	private function freezeRequestTime() :int {
+		$this->servicesSnapshot = ServicesState::snapshot();
+		$request = new class extends Request {
+			public function ts( bool $update = true ) :int {
+				return parent::ts( false );
+			}
+		};
+		ServicesState::mergeItems( [ 'service_request' => $request ] );
+		return $request->ts();
 	}
 
 	private function assertCapabilityFlags(

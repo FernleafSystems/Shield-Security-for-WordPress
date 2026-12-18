@@ -161,15 +161,15 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 		switch ( $groupKey ) {
 			case 'maintenance_system':
 				$pattern = $isHealthy
-					/* translators: %s: number of system items */
 					? _n(
+						/* translators: %s: number of system items */
 						'%s system item is currently looking good.',
 						'%s system items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
-					/* translators: %s: number of system items */
 					: _n(
+						/* translators: %s: number of system items */
 						'%s system item needs review.',
 						'%s system items need review.',
 						$itemCount,
@@ -179,15 +179,15 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 
 			case 'maintenance_wordpress':
 				$pattern = $isHealthy
-					/* translators: %s: number of WordPress items */
 					? _n(
+						/* translators: %s: number of WordPress items */
 						'%s WordPress item is currently looking good.',
 						'%s WordPress items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
-					/* translators: %s: number of WordPress items */
 					: _n(
+						/* translators: %s: number of WordPress items */
 						'%s WordPress item needs review.',
 						'%s WordPress items need review.',
 						$itemCount,
@@ -197,15 +197,15 @@ class ActionsQueueMaintenanceGroupSeedBuilder {
 
 			default:
 				$pattern = $isHealthy
-					/* translators: %s: number of items */
 					? _n(
+						/* translators: %s: number of items */
 						'%s item is currently looking good.',
 						'%s items are currently looking good.',
 						$itemCount,
 						'wp-simple-firewall'
 					)
-					/* translators: %s: number of to-do items */
 					: _n(
+						/* translators: %s: number of to-do items */
 						'%s to-do needs review.',
 						'%s to-dos need review.',
 						$itemCount,

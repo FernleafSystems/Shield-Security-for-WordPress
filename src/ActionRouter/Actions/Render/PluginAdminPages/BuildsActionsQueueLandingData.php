@@ -11,7 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\ScanResu
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\UiPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildAttentionItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\Modules\ModuleScans;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type AttentionQuery from BuildAttentionItems
@@ -74,9 +74,9 @@ trait BuildsActionsQueueLandingData {
 
 		return $latestScanAt > 0
 			? \sprintf(
-				/* translators: %s: how long ago the last scan ran, such as "2 hours ago" */
+				/* translators: %s: how long ago the last scan finished, such as "2 hours ago". */
 				__( 'Last scan: %s', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )->setTimestamp( $latestScanAt )->diffForHumans()
+				Timestamp::Relative( $latestScanAt )
 			)
 			: '';
 	}
@@ -179,7 +179,7 @@ trait BuildsActionsQueueLandingData {
 					'turned_off_pill' => __( 'Turned off', 'wp-simple-firewall' ),
 					'compare_plans'  => __( 'Compare plans', 'wp-simple-firewall' ),
 					'turn_on'        => __( 'Turn on', 'wp-simple-firewall' ),
-					'review'         => __( 'Review', 'wp-simple-firewall' ),
+					'review'         => _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 					'more_info'      => __( 'More info', 'wp-simple-firewall' ),
 					/* translators: %s: name of a link, such as "Manage Vulnerable Plugins" */
 					'opens_new_tab'  => __( '%s (opens in a new tab)', 'wp-simple-firewall' ),

@@ -3,11 +3,13 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Investigation\InvestigationTableContract;
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\ResultItems\Ops\Handler as ResultItemsHandler;
-use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Investigation\InvestigationSubjectWheres;
 
+/**
+ * @phpstan-type ScanResultsQuery array{scope:array{type:string,file:string},malware_only:bool,wheres:list<string>}
+ */
 class ScanResultsScopeResolver {
 
+	public const SCOPE_TYPE_WPCONTENT = WpContentFindings::SCOPE_TYPE;
 	public const SCOPE_TYPE_WORDPRESS = 'wordpress';
 	public const SCOPE_FILE_WORDPRESS = 'wordpress';
 	public const SCOPE_TYPE_PLUGIN = InvestigationTableContract::SUBJECT_TYPE_PLUGIN;
@@ -28,6 +30,11 @@ class ScanResultsScopeResolver {
 				return [
 					'type' => self::SCOPE_TYPE_WORDPRESS,
 					'file' => self::SCOPE_FILE_WORDPRESS,
+				];
+			case self::SCOPE_TYPE_WPCONTENT:
+				return [
+					'type' => self::SCOPE_TYPE_WPCONTENT,
+					'file' => self::SCOPE_TYPE_WPCONTENT,
 				];
 			case self::SCOPE_TYPE_MALWARE:
 				return [
@@ -56,6 +63,7 @@ class ScanResultsScopeResolver {
 	}
 
 	/**
+	 * @deprecated 22.5.3 Use ScanResultsQueryBuilder::forActionScope(). Kept for callers loaded before an in-place update.
 	 * @return list<string>
 	 */
 	public function wheresForActionScope(
@@ -63,21 +71,18 @@ class ScanResultsScopeResolver {
 		string $file,
 		string $metaTableAbbr = RetrieveBase::ABBR_RESULTITEMMETA
 	) :array {
-		[ 'type' => $type, 'file' => $file ] = $this->normalizeActionScope( $type, $file );
+		return $this->queryForActionScope( $type, $file, $metaTableAbbr )[ 'wheres' ];
+	}
 
-		switch ( $type ) {
-			case self::SCOPE_TYPE_PLUGIN:
-			case self::SCOPE_TYPE_THEME:
-				return \array_merge(
-					[ "`ri`.`item_type`='".ResultItemsHandler::ITEM_TYPE_FILE."'" ],
-					InvestigationSubjectWheres::forAssetSlug( $file, $metaTableAbbr )
-				);
-			case self::SCOPE_TYPE_MALWARE:
-				return InvestigationSubjectWheres::forMalwareResults( $metaTableAbbr );
-			case self::SCOPE_TYPE_WORDPRESS:
-				return InvestigationSubjectWheres::forCoreResults( $metaTableAbbr );
-			default:
-				throw new \InvalidArgumentException( \sprintf( 'Unsupported scan result scope type "%s".', $type ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Not reached: normalizeActionScope() has already rejected unknown types, through the throw above.
-		}
+	/**
+	 * Keep the prediction filter and the file selection tied to the same canonical scope.
+	 * @phpstan-return ScanResultsQuery
+	 */
+	public function queryForActionScope(
+		string $type,
+		string $file,
+		string $metaTableAbbr = RetrieveBase::ABBR_RESULTITEMMETA
+	) :array {
+		return ScanResultsQueryBuilder::forActionScope( $type, $file, $this, $metaTableAbbr );
 	}
 }

@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGuard;
-use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\Handler as SitesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\ImportExportSites\BuildImportExportSitesTableData;
 
@@ -50,31 +49,17 @@ class ImportExportSitesTableAction extends TableActionBase {
 	}
 
 	protected function queueSync() :array {
-		$rids = $this->ridsFromActionData();
-		$count = self::con()->comps->import_export->queueSitesForSync( $rids );
-		$pendingOnly = false;
-		if ( $count === 0 ) {
-			$ids = \array_values( \array_unique( $rids ) );
-			$pendingOnly = !empty( $ids );
-			$repo = new SiteRepository();
-			foreach ( $ids as $id ) {
-				$row = $repo->findById( $id );
-				if ( $row === null
-					 || $row->status !== SitesDB::STATUS_ACTIVE
-					 || !\in_array( $row->queue_status, [ SitesDB::QUEUE_PENDING_INVITE, SitesDB::QUEUE_PENDING_CONNECTION ], true ) ) {
-					$pendingOnly = false;
-					break;
-				}
-			}
-		}
-
+		$count = self::con()->comps->import_export->queueSitesForSync( $this->ridsFromActionData() );
 		return [
 			'success'      => true,
 			'table_reload' => true,
-			'message'      => $pendingOnly
-				? __( 'Selected sites are already in the invitation or connection flow. Use Retry invitation for sites waiting on a connection.', 'wp-simple-firewall' )
-				/* translators: %s: number of sites */
-				: sprintf( _n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ), $count ),
+			'message'      => $count > 0
+				? sprintf(
+					/* translators: %s: number of sites queued for synchronization. */
+					_n( '%s site queued for sync.', '%s sites queued for sync.', $count, 'wp-simple-firewall' ),
+					$count
+				)
+				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -98,24 +83,38 @@ class ImportExportSitesTableAction extends TableActionBase {
 		return [
 			'success'      => true,
 			'table_reload' => true,
-			/* translators: %s: number of sites */
-			'message'      => sprintf( _n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ), $count ),
+			'message'      => $count > 0
+				? sprintf(
+					/* translators: %s: number of sites queued for connection repair. */
+					_n( '%s site queued for connection repair.', '%s sites queued for connection repair.', $count, 'wp-simple-firewall' ),
+					$count
+				)
+				: __( 'No sites were queued. Check the current site status before trying again.', 'wp-simple-firewall' ),
 		];
 	}
 
 	protected function retryInvitation() :array {
 		$result = self::con()->comps->import_export->restartSiteInvitationsByIds( $this->ridsFromActionData() );
 
+		$queued = $result[ 'queued_count' ];
+		$message = $queued > 0
+			? sprintf(
+				/* translators: %s: number of invitations */
+				_n( '%s invitation queued.', '%s invitations queued.', $queued, 'wp-simple-firewall' ),
+				$queued
+			)
+			: __( 'No invitations were queued.', 'wp-simple-firewall' );
+		if ( $result[ 'skipped_count' ] > 0 ) {
+			$message .= ' '.__( 'Only sites waiting to connect can be invited again.', 'wp-simple-firewall' );
+		}
+		if ( $result[ 'failed_count' ] > 0 ) {
+			$message .= ' '.__( 'Some invitations could not be queued. Check the site list and try again.', 'wp-simple-firewall' );
+		}
+
 		return \array_merge( $result, [
 			'success'      => true,
 			'table_reload' => true,
-			'message'      => \sprintf(
-				/* translators: %1$s: number of invitations queued, %2$s: number of invitations skipped, %3$s: number of invitations that failed */
-				__( 'Invitation recovery handled: %1$s queued, %2$s skipped, %3$s failed.', 'wp-simple-firewall' ),
-				$result[ 'queued_count' ],
-				$result[ 'skipped_count' ],
-				$result[ 'failed_count' ]
-			),
+			'message'      => $message,
 		] );
 	}
 

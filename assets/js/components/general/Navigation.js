@@ -1,5 +1,6 @@
 import { Tab } from 'bootstrap';
 import { BaseComponent } from "../BaseComponent";
+import { SidebarShortcuts } from "./SidebarShortcuts";
 
 export class Navigation extends BaseComponent {
 
@@ -33,7 +34,14 @@ export class Navigation extends BaseComponent {
 			}
 		);
 
+		const shortcuts = this.navSideBar.querySelector( '.sidebar-shortcuts' );
+		if ( shortcuts ) {
+			new SidebarShortcuts( shortcuts );
+		}
 		this.setActiveNavTab( window.location.hash );
+		if ( document.querySelector( '.import-export-tabs' ) ) {
+			window.addEventListener( 'hashchange', () => this.setActiveNavTab( window.location.hash ) );
+		}
 		this.fitSidebarToWindow();
 	}
 
@@ -140,7 +148,7 @@ export class Navigation extends BaseComponent {
 
 	setActiveNavTab( urlHash = null ) {
 		if ( urlHash ) {
-			let theTabToShow = document.querySelector( urlHash );
+			const theTabToShow = document.getElementById( urlHash.slice( 1 ) );
 			if ( theTabToShow && theTabToShow.classList.contains( 'nav-link' ) ) {
 				( new Tab( theTabToShow ) ).show();
 			}

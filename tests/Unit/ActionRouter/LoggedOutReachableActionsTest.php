@@ -44,9 +44,9 @@ class LoggedOutReachableActionsTest extends BaseUnitTest {
 		Actions\MfaPasskeyAuthenticationStart::class           => 'Login flow; requires a valid login nonce of the user.',
 		Actions\PluginBadgeClose::class                        => 'Closes the badge for the requesting visitor only.',
 		Actions\PluginImportExport_Export::class               => 'Cross-site export; verifies the site secret inside the export.',
-		Actions\PluginImportExport_HandshakeConfirm::class     => 'Cross-site probe; answers whether the export handshake window is open.',
+		Actions\PluginImportExport_HandshakeConfirm::class     => 'Cross-site probe; answers only while this site is pulling, otherwise the ordinary page.',
 		Actions\PluginImportExport_NetworkInviteRequest::class => 'Cross-site invitation; stored as pending until an admin accepts it.',
-		Actions\PluginImportExport_UpdateNotified::class       => 'Cross-site notification from the trusted master; schedules a pull from it.',
+		Actions\PluginImportExport_UpdateNotified::class       => 'Cross-site ping; a site linked to a master schedules a pull from it and answers, any other shows the ordinary page.',
 	];
 
 	protected function setUp() :void {

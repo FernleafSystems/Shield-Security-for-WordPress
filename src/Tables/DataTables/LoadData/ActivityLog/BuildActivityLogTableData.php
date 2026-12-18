@@ -13,6 +13,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\BaseBuild
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\ImpossibleQueryException;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class BuildActivityLogTableData extends BaseBuildTableData {
 
@@ -62,8 +63,7 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 				$data[ 'level' ] = $this->getColumnContent_Level();
 				$data[ 'severity' ] = $this->getColumnContent_SeverityIcon();
 				$data[ 'meta' ] = $this->getColumnContent_Meta();
-				$data[ 'day' ] = Services::Request()
-										 ->carbon( true )->setTimestamp( $this->log->created_at )->toDateString();
+				$data[ 'day' ] = (string)\wp_date( 'Y-m-d', $this->log->created_at );
 				return $data;
 			},
 			$records
@@ -153,7 +153,6 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 		$loader->limit = $limit;
 		$loader->offset = $offset;
 		$loader->order_dir = $this->getOrderDirection();
-		$loader->order_by = $this->getOrderBy();
 		return $loader->run();
 	}
 
@@ -328,10 +327,7 @@ class BuildActivityLogTableData extends BaseBuildTableData {
 		return sprintf(
 			'<span class="activity-log-date" data-bs-toggle="tooltip" data-bs-title="%s">%s</span>',
 			esc_attr( Services::WpGeneral()->getTimeStringForDisplay( $ts ) ),
-			esc_html( Services::Request()
-			                  ->carbon( true )
-			                  ->setTimestamp( $ts )
-			                  ->diffForHumans() )
+			esc_html( Timestamp::Relative( $ts ) )
 		);
 	}
 

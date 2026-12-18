@@ -39,6 +39,11 @@ class ProfileOptionsCatalog {
 		);
 	}
 
+	/** @return string[] Only settings available in the editor, leaving legacy exclusions intact in storage. */
+	public function localExclusions() :array {
+		return \array_intersect( $this->profileableKeys(), self::con()->comps->opts_lookup->getXferExcluded() );
+	}
+
 	/**
 	 * @return string[]
 	 */

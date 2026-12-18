@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
@@ -52,7 +52,8 @@ test( 'the queue fits a phone, with nothing cut off by its box', async ( { page,
 			const drawer = page.locator( '#AptoOffcanvas' );
 			await cloakedGroup( page ).locator( '.actions-queue-row__open' ).first().click();
 			await expect( drawer.locator( '.actions-queue-drawer' ) ).toBeVisible();
-			await expect( drawer ).not.toHaveClass( /showing/ );
+			// Bootstrap ends "showing" on a timer that a busy browser can beat: measure once the slide-in has finished.
+			await drawer.evaluate( ( el ) => Promise.all( el.getAnimations().map( ( animation ) => animation.finished ) ) );
 			const box = await drawer.boundingBox();
 			expect( box.x, `drawer's left edge at ${width}px` ).toBeGreaterThanOrEqual( 0 );
 			expect( box.x + box.width, `drawer's right edge at ${width}px` ).toBeLessThanOrEqual( width );
@@ -73,8 +74,7 @@ test( 'cloaked plugins can be ignored and restored in the queue, singly and toge
 		await expect( section( page, 'passing' ).locator( '[data-actions-queue-group-key="hidden_plugins"]' ) ).toHaveCount( 0 );
 		await expect( ignoredToggle( page ) ).toHaveText( /\b2\b/ );
 
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		await ignoredToggle( page ).click();
 		const ignoredRows = cloakedGroup( page ).locator( '.actions-queue-row.is-ignored' );
@@ -137,6 +137,6 @@ test( 'cloaked plugins can be ignored and restored in the queue, singly and toge
 
 		await cloakedGroup( page ).locator( '[data-actions-queue-maintenance-all="ignore"]' ).click();
 		await expect( allIgnoredGroup ).toHaveCount( 1, { timeout: 20_000 } );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 	} );
 } );

@@ -15,7 +15,13 @@ class ObservationStore {
 		return $this->read( self::OPTION_CLIENT_IMPORT );
 	}
 
-	public function saveClientImport( array $observation ) :bool {
+	public function saveClientImport( array $observation, bool $automatic = false ) :bool {
+		if ( $automatic && isset( $observation[ 'target_fingerprint' ] )
+			 && $observation[ 'result' ] !== SyncObservation::RESULT_NETWORK_IMPORT_COMPLETED ) {
+			$previous = $this->readClientImport();
+			$sameMaster = ( $previous[ 'target_fingerprint' ] ?? '' ) === $observation[ 'target_fingerprint' ];
+			$observation[ 'automatic_failures' ] = 1 + ( $sameMaster ? ( $previous[ 'automatic_failures' ] ?? 0 ) : 0 );
+		}
 		return $this->save( self::OPTION_CLIENT_IMPORT, $observation );
 	}
 

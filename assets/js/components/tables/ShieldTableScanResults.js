@@ -2,11 +2,11 @@ import $ from 'jquery';
 import { ObjectOps } from "../../util/ObjectOps";
 import { AjaxService } from "../services/AjaxService";
 import { ShieldTableBase } from "./ShieldTableBase";
+import { WpContentFilters } from "./WpContentFilters";
 import {
 	bindScanResultsRowActions,
 	buildScanResultsActionButtons,
 	buildScanResultsToolbarButtons,
-	normalizeResultsDisplayOptions,
 	syncScanResultsDisplayButtons,
 	syncScanResultsSelectionButtons
 } from "./ScanResultsTableBehavior";
@@ -18,12 +18,8 @@ import {
  */
 export class ShieldTableScanResults extends ShieldTableBase {
 
-	run() {
-		this.resultsDisplayOptions = normalizeResultsDisplayOptions(
-			this.parseResultsDisplayOptionsDataset()
-		);
-		this.applyResultsDisplayOptions( this.resultsDisplayOptions );
-		super.run();
+	get resultsDisplayOptions() {
+		return this._base_data.ajax.table_action.results_display_options;
 	}
 
 	getTableSelector() {
@@ -31,6 +27,15 @@ export class ShieldTableScanResults extends ShieldTableBase {
 	}
 
 	buildDatatableConfig() {
+		if ( this._base_data.ajax.table_action.type === 'wpcontent' ) {
+			this.folders = new WpContentFilters(
+				() => {
+					this.$table.rows().deselect();
+					this.$table.draw();
+				},
+				( group, extension, launcher ) => this.ignoreFolder( group, extension, launcher )
+			);
+		}
 		let cfg = super.buildDatatableConfig();
 		// The table's controls above it with the search, then the table, then the count and pages once, below.
 		cfg.dom = '<"scan-results-toolbar"Bf>rtip';
@@ -54,11 +59,16 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		this.syncDynamicUi();
 	}
 
+	get isMalwareTable() {
+		return this._base_data.ajax.table_action.type === 'malware';
+	}
+
 	getButtons() {
 		const otherButtons = /** @type {any[]} */ ( super.getButtons() ).filter( ( button ) => button.name !== 'table-reload' );
 		return buildScanResultsToolbarButtons( {
 			onReload: () => this.tableReload(),
 			displayFilters: {
+				predictedClean: this.isMalwareTable,
 				onToggle: ( optionKey ) => this.toggleResultsDisplayOption( optionKey ),
 			},
 		} ).concat( otherButtons );
@@ -75,7 +85,7 @@ export class ShieldTableScanResults extends ShieldTableBase {
 	addActionsColumn() {
 		const buttons = buildScanResultsActionButtons( {
 			onBulkAction: ( action ) => this.bulkTableAction.call( this, action ),
-			onIgnoreAll: ( launcher ) => this.ignoreAllResults( launcher ),
+			onIgnoreAll: this.folders ? null : ( launcher ) => this.ignoreAllResults( launcher ),
 			malwareRefresh: this._base_data.vars.malware_refresh === null ? null : {
 				...this._base_data.vars.malware_refresh,
 				onRefresh: ( launcher ) => this.refreshMalwareAssessments( launcher ),
@@ -92,7 +102,7 @@ export class ShieldTableScanResults extends ShieldTableBase {
 
 		new $.fn.dataTable.Buttons( this.$table, {
 			name: 'results-actions',
-			buttons,
+			buttons: this.folders ? buttons.filter( button => button.name !== 'selected-repair' ) : buttons,
 			dom: {
 				container: {
 					className: 'scan-results-actions__buttons',
@@ -124,6 +134,9 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		this.selectionStatusEl.setAttribute( 'aria-live', 'polite' );
 
 		const container = this.$table.buttons( 'results-actions', null ).container().get( 0 );
+		if ( this.folders ) {
+			column.append( this.folders.element );
+		}
 		column.append( this.selectionStatusEl, container );
 		grid.append( column );
 		this.addActionHeadings( container );
@@ -188,6 +201,54 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		} ).finally( () => processing?.close() );
 	}
 
+	async ignoreFolder( group, extension, launcher ) {
+		if ( !group?.can_ignore || this.folders.pending || this.$table.search() || this.$table.rows( { selected: true } ).count() ) {
+			return;
+		}
+		const data = ObjectOps.ObjClone( this._base_data.ajax.table_action );
+		Object.assign( data, { sub_action: 'preview_folder', folder: group.key, extension } );
+		const draw = this.folders.draw;
+		this.folders.pending = true;
+		try {
+			const response = await new AjaxService().send( data, true, true );
+			if ( !response?.success ) {
+				this.showErrorMessage( this.extractResponseMessage( response, 'Unable to check folder results.' ), launcher );
+				return;
+			}
+			const { count, token } = this.extractResponseData( response );
+			if ( draw !== this.folders.draw || this.$table.rows( { selected: true } ).count() ) {
+				return;
+			}
+			if ( !count || count !== this.$table.page.info().recordsDisplay ) {
+				this.tableReload();
+				this.showErrorMessage( 'Results changed. Review the refreshed list and try again.', launcher );
+				return;
+			}
+			const type = extension ? ' ' + extension.toUpperCase() : '';
+			const scope = group.direct ? 'Direct files only.' : 'Includes subfolders.';
+			const confirmed = await shieldServices.dialog().confirm( {
+				title: 'Ignore ' + count.toLocaleString() + type + ' results?',
+				message: group.label + ' — ' + scope + ' Applies across all pages. Future files will still be scanned. You can restore these results from Ignored.',
+				cancelLabel: shieldStrings.string( 'cancel' ),
+				launcher,
+			} );
+			if ( confirmed && draw === this.folders.draw ) {
+				data.sub_action = 'ignore_folder';
+				data.token = token;
+				const result = await this.sendTableActionRequest( this.$table, data, 'Unable to ignore results.', {
+					launcher,
+					ignoredFolderDraw: draw,
+				} );
+				if ( result?.success === false && this.extractResponseData( result ).table_reload ) {
+					this.tableReload();
+				}
+			}
+		}
+		finally {
+			this.folders.pending = false;
+		}
+	}
+
 	ignoreAllResults( launcher ) {
 		const data = ObjectOps.ObjClone( this._base_data.ajax.table_action );
 		data.sub_action = 'ignore_all';
@@ -208,6 +269,7 @@ export class ShieldTableScanResults extends ShieldTableBase {
 			return;
 		}
 		const count = this.$table.rows( { selected: true } ).count();
+		this.folders?.syncAction( this.$table );
 		const text = count === 0 ? 'Select results to act on them' : ( count === 1 ? '1 selected' : `${count} selected` );
 		if ( this.selectionStatusEl.textContent !== text ) {
 			this.selectionStatusEl.textContent = text;
@@ -243,16 +305,33 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		} );
 	}
 
+	tableReload( datatableOrSettings = null, options = {} ) {
+		if ( this.folders ) {
+			this.folders.refresh = true;
+			if ( options.ignoredFolderDraw === this.folders.draw ) {
+				this.folders.afterIgnore();
+			}
+		}
+		super.tableReload( datatableOrSettings, options );
+	}
+
 	datatablesAjaxRequest( data, callback, settings ) {
+		this.folders?.request( data );
 		const reqData = ObjectOps.ObjClone( this._base_data.ajax.table_action );
 		reqData.sub_action = 'retrieve_table_data';
 		reqData.table_data = data;
-		reqData.results_display_options = ObjectOps.ObjClone( this.resultsDisplayOptions );
 
 		return ( new AjaxService() )
 			.send( reqData, false, true )
 			.then( ( resp ) => {
+				if ( this.folders && data.draw !== this.folders.draw ) {
+					return;
+				}
 				if ( this.handleDatatableAjaxResponse( resp, callback, settings ) ) {
+					if ( this.folders ) {
+						this.folders.update( this.extractResponseData( resp ).datatable_data );
+						this.folders.syncAction( this.$table );
+					}
 					this.updateDisplayNoticeFromResponse( resp );
 					this.dispatchScanResultsChangedIfNeeded( resp );
 				}
@@ -268,8 +347,6 @@ export class ShieldTableScanResults extends ShieldTableBase {
 
 		if ( RIDs.length > 0 ) {
 			const data = ObjectOps.ObjClone( this._base_data.ajax.table_action );
-			delete data.file;
-			delete data.type;
 			data.sub_action = action;
 			data.rids = RIDs;
 
@@ -302,25 +379,16 @@ export class ShieldTableScanResults extends ShieldTableBase {
 	}
 
 	toggleResultsDisplayOption( optionKey ) {
-		const nextOptions = {
+		this.applyResultsDisplayOptions( {
 			...this.resultsDisplayOptions,
-			[ optionKey ]: !this.resultsDisplayOptions?.[ optionKey ],
-		};
-
-		if ( this.resultsDisplayOptions.ignored_only ) {
-			nextOptions.ignored_only = false;
-		}
-		if ( optionKey === 'include_ignored' && nextOptions.include_ignored === false ) {
-			nextOptions.ignored_only = false;
-		}
-
-		this.applyResultsDisplayOptions( nextOptions );
+			[ optionKey ]: !this.resultsDisplayOptions[ optionKey ],
+			ignored_only: false,
+		} );
 		this.tableReload();
 	}
 
-	applyResultsDisplayOptions( options = {} ) {
-		this.resultsDisplayOptions = normalizeResultsDisplayOptions( options );
-		this._base_data.ajax.table_action.results_display_options = ObjectOps.ObjClone( this.resultsDisplayOptions );
+	applyResultsDisplayOptions( options ) {
+		this._base_data.ajax.table_action.results_display_options = options;
 
 		if ( this.el instanceof HTMLTableElement ) {
 			this.el.dataset.resultsDisplayOptions = JSON.stringify( this.resultsDisplayOptions );
@@ -334,26 +402,9 @@ export class ShieldTableScanResults extends ShieldTableBase {
 		}
 	}
 
-	syncResultsDisplayState() {
+	syncDynamicUi() {
 		if ( this.$table ) {
 			syncScanResultsDisplayButtons( this.$table, this.resultsDisplayOptions );
-		}
-	}
-
-	syncDynamicUi() {
-		this.syncResultsDisplayState();
-	}
-
-	parseResultsDisplayOptionsDataset() {
-		if ( !( this.el instanceof HTMLTableElement ) ) {
-			return {};
-		}
-
-		try {
-			return JSON.parse( this.el.dataset.resultsDisplayOptions || '{}' );
-		}
-		catch ( e ) {
-			return {};
 		}
 	}
 
@@ -384,21 +435,22 @@ export class ShieldTableScanResults extends ShieldTableBase {
 			return;
 		}
 
-		const status = typeof notice.status === 'string' && notice.status !== '' ? notice.status : 'info';
 		container.classList.forEach( ( className ) => {
 			if ( className.indexOf( 'alert-' ) === 0 ) {
 				container.classList.remove( className );
 			}
 		} );
-		container.classList.add( `alert-${ status }` );
+		container.classList.add( `alert-${ notice.status }` );
 		container.classList.toggle( 'd-none', notice.is_visible !== true );
-		container.dataset.scanResultsDisplayNoticeMode = typeof notice.mode === 'string' ? notice.mode : 'none';
-		container.dataset.scanResultsDisplayNoticeIgnoredCount = String( notice.ignored_count ?? 0 );
-		container.textContent = typeof notice.text === 'string' ? notice.text : '';
+		container.dataset.scanResultsDisplayNoticeMode = notice.mode;
+		container.dataset.scanResultsDisplayNoticeIgnoredCount = String( notice.ignored_count );
+		container.textContent = notice.text;
 	}
 
 	getFilterAwareLanguage() {
-		const message = 'No results match the current display filters. Use Display results to show ignored, repaired, or deleted results.';
+		const message = this.isMalwareTable
+			? 'No results match the current display filters.'
+			: 'No results match the current display filters. Use Display results to show ignored, repaired, or deleted results.';
 		return {
 			emptyTable: message,
 			zeroRecords: message,

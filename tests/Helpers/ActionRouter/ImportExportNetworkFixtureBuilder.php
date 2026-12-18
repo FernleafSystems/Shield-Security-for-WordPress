@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\NetworkInviteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 
 /**
@@ -24,6 +25,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
  * }
  * @phpstan-type FixtureState array{
  *   options_snapshot:array<string,mixed>,
+ *   local_shortcuts:list<string>|null,
+ *   synced_shortcuts:list<string>|null,
  *   created_site_id:int,
  *   created_profile_id:int,
  *   existing_profile_snapshot:ProfileSnapshot|null
@@ -41,6 +44,7 @@ class ImportExportNetworkFixtureBuilder {
 		'license_deactivated_at',
 		'importexport_enable',
 		'importexport_masterurl',
+		'xfer_excluded',
 		NetworkInviteRepository::OPTION_KEY,
 	];
 
@@ -51,6 +55,8 @@ class ImportExportNetworkFixtureBuilder {
 	public function seed( array $args = [] ) :array {
 		$state = [
 			'options_snapshot'          => RuntimeTestState::snapshotOptions( self::OPTION_KEYS ),
+			'local_shortcuts'           => null,
+			'synced_shortcuts'          => null,
 			'created_site_id'           => 0,
 			'created_profile_id'        => 0,
 			'existing_profile_snapshot' => null,
@@ -59,19 +65,36 @@ class ImportExportNetworkFixtureBuilder {
 		try {
 			RuntimeTestState::applyPremiumCapabilities( [ 'import_export_level_1', 'import_export_level_2' ] );
 			$con = RuntimeTestState::controller();
+			$shortcuts = new SidebarShortcuts();
+			$state[ 'local_shortcuts' ] = $shortcuts->local();
+			$state[ 'synced_shortcuts' ] = $shortcuts->synced();
+			$shortcuts->deleteAll();
 			$masterUrl = \in_array( 'connected-master', $args, true ) ? 'https://master.example.com/import' : '';
 			$con->opts
 				->optSet( 'importexport_enable', 'Y' )
 				->optSet( 'importexport_masterurl', $masterUrl )
+				->optSet( 'xfer_excluded', [] )
 				->optSet( NetworkInviteRepository::OPTION_KEY, [] )
 				->store();
 
+			if ( \in_array( 'managed-shortcuts', $args, true ) ) {
+				$shortcuts->replaceSynced( [ 'import:file' ] );
+			}
 			if ( \in_array( 'profile-client', $args, true ) ) {
 				$this->seedProfileClient( $state );
 			}
 
+			$contract = [];
+			if ( \in_array( 'invitation', $args, true ) ) {
+				$invite = ( new NetworkInviteRepository() )->receive( 'https://93.184.216.42/review-master' );
+				if ( $invite === null ) {
+					throw new \RuntimeException( 'Unable to create the network invitation fixture.' );
+				}
+				$contract[ 'invite_id' ] = $invite[ 'id' ];
+			}
+
 			return [
-				'contract' => [],
+				'contract' => $contract,
 				'state'    => $state,
 			];
 		}
@@ -120,6 +143,15 @@ class ImportExportNetworkFixtureBuilder {
 		}
 		finally {
 			RuntimeTestState::restoreOptions( $state[ 'options_snapshot' ] );
+			if ( $state[ 'local_shortcuts' ] !== null ) {
+				( new SidebarShortcuts() )->deleteAll();
+				if ( !empty( $state[ 'local_shortcuts' ] ) ) {
+					\update_option( RuntimeTestState::controller()->prefix( 'sidebar_shortcuts' ), $state[ 'local_shortcuts' ], false );
+				}
+			}
+			if ( $state[ 'synced_shortcuts' ] !== null ) {
+				( new SidebarShortcuts() )->replaceSynced( $state[ 'synced_shortcuts' ] );
+			}
 		}
 	}
 
@@ -135,6 +167,8 @@ class ImportExportNetworkFixtureBuilder {
 
 		return [
 			'options_snapshot'          => \is_array( $state[ 'options_snapshot' ] ?? null ) ? $state[ 'options_snapshot' ] : [],
+			'local_shortcuts'           => \is_array( $state[ 'local_shortcuts' ] ?? null ) ? $state[ 'local_shortcuts' ] : null,
+			'synced_shortcuts'          => \is_array( $state[ 'synced_shortcuts' ] ?? null ) ? $state[ 'synced_shortcuts' ] : null,
 			'created_site_id'           => \max( 0, (int)( $state[ 'created_site_id' ] ?? 0 ) ),
 			'created_profile_id'        => \max( 0, (int)( $state[ 'created_profile_id' ] ?? 0 ) ),
 			'existing_profile_snapshot' => $snapshotID > 0 ? [

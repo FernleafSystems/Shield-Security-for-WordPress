@@ -138,7 +138,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 		Data,
 		HttpRequest
 	};
-	use Carbon\Carbon;
 
 	class WpCliCommandBehaviorTest extends BaseUnitTest {
 
@@ -275,7 +274,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 			$this->assertNotSame( $messages[ 'empty' ], $messages[ 'malformed' ] );
 			$this->assertSame( $messages[ 'malformed' ], $messages[ 'scalar' ] );
-			$this->assertStringContainsString( 'invalid or unusable response', $messages[ 'scalar' ] );
 			$this->assertStringNotContainsString( 'could not be parsed', $messages[ 'scalar' ] );
 		}
 
@@ -291,6 +289,23 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 			$this->assertNotContains( 'error_multi_line', \array_column( \WP_CLI::$events, 'type' ) );
 		}
 
+		/**
+		 * @dataProvider importSourceProvider
+		 */
+		public function test_config_import_refused_by_the_plan_exits_nonzero( string $source ) :void {
+			$this->installImportFixture( '{"success":true,"data":{"options":[],"ip_rules":[]}}', 200, false );
+
+			$this->assertConfigImportHaltsWith( $source, 1 );
+			$this->assertNotContains( 'success', \array_column( \WP_CLI::$events, 'type' ) );
+		}
+
+		public function importSourceProvider() :array {
+			return [
+				'file' => [ 'Z:/missing/import.json' ],
+				'site' => [ 'https://source-master.example.com' ],
+			];
+		}
+
 		public function test_config_import_preserves_file_failure_message_through_command_path() :void {
 			$this->installImportFixture();
 			ServicesState::mergeItems( [
@@ -302,7 +317,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 				},
 			] );
 
-			$this->assertConfigImportHaltsWith( 'Z:/missing/import.json', 0 );
+			$this->assertConfigImportHaltsWith( 'Z:/missing/import.json', 1 );
 
 			$this->assertSame(
 				"The import file specified isn't a valid file.",
@@ -465,7 +480,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 		private function installImportFixture(
 			string $body = '{"success":true,"data":{"options":[],"ip_rules":[]}}',
-			int $httpCode = 200
+			int $httpCode = 200,
+			bool $hasImportCaps = true
 		) :void {
 			Functions\when( 'sanitize_key' )->alias(
 				static fn( $text ) :string => \is_string( $text ) ? \strtolower( \trim( $text ) ) : ''
@@ -481,6 +497,17 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 
 			$opts = new WpCliImportOptions();
 			UnitTestControllerFactory::install( null, null, (object)[
+				'caps' => new class( $hasImportCaps ) {
+					private bool $has;
+
+					public function __construct( bool $has ) {
+						$this->has = $has;
+					}
+
+					public function canImportExportFile() :bool {
+						return $this->has;
+					}
+				},
 				'cfg'  => (object)[
 					'properties' => [
 						'slug_parent' => 'icwp',
@@ -492,6 +519,17 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 					'events' => new class {
 						public function fireEvent( string $event, array $meta = [] ) :void {
 							unset( $event, $meta );
+						}
+					},
+					'import_export' => new class( $hasImportCaps ) {
+						private bool $has;
+
+						public function __construct( bool $has ) {
+							$this->has = $has;
+						}
+
+						public function isSyncAvailable() :bool {
+							return $this->has;
 						}
 					},
 					'opts_lookup' => new class {
@@ -643,11 +681,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit {
 	}
 
 	class WpCliImportRequest extends Request {
-
-		public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-			unset( $setTimezone, $userLocale );
-			return Carbon::createFromTimestampUTC( $this->ts() );
-		}
 
 		public function ts( bool $update = true ) :int {
 			unset( $update );

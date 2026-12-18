@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Modules\Plugin\Lib\Reporting;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueItemVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Store;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\{
 	BuildAlertDigestContract,
 	Constants,
@@ -44,6 +46,45 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 	public function tear_down() {
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		parent::tear_down();
+	}
+
+	public function test_new_pending_malware_on_an_old_discovery_gets_one_grace_period() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere', 'scan_malware_local', 'scan_malware_malai' ] );
+		self::con()->opts->optSet( 'file_scan_areas', [ 'wp', 'wpcontent', 'malware_php' ] )->store();
+		$path = 'wp-content/old-discovery.php';
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		$id = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), $path, $flags )[ 'result_item_id' ];
+		$old = Services::Request()->ts() - \DAY_IN_SECONDS;
+		$this->setCreatedAt( $id, $old );
+		$recordID = TestDataFactory::insertMalwareRecord( $path, 'pending', [ 'malai_status' => MalwareStatus::STATUS_UNKNOWN ] );
+		$rescan = static function ( array $areas ) use ( $path, $recordID ) :void {
+			$queue = new QueueItemVO();
+			$queue->scan_id = TestDataFactory::insertCompletedScan( 'afs' );
+			$queue->qitem_id = 0;
+			$queue->scan = 'afs';
+			( new Store() )->store( $queue, [
+				$areas + [ 'path_fragment' => $path, 'is_mal' => 1, 'malware_record_id' => $recordID ],
+			] );
+		};
+		$rescan( $flags );
+		$entries = $this->buildEntries();
+		$this->assertSame( [], $entries[ 'afs_malware' ][ 'notification_target_ids' ] );
+		$this->assertSame( [], $entries[ 'afs_wp' ][ 'notification_target_ids' ] );
+		$this->assertSame( 0, $this->notifiedAt( $id ) );
+
+		// The same file now appears only in malware scans. Keep the original assessment window.
+		self::con()->opts->optSet( 'file_scan_areas', [ 'wp', 'malware_php' ] )->store();
+		$rescan( [] );
+		$rescan( [] );
+		$this->assertSame( [], $this->buildEntries()[ 'afs_malware' ][ 'notification_target_ids' ] );
+
+		global $wpdb;
+		$this->assertSame( 1, $wpdb->update( self::con()->db_con->scan_result_item_meta->getTable(),
+			[ 'meta_value' => (string)$old ], [ 'ri_ref' => $id, 'meta_key' => 'malware_detected_at' ] ) );
+		$rescan( [] );
+		$entries = $this->buildEntries();
+		$this->assertSame( [ $id ], $entries[ 'afs_malware' ][ 'notification_target_ids' ] );
+		$this->assertSame( [], $entries[ 'afs_wp' ][ 'notification_target_ids' ] );
 	}
 
 	public function test_fresh_pending_malware_is_withheld_from_all_alert_rows_and_notification_targets() :void {
@@ -182,6 +223,30 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [], $entries[ 'afs_malware' ][ 'notification_target_ids' ] );
 		$this->assertSame( [ $resultItemID ], $entries[ 'afs_plugin' ][ 'notification_target_ids' ] );
 		$this->assertSame( 0, $this->notifiedAt( $resultItemID ) );
+	}
+
+	public function test_scheduled_recheck_restores_the_malware_count_and_alert_when_a_prediction_changes() :void {
+		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
+		$single = $this->seedFinding( $scanID, 'single.php', MalwareStatus::STATUS_PREDICTED_CLEAN );
+		$mixed = $this->seedFinding( $scanID, 'mixed.php', MalwareStatus::STATUS_PREDICTED_FP, [ 'is_checksumfail' => 1 ] );
+		$entries = $this->buildEntries();
+		$this->assertSame( 0, $entries[ 'afs_malware' ][ 'count' ] );
+		$this->assertSame( [ $mixed ], $entries[ 'afs_plugin' ][ 'notification_target_ids' ] );
+
+		$scans = self::con()->comps->scans;
+		$this->assertSame( 0, $scans->getScanResultsCount()->countMalware() );
+		self::con()->db_con->malware->getQueryUpdater()->updateById( $this->malwareRecordID( $single ), [
+			'last_malai_status_at' => Services::Request()->ts() - \WEEK_IN_SECONDS - 1,
+		] );
+		$recheck = new class extends RetrieveMalwareMalaiStatus {
+			protected function queryAssessments( array $hashes ) :array {
+				return \array_fill_keys( $hashes, [ 'status' => MalwareStatus::STATUS_MALWARE, 'context' => '' ] );
+			}
+		};
+		$recheck->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_SCHEDULED );
+
+		$this->assertSame( 1, $scans->getScanResultsCount()->countMalware() );
+		$this->assertSame( [ $single ], $this->buildEntries()[ 'afs_malware' ][ 'notification_target_ids' ] );
 	}
 
 	public function test_settled_positive_verdict_remains_notifiable() :void {

@@ -3,7 +3,10 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans;
 
 use FernleafSystems\Utilities\Data\Adapter\DynPropertiesClass;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record as MalwareRecord;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\StorageFailure;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveCount,
 	RetrieveItems
@@ -14,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ResultItem;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Decorate\FormatBytes;
 use FernleafSystems\Wordpress\Services\Utilities\File\Paths;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @property int                      $limit
@@ -23,10 +27,16 @@ use FernleafSystems\Wordpress\Services\Utilities\File\Paths;
  * @property string                   $order_dir
  * @property string                   $search_text
  * @property array                    $custom_record_retriever_wheres
- * @property array<string,mixed>|null $results_display_options
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
  */
 class LoadFileScanResultsTableData extends DynPropertiesClass {
 	use PluginControllerConsumer;
+
+	public bool $malwareOnly = false;
+	public bool $wpContentOnly = false;
+
+	/** @var DisplayOptions|null */
+	public ?array $results_display_options = null;
 
 	private bool $scanResultsChanged = false;
 
@@ -44,7 +54,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 	public function run(): array {
 		$this->scanResultsChanged = false;
-		$resultsDisplayOptions = $this->getResultsDisplayOptions();
+		$resultsDisplayOptions = $this->results_display_options;
 		$results = $this->getRecordRetriever()->retrieveForResultsTables( $resultsDisplayOptions );
 
 		$changed = false;
@@ -79,10 +89,7 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			'rid'              => $item->VO->resultitem_id,
 			'file'             => $item->path_fragment,
 			'created_at'       => $item->VO->created_at,
-			'detected_since'   => Services::Request()
-			                              ->carbon( true )
-			                              ->setTimestamp( $item->VO->created_at )
-			                              ->diffForHumans(),
+			'detected_since'   => Timestamp::Relative( $item->VO->created_at ),
 			'file_as_href'     => $this->getColumnContent_FileAction( $item ),
 			'file_type'        => $this->column_fileTypeLabel( $item ),
 			'status_file_size' => $this->column_fileSize( $item ),
@@ -91,7 +98,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			'actions'          => $this->getActionsMarkup( $actions ),
 			'action_ids'       => \array_column( $actions, 'key' ),
 			'is_ignored'       => $isIgnored,
-			'ignored_label'    => $isIgnored ? __( 'Ignored', 'wp-simple-firewall' ) : '',
 			'DT_RowClass'      => $isIgnored ? 'scan-result-row scan-result-row--ignored' : 'scan-result-row',
 			'DT_RowAttr'       => [
 				'data-scan-result-ignored' => $isIgnored ? '1' : '0',
@@ -100,8 +106,14 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 		if ( $item->is_mal ) {
 			$malRecord = $item->getMalwareRecord();
-			$data[ 'mal_sig' ] = $malRecord === null ? ''
-				: sprintf( '<code style="white-space: nowrap">%s</code>', esc_html( $malRecord->sig ) );
+			try {
+				$data[ 'mal_sig' ] = $malRecord === null ? ''
+					: sprintf( '<code style="white-space: nowrap">%s</code>', esc_html( $malRecord->sig ) );
+			}
+			catch ( StorageFailure $e ) {
+				ErrorLog::write( 'Shield malware signature: '.$e->getMessage() );
+				$data[ 'mal_sig' ] = esc_html__( 'Unavailable', 'wp-simple-firewall' );
+			}
 			$data[ 'mal_details' ] = $this->getColumnContent_MalwareDetailsForRecord( $item, $malRecord, $data[ 'mal_sig' ] );
 		}
 
@@ -109,21 +121,24 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 	}
 
 	public function countAll(): int {
-		$options = $this->getResultsDisplayOptions();
-		return \is_array( $options )
-			? $this->getRecordCounter()->countForResultsDisplay( $options )
+		return $this->results_display_options !== null
+			? $this->getRecordCounter()->countForResultsDisplay( $this->results_display_options )
 			: $this->getRecordCounter()->count( RetrieveCount::CONTEXT_RESULTS_DISPLAY );
 	}
 
 	protected function getRecordCounter(): RetrieveCount {
 		$retriever = $this->getRecordRetriever();
-		return ( new RetrieveCount() )
-			->setScanController( $retriever->getScanController() )
+		$counter = new RetrieveCount();
+		$counter->malwareOnly = $this->malwareOnly;
+		$counter->wpContentOnly = $this->wpContentOnly;
+		return $counter->setScanController( $retriever->getScanController() )
 			->addWheres( $retriever->getWheres() );
 	}
 
 	protected function getRecordRetriever(): RetrieveItems {
 		$retriever = ( new RetrieveItems() )->setScanController( self::con()->comps->scans->AFS() );
+		$retriever->malwareOnly = $this->malwareOnly;
+		$retriever->wpContentOnly = $this->wpContentOnly;
 		$retriever->limit = $this->limit;
 		$retriever->offset = $this->offset;
 
@@ -297,8 +312,8 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			$meta[] = sprintf( '%s: %s', esc_html__( 'Pattern Detected', 'wp-simple-firewall' ), $sig );
 		}
 		if ( Services::WpFs()->isAccessibleFile( $item->path_full ) ) {
-			$meta[] = esc_html( sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
-				Services::Request()->carbon()->setTimestamp( Services::WpFs()->getModifiedTime( $item->path_full ) )->diffForHumans()
+			$meta[] = esc_html( sprintf( '%s: %s', __( 'Last modified', 'wp-simple-firewall' ),
+				Timestamp::Relative( Services::WpFs()->getModifiedTime( $item->path_full ) )
 			) );
 		}
 		return sprintf(
@@ -317,7 +332,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 	protected function getColumnContent_FileStatus( ResultItem $item ): string {
 		$FS = Services::WpFs();
-		$carbon = Services::Request()->carbon( true );
 
 		$content = \implode( ' / ', \array_map( function ( string $status ) {
 			return \sprintf( '<span class="badge text-bg-secondary">%s</span>', esc_html( $status ) );
@@ -325,30 +339,28 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 
 		$meta = [];
 		if ( $FS->isAccessibleFile( $item->path_full ) ) {
-			$meta[] = \sprintf( '%s: %s', __( 'Modified', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $FS->getModifiedTime( $item->path_full ) )->diffForHumans()
+			$meta[] = \sprintf( '%s: %s', __( 'Last modified', 'wp-simple-firewall' ),
+				Timestamp::Relative( $FS->getModifiedTime( $item->path_full ) )
 			);
 			if ( $this->isOldWpCoreFile( $item ) ) {
 				$meta[] = __( 'Obsolete WP core file', 'wp-simple-firewall' );
 			}
 		}
 		elseif ( $item->VO->isDeleted() ) {
-			$meta[] = \sprintf( '%s: %s', __( 'Deleted', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $item->VO->resolved_at )->diffForHumans()
+			$meta[] = \sprintf( '%s: %s', __( 'Deletion time', 'wp-simple-firewall' ),
+				Timestamp::Relative( $item->VO->resolved_at )
 			);
 		}
 
 		if ( $item->VO->isRepaired() ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Repaired', 'wp-simple-firewall' ),
-				$carbon->setTimestamp( $item->VO->resolved_at )->diffForHumans()
+				Timestamp::Relative( $item->VO->resolved_at )
 			);
 		}
 
 		if ( $item->VO->ignored_at > 0 ) {
 			$meta[] = \sprintf( '%s: %s', __( 'Ignored', 'wp-simple-firewall' ),
-				Services::Request()->carbon( true )
-				        ->setTimestamp( $item->VO->ignored_at )
-				        ->diffForHumans()
+				Timestamp::Relative( $item->VO->ignored_at )
 			);
 		}
 
@@ -383,15 +395,6 @@ class LoadFileScanResultsTableData extends DynPropertiesClass {
 			)
 				: ''
 		);
-	}
-
-	/**
-	 * @return array<string,mixed>|null
-	 */
-	private function getResultsDisplayOptions(): ?array {
-		return \is_array( $this->results_display_options )
-			? $this->results_display_options
-			: null;
 	}
 
 	/**

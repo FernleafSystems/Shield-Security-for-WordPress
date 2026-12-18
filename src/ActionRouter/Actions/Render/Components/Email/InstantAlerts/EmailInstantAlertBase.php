@@ -54,7 +54,7 @@ abstract class EmailInstantAlertBase extends \FernleafSystems\Wordpress\Plugin\S
 	protected function alertItem( array $lines, string $href = '', string $ctaLabel = '' ) :array {
 		return [
 			'href'      => $this->safeHref( $href ),
-			'cta_label' => $this->displayText( $ctaLabel !== '' ? $ctaLabel : __( 'Review', 'wp-simple-firewall' ) ),
+			'cta_label' => $this->displayText( $ctaLabel !== '' ? $ctaLabel : _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ) ),
 			'lines'     => \array_values( $lines ),
 		];
 	}

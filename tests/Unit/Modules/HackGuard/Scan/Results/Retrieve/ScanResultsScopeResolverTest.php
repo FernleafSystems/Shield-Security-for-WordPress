@@ -5,12 +5,28 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\S
 use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsScopeResolver;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
+	McpTestControllerFactory,
+	PluginControllerInstaller
+};
 
 class ScanResultsScopeResolverTest extends BaseUnitTest {
 
 	protected function setUp() :void {
 		parent::setUp();
+		McpTestControllerFactory::install()->db_con = (object)[
+			'scan_result_item_meta' => new class {
+				public function getTable() :string {
+					return 'shield_scan_result_item_meta';
+				}
+			},
+		];
 		Functions\when( 'esc_sql' )->alias( static fn( string $value ) :string => $value );
+	}
+
+	protected function tearDown() :void {
+		PluginControllerInstaller::reset();
+		parent::tearDown();
 	}
 
 	public function test_canonical_action_data_for_subject_normalizes_core_and_asset_subjects() :void {
@@ -52,18 +68,23 @@ class ScanResultsScopeResolverTest extends BaseUnitTest {
 		);
 		$this->assertSame(
 			[
-				"rim.`meta_key`='is_in_core'",
-				"rim.`meta_value`=1",
-			],
-			$resolver->wheresForActionScope( 'wordpress', 'wordpress', 'rim' )
-		);
-		$this->assertSame(
-			[
 				"rim.`meta_key`='is_mal'",
 				"rim.`meta_value`=1",
 			],
 			$resolver->wheresForActionScope( 'malware', 'malware', 'rim' )
 		);
+	}
+
+	public function test_only_the_canonical_malware_query_applies_the_malware_filter() :void {
+		$resolver = new ScanResultsScopeResolver();
+		$query = $resolver->queryForActionScope( ' MALWARE ', 'ignored' );
+
+		$this->assertTrue( $query[ 'malware_only' ] );
+		$this->assertSame( [ 'type' => 'malware', 'file' => 'malware' ], $query[ 'scope' ] );
+		$this->assertSame( $resolver->wheresForActionScope( 'malware', 'malware' ), $query[ 'wheres' ] );
+		foreach ( [ 'core', 'wordpress', 'wpcontent', 'plugin', 'theme' ] as $type ) {
+			$this->assertFalse( $resolver->queryForActionScope( $type, 'malware' )[ 'malware_only' ], $type );
+		}
 	}
 
 	public function test_unsupported_scope_type_is_rejected() :void {

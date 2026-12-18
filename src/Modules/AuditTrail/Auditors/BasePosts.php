@@ -129,7 +129,7 @@ abstract class BasePosts extends Base {
 	}
 
 	/**
-	 * @snapshotDiffCron
+	 * @snapshotDiff
 	 */
 	public function snapshotDiffForPosts( DiffVO $diff ) {
 

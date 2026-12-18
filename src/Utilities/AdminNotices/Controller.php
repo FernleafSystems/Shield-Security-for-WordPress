@@ -333,8 +333,15 @@ class Controller {
 		$notice->render_data = [
 			'notice_attributes' => [],
 			'strings'           => [
-				/* translators: %s: plugin name */
-				'title'   => sprintf( '%s: %s', __( 'Warning', 'wp-simple-firewall' ), sprintf( __( '%s is not protecting your site', 'wp-simple-firewall' ), $name ) ),
+				'title'   => sprintf(
+					'%s: %s',
+					__( 'Warning', 'wp-simple-firewall' ),
+					sprintf(
+						/* translators: %s: plugin name */
+						__( '%s is not protecting your site', 'wp-simple-firewall' ),
+						$name
+					)
+				),
 				'message' => sprintf(
 				/* translators: %1$s: filename, %2$s: plugin name */
 					__( 'Please delete the "%1$s" file to reactivate %2$s protection', 'wp-simple-firewall' ),

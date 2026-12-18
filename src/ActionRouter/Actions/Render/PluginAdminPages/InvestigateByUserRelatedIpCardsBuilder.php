@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool\StatusPriority;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class InvestigateByUserRelatedIpCardsBuilder {
 
@@ -107,9 +108,6 @@ class InvestigateByUserRelatedIpCardsBuilder {
 	private function getTimeAgo( int $timestamp ) :string {
 		return $timestamp <= 0
 			? ''
-			: Services::Request()
-					  ->carbon( true )
-					  ->setTimestamp( $timestamp )
-					  ->diffForHumans();
+			: Timestamp::Relative( $timestamp );
 	}
 }

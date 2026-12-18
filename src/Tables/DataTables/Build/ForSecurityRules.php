@@ -131,7 +131,7 @@ class ForSecurityRules extends Base {
 					'_'    => 'created_since',
 					'sort' => 'created_at',
 				],
-				'title'         => __( 'Modified', 'wp-simple-firewall' ),
+				'title'         => __( 'Last modified', 'wp-simple-firewall' ),
 				'className'     => 'date',
 				'orderable'     => false,
 				'orderSequence' => [ 'desc', 'asc' ],

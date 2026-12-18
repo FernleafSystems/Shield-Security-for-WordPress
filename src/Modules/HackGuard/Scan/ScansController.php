@@ -502,19 +502,12 @@ class ScansController {
 			$startMinute = wp_rand( 1, 59 );
 		}
 
-		$c = Services::Request()->carbon( true );
-		if ( $c->hour > $startHour ) {
-			$c->addDay(); // Start on this hour, tomorrow
-		}
-		elseif ( $c->hour === $startHour ) {
-			if ( $c->minute >= $startMinute ) {
-				$c->addDay(); // Start on this minute, tomorrow
-			}
-		}
-
-		return $c->hour( $startHour )
-				 ->minute( $startMinute )
-				 ->second( 0 )->timestamp;
+		$now = ( new \DateTimeImmutable( '@'.Services::Request()->ts() ) )->setTimezone( \wp_timezone() );
+		$hour = (int)$now->format( 'G' );
+		// Today's start time has passed, so start tomorrow. Pick the day before setting the time: on the day clocks go
+		// forward, that hour may not exist today.
+		$passed = $hour > $startHour || ( $hour === $startHour && (int)$now->format( 'i' ) >= $startMinute );
+		return ( $passed ? $now->modify( '+1 day' ) : $now )->setTime( $startHour, $startMinute )->getTimestamp();
 	}
 
 	protected function getCronFrequency() {
@@ -526,8 +519,7 @@ class ScansController {
 	}
 
 	public function runDailyCron() {
-		$carbon = Services::Request()->carbon();
-		( new FileScanOptimiser() )->cleanStaleHashesOlderThan( $carbon->subWeek()->timestamp );
+		( new FileScanOptimiser() )->cleanStaleHashesOlderThan( Services::Request()->ts() - \WEEK_IN_SECONDS );
 		( new CleanOutOldGuardFiles() )->execute();
 	}
 }

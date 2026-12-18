@@ -6,8 +6,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\CommonDi
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\LoadIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SiteLockdown\SiteBlockdownCfg;
-use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class PageToolLockdown extends PageModeLandingBase {
 
@@ -103,10 +103,7 @@ class PageToolLockdown extends PageModeLandingBase {
 			'vars'    => [
 				'your_ip'         => $yourIp,
 				'others_bypassed' => $othersBypassed,
-				'active_since' => Services::Request()
-										  ->carbon()
-										  ->setTimestamp( $cfg->activated_at )
-										  ->diffForHumans(),
+				'active_since' => Timestamp::Relative( $cfg->activated_at ),
 				'active_by'    => $cfg->activated_by,
 			],
 		] );

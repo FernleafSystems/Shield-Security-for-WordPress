@@ -3,7 +3,6 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\Scan\Queue\Support;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ResultItems\Ops as ResultItemsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ScanItems\Ops as ScanItemsDB;
@@ -1694,11 +1693,6 @@ class LifecycleRequest extends Request {
 	public function ts( bool $update = true ) :int {
 		unset( $update );
 		return $this->timestamp;
-	}
-
-	public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-		unset( $setTimezone, $userLocale );
-		return Carbon::createFromTimestampUTC( $this->timestamp );
 	}
 }
 

@@ -150,6 +150,7 @@ test( 'import file submit control stays usable without an invalid href', async (
 
 		await expect( page.locator( '[data-import-export-panel="file"]' ) ).toBeVisible();
 		await expect( page.locator( '[data-import-export-sync-toggle]' ) ).toHaveCount( 0 );
+		await expect( page.locator( '[data-sync-exclusions]' ) ).toHaveCount( 0 );
 		await expectSubmitControlWithoutHref(
 			page.locator( '#ImportExportFileForm #SubmitForm[type="submit"]' )
 		);
@@ -165,8 +166,8 @@ test( 'network verification radios reveal and clear master key field', async ( {
 		} );
 
 		const networkPanel = page.locator( '[data-import-export-panel="network_sync"]' );
-		const formPanel = page.locator( '[data-import-export-connect-form-panel="1"]' );
-		const revealButton = page.locator( '[data-import-export-connect-reveal="1"]' );
+		const formPanel = page.locator( '[data-import-export-pane="connect"]' );
+		const revealButton = page.locator( '[data-import-export-task="connect"]' );
 		const secretField = page.locator( '[data-import-export-secret-field]' );
 		const secretInput = page.locator( '#MasterSiteSecretKey' );
 		const masterUrlInput = page.locator( '#MasterSiteUrl' );
@@ -190,7 +191,6 @@ test( 'network verification radios reveal and clear master key field', async ( {
 		await expect( secretField ).toBeHidden();
 		await expect( secretInput ).toBeDisabled();
 
-		await page.locator( '[data-import-export-link-choice][value="Y"]' ).check();
 		await expect( page.locator( '[data-import-export-link-choice][value="Y"]' ) ).toBeChecked();
 
 		await page.locator( '[data-import-export-auth-choice="key"]' ).check();
@@ -202,8 +202,72 @@ test( 'network verification radios reveal and clear master key field', async ( {
 		await expect( secretField ).toBeHidden();
 		await expect( secretInput ).toBeDisabled();
 		await expect( secretInput ).toHaveValue( '' );
+
+		const attempts = [];
+		await page.route( '**/admin-ajax.php*', async route => {
+			if ( !isShieldActionRequest( route.request(), 'import_from_site' ) ) {
+				return route.continue();
+			}
+			attempts.push( requestParams( route.request() ) );
+			await route.fulfill( { json: { success: false, data: { message: 'Try again' } } } );
+		} );
+		await masterUrlInput.fill( 'https://master.example.com' );
+		await formPanel.locator( '[data-sync-exclusions]' ).click();
+		const drawer = page.locator( '#AptoOffcanvas' );
+		await expect( drawer.getByRole( 'searchbox' ) ).toBeVisible();
+		await drawer.locator( '.btn-close' ).click();
+		await expect( formPanel.locator( '[data-sync-exclusions]' ) ).toBeFocused();
+		await expect( masterUrlInput ).toHaveValue( 'https://master.example.com' );
+		const confirm = formPanel.getByRole( 'checkbox' );
+		const submit = formPanel.locator( '[data-import-export-primary-action]' );
+		await expect( confirm ).toHaveCount( 1 );
+		await submit.click();
+		await expect( confirm ).toBeFocused();
+		expect( attempts ).toHaveLength( 0 );
+		await confirm.check();
+		await submit.click();
+		await expect( formPanel.getByRole( 'status' ) ).toHaveText( 'Try again' );
+		expect( attempts ).toHaveLength( 1 );
+		expect( attempts[ 0 ].get( 'form_params[MasterSiteUrl]' ) ).toBe( 'https://master.example.com' );
+		expect( attempts[ 0 ].get( 'form_params[ShieldNetwork]' ) ).toBe( 'Y' );
 		await expectNoAxeViolations( page, '#PageContainer-Apto' );
 	} );
+} );
+
+test( 'network invitation requires confirmation and keeps failures beside the master', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async ( { invite_id } ) => {
+		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport', network_invite: invite_id } );
+		const review = page.locator( '[data-import-export-network-invite-review]' );
+		const accept = review.locator( 'button[form="ImportExportNetworkInviteAcceptForm"]' );
+		await expect( review.getByRole( 'link' ) ).toHaveAttribute( 'href', /plugin_export/ );
+		await page.setViewportSize( { width: 375, height: 760 } );
+		await review.locator( '[data-sync-exclusions]' ).click();
+		const drawer = page.locator( '#AptoOffcanvas' );
+		await drawer.getByRole( 'searchbox' ).fill( 'enable_tracking' );
+		await expect( drawer.locator( '[data-key="enable_tracking"]' ) ).toBeVisible();
+		expect( await drawer.locator( '.offcanvas-body' ).evaluate( body => body.scrollWidth <= body.clientWidth ) ).toBe( true );
+		await drawer.locator( '.btn-close' ).click();
+		await expect( drawer ).toBeHidden();
+		await page.setViewportSize( { width: 1280, height: 720 } );
+		await accept.click();
+		await expect( review.getByRole( 'checkbox' ) ).toHaveCount( 1 );
+		await expect( review.getByRole( 'checkbox' ) ).toBeFocused();
+		await expectNoAxeViolations( page, '#PageContainer-Apto' );
+
+		await page.route( '**/admin-ajax.php*', async route => {
+			if ( !isShieldActionRequest( route.request(), 'importexport_network_invite_accept' ) ) {
+				return route.continue();
+			}
+			const params = requestParams( route.request() );
+			expect( params.get( 'form_params[invite_id]' ) ).toBe( invite_id );
+			expect( params.get( 'form_params[confirm]' ) ).toBe( 'Y' );
+			await route.fulfill( { json: { success: false, data: { message: 'Check the master' } } } );
+		} );
+		await review.getByRole( 'checkbox' ).check();
+		await accept.click();
+		await expect( review.getByRole( 'status' ) ).toHaveText( 'Check the master' );
+		await expect( accept ).toBeEnabled();
+	}, [ 'invitation' ] );
 } );
 
 test( 'connected master sync-now button sends existing import request', async ( { page, fixtureApi } ) => {
@@ -256,9 +320,22 @@ test( 'connected master sync-now button sends existing import request', async ( 
 		await syncButton.click();
 		await syncRequest;
 		await expect( syncButton ).toBeEnabled( { timeout: 15_000 } );
-		// The re-enabled button is under the mouse and its hover colours fade in, so contrast is measured with no fade.
-		await page.addStyleTag( { content: '* { transition: none !important; }' } );
 		await expectNoAxeViolations( page, '#PageContainer-Apto' );
+	}, [ 'connected-master' ] );
+} );
+
+test( 'connected master disconnect can be cancelled before the site is unlinked', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withImportExportNetworkFixture( async () => {
+		await openShieldRoute( page, { nav: 'tools', nav_sub: 'importexport' } );
+		const button = page.locator( '[data-import-export-disconnect]' );
+		const dialog = page.locator( '[data-shield-accessible-dialog="1"][aria-modal="true"]' );
+		await button.click();
+		await expectNamedDialog( page, dialog );
+		await dialog.locator( '.shield-accessible-dialog__cancel' ).click();
+		await expect( button ).toBeFocused();
+		await button.click();
+		await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
+		await expect( page.locator( '#ImportSiteForm' ) ).toBeAttached( { timeout: 15_000 } );
 	}, [ 'connected-master' ] );
 } );
 

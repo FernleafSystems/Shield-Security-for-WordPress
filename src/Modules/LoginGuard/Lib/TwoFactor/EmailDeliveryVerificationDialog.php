@@ -9,8 +9,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 	MfaEmailSendVerification
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Obfuscate;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * The dialog a Security Admin gets on every Shield page while email 2FA is switched on but email delivery isn't
@@ -113,7 +113,7 @@ class EmailDeliveryVerificationDialog {
 				'detail'     => sprintf(
 					/* translators: %s: how long ago the email was sent, such as "4 minutes ago" */
 					__( 'Sent %s. Check spam too.', 'wp-simple-firewall' ),
-					Services::Request()->carbon( true )->setTimestamp( $verification->sentAt() )->diffForHumans()
+					Timestamp::Relative( $verification->sentAt() )
 				),
 			];
 		}

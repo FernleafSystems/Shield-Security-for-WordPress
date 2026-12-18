@@ -11,7 +11,7 @@ class Reporting extends Base {
 	}
 
 	public function subtitle() :string {
-		return __( 'Manage alert digests and informational status reports.', 'wp-simple-firewall' );
+		return __( 'Manage security summaries and notification settings.', 'wp-simple-firewall' );
 	}
 
 	public function configureRows() :array {
@@ -20,7 +20,7 @@ class Reporting extends Base {
 				'reporting',
 				__( 'Reports', 'wp-simple-firewall' ),
 				EnumEnabledStatus::NEUTRAL,
-				__( 'Manage alert digest delivery, informational reports, and reporting email settings.', 'wp-simple-firewall' ),
+				__( 'Choose a summary schedule and notification address.', 'wp-simple-firewall' ),
 				[],
 				$this->buildConfigureRowScope(
 					$this->configZoneComponentSlugs(),

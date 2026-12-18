@@ -49,7 +49,7 @@ class PageAdminPluginRouteResolver {
 	}
 
 	/**
-	 * @return array{nav:string,nav_sub:string,network_invite?:string}
+	 * @return array{nav:string,nav_sub:string,network_invite?:string,sync_profile?:string}
 	 */
 	public function buildAdminPageActionData( array $actionData ) :array {
 		$actionData = $this->canonicalActionData( $actionData );
@@ -112,6 +112,13 @@ class PageAdminPluginRouteResolver {
 		if ( $nav === PluginNavs::NAV_REPORTS && \is_string( $workspace )
 			 && isset( PluginNavs::reportsWorkspaceDefinitions()[ $workspace ] ) ) {
 			$data[ 'workspace' ] = $workspace;
+			if ( $workspace === PluginNavs::SUBNAV_REPORTS_SETTINGS ) {
+				foreach ( [ 'row_key', 'config_item' ] as $key ) {
+					if ( \is_string( $actionData[ $key ] ?? null ) ) {
+						$data[ $key ] = sanitize_key( $actionData[ $key ] );
+					}
+				}
+			}
 		}
 		if ( $nav === PluginNavs::NAV_SCANS ) {
 			foreach ( [ 'zone', 'step' ] as $key ) {
@@ -127,18 +134,22 @@ class PageAdminPluginRouteResolver {
 				}
 			}
 		}
-		return $this->withNetworkInviteReviewData( $data, $actionData, $nav, $subNav );
+		return $this->withImportExportData( $data, $actionData, $nav, $subNav );
 	}
 
 	/**
 	 * @param array<string,mixed> $data
 	 * @return array<string,mixed>
 	 */
-	private function withNetworkInviteReviewData( array $data, array $actionData, string $nav, string $subNav ) :array {
+	private function withImportExportData( array $data, array $actionData, string $nav, string $subNav ) :array {
 		if ( $nav === PluginNavs::NAV_TOOLS
-			 && $subNav === PluginNavs::SUBNAV_TOOLS_IMPORT
-			 && \is_string( $actionData[ NetworkInviteRepository::REVIEW_QUERY_KEY ] ?? null ) ) {
-			$data[ NetworkInviteRepository::REVIEW_QUERY_KEY ] = sanitize_key( $actionData[ NetworkInviteRepository::REVIEW_QUERY_KEY ] );
+			 && $subNav === PluginNavs::SUBNAV_TOOLS_IMPORT ) {
+			if ( ( $actionData[ PluginAdminPages\PageImportExport::PROFILE_QUERY_KEY ] ?? null ) === '1' ) {
+				$data[ PluginAdminPages\PageImportExport::PROFILE_QUERY_KEY ] = '1';
+			}
+			elseif ( \is_string( $actionData[ NetworkInviteRepository::REVIEW_QUERY_KEY ] ?? null ) ) {
+				$data[ NetworkInviteRepository::REVIEW_QUERY_KEY ] = sanitize_key( $actionData[ NetworkInviteRepository::REVIEW_QUERY_KEY ] );
+			}
 		}
 
 		return $data;

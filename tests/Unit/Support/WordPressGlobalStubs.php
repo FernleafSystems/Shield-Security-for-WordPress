@@ -211,4 +211,48 @@ namespace {
 			public const DELETABLE = 'DELETE';
 		}
 	}
+
+	if ( !\class_exists( 'WP_HTTP_Requests_Response' ) ) {
+		/**
+		 * The 'http_response' entry of a wp_remote_request() result. Unlike WordPress, it is built from
+		 * the body, status and headers directly rather than from a Requests response.
+		 */
+		class WP_HTTP_Requests_Response {
+
+			private string $data;
+
+			private int $status;
+
+			private array $headers;
+
+			public function __construct( string $data = '', int $status = 200, array $headers = [] ) {
+				$this->data = $data;
+				$this->status = $status;
+				$this->headers = $headers;
+			}
+
+			public function get_data() :string {
+				return $this->data;
+			}
+
+			public function get_status() :int {
+				return $this->status;
+			}
+
+			public function get_headers() :object {
+				return new class( $this->headers ) {
+
+					private array $headers;
+
+					public function __construct( array $headers ) {
+						$this->headers = $headers;
+					}
+
+					public function getAll() :array {
+						return $this->headers;
+					}
+				};
+			}
+		}
+	}
 }

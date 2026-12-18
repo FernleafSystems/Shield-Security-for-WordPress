@@ -258,6 +258,12 @@ class EventStrings {
 					__( 'Type: {{type}}; Interval: {{interval}};', 'wp-simple-firewall' ),
 				],
 			],
+			'notification_email_failed'    => [
+				'name'  => __( 'Notification Email Failed', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'WordPress could not send the notification email ({{type}}).', 'wp-simple-firewall' ),
+				],
+			],
 			'report_sent'                  => [
 				'name'  => __( 'Report Sent', 'wp-simple-firewall' ),
 				'audit' => [
@@ -1064,11 +1070,10 @@ class EventStrings {
 				],
 			],
 			'email_attempt_send'           => [
-				'name'  => __( 'Email Sent', 'wp-simple-firewall' ),
+				'name'  => __( 'Email Send Attempt', 'wp-simple-firewall' ),
 				'audit' => [
-					__( "There was an attempt to send an email using the 'wp_mail' function.", 'wp-simple-firewall' ),
-					__( "This log entry doesn't mean it was sent or received successfully, but only that an attempt was made.", 'wp-simple-firewall' ),
-					__( "It was sent to '{{to}}' with the subject '{{subject}}'.", 'wp-simple-firewall' ),
+					__( "WordPress was asked to send an email to '{{to}}' with the subject '{{subject}}'.", 'wp-simple-firewall' ),
+					__( 'This entry records the attempt only. It does not confirm sending or delivery.', 'wp-simple-firewall' ),
 					"CC/BCC Recipients: {{cc}} / {{bcc}}",
 					__( "The 'wp_mail' function was called from the file '{{bt_file}}' on line {{bt_line}}.", 'wp-simple-firewall' )
 				],

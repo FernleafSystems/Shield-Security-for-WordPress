@@ -160,6 +160,51 @@ async function assertAccessibleConfirmVisible( page ) {
 	return confirmModal;
 }
 
+test( 'WP Content folder ignore preserves other file types and other folders', async ( { page, fixtureApi } ) => {
+	await page.setViewportSize( { width: 1440, height: 960 } );
+	await fixtureApi.withActionsQueueFixture( 'wp_content_folders', async ( fixture ) => {
+		await openShieldRoute( page, { nav: 'scans', nav_sub: 'overview' } );
+		await page.getByRole( 'tab', { name: /Review next/ } ).click();
+		const queue = new ActionsQueuePage( page );
+		await ( await queue.waitForLandingGroupOuter( fixture.group_key ) ).click();
+		const table = page.locator( SCAN_RESULTS_TABLE_SELECTOR ).first();
+		await expect( table.locator( 'tbody tr' ) ).toHaveCount( 4 );
+		const folder = page.getByRole( 'group', { name: 'Filter by folder' } ).getByRole( 'button', { name: /shield-folders-/ } );
+		await folder.click();
+		await expect( table.locator( 'tbody tr' ) ).toHaveCount( 3 );
+		await page.getByRole( 'combobox', { name: 'Filter by file type' } ).selectOption( 'js' );
+		await expect( table.locator( 'tbody tr' ) ).toHaveCount( 2 );
+		const ignore = page.getByRole( 'button', { name: /Ignore 2 JS/ } );
+		const compactFolder = page.getByRole( 'combobox', { name: 'Filter by folder' } );
+		await page.setViewportSize( { width: 1280, height: 480 } );
+		await expect( compactFolder ).toBeVisible();
+		await ignore.click();
+		const dialog = await assertAccessibleConfirmVisible( page );
+		await dialog.locator( CANCEL_BUTTON_SELECTOR ).click();
+		await expect( ignore ).toBeFocused();
+
+		await page.setViewportSize( { width: 1280, height: 600 } );
+		await expect( folder ).toBeVisible();
+		await ignore.click();
+		const reload = page.waitForRequest( scanResultsBulkActionMatcher( 'retrieve_table_data' ) );
+		await dialog.locator( CONFIRM_BUTTON_SELECTOR ).click();
+		const params = new URLSearchParams( ( await reload ).postData() );
+		expect( params.get( 'table_data[extension]' ) ).toBe( '' );
+		await expect( table.locator( 'tbody tr' ) ).toHaveCount( 1 );
+		await expect( table ).toContainText( 'three.php' );
+		await expect( folder ).toBeFocused();
+
+		const layout = page.locator( '[data-actions-queue-detail="1"] .scan-results-layout' );
+		for ( const width of [ 390, 320 ] ) {
+			await page.setViewportSize( { width, height: 840 } );
+			await expect.poll( () => layout.evaluate( element => element.scrollWidth - element.clientWidth ) ).toBeLessThanOrEqual( 0 );
+			await expect( table.locator( 'tbody tr' ).first().locator( '[data-scan-result-action="ignore"]' ) ).toBeInViewport( { ratio: 1 } );
+		}
+		await compactFolder.selectOption( '' );
+		await expect( table.locator( 'tbody tr' ) ).toHaveCount( 2 );
+	} );
+} );
+
 test( 'scan results bulk ignore cancel uses accessible confirm without native dialog', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withActionsQueueFixture( 'direct_table', async ( fixture ) => {
 		const table = await openDirectScanResultsTable( page, fixture );

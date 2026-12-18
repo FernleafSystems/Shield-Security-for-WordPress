@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Services\Core\Request;
 
 class UnitTestRequest extends Request {
@@ -35,9 +34,5 @@ class UnitTestRequest extends Request {
 
 	public function ts( bool $update = true ) :int {
 		return $this->timestamp;
-	}
-
-	public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-		return new Carbon( 'now', 'UTC' );
 	}
 }

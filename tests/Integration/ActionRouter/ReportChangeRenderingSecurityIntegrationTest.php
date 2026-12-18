@@ -28,16 +28,21 @@ class ReportChangeRenderingSecurityIntegrationTest extends ShieldIntegrationTest
 		$this->assertRenderedHtmlHasNoExecutablePayloads( $html );
 	}
 
-	public function test_email_report_changes_escape_malicious_change_values() :void {
+	public function test_email_summary_escapes_asset_names_and_omits_change_details() :void {
 		$report = $this->buildReportFixture( Constants::REPORT_TYPE_INFO );
 		$this->replaceChangesAreaData( $report );
+
+		$areas = $report->areas_data;
+		$areas[ Constants::REPORT_AREA_SCANS ][ 'scan_results' ][ 0 ][ 'items' ][ 0 ][ 'label' ] = 'Test Asset <img src=x onerror=alert(1)>';
+		$report->areas_data = $areas;
 
 		$html = $this->requireController()->action_router->render( EmailReportInfo::class, [
 			'home_url'     => 'https://example.com',
 			'report'       => $report,
-			'detail_level' => 'detailed',
 		] );
 
+		$this->assertStringContainsString( 'Test Asset', $html );
+		$this->assertStringNotContainsString( 'Updated from 1.0', $html );
 		$this->assertRenderedHtmlHasNoExecutablePayloads( $html );
 	}
 

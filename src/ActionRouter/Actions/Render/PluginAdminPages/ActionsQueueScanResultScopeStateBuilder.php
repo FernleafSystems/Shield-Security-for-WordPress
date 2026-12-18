@@ -4,11 +4,15 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\{
 	RetrieveCount,
-	ScanResultsScopeResolver
+	ScanResultsQueryBuilder,
+	ScanResultsScopeResolver,
+	WpContentFindings
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
 /**
+ * @phpstan-import-type ScanResultsQuery from ScanResultsScopeResolver
+ * @phpstan-import-type DisplayOptions from ScanResultsDisplayOptions
  * @phpstan-type ScanResultsDisplayNotice array{
  *   is_visible:bool,
  *   mode:'none'|'hidden_ignored'|'including_ignored'|'showing_ignored',
@@ -19,14 +23,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
  * @phpstan-type ActionsQueueScopeCounts array{
  *   scope:array{type:string,file:string},
  *   active_count:int,
+ *   predicted_clean_count:int,
  *   ignored_count:int
- * }
- * @phpstan-type ActionsQueueScopeState array{
- *   scope:array{type:string,file:string},
- *   active_count:int,
- *   ignored_count:int,
- *   current_count:int,
- *   display_notice:ScanResultsDisplayNotice
  * }
  */
 class ActionsQueueScanResultScopeStateBuilder {
@@ -52,27 +50,23 @@ class ActionsQueueScanResultScopeStateBuilder {
 	}
 
 	/**
-	 * @param array<string,mixed>|null $currentOptions
-	 * @phpstan-return ActionsQueueScopeState
-	 * @throws \InvalidArgumentException
+	 * @phpstan-param ActionsQueueScopeCounts $counts
 	 */
-	public function buildForActionScope(
-		string $type,
-		string $file,
-		?array $currentOptions = null,
-		bool $displayNotice = false
-	) :array {
-		$options = $this->displayOptions->normalize( $currentOptions ?? $this->displayOptions->activeOnly() );
-		$counts = $this->buildCountsForActionScope( $type, $file );
-		$currentCount = $this->countForCurrentOptions( $counts, $options );
+	public static function hasOnlyHiddenResults( array $counts ) :bool {
+		return $counts[ 'active_count' ] === 0
+			   && ( $counts[ 'ignored_count' ] > 0 || $counts[ 'predicted_clean_count' ] > 0 );
+	}
 
-		return [
-			'scope'          => $counts[ 'scope' ],
-			'active_count'   => $counts[ 'active_count' ],
-			'ignored_count'  => $counts[ 'ignored_count' ],
-			'current_count'  => $currentCount,
-			'display_notice' => $this->buildDisplayNotice( $options, $counts[ 'ignored_count' ], $displayNotice ),
-		];
+	/**
+	 * @param array<string,mixed>|null $currentOptions
+	 * @return ScanResultsDisplayNotice
+	 */
+	public function buildNoticeForActionScope( string $type, string $file, ?array $currentOptions ) :array {
+		$query = ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver );
+		return $this->buildDisplayNotice(
+			$this->displayOptions->normalize( $currentOptions ),
+			$this->buildCounterForScope( $query )->countForResultsDisplay( $this->displayOptions->ignoredOnly() )
+		);
 	}
 
 	/**
@@ -80,48 +74,36 @@ class ActionsQueueScanResultScopeStateBuilder {
 	 * @throws \InvalidArgumentException
 	 */
 	public function buildCountsForActionScope( string $type, string $file ) :array {
-		$scope = $this->scopeResolver->normalizeActionScope( $type, $file );
-		$counter = $this->buildCounterForScope( $scope );
+		return $this->countsForQuery( ScanResultsQueryBuilder::forActionScope( $type, $file, $this->scopeResolver ) );
+	}
 
+	/**
+	 * @phpstan-param ScanResultsQuery $query
+	 * @return ActionsQueueScopeCounts
+	 */
+	private function countsForQuery( array $query ) :array {
+		$counter = $this->buildCounterForScope( $query );
+
+		$active = $query[ 'scope' ][ 'type' ] === WpContentFindings::SCOPE_TYPE
+			? self::con()->comps->scans->getScanResultsCount()->countWpContentFiles()
+			: $counter->countForResultsDisplay( $this->displayOptions->activeOnly() );
 		return [
-			'scope'         => $scope,
-			'active_count'  => $counter->countForResultsDisplay( $this->displayOptions->activeOnly() ),
-			'ignored_count' => $counter->countForResultsDisplay( $this->displayOptions->ignoredOnly() ),
+			'scope'                 => $query[ 'scope' ],
+			'active_count'          => $active,
+			'ignored_count'         => $counter->countForResultsDisplay( $this->displayOptions->ignoredOnly() ),
+			'predicted_clean_count' => $query[ 'malware_only' ]
+				? \max( 0, $counter->countForResultsDisplay( [ 'include_predicted_clean' => true ] ) - $active ) : 0,
 		];
 	}
 
 	/**
-	 * @phpstan-param ActionsQueueScopeCounts $counts
-	 * @param array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * } $options
+	 * @phpstan-param ScanResultsQuery $query
 	 */
-	private function countForCurrentOptions( array $counts, array $options ) :int {
-		if ( $options === $this->displayOptions->activeOnly() ) {
-			return $counts[ 'active_count' ];
-		}
-
-		if ( $options === $this->displayOptions->ignoredOnly() ) {
-			return $counts[ 'ignored_count' ];
-		}
-
-		if ( $options === $this->displayOptions->activeAndIgnored() ) {
-			return $counts[ 'active_count' ] + $counts[ 'ignored_count' ];
-		}
-
-		return $this->buildCounterForScope( $counts[ 'scope' ] )->countForResultsDisplay( $options );
-	}
-
-	/**
-	 * @param array{type:string,file:string} $scope
-	 */
-	protected function buildCounterForScope( array $scope ) :RetrieveCount {
-		return ( new RetrieveCount() )
-			->setScanController( self::con()->comps->scans->AFS() )
-			->addWheres( $this->scopeResolver->wheresForActionScope( $scope[ 'type' ], $scope[ 'file' ] ) );
+	protected function buildCounterForScope( array $query ) :RetrieveCount {
+		$counter = new RetrieveCount();
+		$counter->malwareOnly = $query[ 'malware_only' ];
+		return $counter->setScanController( self::con()->comps->scans->AFS() )
+			->addWheres( $query[ 'wheres' ] );
 	}
 
 	/**
@@ -138,16 +120,11 @@ class ActionsQueueScanResultScopeStateBuilder {
 	}
 
 	/**
-	 * @param array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * } $options
+	 * @phpstan-param DisplayOptions $options
 	 * @return ScanResultsDisplayNotice
 	 */
-	private function buildDisplayNotice( array $options, int $ignoredCount, bool $isEnabled ) :array {
-		if ( !$isEnabled || $ignoredCount < 1 ) {
+	private function buildDisplayNotice( array $options, int $ignoredCount ) :array {
+		if ( $ignoredCount < 1 ) {
 			return $this->hiddenDisplayNotice();
 		}
 

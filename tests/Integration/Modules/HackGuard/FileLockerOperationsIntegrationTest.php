@@ -187,9 +187,7 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 		$recordId = (int)$wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
 		$this->assertGreaterThan( 0, $recordId );
 
-		$state = $con->comps->file_locker->getState();
-		$state[ 'last_analysis_started_at' ] = 123456;
-		$con->opts->optSet( 'filelocker_state', $state )->store();
+		\update_option( $this->analysisStartedAtKey(), 123456 );
 		$con->comps->file_locker->clearLocks();
 
 		$this->assertCount( 1, ( new LoadFileLocks() )->withProblems() );
@@ -201,7 +199,7 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 0, (int)$updated->detected_at );
 		$this->assertSame( '', (string)$updated->hash_current );
 		$this->assertCount( 0, ( new LoadFileLocks() )->withProblems() );
-		$this->assertSame( 123456, (int)$con->comps->file_locker->getState()[ 'last_analysis_started_at' ] );
+		$this->assertSame( 123456, (int)\get_option( $this->analysisStartedAtKey() ) );
 	}
 
 	public function test_get_pending_file_lock_displays_returns_only_outstanding_selected_files() :void {
@@ -407,10 +405,10 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->prepareFileLockerRuntime( [ 'wpconfig', 'root_index' ] );
 		$state = $con->comps->file_locker->getState();
 		$state[ 'abspath' ] = ABSPATH;
-		$state[ 'last_analysis_started_at' ] = 0;
 		$state[ 'last_locks_created_at' ] = 0;
 		$state[ 'last_locks_created_failed_at' ] = 0;
 		$con->opts->optSet( 'filelocker_state', $state )->store();
+		\delete_option( $this->analysisStartedAtKey() );
 		$this->replaceStoredFileLockerSelections( [
 			'wpconfig',
 			1,
@@ -436,10 +434,7 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 
 			\do_action( 'wp_loaded' );
 
-			$this->assertSame(
-				Services::Request()->ts(),
-				$probe->getState()[ 'last_analysis_started_at' ]
-			);
+			$this->assertSame( Services::Request()->ts(), (int)\get_option( $this->analysisStartedAtKey() ) );
 			$this->assertNotFalse( \wp_next_scheduled( $hook ) );
 
 			\do_action( $hook );
@@ -449,6 +444,56 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 		finally {
 			\wp_clear_scheduled_hook( $hook );
+			$this->restoreHooks( $hookSnapshot );
+		}
+	}
+
+	public function test_page_request_analysis_records_its_start_without_saving_settings() :void {
+		$this->requireFileLockerAnalysisRuntime();
+		$con = $this->requireController();
+		$handler = $this->prepareFileLockerRuntime( [ 'root_index' ] );
+
+		// A lock that matches the file on disk, so the analysis has nothing to change or create.
+		$record = $handler->getRecord();
+		$record->type = 'root_index';
+		$record->path = ABSPATH.'index.php';
+		$record->hash_original = (string)\sha1_file( ABSPATH.'index.php' );
+		$record->hash_current = '';
+		$record->public_key_id = 1;
+		$record->cipher = 'aes-256-cbc';
+		$record->content = 'encrypted-content-root_index';
+		$handler->getQueryInserter()->insert( $record );
+		$con->comps->file_locker->clearLocks();
+		\delete_option( $this->analysisStartedAtKey() );
+
+		$settingsSaves = 0;
+		$countSettingsSave = static function () use ( &$settingsSaves ) :void {
+			$settingsSaves++;
+		};
+		$settingsKey = $con->prefix( 'opts_all', '_' );
+		$hookSnapshot = $this->snapshotHooks( [ 'wp_loaded' ] );
+		\add_action( 'update_option_'.$settingsKey, $countSettingsSave );
+		$probe = new FileLockerControllerIntegrationProbe();
+
+		try {
+			$probe->execute();
+			\do_action( 'wp_loaded' );
+
+			$this->assertSame( Services::Request()->ts(), (int)\get_option( $this->analysisStartedAtKey() ) );
+			$this->assertSame( 0, $settingsSaves );
+
+			// It runs again only once a full minute has passed since it last started.
+			$notYet = Services::Request()->ts() - FileLockerController::ANALYSIS_COOLDOWN + 1;
+			\update_option( $this->analysisStartedAtKey(), $notYet );
+			\do_action( 'wp_loaded' );
+			$this->assertSame( $notYet, (int)\get_option( $this->analysisStartedAtKey() ) );
+
+			\update_option( $this->analysisStartedAtKey(), Services::Request()->ts() - FileLockerController::ANALYSIS_COOLDOWN );
+			\do_action( 'wp_loaded' );
+			$this->assertSame( Services::Request()->ts(), (int)\get_option( $this->analysisStartedAtKey() ) );
+		}
+		finally {
+			\remove_action( 'update_option_'.$settingsKey, $countSettingsSave );
 			$this->restoreHooks( $hookSnapshot );
 		}
 	}
@@ -538,6 +583,10 @@ class FileLockerOperationsIntegrationTest extends ShieldIntegrationTestCase {
 		if ( !Services::Encrypt()->isSupportedOpenSslDataEncryption() ) {
 			$this->markTestSkipped( 'OpenSSL data encryption is unavailable.' );
 		}
+	}
+
+	private function analysisStartedAtKey() :string {
+		return $this->requireController()->prefix( FileLockerController::ANALYSIS_STARTED_AT_OPTION );
 	}
 
 	private function runFileLockerAnalysis() :void {

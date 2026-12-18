@@ -11,14 +11,13 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
-use Carbon\CarbonInterface;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\ActionsQueueCardDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\DashboardRecentEventsDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops\Handler as EventHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops\Select as EventSelect;
 use FernleafSystems\Wordpress\Services\Core\Request;
 use FernleafSystems\Wordpress\Services\Core\Users;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageOperatorModeLanding;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\TaskGuideDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Charts\ChartOptions;
@@ -44,8 +43,8 @@ class PageOperatorModeLandingBehaviorTest extends BaseUnitTest {
 		$this->servicesSnapshot = ServicesState::snapshot();
 		ServicesState::mergeItems( [
 			'service_request' => new class extends Request {
-				public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-					return Carbon::createFromTimestampUTC( 1700000000 )->locale( 'en' );
+				public function ts( bool $update = true ) :int {
+					return 1700000000;
 				}
 			},
 			'service_wpusers' => new class extends Users {
@@ -55,6 +54,7 @@ class PageOperatorModeLandingBehaviorTest extends BaseUnitTest {
 			},
 		] );
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'rawurlencode_deep' )->returnArg();
 		Functions\when( 'add_query_arg' )->alias(
 			static fn( array $args, string $url ) :string => $url.'&'.\http_build_query( $args )
@@ -152,7 +152,6 @@ class PageOperatorModeLandingBehaviorTest extends BaseUnitTest {
 	}
 
 	public function test_recent_events_query_once_and_use_real_timestamps_and_spam_subtypes() :void {
-		$now = Carbon::createFromTimestampUTC( 1700000000 )->locale( 'en' );
 		$this->eventSelector->expects( $this->once() )
 			->method( 'getLatestTimestampsForEvents' )
 			->with( $this->callback( static function ( array $keys ) :bool {
@@ -178,7 +177,7 @@ class PageOperatorModeLandingBehaviorTest extends BaseUnitTest {
 		foreach ( [ 'firewall_block' => 1699999880, 'login_success' => 1699996400, 'comment_spam_block' => 1699999700 ] as $key => $timestamp ) {
 			$this->assertTrue( $items[ $key ][ 'has_record' ] );
 			$this->assertSame(
-				Carbon::createFromTimestampUTC( $timestamp )->locale( 'en' )->diffForHumans( $now, CarbonInterface::DIFF_RELATIVE_TO_NOW, false, 2 ),
+				Timestamp::Relative( $timestamp, 1700000000, 2 ),
 				$items[ $key ][ 'time_ago' ]
 			);
 		}

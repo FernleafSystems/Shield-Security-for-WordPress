@@ -4,6 +4,9 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveItems;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\MalwareFinding;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ResultItem as FileResultItem;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\ResultItem;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
@@ -11,6 +14,7 @@ use FernleafSystems\Wordpress\Services\Services;
  *   item_id:string,
  *   states:list<string>,
  *   is_ignored:bool,
+ *   is_predicted_clean:bool,
  *   scope?:'core'|'plugin'|'theme'|'other',
  *   asset_slug?:string
  * }
@@ -63,10 +67,13 @@ class BuildScanFindings {
 		];
 
 		foreach ( $scanSlugs as $scanSlug ) {
-			$items = \array_values( \array_filter(
-				\array_map( [ $this, 'normalizeResultItem' ], $this->getRawScanItems( $scanSlug, $statesToInclude ) ),
-				fn( array $item ) :bool => $this->shouldIncludeItem( $item, $statesToInclude )
-			) );
+			$items = [];
+			foreach ( $this->getScanItems( $scanSlug, $statesToInclude ) as $item ) {
+				$states = $this->extractSupportedStates( $item );
+				if ( empty( $statesToInclude ) || \array_intersect( $statesToInclude, $states ) ) {
+					$items[] = $this->buildFinding( $item, $states );
+				}
+			}
 
 			$query[ 'results' ][ $scanSlug ] = [
 				'total' => \count( $items ),
@@ -86,31 +93,19 @@ class BuildScanFindings {
 	}
 
 	/**
-	 * @return list<array<string,mixed>>
+	 * @return list<ResultItem>
 	 */
-	protected function getRawScanItems( string $scanSlug, array $statesToInclude = [] ) :array {
+	protected function getScanItems( string $scanSlug, array $statesToInclude = [] ) :array {
 		$scanCon = self::con()->comps->scans->getScanCon( $scanSlug );
 		if ( $scanCon === null ) {
 			return [];
 		}
 
-		$rawItems = [];
-		$resultsSet = ( new RetrieveItems() )
+		return ( new RetrieveItems() )
 			->setScanController( $scanCon )
 			->addWheres( [ "`ri`.`auto_filtered_at`=0" ] )
-			->retrieveLatestForFindings( $statesToInclude );
-
-		foreach ( $resultsSet->getAllItems() as $item ) {
-			$rawItems[] = [
-				'item_id'    => (string)( $item->VO->item_id ?? '' ),
-				'ignored_at' => (int)( $item->VO->ignored_at ?? 0 ),
-				'states'     => $this->extractSupportedStates( $item ),
-				'scope'      => $scanSlug === 'afs' ? $this->determineScope( $item ) : '',
-				'asset_slug' => $scanSlug === 'afs' ? $this->determineAssetSlug( $item ) : '',
-			];
-		}
-
-		return $rawItems;
+			->retrieveLatestForFindings( $statesToInclude )
+			->getAllItems();
 	}
 
 	/**
@@ -165,60 +160,33 @@ class BuildScanFindings {
 	}
 
 	/**
-	 * @param array<string,mixed> $item
+	 * @param list<string> $states
 	 * @return ScanFindingsItem
 	 */
-	private function normalizeResultItem( array $item ) :array {
-		$normalized = [
-			'item_id'    => (string)( $item[ 'item_id' ] ?? '' ),
-			'states'     => \array_values( \array_filter( \is_array( $item[ 'states' ] ?? null ) ? $item[ 'states' ] : [] ) ),
-			'is_ignored' => !empty( $item[ 'ignored_at' ] ),
+	private function buildFinding( ResultItem $item, array $states ) :array {
+		$finding = [
+			'item_id'            => (string)( $item->VO->item_id ?? '' ),
+			'states'             => $states,
+			'is_ignored'         => (int)( $item->VO->ignored_at ?? 0 ) !== 0,
+			'is_predicted_clean' => $item instanceof FileResultItem && MalwareFinding::isPredictedClean( $item ),
 		];
-
-		$scope = (string)( $item[ 'scope' ] ?? '' );
-		if ( \in_array( $scope, [ 'core', 'plugin', 'theme', 'other' ], true ) ) {
-			$normalized[ 'scope' ] = $scope;
+		if ( $item instanceof FileResultItem ) {
+			$scope = (string)( $item->VO->asset_type ?? '' );
+			$finding[ 'scope' ] = \in_array( $scope, [ 'core', 'plugin', 'theme' ], true ) ? $scope : 'other';
+			if ( \in_array( $scope, [ 'plugin', 'theme' ], true ) ) {
+				$slug = \trim( (string)( $item->VO->asset_key ?? '' ) );
+				if ( $slug !== '' ) {
+					$finding[ 'asset_slug' ] = $slug;
+				}
+			}
 		}
-
-		$assetSlug = \trim( (string)( $item[ 'asset_slug' ] ?? '' ) );
-		if ( $assetSlug !== '' ) {
-			$normalized[ 'asset_slug' ] = $assetSlug;
-		}
-
-		return $normalized;
-	}
-
-	/**
-	 * @param array<string,mixed> $item
-	 * @param string[] $statesToInclude
-	 */
-	private function shouldIncludeItem( array $item, array $statesToInclude ) :bool {
-		if ( empty( $statesToInclude ) ) {
-			return true;
-		}
-
-		return \count( \array_intersect(
-			$statesToInclude,
-			\is_array( $item[ 'states' ] ?? null ) ? $item[ 'states' ] : []
-		) ) > 0;
-	}
-
-	private function determineScope( $item ) :string {
-		return \in_array( (string)( $item->VO->asset_type ?? '' ), [ 'core', 'plugin', 'theme', 'other' ], true )
-			? (string)$item->VO->asset_type
-			: 'other';
-	}
-
-	private function determineAssetSlug( $item ) :string {
-		return \in_array( (string)( $item->VO->asset_type ?? '' ), [ 'plugin', 'theme' ], true )
-			? \trim( (string)( $item->VO->asset_key ?? '' ) )
-			: '';
+		return $finding;
 	}
 
 	/**
 	 * @return list<string>
 	 */
-	private function extractSupportedStates( $item ) :array {
+	private function extractSupportedStates( ResultItem $item ) :array {
 		return \array_values( \array_filter(
 			self::SUPPORTED_STATES,
 			static fn( string $state ) :bool => !empty( $item->{$state} )

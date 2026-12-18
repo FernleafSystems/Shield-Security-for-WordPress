@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\MainWP\ServerAc
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Integrations\Lib\MainWP\Server\Data\ClientPluginStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Integrations\Lib\MainWP\Server\Data\LoadShieldSyncData;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class TabSitesListing extends BaseSubPage {
 
@@ -72,10 +73,7 @@ class TabSitesListing extends BaseSubPage {
 		if ( $shd[ 'is_active' ] ) {
 
 			$shd[ 'sync_at_text' ] = Services::WpGeneral()->getTimeStringForDisplay( $sync->meta->sync_at );
-			$shd[ 'sync_at_diff' ] = Services::Request()
-											 ->carbon()
-											 ->setTimestamp( $sync->meta->sync_at )
-											 ->diffForHumans();
+			$shd[ 'sync_at_diff' ] = Timestamp::Relative( (int)$sync->meta->sync_at );
 
 			$issueSummary = $sync->mainwpIssuesSummary();
 			$shd[ 'issues' ] = $issueSummary[ 'count' ];

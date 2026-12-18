@@ -4,6 +4,9 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 
+/**
+ * @deprecated 22.5.3 - Shield doesn't ship translations in the plugin folder; kept for code loaded before an in-place update.
+ */
 class GetAllAvailableLocales {
 
 	use PluginControllerConsumer;

@@ -14,76 +14,73 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 
 	protected function setUp() :void {
 		parent::setUp();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'esc_sql' )->returnArg();
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
 		Functions\when( 'number_format_i18n' )->alias( static fn( int $number ) :string => (string)$number );
 	}
 
-	public function test_active_only_current_count_reuses_active_count() :void {
+	public function test_active_only_notice_reports_hidden_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly(), true );
+		$notice = $builder->buildNoticeForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly() );
 
-		$this->assertSame( 3, $state[ 'current_count' ] );
-		$this->assertSame( 2, \count( $calls->displayOptions ) );
-		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
-		$this->assertSame( 2, $state[ 'display_notice' ][ 'ignored_count' ] );
+		$this->assertSame( [ ( new ScanResultsDisplayOptions() )->ignoredOnly() ], $calls->displayOptions );
+		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED, $notice[ 'mode' ] );
+		$this->assertSame( 2, $notice[ 'ignored_count' ] );
 	}
 
-	public function test_ignored_only_current_count_reuses_ignored_count() :void {
+	public function test_ignored_only_notice_shows_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->ignoredOnly(), true );
+		$notice = $builder->buildNoticeForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->ignoredOnly() );
 
-		$this->assertSame( 2, $state[ 'current_count' ] );
-		$this->assertSame( 2, \count( $calls->displayOptions ) );
-		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_SHOWING_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
+		$this->assertSame( [ ( new ScanResultsDisplayOptions() )->ignoredOnly() ], $calls->displayOptions );
+		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_SHOWING_IGNORED, $notice[ 'mode' ] );
 	}
 
-	public function test_active_and_ignored_current_count_reuses_active_plus_ignored_counts() :void {
+	public function test_notice_distinguishes_including_ignored_results() :void {
 		[ $builder, $calls ] = $this->newBuilder();
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeAndIgnored(), true );
+		$notice = $builder->buildNoticeForActionScope( 'plugin', 'akismet/akismet.php', [ 'include_ignored' => true ] );
 
-		$this->assertSame( 5, $state[ 'current_count' ] );
-		$this->assertSame( 2, \count( $calls->displayOptions ) );
-		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_INCLUDING_IGNORED, $state[ 'display_notice' ][ 'mode' ] );
+		$this->assertSame( [ ( new ScanResultsDisplayOptions() )->ignoredOnly() ], $calls->displayOptions );
+		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_INCLUDING_IGNORED, $notice[ 'mode' ] );
 	}
 
-	public function test_custom_display_options_use_counter_for_current_count() :void {
+	public function test_malware_counts_separate_predicted_clean_from_active_results() :void {
+		[ $builder ] = $this->newBuilder( 3, 0, 7 );
+
+		$counts = $builder->buildCountsForActionScope( 'malware', 'malware' );
+		$this->assertSame( 3, $counts[ 'active_count' ] );
+		$this->assertSame( 4, $counts[ 'predicted_clean_count' ] );
+	}
+
+	public function test_repaired_and_deleted_filters_need_no_extra_notice_count() :void {
 		[ $builder, $calls ] = $this->newBuilder();
-		$options = [
-			'include_ignored'  => false,
-			'include_repaired' => false,
+		$builder->buildNoticeForActionScope( 'plugin', 'akismet/akismet.php', [
+			'include_repaired' => true,
 			'include_deleted'  => true,
-			'ignored_only'     => false,
-		];
+		] );
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', $options, true );
-
-		$this->assertSame( 7, $state[ 'current_count' ] );
-		$this->assertSame( 3, \count( $calls->displayOptions ) );
-		$this->assertSame( $options, $calls->displayOptions[ 2 ] );
+		$this->assertCount( 1, $calls->displayOptions );
 	}
 
-	public function test_notice_stays_hidden_without_display_notice_flag() :void {
-		[ $builder ] = $this->newBuilder();
-
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly(), false );
-
-		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_NONE, $state[ 'display_notice' ][ 'mode' ] );
-		$this->assertFalse( $state[ 'display_notice' ][ 'is_visible' ] );
-		$this->assertSame( 0, $state[ 'display_notice' ][ 'ignored_count' ] );
+	public function test_malware_notice_counts_only_ignored_results() :void {
+		[ $builder, $calls ] = $this->newBuilder();
+		$builder->buildNoticeForActionScope( 'malware', 'malware', [ 'include_predicted_clean' => true ] );
+		$this->assertSame( [ ( new ScanResultsDisplayOptions() )->ignoredOnly() ], $calls->displayOptions );
 	}
 
 	public function test_notice_stays_hidden_when_scope_has_no_ignored_results() :void {
 		[ $builder ] = $this->newBuilder( 3, 0 );
 
-		$state = $builder->buildForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly(), true );
+		$notice = $builder->buildNoticeForActionScope( 'plugin', 'akismet/akismet.php', ( new ScanResultsDisplayOptions() )->activeOnly() );
 
-		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_NONE, $state[ 'display_notice' ][ 'mode' ] );
-		$this->assertFalse( $state[ 'display_notice' ][ 'is_visible' ] );
+		$this->assertSame( ActionsQueueScanResultScopeStateBuilder::MODE_NONE, $notice[ 'mode' ] );
+		$this->assertFalse( $notice[ 'is_visible' ] );
 	}
 
 	private function newBuilder( int $activeCount = 3, int $ignoredCount = 2, int $customCount = 7 ) :array {
@@ -105,7 +102,7 @@ class ActionsQueueScanResultScopeStateBuilderTest extends BaseUnitTest {
 				$this->customCount = $customCount;
 			}
 
-			protected function buildCounterForScope( array $scope ) :RetrieveCount {
+			protected function buildCounterForScope( array $query ) :RetrieveCount {
 				return new class( $this->calls, $this->activeCount, $this->ignoredCount, $this->customCount ) extends RetrieveCount {
 					private \stdClass $calls;
 					private int $activeCount;

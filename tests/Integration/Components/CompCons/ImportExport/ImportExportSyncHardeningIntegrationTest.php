@@ -9,6 +9,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Imp
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcutMenu;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Services\Core\General;
@@ -35,10 +38,13 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			'import_id',
 			'importexport_secretkey',
 			'importexport_secretkey_expires_at',
+			'display_plugin_badge',
+			'enable_tracking',
+			'xfer_excluded',
+			SetupGuideState::OPT_KEY,
 		] );
 		$this->notifyCronHook = $this->requireController()->prefix( PluginImportExport_UpdateNotified::SLUG );
 		\wp_clear_scheduled_hook( $this->notifyCronHook );
-		$this->deleteNotifyCooldown( self::CONFIGURED_MASTER_URL );
 		\delete_option( $this->clientObservationOptionKey() );
 	}
 
@@ -48,16 +54,82 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			$this->httpStub = null;
 		}
 		\wp_clear_scheduled_hook( $this->notifyCronHook );
-		$this->deleteNotifyCooldown( self::CONFIGURED_MASTER_URL );
 		\delete_option( $this->clientObservationOptionKey() );
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		ServicesState::restore( $this->servicesSnapshot );
 		parent::tear_down();
 	}
 
+	public function test_connected_sidebar_shortcuts_replace_only_the_managed_list_and_clear_on_disconnect() :void {
+		$store = new SidebarShortcuts();
+		$menu = new SidebarShortcutMenu();
+		$destinations = $menu->destinations();
+		$this->assertTrue( $store->change( 'add', 'reports:list', $destinations ) );
+		$reply = function ( array $ids ) :void {
+			$this->stubRawImportResponse( \wp_json_encode( [
+				'success' => true,
+				'data'    => [
+					'options'           => [ 'importexport_masterurl' => 'https://other.example.com' ],
+					'sidebar_shortcuts' => $ids,
+				],
+			] ) );
+		};
+		$reply( [ 'tools:importexport', 'reports:list', 'tools:importexport' ] );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL );
+		$this->assertSame( [], $store->synced(), 'A one-time import must not leave locked shortcuts.' );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( [ 'tools:importexport', 'reports:list' ], $store->synced() );
+		$this->assertCount( 2, $menu->items( $destinations ) );
+		$reply( [ 'configure:login' ] );
+		( new Import() )->fromSite( self::CONFIGURED_MASTER_URL );
+		$this->assertSame( [ 'tools:importexport', 'reports:list' ], $store->synced() );
+		( new Import() )->fromSite();
+		$this->assertSame( [ 'configure:login' ], $store->synced() );
+		$this->stubRawImportResponse( \wp_json_encode( [ 'success' => false, 'code' => 3, 'message' => 'retry later' ] ), 429 );
+		( new Import() )->autoImportFromMaster();
+		$this->assertSame( [ 'configure:login' ], $store->synced(), 'A failed sync must keep the last successful list.' );
+		$reply( [] );
+		( new Import() )->fromSite();
+		$this->assertSame( [], $store->synced() );
+		$reply( [ 'investigate:activity' ] );
+		( new Import() )->fromSite();
+		$this->requireController()->comps->import_export->disconnectMasterSite();
+		$this->assertSame( [], $store->synced() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( [ 'investigate:activity' ], $store->synced() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', false );
+		$this->assertSame( [], $store->synced() );
+		$this->assertSame( [ 'reports:list' ], $store->local() );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->requireController()->opts->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )->store();
+		$this->assertSame( [], $store->synced(), 'Changing master outside Network Sync must also release shortcuts.' );
+	}
+
+	public function test_join_and_subsequent_sync_keep_local_exclusions_even_with_an_older_master() :void {
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'display_plugin_badge', 'disabled' )
+			 ->optSet( 'enable_tracking', 'N' )
+			 ->optSet( 'xfer_excluded', [ 'enable_tracking' ] )->store();
+		$this->stubImportResponse( [
+			'display_plugin_badge' => 'light',
+			'enable_tracking'      => 'Y',
+			'xfer_excluded'        => [ 'display_plugin_badge' ],
+		] );
+		( new Import() )->fromSite( self::SOURCE_MASTER_URL, '', true );
+		$this->assertSame( 'light', $opts->optGet( 'display_plugin_badge' ) );
+		$this->assertSame( 'N', $opts->optGet( 'enable_tracking' ) );
+		$this->assertSame( [ 'enable_tracking' ], $opts->optGet( 'xfer_excluded' ) );
+		( new Import() )->fromSite();
+		$this->assertSame( 'N', $opts->optGet( 'enable_tracking' ) );
+		$opts->optSet( 'xfer_excluded', [] )->store();
+		( new Import() )->fromSite();
+		$this->assertSame( 'Y', $opts->optGet( 'enable_tracking' ) );
+	}
+
 	public function test_explicit_url_import_restores_local_master_url_and_enables_sync() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( SetupGuideState::OPT_KEY, [] )
 			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'importexport_masterurl', 'https://current-master.example.com' )
 			->store();
@@ -71,11 +143,13 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertSame( 'Y', (string)$con->opts->optGet( 'importexport_enable' ) );
 		$this->assertSame( 'https://current-master.example.com', (string)$con->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 	}
 
 	public function test_cron_import_preserves_local_sync_state_and_master_url() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( SetupGuideState::OPT_KEY, [] )
 			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )
 			->store();
@@ -90,6 +164,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 
 		$this->assertSame( 'N', (string)$con->opts->optGet( 'importexport_enable' ) );
 		$this->assertSame( self::CONFIGURED_MASTER_URL, (string)$con->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 	}
 
 	public function test_explicit_network_add_sets_requested_master_url() :void {
@@ -229,7 +304,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			->store();
 		$this->captureShieldEvents();
 
-		$accepted = $con->comps->import_export->runOptionsUpdateNotified( self::CONFIGURED_MASTER_URL );
+		$accepted = $con->comps->import_export->runOptionsUpdateNotified();
 
 		$this->assertFalse( $accepted );
 		$this->assertFalse( \wp_next_scheduled( $this->notifyCronHook ) );
@@ -245,7 +320,7 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 		$this->captureShieldEvents();
 		$before = \time();
 
-		$accepted = $con->comps->import_export->runOptionsUpdateNotified( self::CONFIGURED_MASTER_URL );
+		$accepted = $con->comps->import_export->runOptionsUpdateNotified();
 
 		$scheduled = \wp_next_scheduled( $this->notifyCronHook );
 		$this->assertTrue( $accepted );
@@ -264,47 +339,69 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 		\wp_schedule_single_event( $future, $this->notifyCronHook );
 		$this->assertSame( $future, \wp_next_scheduled( $this->notifyCronHook ) );
 
-		$accepted = $con->comps->import_export->runOptionsUpdateNotified( self::CONFIGURED_MASTER_URL );
+		$accepted = $con->comps->import_export->runOptionsUpdateNotified();
 
 		$this->assertTrue( $accepted );
 		$this->assertLessThan( $future, \wp_next_scheduled( $this->notifyCronHook ) );
 	}
 
-	public function test_notify_rejects_mismatched_master_url() :void {
-		$con = $this->requireController();
-		$con->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )
-			->store();
-
-		$accepted = $con->comps->import_export->runOptionsUpdateNotified( 'https://example.com/other-master' );
-
-		$this->assertFalse( $accepted );
-		$this->assertFalse( \wp_next_scheduled( $this->notifyCronHook ) );
-	}
-
-	public function test_update_notified_action_schedules_without_output_or_die() :void {
-		$con = $this->requireController();
-		$con->opts
-			->optSet( 'importexport_enable', 'Y' )
-			->optSet( 'importexport_masterurl', self::CONFIGURED_MASTER_URL )
+	/**
+	 * @dataProvider provideUpdateNotifiedOutcomes
+	 */
+	public function test_update_notified_action_answers_only_a_site_that_pulls_from_a_master(
+		string $enabled,
+		string $masterUrl,
+		bool $pulls
+	) :void {
+		$this->requireController()->opts
+			->optSet( 'importexport_enable', $enabled )
+			->optSet( 'importexport_masterurl', $masterUrl )
 			->store();
 
 		$action = new PluginImportExport_UpdateNotified( [
-			'master_url' => self::CONFIGURED_MASTER_URL,
+			'master_url' => 'https://example.com/other-master',
+			'id'         => 'other-import-id',
 		] );
 		$method = new \ReflectionMethod( $action, 'exec' );
 		$method->setAccessible( true );
+		$terminated = false;
+		$ajaxFilter = '__return_true';
+		$dieFilter = static fn() => static function () :void {
+			throw new ImportExportSyncHardeningWpDieException();
+		};
+		\add_filter( 'wp_doing_ajax', $ajaxFilter );
+		\add_filter( 'wp_die_ajax_handler', $dieFilter );
 		\ob_start();
 		try {
 			$method->invoke( $action );
 		}
+		catch ( ImportExportSyncHardeningWpDieException $e ) {
+			$terminated = true;
+		}
 		finally {
-			$output = \ob_get_clean();
+			\remove_filter( 'wp_die_ajax_handler', $dieFilter );
+			\remove_filter( 'wp_doing_ajax', $ajaxFilter );
+			$output = (string)\ob_get_clean();
 		}
 
-		$this->assertSame( '', \trim( (string)$output ) );
-		$this->assertNotFalse( \wp_next_scheduled( $this->notifyCronHook ) );
+		$this->assertSame( $pulls, \wp_next_scheduled( $this->notifyCronHook ) !== false );
+		if ( $pulls ) {
+			$this->assertTrue( $terminated );
+			$this->assertSame( [], \json_decode( $output, true ) );
+		}
+		else {
+			// Nothing is sent and the request carries on, so the site shows its ordinary page.
+			$this->assertFalse( $terminated );
+			$this->assertSame( '', $output );
+		}
+	}
+
+	public static function provideUpdateNotifiedOutcomes() :array {
+		return [
+			'linked to a master' => [ 'Y', self::CONFIGURED_MASTER_URL, true ],
+			'sync off'           => [ 'N', self::CONFIGURED_MASTER_URL, false ],
+			'no master'          => [ 'Y', '', false ],
+		];
 	}
 
 	public function test_secret_key_verification_accepts_exact_match() :void {
@@ -400,14 +497,10 @@ class ImportExportSyncHardeningIntegrationTest extends ShieldIntegrationTestCase
 			->store();
 	}
 
-	private function deleteNotifyCooldown( string $masterUrl ) :void {
-		\delete_transient(
-			$this->requireController()->prefix( 'importexport_updatenotified_' )
-			.\hash( 'sha256', \strtolower( \trim( $masterUrl ) ) )
-		);
-	}
-
 	private function clientObservationOptionKey() :string {
 		return $this->requireController()->prefix( 'importexport_client_observation', '_' );
 	}
+}
+
+class ImportExportSyncHardeningWpDieException extends \Error {
 }

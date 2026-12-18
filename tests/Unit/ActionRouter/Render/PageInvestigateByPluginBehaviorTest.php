@@ -204,6 +204,7 @@ class PageInvestigateByPluginBehaviorTest extends BaseUnitTest {
 			[
 				'include_ignored'  => false,
 				'include_repaired' => false,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => false,
 			],

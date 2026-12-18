@@ -69,10 +69,10 @@ class Diff extends BaseScans {
 			return $this->noOfficialCopy( [
 				sprintf(
 					$source->kind === OriginalFileSource::KIND_PREMIUM_PLUGIN
-						/* translators: %s: plugin name */
-						? __( "%s isn't distributed through WordPress.org, so there's no public original of this file for Shield to compare it with.", 'wp-simple-firewall' )
-						/* translators: %s: theme name */
-						: __( "The %s theme isn't distributed through WordPress.org, so there's no public original of this file for Shield to compare it with.", 'wp-simple-firewall' ),
+						? /* translators: %s: plugin name */
+							__( "%s isn't distributed through WordPress.org, so there's no public original of this file for Shield to compare it with.", 'wp-simple-firewall' )
+						: /* translators: %s: theme name */
+							__( "The %s theme isn't distributed through WordPress.org, so there's no public original of this file for Shield to compare it with.", 'wp-simple-firewall' ),
 					$source->assetName
 				),
 				__( 'This is normal for premium and custom plugins and themes.', 'wp-simple-firewall' ).' '.$reviewLine,

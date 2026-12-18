@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\HookTimings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\AbstractShieldProvider;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class MfaController {
 	use ExecOnce;
@@ -121,14 +122,11 @@ class MfaController {
 		add_filter( 'shield/user_status_column', function ( array $content, \WP_User $user ) {
 
 			$twoFAat = self::con()->user_metas->for( $user )->record->last_2fa_verified_at;
-			$carbon = Services::Request()
-			                  ->carbon()
-			                  ->setTimestamp( $twoFAat );
 
 			$content[] = sprintf( '<em title="%s">%s</em>: %s',
-				$twoFAat > 0 ? $carbon->toIso8601String() : esc_attr__( 'Not Recorded', 'wp-simple-firewall' ),
+				$twoFAat > 0 ? \gmdate( 'c', $twoFAat ) : esc_attr__( 'Not Recorded', 'wp-simple-firewall' ),
 				esc_html__( '2FA At', 'wp-simple-firewall' ),
-				$twoFAat > 0 ? $carbon->diffForHumans() : esc_html__( 'Not Recorded', 'wp-simple-firewall' )
+				$twoFAat > 0 ? Timestamp::Relative( $twoFAat ) : esc_html__( 'Not Recorded', 'wp-simple-firewall' )
 			);
 
 			$providers = \array_map( fn( $p ) => esc_html( $p->getProviderName() ), $this->getProvidersActiveForUser( $user ) );

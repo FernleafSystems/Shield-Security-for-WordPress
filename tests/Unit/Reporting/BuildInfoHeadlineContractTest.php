@@ -20,8 +20,14 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 		$builder = new class extends BuildInfoHeadlineContract {
 			protected function buildOverviewQuery() :array {
 				return [
+					'attention_items'   => [
+						[ 'key' => 'malware', 'label' => 'Malware', 'count' => 2, 'severity' => 'critical' ],
+						[ 'key' => 'wp_files', 'label' => 'WordPress', 'count' => 1, 'severity' => 'critical' ],
+						[ 'key' => 'plugin_files', 'label' => 'Plugins', 'count' => 1, 'severity' => 'critical' ],
+						[ 'key' => 'wpcontent', 'label' => 'WP Content review', 'count' => 1, 'severity' => 'warning' ],
+					],
 					'attention_summary' => [
-						'total'    => 2,
+						'total'    => 5,
 						'severity' => 'critical',
 					],
 					'posture'           => [
@@ -49,17 +55,18 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 
 		$headline = $builder->build();
 
+		$this->assertSame( [ 'malware', 'wp_files', 'plugin_files' ], \array_column( $headline[ 'priorities' ], 'key' ) );
 		$this->assertSame( 'attention', $headline[ 'summary' ][ 'state' ] );
-		$this->assertSame( 2, $headline[ 'summary' ][ 'total_issues' ] );
-		$this->assertNotSame( '', \trim( (string)( $headline[ 'summary' ][ 'title' ] ?? '' ) ) );
-		$this->assertNotSame( '', \trim( (string)( $headline[ 'summary' ][ 'subtitle' ] ?? '' ) ) );
+		$this->assertSame( 5, $headline[ 'summary' ][ 'total_issues' ] );
+		$this->assertSame( 'Fix now (4) · Review next (1)', $headline[ 'summary' ][ 'title' ] );
+		$this->assertNotSame( '', $headline[ 'summary' ][ 'subtitle' ] );
 		$this->assertSame( [ 'attention', 'coverage', 'scans' ], \array_column( $headline[ 'cards' ], 'key' ) );
 
 		$attentionCard = $headline[ 'cards' ][ 0 ];
 		$this->assertSame( 'attention', $attentionCard[ 'state' ] );
 		$this->assertSame( 'critical', $attentionCard[ 'severity' ] );
-		$this->assertSame( 2, $attentionCard[ 'total_issues' ] );
-		$this->assertSame( $headline[ 'summary' ][ 'title' ], $attentionCard[ 'value' ] );
+		$this->assertSame( $headline[ 'summary' ][ 'total_issues' ], $attentionCard[ 'total_issues' ] );
+		$this->assertSame( '5 issues need attention', $attentionCard[ 'value' ] );
 		$this->assertNotSame( '', \trim( (string)( $attentionCard[ 'label' ] ?? '' ) ) );
 		$this->assertNotSame( '', \trim( (string)( $attentionCard[ 'meta' ] ?? '' ) ) );
 
@@ -89,6 +96,7 @@ class BuildInfoHeadlineContractTest extends BaseUnitTest {
 		$builder = new class extends BuildInfoHeadlineContract {
 			protected function buildOverviewQuery() :array {
 				return [
+					'attention_items'   => [],
 					'attention_summary' => [
 						'total'    => 0,
 						'severity' => 'unknown',

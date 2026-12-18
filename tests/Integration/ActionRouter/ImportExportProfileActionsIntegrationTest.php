@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
+	ImportExportLocalExclusions,
 	ImportExportProfileCopyFromMaster,
 	ImportExportProfileOptionIncludeToggle,
 	ImportExportProfileOptionsIncludeToggle,
@@ -28,6 +29,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 
 	public function set_up() {
 		parent::set_up();
+		$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
 		$this->loginAsSecurityAdmin();
 		$this->requireDb( ProfilesDB::DB_KEY );
 		$this->optionsSnapshot = $this->snapshotSelectedOptions( [
@@ -56,6 +58,39 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		parent::tear_down();
 	}
 
+	public function test_upgrade_maps_each_saved_profile_before_filling_from_the_managing_site() :void {
+		$repository = new ProfileRepository();
+		$profile = $repository->ensureDefaultProfile();
+		$profile->config = \wp_json_encode( [
+			'options' => [
+				'frequency_alert' => 'disabled',
+				'instant_alert_vulnerabilities' => 'email',
+				'instant_alert_admin_login' => 'email',
+			],
+			'excluded' => [ 'instant_alert_vulnerabilities', 'frequency_info' ],
+		] );
+		$config = $repository->configForProfile( $profile );
+		$this->assertSame( 'disabled', $config[ 'options' ][ 'scan_alert_core' ] );
+		$this->assertSame( 'email', $config[ 'options' ][ 'scan_alert_vulnerabilities' ] );
+		$this->assertSame( 'email', $config[ 'options' ][ 'instant_alert_admin_login' ] );
+		$this->assertArrayNotHasKey( 'frequency_alert', $config[ 'options' ] );
+		$this->assertArrayNotHasKey( 'instant_alert_vulnerabilities', $config[ 'options' ] );
+		$export = $repository->exportForProfile( $profile )[ 'options' ];
+		$this->assertArrayNotHasKey( 'scan_alert_vulnerabilities', $export );
+		$this->assertArrayNotHasKey( 'frequency_info', $export );
+		$this->assertSame( 'disabled', $export[ 'scan_alert_malware' ] );
+
+		$profile->config = \wp_json_encode( [
+			'options' => [ 'frequency_alert' => 'weekly', 'scan_alert_plugins' => 'disabled' ],
+			'excluded' => [ 'frequency_alert' ],
+		] );
+		$mapped = $repository->configForProfile( $profile );
+		$this->assertSame( 'email', $mapped[ 'options' ][ 'scan_alert_themes' ] );
+		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_plugins' ] );
+		$this->assertSame( 'disabled', $mapped[ 'options' ][ 'scan_alert_abandoned' ] );
+		$this->assertArrayNotHasKey( 'scan_alert_themes', $repository->exportForProfile( $profile )[ 'options' ] );
+	}
+
 	public function test_profile_options_form_renders_profile_action_contract() :void {
 		$payload = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG );
 
@@ -63,7 +98,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertArrayHasKey( 'render_data', $payload );
 		$this->assertArrayHasKey( 'success', $payload );
 		$this->assertArrayHasKey( 'render_error', $payload );
-		$this->assertTrue( (bool)$payload[ 'success' ] );
+		$this->assertTrue( $payload[ 'success' ] );
 		$this->assertFalse( (bool)$payload[ 'render_error' ] );
 
 		$this->assertIsString( $payload[ 'render_output' ] );
@@ -209,6 +244,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	public function test_profile_save_and_include_toggle_update_default_profile_only() :void {
 		$con = $this->requireController();
 		$con->opts
+			->optSet( 'importexport_enable', 'N' )
 			->optSet( 'display_plugin_badge', 'light' )
 			->optSet( 'visitor_address_source', 'REMOTE_ADDR' )
 			->optSet( 'enable_tracking', 'Y' )
@@ -222,15 +258,20 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'form_enc'    => [ FormParams::ENC_BASE64, FormParams::ENC_JSON ],
 			'form_params' => \base64_encode( \wp_json_encode( [
 				'all_opts_keys'          => 'display_plugin_badge,visitor_address_source,enable_tracking',
+				'include_ip_rules'       => 'Y',
+				'include_shortcuts'      => 'Y',
 				'display_plugin_badge'   => 'disabled',
 				'visitor_address_source' => 'AUTO_DETECT_IP',
 				'enable_tracking'        => 'N',
 			] ) ),
 		] );
-		$this->assertTrue( (bool)( $savePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $savePayload[ 'success' ] );
+		$this->assertFalse( $savePayload[ 'share_shortcuts' ], 'Saving the preference does not enable Network Sync.' );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
+		$this->assertTrue( $config[ 'include_ip_rules' ] );
+		$this->assertTrue( $config[ 'include_shortcuts' ] );
 		$this->assertSame( 'disabled', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'AUTO_DETECT_IP', $config[ 'options' ][ 'visitor_address_source' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
@@ -242,7 +283,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'key'    => 'enable_tracking',
 			'status' => 'exclude',
 		] );
-		$this->assertTrue( (bool)( $excludePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $excludePayload[ 'success' ] );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$this->assertContains( 'enable_tracking', $repo->configForProfile( $profile )[ 'excluded' ] );
@@ -251,7 +292,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'key'    => 'enable_tracking',
 			'status' => 'include',
 		] );
-		$this->assertTrue( (bool)( $includePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $includePayload[ 'success' ] );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$this->assertNotContains( 'enable_tracking', $repo->configForProfile( $profile )[ 'excluded' ] );
@@ -260,7 +301,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'keys'   => 'display_plugin_badge,enable_tracking,importexport_enable,not_a_real_option',
 			'status' => 'exclude',
 		] );
-		$this->assertTrue( (bool)( $groupExcludePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $groupExcludePayload[ 'success' ] );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
@@ -273,12 +314,93 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 			'keys'   => 'display_plugin_badge,enable_tracking',
 			'status' => 'include',
 		] );
-		$this->assertTrue( (bool)( $groupIncludePayload[ 'success' ] ?? false ) );
+		$this->assertTrue( $groupIncludePayload[ 'success' ] );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
 		$this->assertNotContains( 'display_plugin_badge', $config[ 'excluded' ] );
 		$this->assertNotContains( 'enable_tracking', $config[ 'excluded' ] );
+	}
+
+	public function test_local_exclusions_show_current_site_values_and_only_count_editable_settings() :void {
+		$this->requireController()->opts
+			->optSet( 'enable_tracking', 'Y' )
+			->optSet( 'xfer_excluded', [ 'legacy_key', 'enable_tracking' ] )->store();
+		$render = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG, [
+			'local_exclusions' => true,
+		] )[ 'render_data' ];
+		$this->assertTrue( $render[ 'flags' ][ 'local' ] );
+		$this->assertSame( 1, $render[ 'vars' ][ 'excluded_count' ] );
+		$groups = $render[ 'vars' ][ 'groups' ];
+		$this->assertProfileRenderGroupsCoverProfileableKeysOnce( $groups );
+		$sections = \array_merge( ...\array_column( $groups, 'sections' ) );
+		$options = \array_column( \array_merge( ...\array_column( $sections, 'options' ) ), null, 'key' );
+		$this->assertFalse( $options[ 'enable_tracking' ][ 'is_sync_included' ] );
+		$this->assertSame( __( 'Enabled', 'wp-simple-firewall' ), $options[ 'enable_tracking' ][ 'current_value' ] );
+		$this->assertArrayNotHasKey( 'value', $options[ 'enable_tracking' ] );
+		$this->assertSame( __( 'Hidden', 'wp-simple-firewall' ), $options[ 'admin_access_key' ][ 'current_value' ] );
+		$this->assertArrayNotHasKey( 'value', $options[ 'admin_access_key' ] );
+	}
+
+	public function test_local_exclusions_preserve_other_choices_and_the_shared_profile() :void {
+		$con = $this->requireController();
+		$con->opts->optSet( 'importexport_enable', 'Y' )->optSet( 'xfer_excluded', [ 'legacy_key' ] )->store();
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$before = $repo->configForProfile( $profile );
+		$change = fn( string $keys, string $status ) => $this->routeRuntime()->processActionPayloadWithAdminBypass(
+			ImportExportLocalExclusions::SLUG, [ 'keys' => $keys, 'status' => $status ]
+		)[ 'success' ];
+
+		$this->assertTrue( $change( 'display_plugin_badge,enable_tracking', 'exclude' ) );
+		$this->assertTrue( $change( 'enable_tracking', 'exclude' ) );
+		$this->assertFalse( $change( 'enable_tracking,xfer_excluded', 'include' ) );
+		$this->assertFalse( $change( 'enable_tracking', 'invalid' ) );
+		$this->assertSame( [ 'legacy_key', 'display_plugin_badge', 'enable_tracking' ], $con->comps->opts_lookup->getXferExcluded() );
+		$this->assertTrue( $change( 'display_plugin_badge', 'include' ) );
+		$this->assertSame( [ 'legacy_key', 'enable_tracking' ], $con->comps->opts_lookup->getXferExcluded() );
+		$this->assertSame( $before, $repo->configForProfile( $repo->findById( $profile->id ) ) );
+		$this->enablePremiumCapabilities( [ 'import_export_level_1' ] );
+		$this->assertFalse( $change( 'enable_tracking', 'include' ) );
+		$this->enablePremiumCapabilities( [ 'import_export_level_1', 'import_export_level_2' ] );
+		$con->opts->optSet( 'importexport_enable', 'N' )->store();
+		$this->assertFalse( $change( 'enable_tracking', 'include' ) );
+		$this->assertSame( [ 'legacy_key', 'enable_tracking' ], $con->comps->opts_lookup->getXferExcluded() );
+	}
+
+	public function test_profile_actions_change_nothing_without_the_sync_capability() :void {
+		$this->requireController()->opts->optSet( 'enable_tracking', 'Y' )->store();
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$this->assertNotEmpty( $profile );
+		// Differs from the live site, so a copy from it would show.
+		$this->assertTrue( $repo->saveOptionValues( $profile, [ 'enable_tracking' => 'N' ] ) );
+		$before = $repo->configForProfile( $repo->findById( $profile->id ) );
+		$this->enablePremiumCapabilities( [ 'import_export_level_1' ] );
+
+		$payloads = [
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionsSave::SLUG, [
+				'form_enc'    => [ FormParams::ENC_BASE64, FormParams::ENC_JSON ],
+				'form_params' => \base64_encode( \wp_json_encode( [
+					'all_opts_keys'   => 'enable_tracking',
+					'enable_tracking' => $before[ 'options' ][ 'enable_tracking' ] === 'Y' ? 'N' : 'Y',
+				] ) ),
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionIncludeToggle::SLUG, [
+				'key'    => 'enable_tracking',
+				'status' => 'exclude',
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileOptionsIncludeToggle::SLUG, [
+				'keys'   => 'display_plugin_badge',
+				'status' => 'exclude',
+			] ),
+			$this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileCopyFromMaster::SLUG ),
+		];
+
+		foreach ( $payloads as $payload ) {
+			$this->assertFalse( $payload[ 'success' ] );
+		}
+		$this->assertSame( $before, $repo->configForProfile( $repo->findById( $profile->id ) ) );
 	}
 
 	public function test_copy_from_master_updates_profile_values_and_preserves_profile_exclusions() :void {
@@ -309,8 +431,8 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 
 		$payload = $this->routeRuntime()->processActionPayloadWithAdminBypass( ImportExportProfileCopyFromMaster::SLUG );
 
-		$this->assertTrue( (bool)( $payload[ 'success' ] ?? false ) );
-		$this->assertTrue( (bool)( $payload[ 'page_reload' ] ?? false ) );
+		$this->assertTrue( $payload[ 'success' ] );
+		$this->assertFalse( $payload[ 'page_reload' ] );
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
 		$config = $repo->configForProfile( $profile );
@@ -320,13 +442,29 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( [ 'enable_tracking' ], $config[ 'excluded' ] );
 	}
 
+	public function test_new_profile_shares_the_masters_settings_whatever_it_excludes_from_its_own_imports() :void {
+		$this->requireController()->opts
+			->optSet( 'enable_tracking', 'Y' )
+			->optSet( 'xfer_excluded', [ 'enable_tracking' ] )
+			->store();
+
+		$repo = new ProfileRepository();
+		$config = $repo->configForProfile( $repo->ensureDefaultProfile() );
+		$this->assertSame( 'Y', $config[ 'options' ][ 'enable_tracking' ] );
+		$this->assertSame( [], $config[ 'excluded' ] );
+	}
+
 	public function test_profile_save_resolves_supported_option_types_without_mutating_live_options() :void {
+		$this->enablePremiumCapabilities( [ 'import_export_level_2', 'scan_pluginsthemes_local', 'scan_malware_local', 'scan_files_everywhere' ] );
 		$con = $this->requireController();
+		$liveAreas = $con->opts->optGet( 'file_scan_areas' );
+		$profileAreas = [ 'plugins', 'malware_php', 'wpcontent' ];
 		$profileKeys = [
 			'admin_access_timeout',
 			'bot_protection_locations',
 			'display_plugin_badge',
 			'enable_tracking',
+			'file_scan_areas',
 			'page_params_whitelist',
 		];
 		$this->assertSame(
@@ -353,10 +491,11 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 				'admin_access_timeout'     => '45',
 				'bot_protection_locations' => [ 'login', 'register' ],
 				'display_plugin_badge'     => 'dark',
+				'file_scan_areas'          => $profileAreas,
 				'page_params_whitelist'    => "alpha,beta\n\n gamma,delta \n",
 			] ) ),
 		] );
-		$this->assertTrue( (bool)( $payload[ 'success' ] ?? false ) );
+		$this->assertTrue( $payload[ 'success' ] );
 
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );
@@ -366,12 +505,20 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->assertSame( 'dark', $config[ 'options' ][ 'display_plugin_badge' ] );
 		$this->assertSame( 'N', $config[ 'options' ][ 'enable_tracking' ] );
 		$this->assertSame( [ 'alpha,beta', 'gamma,delta' ], $config[ 'options' ][ 'page_params_whitelist' ] );
+		// The grouped UI moves malware below plugins. The saved array keeps the original option order.
+		$this->assertSame( [ 'malware_php', 'plugins', 'wpcontent' ], $config[ 'options' ][ 'file_scan_areas' ] );
+		$this->assertSame( $liveAreas, $con->opts->optGet( 'file_scan_areas' ) );
 
 		$this->assertSame( 30, $con->opts->optGet( 'admin_access_timeout' ) );
 		$this->assertSame( [ 'password' ], $con->opts->optGet( 'bot_protection_locations' ) );
 		$this->assertSame( 'light', $con->opts->optGet( 'display_plugin_badge' ) );
 		$this->assertSame( 'Y', $con->opts->optGet( 'enable_tracking' ) );
 		$this->assertSame( [ 'admin.php,existing_param' ], $con->opts->optGet( 'page_params_whitelist' ) );
+
+		$render = $this->routeRuntime()->processActionPayloadWithAdminBypass( ProfileOptionsForm::SLUG );
+		$sections = \array_merge( ...\array_column( $render[ 'render_data' ][ 'vars' ][ 'groups' ], 'sections' ) );
+		$options = \array_column( \array_merge( ...\array_column( $sections, 'options' ) ), null, 'key' );
+		$this->assertSame( $config[ 'options' ][ 'file_scan_areas' ], $options[ 'file_scan_areas' ][ 'value' ] );
 	}
 
 	public function test_profile_catalog_excludes_sync_internal_state_and_hidden_options() :void {
@@ -400,7 +547,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		}
 
 		foreach ( $keys as $key ) {
-			$this->assertNotSame( 'section_hidden', $con->opts->optDef( $key )[ 'section' ] ?? '' );
+			$this->assertNotSame( 'section_hidden', $con->opts->optDef( $key )[ 'section' ] );
 		}
 		$this->assertContains( 'display_plugin_badge', $keys );
 	}
@@ -425,7 +572,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 				'visitor_address_source' => 'not-a-valid-address-source',
 			] ) ),
 		] );
-		$this->assertFalse( (bool)( $payload[ 'success' ] ?? true ) );
+		$this->assertFalse( $payload[ 'success' ] );
 
 		$profile = $repo->findById( $profile->id );
 		$this->assertNotEmpty( $profile );

@@ -55,12 +55,55 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 		}
 	}
 
+	public function testInstantAlertsUseTheProfileColourAndLinkToTheRelevantScreen() :void {
+		$con = $this->requireController();
+		$cases = [
+			[ EmailInstantAlertAdmins::class, [
+				'added' => [ 'first-admin' ], 'user_email' => [ 'first-admin', 'second-admin' ],
+			], '#edb41d', admin_url( 'users.php?role=administrator' ) ],
+			[ EmailInstantAlertFileLocker::class, [
+				'filelocker' => [ 'wpconfig' => '/wp-config.php', 'root_htaccess' => '/.htaccess' ],
+			], '#c62f3e', $con->plugin_urls->actionsQueueScans() ],
+			[ EmailInstantAlertShieldDeactivated::class, [
+				'shield_deactivated' => [ 'user' => 'example', 'ip' => '203.0.113.10', 'time' => '2026-12-14T10:42:00+00:00', 'path' => '/wp-admin/plugins.php' ],
+			], '#edb41d', admin_url( 'plugins.php' ) ],
+			[ EmailInstantAlertCloakedPlugins::class, [
+				'hidden_plugins' => [ $this->cloakedPluginAlertFixture( 'plugin', 'hidden/hidden.php' ) ],
+			], '#edb41d', $con->plugin_urls->actionsQueueScans() ],
+			// A queued login from before the upgrade has no user ID.
+			[ EmailInstantAlertAdminLogin::class, [
+				'admin_login' => [ 'role_name' => 'Editor+', 'username' => 'editor', 'user_email' => 'ed@example.org', 'ip' => '203.0.113.10', 'ip_identity' => '' ],
+			], '#0ea8c7', $con->plugin_urls->investigateByUser( 'editor' ) ],
+			[ EmailInstantAlertFirewallBlock::class, [
+				'firewall_block' => [ 'ip' => '203.0.113.10', 'firewall_rule_name' => 'rule', 'request_path' => '/', 'match_request_param' => 'param' ],
+			], '#008000', $con->plugin_urls->investigateByIp( '203.0.113.10' ) ],
+		];
+		foreach ( $cases as [ $class, $data, $accent, $target ] ) {
+			$render = $con->action_router->action( $class, [ 'alert_data' => $data ] )->payload();
+			$this->assertFalse( $render[ 'render_error' ], $class );
+			$body = $render[ 'render_data' ][ 'body' ];
+			$this->assertSame( $accent, $body[ 'vars' ][ 'accent' ], $class );
+			if ( $class === EmailInstantAlertAdmins::class || $class === EmailInstantAlertFileLocker::class ) {
+				$this->assertMatchesRegularExpression( '/\b2\b/', $body[ 'subject' ], $class );
+			}
+			$html = $render[ 'render_output' ];
+			$links = \array_column( $this->anchorData( $html ), 'href' );
+			$this->assertSame( $target, $links[ 0 ], $class );
+			if ( $class === EmailInstantAlertShieldDeactivated::class ) {
+				$this->assertCount( 1, $links, 'Deactivation must not link to unavailable Shield screens or upgrades.' );
+			}
+			else {
+				$this->assertCount( 1, $this->anchorHrefsContaining( $html, $con->plugin_urls->reportsHome( 'settings' ) ), $class );
+			}
+		}
+	}
+
 	public function testCloakedPluginEmailLinksFindingsToTheActionsQueue() :void {
 		$html = $this->requireController()->action_router->render( EmailInstantAlertCloakedPlugins::class, [
 			'alert_data' => [
 				'hidden_plugins' => [
-					$this->cloakedPluginAlertFixture( 'plugin', 'active', 'hidden-plugin/hidden-plugin.php' ),
-					$this->cloakedPluginAlertFixture( 'mu-plugin', 'must-use', 'hidden-mu-plugin.php' ),
+					$this->cloakedPluginAlertFixture( 'plugin', 'hidden-plugin/hidden-plugin.php' ),
+					$this->cloakedPluginAlertFixture( 'mu-plugin', 'hidden-mu-plugin.php' ),
 				],
 			],
 		] );
@@ -69,12 +112,10 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 		$this->assertSame( [], $this->anchorHrefsContaining( $html, 'plugins.php' ) );
 
 		$cloakedAnchorTexts = $this->anchorTextsByHrefContaining( $html, $this->requireController()->plugin_urls->actionsQueueScans() );
-		$this->assertCount( 2, $cloakedAnchorTexts );
-		foreach ( $cloakedAnchorTexts as $anchorText ) {
-			$this->assertStringNotContainsString( 'hidden-plugin/hidden-plugin.php', $anchorText );
-			$this->assertStringNotContainsString( 'hidden-mu-plugin.php', $anchorText );
-			$this->assertNotSame( '', \trim( $anchorText ) );
-		}
+		$this->assertCount( 1, $cloakedAnchorTexts );
+		$this->assertStringContainsString( 'hidden-plugin/hidden-plugin.php', $html );
+		$this->assertStringContainsString( 'hidden-mu-plugin.php', $html );
+		$this->assertNotSame( '', $cloakedAnchorTexts[ 0 ] );
 	}
 
 	private function instantAlertRenderCases( string $malicious, string $buttonPayload ) :array {
@@ -96,6 +137,7 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 				'alert_data'              => [
 					'admin_login' => [
 						'role_name'   => $rolePayload,
+						'user_id'     => 42,
 						'username'    => $malicious,
 						'user_email'  => $malicious,
 						'ip'          => $buttonPayload,
@@ -115,9 +157,7 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 						'ip'                  => $malicious,
 						'request_path'        => $buttonPayload,
 						'firewall_rule_name'  => $malicious,
-						'match_pattern'       => $buttonPayload,
 						'match_request_param' => $malicious,
-						'match_request_value' => $buttonPayload,
 					],
 				],
 				'expected'                => [],
@@ -144,12 +184,8 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 							'type_label'       => $malicious,
 							'file'             => $malicious,
 							'name'             => $buttonPayload,
-							'version'          => '1.2.3',
 							'location'         => $malicious,
-							'status'           => 'active',
-							'hidden_by'        => [ 'all_plugins' ],
 							'hidden_by_labels' => [ $malicious ],
-							'detected_at'      => 1713278000,
 						],
 					],
 				],
@@ -160,7 +196,7 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 			'shield deactivated' => [
 				'class'                   => EmailInstantAlertShieldDeactivated::class,
 				'alert_data'              => [
-					'deactivated' => [
+					'shield_deactivated' => [
 						'user' => $malicious,
 						'ip'   => $buttonPayload,
 						'path' => $malicious,
@@ -217,18 +253,14 @@ class InstantAlertSafeDisplayRenderingIntegrationTest extends ShieldIntegrationT
 		];
 	}
 
-	private function cloakedPluginAlertFixture( string $type, string $status, string $file ) :array {
+	private function cloakedPluginAlertFixture( string $type, string $file ) :array {
 		return [
 			'type'             => $type,
 			'type_label'       => $type === 'mu-plugin' ? 'Must-Use Plugin' : 'Plugin',
 			'file'             => $file,
 			'name'             => 'Hidden Plugin',
-			'version'          => '1.2.3',
-			'location'         => WP_PLUGIN_DIR.'/'.$file,
-			'status'           => $status,
-			'hidden_by'        => [ 'all_plugins' ],
+			'location'         => ( $type === 'mu-plugin' ? 'wp-content/mu-plugins/' : 'wp-content/plugins/' ).$file,
 			'hidden_by_labels' => [ 'All Plugins' ],
-			'detected_at'      => 1713278000,
 		];
 	}
 

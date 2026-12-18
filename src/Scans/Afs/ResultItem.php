@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -20,6 +21,8 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property bool   $is_missing
  * @property bool   $is_mal
  * @property int    $malware_record_id
+ * @property int    $malware_detected_at
+ * @property string $malware_storage_error
  * @property string $ptg_slug
  * @property string $asset_version
  * @property string $comparison_basis
@@ -33,23 +36,38 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 
 	private bool $recordLoaded = false;
 
+	/**
+	 * The independent file finding for the table and the file overview. Keep the raw
+	 * discovery flag for rescans, even while a malware assessment owns the result.
+	 * @return 'unrecognised'|'missing'|'modified'|'unidentified'|''
+	 */
+	public function getFileFinding() :string {
+		if ( $this->is_unrecognised ) {
+			return 'unrecognised';
+		}
+		if ( $this->is_missing ) {
+			return 'missing';
+		}
+		if ( $this->is_checksumfail ) {
+			return 'modified';
+		}
+		if ( $this->is_mal && WpContentFindings::isDiscovery( $this->getRawData() ) ) {
+			return '';
+		}
+		return $this->is_unidentified ? 'unidentified' : '';
+	}
+
 	public function getStatuses() :array {
 		$statuses = [];
-
-		if ( $this->is_unrecognised ) {
-			$statuses[] = 'unrecognised';
-		}
-		elseif ( $this->is_mal ) {
+		$finding = $this->getFileFinding();
+		if ( $finding !== 'unrecognised' && $this->is_mal && !MalwareFinding::isPredictedClean( $this ) ) {
 			$statuses[] = 'malware';
 		}
-		elseif ( $this->is_missing ) {
-			$statuses[] = 'missing';
+		elseif ( $finding !== '' ) {
+			$statuses[] = $finding;
 		}
-		elseif ( $this->is_checksumfail ) {
-			$statuses[] = 'modified';
-		}
-		elseif ( $this->is_unidentified ) {
-			$statuses[] = 'unidentified';
+		elseif ( $this->is_mal ) {
+			$statuses[] = 'predicted_clean';
 		}
 
 		if ( $this->VO->isRepaired() ) {
@@ -68,23 +86,26 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 
 	public function getStatusForHuman() :array {
 		return \array_intersect_key( [
-			'unrecognised' => __( 'Unrecognised', 'wp-simple-firewall' ),
-			'malware'      => __( 'Potential Malware', 'wp-simple-firewall' ),
-			'missing'      => __( 'Missing', 'wp-simple-firewall' ),
-			'modified'     => __( 'Modified', 'wp-simple-firewall' ),
-			'unidentified' => __( 'Unidentified', 'wp-simple-firewall' ),
-			'repaired'     => __( 'Repaired', 'wp-simple-firewall' ),
-			'deleted'      => __( 'Deleted', 'wp-simple-firewall' ),
-			'ignored'      => __( 'Ignored', 'wp-simple-firewall' ),
-			'unknown'      => __( 'Unknown', 'wp-simple-firewall' ),
+			'unrecognised'    => __( 'Unrecognised', 'wp-simple-firewall' ),
+			'malware'         => __( 'Potential Malware', 'wp-simple-firewall' ),
+			'predicted_clean' => __( 'Predicted clean', 'wp-simple-firewall' ),
+			'missing'         => __( 'Missing', 'wp-simple-firewall' ),
+			'modified'        => __( 'Modified', 'wp-simple-firewall' ),
+			'unidentified'    => __( 'Unidentified', 'wp-simple-firewall' ),
+			'repaired'        => __( 'Repaired', 'wp-simple-firewall' ),
+			'deleted'         => __( 'Deleted', 'wp-simple-firewall' ),
+			'ignored'         => __( 'Ignored', 'wp-simple-firewall' ),
+			'unknown'         => __( 'Unknown', 'wp-simple-firewall' ),
 		], \array_flip( $this->getStatuses() ) );
 	}
 
 	public function hasNonMalwareFinding() :bool {
-		return $this->is_unrecognised
-			   || $this->is_unidentified
-			   || $this->is_missing
-			   || $this->is_checksumfail;
+		foreach ( MalwareFinding::NON_MALWARE_FINDINGS as $key ) {
+			if ( $this->{$key} ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function getMalwareRecord() :?Record {

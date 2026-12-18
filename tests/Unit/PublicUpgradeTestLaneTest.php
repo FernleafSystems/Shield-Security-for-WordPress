@@ -301,6 +301,7 @@ class PublicUpgradeTestLaneTest extends TestCase {
 				'upgrade_cleanup_cron' => [ [] ],
 			],
 			'after_upgrade_cleanup' => [
+				'alerts' => [ 'malware' => 'disabled', 'vulnerabilities' => 'disabled', 'hidden' => 'disabled', 'login' => 'email' ],
 				'coordinator_state' => $state,
 				'legacy_crons'      => [ 'afs' => [], 'build' => [], 'wpv' => [] ],
 				'canonical_wakeup'  => [ [] ],

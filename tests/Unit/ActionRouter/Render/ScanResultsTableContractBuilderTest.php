@@ -139,6 +139,7 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 			[
 				'include_ignored'  => true,
 				'include_repaired' => false,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => true,
 			],
@@ -166,6 +167,7 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 			[
 				'include_ignored'  => false,
 				'include_repaired' => false,
+				'include_predicted_clean' => false,
 				'include_deleted'  => false,
 				'ignored_only'     => false,
 			],
@@ -221,28 +223,13 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 
 	public function testActionsQueueNoticeIsVisibleOnlyWhenExplicitNoticeContextIsPassed() :void {
 		$scopeStateBuilder = new class extends ActionsQueueScanResultScopeStateBuilder {
-			public function buildForActionScope(
-				string $type,
-				string $file,
-				?array $currentOptions = null,
-				bool $displayNotice = false
-			) :array {
-				return [
-					'scope'          => [
-						'type' => $type,
-						'file' => $file,
-					],
-					'active_count'   => 1,
-					'ignored_count'  => 2,
-					'current_count'  => 1,
-					'display_notice' => [
-						'is_visible'    => $displayNotice,
-						'mode'          => ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED,
-						'status'        => 'info',
-						'text'          => 'ignored notice sentinel',
-						'ignored_count' => 2,
-					],
-				];
+			public function buildNoticeForActionScope( string $type, string $file, ?array $currentOptions ) :array {
+				return \array_replace( $this->hiddenDisplayNotice(), [
+					'is_visible'    => true,
+					'mode'          => ActionsQueueScanResultScopeStateBuilder::MODE_HIDDEN_IGNORED,
+					'text'          => 'ignored notice sentinel',
+					'ignored_count' => 2,
+				] );
 			}
 		};
 
@@ -265,6 +252,7 @@ class ScanResultsTableContractBuilderTest extends BaseUnitTest {
 				'results_display_options'      => [
 					'include_ignored'  => false,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => false,
 				],

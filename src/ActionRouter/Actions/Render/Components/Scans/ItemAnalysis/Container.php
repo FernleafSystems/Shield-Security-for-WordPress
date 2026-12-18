@@ -38,8 +38,12 @@ class Container extends BaseScans {
 				] ) ),
 			],
 			'strings' => [
-				/* translators: %1$s: File text, %2$s: file path fragment */
-				'modal_title'      => sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), __( 'File', 'wp-simple-firewall' ), $item->path_fragment ),
+				'modal_title'      => sprintf(
+					/* translators: %1$s: label, such as a setting group, column heading or "File", %2$s: corresponding title or file path. */
+					__( '%1$s: %2$s', 'wp-simple-firewall' ),
+					__( 'File', 'wp-simple-firewall' ),
+					$item->path_fragment
+				),
 				'tab_filecontents' => __( 'File Contents', 'wp-simple-firewall' ),
 				'tab_diff'         => __( 'Changes (Diff)', 'wp-simple-firewall' ),
 				'tab_info'         => __( 'Overview', 'wp-simple-firewall' ),

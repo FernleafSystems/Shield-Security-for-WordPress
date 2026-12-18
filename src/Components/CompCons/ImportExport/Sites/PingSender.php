@@ -2,17 +2,16 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_UpdateNotified;
-use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\{
 	HttpOutcome,
 	SyncObservation
 };
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 class PingSender {
-
-	use PluginControllerConsumer;
 
 	private SyncSiteUrlValidator $urlValidator;
 
@@ -21,9 +20,13 @@ class PingSender {
 	}
 
 	/**
+	 * The ping carries nothing: it can only make the site pull from its own master. Clients before 22.5.3 ignore a
+	 * ping naming their master at a different address (http or https, "www.") or with an import ID other than theirs.
+	 * Each ping's address is unique, so a page cache in front of the site can't answer it in the site's place.
+	 *
 	 * @return array{success:bool,http_code:int,error:string,observation:?array}
 	 */
-	public function send( string $url, int $timeout = 5, string $importID = '' ) :array {
+	public function send( string $url, int $timeout = QueueProcessor::NOTIFY_TIMEOUT ) :array {
 		try {
 			$url = $this->urlValidator->validateTrustedSyncUrl( $url );
 		}
@@ -33,16 +36,7 @@ class PingSender {
 			) );
 		}
 
-		$masterUrl = $this->canonicalMasterUrl();
-		$aux = empty( $masterUrl ) ? [] : [ 'master_url' => $masterUrl ];
-		if ( $importID !== '' ) {
-			$aux[ 'id' ] = $importID;
-		}
-		$targetUrl = self::con()->plugin_urls->noncedPluginAction(
-			PluginImportExport_UpdateNotified::class,
-			$url,
-			$aux
-		);
+		$targetUrl = URL::Build( $url, ActionData::Build( PluginImportExport_UpdateNotified::class, false, [], true ) );
 		return ( new ScopedTargetHostRequest() )->run( $targetUrl, static function () use ( $targetUrl, $url, $timeout ) :array {
 			$http = Services::HttpRequest();
 			$http->get( $targetUrl, [
@@ -50,13 +44,26 @@ class PingSender {
 				'reject_unsafe_urls' => true,
 			] );
 			$outcome = HttpOutcome::fromRequest( '', $http );
-			// A request that was sent but not answered in time may still have been received, so it counts as sent.
-			$sent = $outcome->hasResponse() || $outcome->timedOutAwaitingResponse();
+			$status = $outcome->status() ?? 0;
+			// A site that takes the ping answers 2xx: a linked client its own reply, an earlier version its ordinary
+			// page. Any other answer comes from something in the way. A request that was sent but not answered in time
+			// may still have been received, so it counts as sent.
+			$sent = ( $status >= 200 && $status < 300 ) || $outcome->timedOutAwaitingResponse();
+			if ( $sent ) {
+				$error = '';
+			}
+			elseif ( $outcome->hasResponse() ) {
+				/* translators: %d: HTTP status code */
+				$error = \sprintf( __( 'The site answered with HTTP status %d.', 'wp-simple-firewall' ), $status );
+			}
+			else {
+				// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
+				$error = \str_replace( $targetUrl, $url, $outcome->errorMessage() );
+			}
 			return self::result(
 				$sent,
-				$outcome->status() ?? 0,
-				// WordPress quotes the whole request URL when it blocks an outbound request; the site's address is enough.
-				$sent ? '' : \str_replace( $targetUrl, $url, $outcome->errorMessage() ),
+				$status,
+				$error,
 				self::observation(
 					$outcome->hasResponse()
 						? SyncObservation::RESULT_HTTP_RESPONSE_RECEIVED
@@ -65,10 +72,6 @@ class PingSender {
 				)
 			);
 		} );
-	}
-
-	private function canonicalMasterUrl() :string {
-		return $this->urlValidator->canonicalize( Services::WpGeneral()->getHomeUrl() );
 	}
 
 	/**

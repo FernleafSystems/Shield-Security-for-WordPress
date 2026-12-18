@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\{
+	ActionsQueueGroupDefinitions,
 	ActionsQueueScanAssetCardsBuilder,
 	ScanResultsDisplayOptions,
 	ScansResultsRailTabAvailability
@@ -56,8 +57,8 @@ class ActionsQueueScanStateBuilder {
 	 *
 	 * Each row's count is how many things there are to put right, which every count of scan findings adds up:
 	 * one for each malware result and each changed locked file, one for each plugin or theme with changed
-	 * files, vulnerable or abandoned, and one for WordPress's files however many have changed. How many
-	 * files lie behind a row is for its text and what it opens to say.
+	 * files, vulnerable or abandoned, one for WordPress's changed files and one for unidentified
+	 * WP Content files. The text and detail view show how many files lie behind each row.
 	 * @return ActionsQueueScanState
 	 */
 	public function build() :array {
@@ -65,6 +66,7 @@ class ActionsQueueScanStateBuilder {
 		$rows = [];
 
 		$this->appendWordpressState( $rows );
+		$this->appendWpContentState( $rows );
 		$this->appendAssetState( $rows, 'plugins' );
 		$this->appendAssetState( $rows, 'themes' );
 		$this->appendVulnerabilityStates( $rows );
@@ -77,8 +79,7 @@ class ActionsQueueScanStateBuilder {
 	}
 
 	/**
-	 * The WP root and wp-content areas file their findings here too, so this kind is scanned when any of them is,
-	 * its findings aren't called core files, and a clean row claims core files were checked only when they were.
+	 * WordPress root findings share this row with core. Only claim core was checked when it was.
 	 * @param list<ActionsQueueScanRow> $rows
 	 */
 	private function appendWordpressState( array &$rows ) :void {
@@ -107,8 +108,33 @@ class ActionsQueueScanStateBuilder {
 			\min( 1, $fileCount ),
 			$text,
 			( new WordpressReleaseChannel() )->isDevelopmentBuild()
-				? __( 'Review', 'wp-simple-firewall' )
+				? _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 				: __( 'Repair', 'wp-simple-firewall' )
+		);
+	}
+
+	/**
+	 * @param list<ActionsQueueScanRow> $rows
+	 */
+	private function appendWpContentState( array &$rows ) :void {
+		if ( !$this->isKindAvailable( 'wpcontent' ) ) {
+			return;
+		}
+
+		$count = $this->getDisplayCounts()->countWpContentFiles();
+		$rows[] = $this->buildScanRow(
+			'wpcontent',
+			// Compact summaries show the number of review tasks. The detail below counts files.
+			__( 'WP Content review', 'wp-simple-firewall' ),
+			\min( 1, $count ),
+			$count > 0
+				? \sprintf(
+					/* translators: %s: number of unidentified files */
+					_n( '%s unidentified file in wp-content.', '%s unidentified files in wp-content.', $count, 'wp-simple-firewall' ),
+					\number_format_i18n( $count )
+				)
+				: __( 'No unidentified files in wp-content need review.', 'wp-simple-firewall' ),
+			_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 		);
 	}
 
@@ -210,7 +236,7 @@ class ActionsQueueScanStateBuilder {
 					$count
 				)
 				: __( "There doesn't appear to be any PHP malware files on your site.", 'wp-simple-firewall' ),
-			__( 'Review', 'wp-simple-firewall' )
+			_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' )
 		);
 	}
 
@@ -243,7 +269,7 @@ class ActionsQueueScanStateBuilder {
 				$this->scanSectionLabel( 'file_locker' ),
 				$changedCount,
 				$text,
-				__( 'Review', 'wp-simple-firewall' ),
+				_x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 				$pendingCount > 0
 			);
 		}
@@ -259,15 +285,14 @@ class ActionsQueueScanStateBuilder {
 				'severity' => 'warning',
 				'state'    => 'needs_attention',
 				'href'     => self::con()->plugin_urls->actionsQueueScans(),
-				'action'   => __( 'Review', 'wp-simple-firewall' ),
+				'action'   => _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 				'target'   => '',
 			];
 		}
 	}
 
 	/**
-	 * A kind with anything to put right is critical: every scan finding belongs in the Actions Queue's critical
-	 * bucket. Otherwise it's clean, or waiting.
+	 * Unidentified wp-content files require manual review. Other findings go to Fix now.
 	 * @return ActionsQueueScanRow
 	 */
 	private function buildScanRow(
@@ -280,9 +305,11 @@ class ActionsQueueScanStateBuilder {
 	) :array {
 		if ( $count > 0 ) {
 			$state = 'needs_attention';
+			$severity = ActionsQueueGroupDefinitions::scanBucketForKey( $key ) === 'review' ? 'warning' : 'critical';
 		}
 		else {
 			$state = $isWaiting ? 'waiting' : 'clean';
+			$severity = 'good';
 		}
 		return [
 			'key'      => $key,
@@ -290,7 +317,7 @@ class ActionsQueueScanStateBuilder {
 			'label'    => $label,
 			'text'     => $text,
 			'count'    => $count,
-			'severity' => $count > 0 ? 'critical' : 'good',
+			'severity' => $severity,
 			'state'    => $state,
 			'href'     => self::con()->plugin_urls->actionsQueueScans(),
 			'action'   => $action,

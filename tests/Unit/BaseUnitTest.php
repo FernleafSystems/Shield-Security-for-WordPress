@@ -16,6 +16,8 @@ abstract class BaseUnitTest extends TestCase {
 	protected function setUp() :void {
 		parent::setUp();
 		Monkey\setUp();
+		Monkey\Functions\when( '_x' )->alias( static fn( string $text, string $context, string $domain ) :string => $text );
+		Monkey\Functions\when( 'esc_html_x' )->alias( static fn( string $text, string $context, string $domain ) :string => \esc_html( $text ) );
 		$this->registerWordPressPersistenceFunctionMocks();
 	}
 

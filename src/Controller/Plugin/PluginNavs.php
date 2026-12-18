@@ -508,6 +508,12 @@ class PluginNavs {
 				'icon'         => 'wordpress',
 				'summary_keys' => [ 'wp_files' ],
 			],
+			'wpcontent'       => [
+				'slug'         => 'wpcontent',
+				'label'        => __( 'Unidentified Files', 'wp-simple-firewall' ),
+				'icon'         => 'folder2-open',
+				'summary_keys' => [ 'wpcontent' ],
+			],
 			'plugins'         => [
 				'slug'         => 'plugins',
 				'label'        => __( 'Plugin Files', 'wp-simple-firewall' ),

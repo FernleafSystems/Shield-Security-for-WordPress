@@ -33,8 +33,7 @@ class LoadConfig {
 	 * @throws \Exception
 	 */
 	public function run() :ConfigVO {
-		$WPP = Services::WpPlugins();
-		$pluginVersion = $WPP->getPluginAsVo( self::con()->base_file )->Version;
+		$pluginVersion = $this->readInstalledVersion();
 
 		$def = $this->parseDef();
 		$rebuild = empty( $def ) || ( empty( $def[ 'config_spec' ] ) && empty( $def[ 'configuration' ] ) );
@@ -51,7 +50,6 @@ class LoadConfig {
 		if ( $rebuild ) {
 			$def = $this->fromFile();
 			$def[ 'hash' ] = $specHash;
-			$def[ 'last_file_load_at' ] = Services::Request()->ts();
 			$def[ 'previous_version' ] = $previousVersion;
 		}
 
@@ -71,13 +69,20 @@ class LoadConfig {
 		return $cfg;
 	}
 
+	/**
+	 * The Version header of Shield's main file, read the same way get_plugins() reads it, but without
+	 * reading the header of every other installed plugin on every request.
+	 */
+	private function readInstalledVersion() :string {
+		return get_file_data( self::con()->getRootFile(), [ 'Version' => 'Version' ], 'plugin' )[ 'Version' ];
+	}
+
+	/**
+	 * A checksum of the content, not the modified time: servers behind a load balancer can hold the same file with
+	 * different modified times, and each switch between them would otherwise rebuild the config.
+	 */
 	private function buildFileSignature() :string {
-		$FS = Services::WpFs();
-		return sprintf(
-			'%d:%d',
-			$FS->getModifiedTime( $this->path ),
-			(int)( $FS->getFileSize( $this->path ) ?? 0 )
-		);
+		return (string)\hash_file( 'crc32b', $this->path );
 	}
 
 	/**

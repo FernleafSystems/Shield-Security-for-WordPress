@@ -135,6 +135,17 @@ class ScansProgressRenderTest extends BaseUnitTest {
 		$this->assertTrue( $vars[ 'is_busy' ] );
 	}
 
+	public function test_wp_content_alone_requires_review_without_an_urgent_action() :void {
+		$this->installController( [ [ 'key' => 'wpcontent', 'count' => 1 ] ] );
+		$vars = $this->render( ScansProgress::STATE_COMPLETED, [], [ 'afs' ] )[ 'vars' ];
+		$this->assertTrue( $vars[ 'needs_review' ] );
+		$this->assertTrue( $vars[ 'results' ][ 0 ][ 'needs_review' ] );
+		$this->assertFalse( $vars[ 'has_issues' ] );
+
+		$this->installController( [ [ 'key' => 'wpcontent', 'count' => 1 ], [ 'key' => 'wp_files', 'count' => 1 ] ] );
+		$this->assertTrue( $this->render( ScansProgress::STATE_COMPLETED, [], [ 'afs' ] )[ 'vars' ][ 'has_issues' ] );
+	}
+
 	public function test_preparing_is_busy_and_says_so() :void {
 		$vars = $this->render( ScansProgress::STATE_INITIATING )[ 'vars' ];
 
@@ -185,6 +196,7 @@ class ScansProgressRenderTest extends BaseUnitTest {
 			'scan_rows'       => $scanRows,
 			'scan_slugs'      => $scanSlugs,
 			'failure_message' => $failureMessage,
+			'warnings'        => [],
 		] ) )->renderDataForTest();
 	}
 
@@ -206,7 +218,7 @@ class ScansProgressRenderTest extends BaseUnitTest {
 		], $overrides );
 	}
 
-	private function installController() :void {
+	private function installController( array $rows = [] ) :void {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
 		$controller->plugin_urls = new class {
@@ -219,6 +231,17 @@ class ScansProgressRenderTest extends BaseUnitTest {
 			}
 		};
 		$controller->comps = (object)[
+			'site_query' => new class( $rows ) {
+				private array $rows;
+
+				public function __construct( array $rows ) {
+					$this->rows = $rows;
+				}
+
+				public function scanState() :array {
+					return [ 'rows' => $this->rows ];
+				}
+			},
 			'scans' => new class {
 				public function getScanCon( string $slug ) :object {
 					return new class( $slug ) {
@@ -226,6 +249,10 @@ class ScansProgressRenderTest extends BaseUnitTest {
 
 						public function __construct( string $slug ) {
 							$this->slug = $slug;
+						}
+
+						public function getSlug() :string {
+							return $this->slug;
 						}
 
 						public function getStrings() :array {

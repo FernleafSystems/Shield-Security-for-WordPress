@@ -334,6 +334,9 @@ class ActionsQueueBucketsBuilder {
 					$count
 				);
 
+			case 'wpcontent':
+				return $this->groupDefinitions()->sectionLabelForGroupKey( $groupKey );
+
 			case 'wordpress':
 				// Counted once, however many files changed: the box itself says how many.
 				return __( 'WordPress files changed', 'wp-simple-firewall' );
@@ -376,10 +379,10 @@ class ActionsQueueBucketsBuilder {
 			case 'maintenance':
 				return \sprintf(
 					$useChecksLabel
-						/* translators: %s: number of checks */
-						? _n( '%s check', '%s checks', $count, 'wp-simple-firewall' )
-						/* translators: %s: number of to-do items */
-						: _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ),
+						? /* translators: %s: number of checks */
+							_n( '%s check', '%s checks', $count, 'wp-simple-firewall' )
+						: /* translators: %s: number of to-do items. */
+							_n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ),
 					$count
 				);
 
@@ -400,14 +403,15 @@ class ActionsQueueBucketsBuilder {
 	 * }>
 	 */
 	private function getBucketDefinitions() :array {
+		$labels = ActionsQueueLandingSectionsBuilder::tabLabels();
 		return [
 			'critical' => [
-				'label' => __( 'Fix now', 'wp-simple-firewall' ),
+				'label' => $labels[ 'critical' ],
 				'meta' => __( 'Critical queue', 'wp-simple-firewall' ),
 				'icon_class' => 'bi bi-exclamation-triangle-fill',
 			],
 			'review' => [
-				'label' => __( 'Review next', 'wp-simple-firewall' ),
+				'label' => $labels[ 'review' ],
 				'meta' => __( 'Review queue', 'wp-simple-firewall' ),
 				'icon_class' => 'bi bi-eye-fill',
 			],

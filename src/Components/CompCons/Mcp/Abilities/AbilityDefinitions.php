@@ -75,7 +75,7 @@ class AbilityDefinitions {
 					}
 				},
 				$this->buildScanFindingsInputSchema(),
-				__( 'Latest Shield scan findings query result.', 'wp-simple-firewall' )
+				__( 'Each finding includes is_predicted_clean. When true, automated analysis predicts the file is clean. Other finding states still apply.', 'wp-simple-firewall' )
 			),
 		];
 	}

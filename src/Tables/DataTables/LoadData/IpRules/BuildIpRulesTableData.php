@@ -13,7 +13,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\IpRuleStatus
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IsHighReputationIP;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\ForIpRules;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\SearchTextParser;
-use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class BuildIpRulesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\BaseBuildTableData {
 
@@ -47,10 +47,7 @@ class BuildIpRulesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 				$data[ 'last_seen' ] = $this->getColumnContent_LastSeen( $record->last_access_at );
 				$data[ 'unblocked_at' ] = $this->getColumnContent_UnblockedAt( $record->unblocked_at );
 				$data[ 'created_since' ] = $this->getColumnContent_Date( $record->created_at );
-				$data[ 'day' ] = Services::Request()
-										 ->carbon( true )
-										 ->setTimestamp( $record->last_access_at )
-										 ->toDateString();
+				$data[ 'day' ] = (string)\wp_date( 'Y-m-d', $record->last_access_at );
 				return $data;
 			},
 			$records
@@ -191,28 +188,16 @@ class BuildIpRulesTableData extends \FernleafSystems\Wordpress\Plugin\Shield\Tab
 								$color = 'warning';
 								$blockedStatus = sprintf( '%s (%s: %s)',
 									__( 'Blocked/High Reputation', 'wp-simple-firewall' ), __( 'expires', 'wp-simple-firewall' ),
-									Services::Request()
-											->carbon()
-											->timestamp( $record->last_access_at )
-											->addSeconds( self::con()->comps->opts_lookup->getIpAutoBlockTTL() )
-											->diffForHumans() );
+									Timestamp::Relative( $record->last_access_at + self::con()->comps->opts_lookup->getIpAutoBlockTTL() ) );
 							}
 							else {
 								$blockedStatus = sprintf( '%s (%s: %s)', $blockedStatus, __( 'expires', 'wp-simple-firewall' ),
-									Services::Request()
-											->carbon()
-											->timestamp( $record->last_access_at )
-											->addSeconds( self::con()->comps->opts_lookup->getIpAutoBlockTTL() )
-											->diffForHumans() );
+									Timestamp::Relative( $record->last_access_at + self::con()->comps->opts_lookup->getIpAutoBlockTTL() ) );
 							}
 							break;
 						case IpRulesDB\Handler::T_CROWDSEC:
 							$blockedStatus = sprintf( '%s (%s: %s)', $blockedStatus, __( 'expires', 'wp-simple-firewall' ),
-								Services::Request()
-										->carbon()
-										->timestamp( $record->updated_at )
-										->addDays( 7 )
-										->diffForHumans() );
+								Timestamp::Relative( $record->expires_at ) );
 							break;
 						case IpRulesDB\Handler::T_MANUAL_BLOCK:
 							$blockedStatus = sprintf( '%s (%s)', $blockedStatus, __( 'permanently', 'wp-simple-firewall' ) );

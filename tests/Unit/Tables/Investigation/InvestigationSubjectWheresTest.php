@@ -43,14 +43,6 @@ class InvestigationSubjectWheresTest extends BaseUnitTest {
 		$this->assertSame( [ '1=0' ], InvestigationSubjectWheres::forAssetSlug( '' ) );
 	}
 
-	public function testCoreResultsWhereHasExpectedClauses() :void {
-		$wheres = InvestigationSubjectWheres::forCoreResults();
-
-		$this->assertCount( 2, $wheres );
-		$this->assertStringContainsString( "`meta_key`='is_in_core'", $wheres[ 0 ] );
-		$this->assertStringContainsString( "`meta_value`=1", $wheres[ 1 ] );
-	}
-
 	public function testPluginActivityWheresIncludeEventFamilyAndPluginMetaMatching() :void {
 		$wheres = InvestigationSubjectWheres::forPluginActivitySubject( 'akismet/akismet.php', 'wp_activity_meta' );
 

@@ -76,7 +76,7 @@ class NotBotHandler {
 			$BS = null;
 		}
 
-		$isVisitorUnidentified = \in_array( Services::IP()->getIpDetector()->getIPIdentity(), [
+		$isVisitorUnidentified = \in_array( $con->this_req->ip_id, [
 			IpID::UNKNOWN,
 			IpID::LOOPBACK,
 			IpID::THIS_SERVER

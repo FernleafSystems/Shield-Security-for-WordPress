@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\PreSetOptSanitize;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportProfiles\Ops\{
 	Handler as ProfilesDB,
@@ -14,6 +15,9 @@ use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportSites\Ops\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
+/**
+ * @phpstan-type ProfileConfig array{schema_version:int,options:array<string,mixed>,excluded:string[],include_ip_rules:bool,include_shortcuts:bool}
+ */
 class ProfileRepository {
 
 	use PluginControllerConsumer;
@@ -24,13 +28,15 @@ class ProfileRepository {
 	public const CONFIG_SCHEMA_VERSION = 1;
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	public function emptyConfig() :array {
 		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => [],
-			'excluded'       => [],
+			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
+			'include_ip_rules' => false,
+			'include_shortcuts' => false,
+			'options'          => [],
+			'excluded'         => [],
 		];
 	}
 
@@ -185,22 +191,28 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	public function configForProfile( ProfileRecord $profile ) :array {
 		return $this->normaliseConfig( $this->decodeConfig( $profile->config ) );
 	}
 
 	/**
-	 * @return array<string,mixed>
+	 * @return array{options:array<string,mixed>,include_ip_rules:bool,include_shortcuts:bool}
 	 */
-	public function exportOptionsForProfile( ProfileRecord $profile ) :array {
+	public function exportForProfile( ProfileRecord $profile ) :array {
 		$config = $this->configForProfile( $profile );
-		return \array_diff_key( $config[ 'options' ], \array_flip( $config[ 'excluded' ] ) );
+		return [
+			'options'          => \array_diff_key( $config[ 'options' ], \array_flip( $config[ 'excluded' ] ) ),
+			'include_ip_rules' => $config[ 'include_ip_rules' ],
+			'include_shortcuts' => $config[ 'include_shortcuts' ],
+		];
 	}
 
 	/**
-	 * @param array{schema_version:int,options:array<string,mixed>,excluded:string[]} $config
+	 * Client sites receive the sync profile, so a change to it is synced to every active client site.
+	 *
+	 * @param ProfileConfig $config
 	 */
 	public function saveConfig( ProfileRecord $profile, array $config ) :bool {
 		$dbh = $this->dbOrNull();
@@ -209,6 +221,7 @@ class ProfileRepository {
 		}
 
 		$encoded = $this->encodeConfig( $this->normaliseConfig( $config ) );
+		$changed = $encoded !== $profile->config;
 		$updatedAt = Services::Request()->ts();
 		$success = $dbh->getQueryUpdater()->updateById( $profile->id, [
 			'config'     => $encoded,
@@ -217,6 +230,13 @@ class ProfileRepository {
 		if ( $success ) {
 			$profile->config = $encoded;
 			$profile->updated_at = $updatedAt;
+			if ( $changed ) {
+				try {
+					self::con()->comps->import_export->queueAllActiveSitesForSync( \MINUTE_IN_SECONDS );
+				}
+				catch ( \Throwable $e ) {
+				}
+			}
 		}
 		return $success;
 	}
@@ -250,8 +270,14 @@ class ProfileRepository {
 	/**
 	 * @param array<string,mixed> $values
 	 */
-	public function saveOptionValues( ProfileRecord $profile, array $values ) :bool {
+	public function saveOptionValues( ProfileRecord $profile, array $values, ?bool $includeIpRules = null, ?bool $includeShortcuts = null ) :bool {
 		$config = $this->configForProfile( $profile );
+		if ( $includeIpRules !== null ) {
+			$config[ 'include_ip_rules' ] = $includeIpRules;
+		}
+		if ( $includeShortcuts !== null ) {
+			$config[ 'include_shortcuts' ] = $includeShortcuts;
+		}
 		$profileableKeys = ( new ProfileOptionsCatalog() )->profileableKeys();
 		foreach ( $values as $key => $value ) {
 			if ( \in_array( $key, $profileableKeys, true ) ) {
@@ -309,6 +335,24 @@ class ProfileRepository {
 		catch ( \Throwable $e ) {
 			return 0;
 		}
+	}
+
+	public function defaultProfileSharesShortcuts() :bool {
+		$profile = $this->findDefaultProfile();
+		return $profile instanceof ProfileRecord && $this->includesShortcuts( $this->decodeConfig( $profile->config ) );
+	}
+
+	public function defaultProfileSharesIpRules() :bool {
+		$profile = $this->findDefaultProfile();
+		return $profile instanceof ProfileRecord && $this->includesIpRules( $this->decodeConfig( $profile->config ) );
+	}
+
+	private function includesShortcuts( array $config ) :bool {
+		return ( $config[ 'include_shortcuts' ] ?? false ) === true;
+	}
+
+	private function includesIpRules( array $config ) :bool {
+		return ( $config[ 'include_ip_rules' ] ?? false ) === true;
 	}
 
 	private function findDefaultProfile() :?ProfileRecord {
@@ -436,22 +480,14 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * A new profile shares the master's current settings. The master's own options import exclusions only protect
+	 * it from imports, so they don't decide what it sends.
+	 * @return ProfileConfig
 	 */
 	private function initialConfigFromCurrentSite() :array {
-		$options = $this->currentSiteOptionValues();
-
-		$xferExcluded = self::con()->opts->optGet( 'xfer_excluded' );
-		$excluded = \array_values( \array_intersect(
-			\is_array( $xferExcluded ) ? $xferExcluded : [],
-			\array_keys( $options )
-		) );
-
-		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => $options,
-			'excluded'       => $excluded,
-		];
+		return \array_replace( $this->emptyConfig(), [
+			'options' => $this->currentSiteOptionValues(),
+		] );
 	}
 
 	/**
@@ -466,11 +502,13 @@ class ProfileRepository {
 	}
 
 	/**
-	 * @return array{schema_version:int,options:array<string,mixed>,excluded:string[]}
+	 * @return ProfileConfig
 	 */
 	private function normaliseConfig( array $config ) :array {
 		$profileable = ( new ProfileOptionsCatalog() )->profileableKeys();
 		$options = \is_array( $config[ 'options' ] ?? null ) ? $config[ 'options' ] : [];
+		// Migrate the saved profile before missing keys inherit the managing site's values.
+		$options = AlertPreferences::migrate( $options );
 		$normalisedOptions = [];
 		foreach ( $profileable as $key ) {
 			$value = \array_key_exists( $key, $options ) ? $options[ $key ] : self::con()->opts->optGet( $key );
@@ -483,12 +521,14 @@ class ProfileRepository {
 		}
 
 		$excluded = \is_array( $config[ 'excluded' ] ?? null ) ? $config[ 'excluded' ] : [];
-		$excluded = \array_values( \array_intersect( \array_map( '\strval', $excluded ), $profileable ) );
+		$excluded = \array_values( \array_intersect( AlertPreferences::migrateExclusions( \array_map( '\strval', $excluded ) ), $profileable ) );
 
 		return [
-			'schema_version' => self::CONFIG_SCHEMA_VERSION,
-			'options'        => $normalisedOptions,
-			'excluded'       => $excluded,
+			'schema_version'   => self::CONFIG_SCHEMA_VERSION,
+			'include_ip_rules' => $this->includesIpRules( $config ),
+			'include_shortcuts' => $this->includesShortcuts( $config ),
+			'options'          => $normalisedOptions,
+			'excluded'         => $excluded,
 		];
 	}
 

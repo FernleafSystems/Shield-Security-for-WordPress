@@ -6,6 +6,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\BaseRend
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\ActionsQueueCardDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\DashboardRecentEventsDataBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops as EventsDB;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\DashboardEventIcons;
@@ -16,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Charts\
 	ChartOptions,
 	ChartRequestVO
 };
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @phpstan-import-type ActionsQueueCardData from ActionsQueueCardDataBuilder
@@ -69,6 +71,9 @@ class PageOperatorModeLanding extends BaseRender {
 
 		return [
 			'vars' => [
+				'notification_warning'              => NotificationEmail::hasRepeatedFailures()
+					? __( 'WordPress has repeatedly failed to send security notifications. Check your notification address and site email settings.', 'wp-simple-firewall' )
+					: '',
 				'dashboard_activity_chart_data_json' => \json_encode( $dashboardActivityChartData, \JSON_THROW_ON_ERROR ),
 				'dashboard_activity_charts'         => $this->buildDashboardActivityCharts( $dashboardActivityChartData ),
 				'dashboard_activity_charts_heading' => __( 'Last 7 days', 'wp-simple-firewall' ),
@@ -148,9 +153,9 @@ class PageOperatorModeLanding extends BaseRender {
 	 * @return array<string,int>
 	 */
 	protected function buildPreviousWeekTotals() :array {
-		$today = Services::Request()->carbon( true )->startOfDay();
-		$startAt = ( clone $today )->subDays( 13 )->getTimestamp();
-		$endAt = ( clone $today )->subDays( 6 )->getTimestamp() - 1;
+		$today = Timestamp::StartOf( 'day', Services::Request()->ts() );
+		$startAt = Timestamp::Shift( $today, '-13 days' );
+		$endAt = Timestamp::Shift( $today, '-6 days' ) - 1;
 
 		$totals = [];
 		foreach ( self::DASHBOARD_ACTIVITY_EVENT_KEYS as $eventKey ) {
@@ -166,8 +171,11 @@ class PageOperatorModeLanding extends BaseRender {
 			return __( 'No change', 'wp-simple-firewall' );
 		}
 		return \sprintf(
-			/* translators: %s: how much the weekly total changed */
-			$change > 0 ? __( 'Up %s', 'wp-simple-firewall' ) : __( 'Down %s', 'wp-simple-firewall' ),
+			$change > 0
+				? /* translators: %s: absolute change in the weekly total. The word before the number indicates the direction. */
+					__( 'Up %s', 'wp-simple-firewall' )
+				: /* translators: %s: absolute change in the weekly total. The word before the number indicates the direction. */
+					__( 'Down %s', 'wp-simple-firewall' ),
 			\abs( $change )
 		);
 	}

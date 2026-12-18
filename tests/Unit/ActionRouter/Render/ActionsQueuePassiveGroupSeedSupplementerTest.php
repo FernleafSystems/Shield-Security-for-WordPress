@@ -433,6 +433,7 @@ class ActionsQueuePassiveGroupSeedSupplementerTest extends BaseUnitTest {
 					],
 					'active_count'  => (int)( $counts[ 'active_count' ] ?? 0 ),
 					'ignored_count' => (int)( $counts[ 'ignored_count' ] ?? 0 ),
+					'predicted_clean_count' => (int)( $counts[ 'predicted_clean_count' ] ?? 0 ),
 				];
 			}
 		};

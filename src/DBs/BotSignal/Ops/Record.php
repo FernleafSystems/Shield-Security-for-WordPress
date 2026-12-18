@@ -30,7 +30,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\DBs\BotSignal\Ops;
  * @property int $captchafail_at
  * @property int $ratelimit_at
  * @property int $updated_at
- * @property int $snsent_at
  */
 class Record extends \FernleafSystems\Wordpress\Plugin\Core\Databases\Base\Record {
 

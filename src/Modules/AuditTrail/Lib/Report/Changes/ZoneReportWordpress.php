@@ -20,56 +20,56 @@ class ZoneReportWordpress extends BaseZoneReport {
 					$log->meta_data[ 'version' ] ?? __( 'missing data', 'wp-simple-firewall' ) );
 				break;
 			case 'permalinks_structure':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous permalink structure, %2$s: new permalink structure. */
 				$text = sprintf( __( 'Permalinks changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_admin_email':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous site email address, %2$s: new site email address. */
 				$text = sprintf( __( 'Site email changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_blogname':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous site title, %2$s: new site title. */
 				$text = sprintf( __( 'Title changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_blogdescription':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous site tagline, %2$s: new site tagline. */
 				$text = sprintf( __( 'Tagline changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_home':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous home URL, %2$s: new home URL. */
 				$text = sprintf( __( 'Home URL changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_siteurl':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous WordPress site URL, %2$s: new WordPress site URL. */
 				$text = sprintf( __( 'Site URL changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_default_role':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous default user role, %2$s: new default user role. */
 				$text = sprintf( __( 'Default user role changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )
 				);
 				break;
 			case 'wp_option_users_can_register':
-				/* translators: %1$s: from, %2$s: to */
+				/* translators: %1$s: previous registration setting, %2$s: new registration setting. */
 				$text = sprintf( __( 'Anyone can register changed: %1$s -> %2$s', 'wp-simple-firewall' ),
 					$log->meta_data[ 'from' ] ?? __( 'missing data', 'wp-simple-firewall' ),
 					$log->meta_data[ 'to' ] ?? __( 'missing data', 'wp-simple-firewall' )

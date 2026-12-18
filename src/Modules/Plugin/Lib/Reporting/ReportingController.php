@@ -2,6 +2,9 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalaiEarlyRecheck;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	ActionData,
@@ -23,13 +26,27 @@ class ReportingController {
 	use PluginCronsConsumer;
 
 	protected function canRun() :bool {
-		return $this->getReportFrequencyInfo() !== 'disabled' || $this->getReportFrequencyAlert() !== 'disabled';
+		return $this->getReportFrequencyInfo() !== 'disabled' || !empty( AlertPreferences::enabledScans( self::con()->opts ) );
 	}
 
 	protected function run() {
 		$this->setupCronHooks();
+		// Run after reconciliation and repairs. Hourly cron catches results deferred by the hold or MALai.
+		$coordinator = new AutoReportCoordinator();
+		// The old coordinator may already be loaded during a WordPress plugin update.
+		if ( \is_callable( [ $coordinator, 'afterScan' ] ) ) {
+			foreach ( [
+				self::con()->prefix( ScansController::HOOK_POST_SCAN ),
+				self::con()->prefix( ScansController::HOOK_POST_SCAN_MALAI ),
+				( new MalaiEarlyRecheck() )->hook(),
+				ScansController::HOOK_SCAN_RESULT_NOTIFICATION_READINESS_OPENED,
+			] as $hook ) {
+				add_action( $hook, [ $coordinator, 'afterScan' ], 20, 0 );
+			}
+		}
 	}
 
+	/** @deprecated Kept for older report builders loaded during an in-place update. */
 	public function getReportFrequencyAlert() :string {
 		return $this->getFrequency( 'alert' );
 	}
@@ -132,9 +149,9 @@ class ReportingController {
 			],
 			'vars'    => [
 				'earliest_date' => empty( $firstAudit ) ? $req->ts() :
-					$req->carbon( true )->setTimestamp( $firstAudit->created_at )->toIso8601String(),
+					(string)\wp_date( 'c', $firstAudit->created_at ),
 				'latest_date'   => empty( $lastAudit ) ? $req->ts() :
-					$req->carbon( true )->setTimestamp( $lastAudit->created_at )->toIso8601String()
+					(string)\wp_date( 'c', $lastAudit->created_at )
 			],
 		];
 	}

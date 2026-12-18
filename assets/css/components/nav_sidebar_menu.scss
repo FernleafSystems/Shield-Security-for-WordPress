@@ -212,6 +212,8 @@ $sidebar-mode-gap: 0.12rem;
 	margin-top: 0.25rem + $sidebar-group-gap - $sidebar-mode-gap;
 }
 
+@import 'sidebar_shortcuts';
+
 // Groups the sidebar's one guidance link with the divider above it, so they're removed together. It adds no
 // box of its own: both stay in the menu's own flow and spacing.
 .sidebar-guidance {

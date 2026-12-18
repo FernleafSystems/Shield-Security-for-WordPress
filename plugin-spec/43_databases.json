@@ -23,7 +23,27 @@
                     "macro_type": "varchar",
                     "comment": "Event Slug"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "event_slug",
+                    "columns": [
+                        "event_slug"
+                    ]
+                },
+                {
+                    "key_name": "updated_at",
+                    "columns": [
+                        "updated_at"
+                    ]
+                },
+                {
+                    "key_name": "created_at",
+                    "columns": [
+                        "created_at"
+                    ]
+                }
+            ]
         },
         "activity_logs_meta": {
             "name": "Activity Log Meta Data",
@@ -49,7 +69,26 @@
                     "macro_type": "text",
                     "comment": "Meta Data"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "log_ref_meta_key",
+                    "columns": [
+                        "log_ref",
+                        "meta_key"
+                    ]
+                },
+                {
+                    "key_name": "meta_value_key",
+                    "columns": [
+                        "meta_value",
+                        "meta_key"
+                    ],
+                    "lengths": {
+                        "meta_value": 100
+                    }
+                }
+            ]
         },
         "activity_snapshots": {
             "name": "Site Snapshots",
@@ -188,10 +227,6 @@
                 "bypass_at": {
                     "macro_type": "timestamp",
                     "comment": "Bypass"
-                },
-                "snsent_at": {
-                    "macro_type": "timestamp",
-                    "comment": "Sent To ShieldNET"
                 }
             }
         },
@@ -724,6 +759,31 @@
                 }
             }
         },
+        "malware_chunks": {
+            "name": "Malware Sample Chunks",
+            "slug": "malware_chunks",
+            "is_core": false,
+            "autoexpire": 0,
+            "has_created_at": false,
+            "has_updated_at": false,
+            "has_deleted_at": false,
+            "cols_custom": {
+                "malware_ref": {
+                    "macro_type": "foreign_key_id",
+                    "foreign_key": {
+                        "ref_table": "icwp_wpsf_malware"
+                    }
+                },
+                "field": {
+                    "macro_type": "varchar",
+                    "length": 12
+                },
+                "data": {
+                    "macro_type": "mediumtext",
+                    "comment": "Base64 sample or signature segment, ordered by ID"
+                }
+            }
+        },
         "mfa": {
             "name": "MFA",
             "slug": "mfa",
@@ -898,7 +958,38 @@
                 "meta": {
                     "macro_type": "meta"
                 }
-            }
+            },
+            "indices": [
+                {
+                    "key_name": "uid_created_at",
+                    "columns": [
+                        "uid",
+                        "created_at"
+                    ]
+                },
+                {
+                    "key_name": "created_at",
+                    "columns": [
+                        "created_at"
+                    ]
+                },
+                {
+                    "key_name": "type_code_offense_created_at",
+                    "columns": [
+                        "type",
+                        "code",
+                        "offense",
+                        "created_at"
+                    ]
+                },
+                {
+                    "key_name": "ip_ref_created_at",
+                    "columns": [
+                        "ip_ref",
+                        "created_at"
+                    ]
+                }
+            ]
         },
         "scan_result_items": {
             "name": "Scan Result Items",

@@ -28,7 +28,7 @@ class ImportExportNetworkInviteAccept extends BaseAction {
 		try {
 			$form = $this->formParams();
 			if ( ( $form[ 'confirm' ] ?? '' ) !== 'Y' ) {
-				throw new \RuntimeException( __( 'Please check the box to confirm this action.', 'wp-simple-firewall' ) );
+				throw new \RuntimeException( __( 'Confirm that you trust this master site and that it can overwrite your settings.', 'wp-simple-firewall' ) );
 			}
 			if ( !self::con()->comps->import_export->isSyncEnabled() ) {
 				throw new \RuntimeException( __( 'Import and export is not enabled.', 'wp-simple-firewall' ) );

@@ -34,14 +34,19 @@ class Footer extends Base {
 		];
 		\shuffle( $benefits );
 
+		$emailFlags = \array_merge( [
+			'is_admin_email'   => true,
+			'is_report'        => false,
+			'is_instant_alert' => false,
+			'is_deactivated'   => false,
+		], $this->action_data[ 'email_flags' ] ?? [] );
+		$recipient = $con->comps->opts_lookup->getReportEmail();
 		$isWhitelabelled = $con->comps->whitelabel->isEnabled();
 		return [
 			'flags'   => [
 				'is_pro'           => $con->isPremiumActive(),
 				'is_whitelabelled' => $isWhitelabelled,
-				'email_flags'      => \array_merge( [
-					'is_admin_email' => true,
-				], $this->action_data[ 'email_flags' ] ?? [] )
+				'email_flags'      => $emailFlags
 			],
 			'hrefs'   => [
 				'upgrade'             => 'https://clk.shldscrty.com/buyshieldproemailfooter',
@@ -58,19 +63,24 @@ class Footer extends Base {
 				'thanks_free'            => sprintf( __( 'Thank you for choosing %s (Free).', 'wp-simple-firewall' ), self::con()->labels->Name ),
 				'upgrade_heading_prefix' => __( 'Upgrade To', 'wp-simple-firewall' ),
 				'upgrade_heading_suffix' => __( "today and these are just some of the added benefits you'll get:", 'wp-simple-firewall' ),
-				/* translators: %1$s: plugin name, %2$s: version number, %3$s: site name */
+				/* translators: %1$s: plugin name, %2$s: plugin version, %3$s: site home URL. */
 				'sent_from'              => sprintf( __( 'Email sent from the %1$s Plugin v%2$s, on %3$s.', 'wp-simple-firewall' ),
 					$con->labels->Name,
 					$con->cfg->version(),
 					$WP->getHomeUrl()
 				),
+				'explore_pro'            => __( 'Explore Shield Pro for more ways to protect your site.', 'wp-simple-firewall' ),
+				'alert_time'             => $emailFlags[ 'is_instant_alert' ] && !$emailFlags[ 'is_deactivated' ] ? AlertStyle::timestamp() : '',
+				'email_settings'         => __( 'Email settings', 'wp-simple-firewall' ),
+				/* translators: %s: email address receiving the report */
+				'report_recipient'       => sprintf( __( 'Sent to %s', 'wp-simple-firewall' ), $recipient ),
 				'delays'                 => __( 'Note: Any email delays or delivery issues are caused by website hosting and email providers.', 'wp-simple-firewall' ),
 				/* translators: %s: date and time the email was sent */
 				'time_sent'              => sprintf( __( 'Time Sent: %s', 'wp-simple-firewall' ), $WP->getTimeStampForDisplay() ),
 				/* translators: %s: current email recipient, such as "currently name@example.com" */
 				'configure_recipient'    => sprintf( __( 'Configure security email recipient (%s)', 'wp-simple-firewall' ),
 					/* translators: %s: email address of the current recipient */
-					sprintf( __( 'currently %s', 'wp-simple-firewall' ), $con->comps->opts_lookup->getReportEmail() )
+					sprintf( __( 'currently %s', 'wp-simple-firewall' ), $recipient )
 				),
 			],
 		];

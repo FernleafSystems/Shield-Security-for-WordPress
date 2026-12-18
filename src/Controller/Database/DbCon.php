@@ -52,6 +52,7 @@ use FernleafSystems\Wordpress\Services\Services;
  * @property IpMeta\Ops\Handler           $ip_meta
  * @property IpRules\Ops\Handler          $ip_rules
  * @property Malware\Ops\Handler          $malware
+ * @property Malware\Chunks\Handler       $malware_chunks
  * @property Mfa\Ops\Handler              $mfa
  * @property Reports\Ops\Handler          $reports
  * @property ReqLogs\Ops\Handler          $req_logs
@@ -124,6 +125,10 @@ class DbCon extends DynPropertiesClass {
 			'slug'          => 'malware',
 			'handler_class' => Malware\Ops\Handler::class,
 		],
+		'malware_chunks'        => [
+			'slug'          => 'malware_chunks',
+			'handler_class' => Malware\Chunks\Handler::class,
+		],
 		'mfa'                   => [
 			'slug'          => 'mfa',
 			'handler_class' => Mfa\Ops\Handler::class,
@@ -184,10 +189,12 @@ class DbCon extends DynPropertiesClass {
 		( new TableIndices( $this->events->getTableSchema() ) )->applyFromSchema();
 		( new TableIndices( $this->ip_rules->getTableSchema() ) )->applyFromSchema();
 		( new TableIndices( $this->mfa->getTableSchema() ) )->applyFromSchema();
+		( new ApplyDeclaredTableIndices() )->all();
 	}
 
 	public function runHourlyCron() {
 		( new CleanIpRules() )->cleanAutoBlocks();
+		( new CleanDatabases() )->cleanRequestLogs();
 	}
 
 	/**
@@ -276,9 +283,7 @@ class DbCon extends DynPropertiesClass {
 			/** @var class-string<Handler> $dbhClass */
 			$dbh = new $dbhClass( $dbDef );
 			$dbh->use_table_ready_cache = !$con->plugin_reset
-										  && $con->comps->opts_lookup->getActivatedPeriod() > Common\TableReadyCache::READY_LIFETIME
-										  && ( Services::Request()->ts()
-											   - $con->plugin->getTracking()->last_upgrade_at > 10 );
+										  && $con->comps->opts_lookup->getActivatedPeriod() > Common\TableReadyCache::READY_LIFETIME;
 			$dbh->execute();
 
 			$this->dbHandlers[ $dbKey ][ 'handler' ] = $dbh;

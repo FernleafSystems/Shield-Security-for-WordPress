@@ -2,10 +2,10 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Events;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Event\Ops\Handler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Time\CalendarIntervalWindowResolver;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class ConsolidateAllEvents {
 
@@ -18,28 +18,28 @@ class ConsolidateAllEvents {
 	private const RECENT_DAILY_BUCKETS = 14;
 	private const HISTORICAL_BUCKET_BUDGET = 14;
 
-	public function run( Carbon $referenceNow ) :bool {
-		$referenceNow = ( clone $referenceNow )->setTimezone( \wp_timezone() );
+	public function run( int $referenceAt ) :bool {
 		$guardToken = $this->acquireGuard();
 		if ( $guardToken === '' ) {
 			return true;
 		}
 
 		try {
-			return $this->compactDailyWindows( $referenceNow );
+			return $this->compactDailyWindows( $referenceAt, \wp_timezone()->getName() );
 		}
 		finally {
 			$this->releaseGuard( $guardToken );
 		}
 	}
 
-	private function compactDailyWindows( Carbon $referenceNow ) :bool {
+	private function compactDailyWindows( int $referenceAt, string $timezone ) :bool {
 		$resolver = new CalendarIntervalWindowResolver();
 		$recentStart = 0;
 		for ( $offset = 0; $offset < self::RECENT_DAILY_BUCKETS; $offset++ ) {
 			$window = $resolver->resolveWindowContaining(
 				'daily',
-				( clone $referenceNow )->subDays( $offset )
+				Timestamp::Shift( $referenceAt, \sprintf( '-%d days', $offset ), $timezone ),
+				$timezone
 			);
 			if ( !$this->eventsHandler()->compactBoundary( $window->start_at, $window->end_at ) ) {
 				return false;
@@ -47,10 +47,10 @@ class ConsolidateAllEvents {
 			$recentStart = $window->start_at;
 		}
 
-		return $this->compactHistoricalDays( $recentStart, $resolver );
+		return $this->compactHistoricalDays( $recentStart, $resolver, $timezone );
 	}
 
-	private function compactHistoricalDays( int $recentStart, CalendarIntervalWindowResolver $resolver ) :bool {
+	private function compactHistoricalDays( int $recentStart, CalendarIntervalWindowResolver $resolver, string $timezone ) :bool {
 		$cursorKey = self::con()->prefix( self::CURSOR_OPTION );
 		$cursor = (int)\get_option( $cursorKey, 0 );
 		if ( $cursor < 0 || $cursor >= $recentStart ) {
@@ -71,10 +71,7 @@ class ConsolidateAllEvents {
 				break;
 			}
 
-			$dayWindow = $resolver->resolveWindowContaining(
-				'daily',
-				Carbon::createFromTimestamp( $nextCreatedAt, \wp_timezone() )
-			);
+			$dayWindow = $resolver->resolveWindowContaining( 'daily', $nextCreatedAt, $timezone );
 			if ( !$this->eventsHandler()->compactBoundary( $dayWindow->start_at, $dayWindow->end_at ) ) {
 				$this->storeCursor( $cursorKey, $lastSuccessfulCursor );
 				return false;

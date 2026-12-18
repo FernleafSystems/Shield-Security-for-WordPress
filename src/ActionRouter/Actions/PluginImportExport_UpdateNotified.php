@@ -14,11 +14,14 @@ class PluginImportExport_UpdateNotified extends PluginImportExport_Base {
 		];
 	}
 
+	/**
+	 * Only a site that pulls from a master answers, once the pull is scheduled, and the answer is sent at once rather
+	 * than after the site has built its home page. Any other site shows its ordinary page, so a ping tells no one
+	 * which plugins a site runs or how they're set up.
+	 */
 	protected function exec() {
-		$fields = $this->fields();
-		self::con()->comps->import_export->runOptionsUpdateNotified(
-			$fields->string( 'master_url', '' ),
-			$fields->string( 'id', '' )
-		);
+		if ( self::con()->comps->import_export->runOptionsUpdateNotified() ) {
+			\wp_send_json( [] );
+		}
 	}
 }

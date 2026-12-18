@@ -21,7 +21,7 @@ class ImportExportProfileOptionsSave extends BaseAction {
 		$success = false;
 
 		try {
-			if ( !self::con()->isPluginAdmin() ) {
+			if ( !self::con()->isPluginAdmin() || !self::con()->comps->import_export->isSyncAvailable() ) {
 				throw new \Exception();
 			}
 
@@ -37,16 +37,22 @@ class ImportExportProfileOptionsSave extends BaseAction {
 			}
 
 			$resolved = ( new ResolveSubmittedOptionValues() )->resolve( $form );
-			$success = $repo->saveOptionValues( $profile, $resolved[ 'values' ] );
+			$success = $repo->saveOptionValues(
+				$profile,
+				$resolved[ 'values' ],
+				( $form[ 'include_ip_rules' ] ?? '' ) === 'Y',
+				( $form[ 'include_shortcuts' ] ?? '' ) === 'Y'
+			);
 		}
 		catch ( \Throwable $e ) {
 			$success = false;
 		}
 
 		$this->response()->setPayload( [
-			'html'        => '',
-			'page_reload' => false,
-			'message'     => $success
+			'html'            => '',
+			'page_reload'     => false,
+			'share_shortcuts' => $success && self::con()->comps->import_export->sharesSidebarShortcuts(),
+			'message'         => $success
 				? __( 'Import/Export profile updated successfully.', 'wp-simple-firewall' )
 				: __( 'Failed to update Import/Export profile.', 'wp-simple-firewall' ),
 		] )->setPayloadSuccess( $success );

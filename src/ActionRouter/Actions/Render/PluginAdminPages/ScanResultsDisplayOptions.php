@@ -2,80 +2,57 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages;
 
+/**
+ * @phpstan-type DisplayOptions array{
+ *   include_ignored:bool,
+ *   include_repaired:bool,
+ *   include_predicted_clean:bool,
+ *   include_deleted:bool,
+ *   ignored_only:bool
+ * }
+ */
 class ScanResultsDisplayOptions {
 
 	public const DISPLAY_CONTEXT = 'actions_queue';
 
 	/**
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }
+	 * @phpstan-return DisplayOptions
 	 */
 	public function activeOnly() :array {
-		return [
-			'include_ignored'  => false,
-			'include_repaired' => false,
-			'include_deleted'  => false,
-			'ignored_only'     => false,
-		];
+		return $this->normalize( null );
 	}
 
 	/**
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }
+	 * @phpstan-return DisplayOptions
 	 */
 	public function ignoredOnly() :array {
-		return [
-			'include_ignored'  => true,
-			'include_repaired' => false,
-			'include_deleted'  => false,
-			'ignored_only'     => true,
-		];
+		return $this->normalize( [ 'ignored_only' => true ] );
 	}
 
 	/**
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }
+	 * @deprecated Kept for scope builders loaded before an in-place update.
+	 * @phpstan-return DisplayOptions
 	 */
 	public function activeAndIgnored() :array {
-		return [
-			'include_ignored'  => true,
-			'include_repaired' => false,
-			'include_deleted'  => false,
-			'ignored_only'     => false,
-		];
+		return $this->normalize( [ 'include_ignored' => true ] );
 	}
 
 	/**
 	 * @param array<string,mixed>|null $options
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }
+	 * @phpstan-return DisplayOptions
 	 */
 	public function normalize( ?array $options ) :array {
 		$normalized = [
-			'include_ignored'  => $this->toBool( $options[ 'include_ignored' ] ?? false ),
-			'include_repaired' => $this->toBool( $options[ 'include_repaired' ] ?? false ),
-			'include_deleted'  => $this->toBool( $options[ 'include_deleted' ] ?? false ),
-			'ignored_only'     => $this->toBool( $options[ 'ignored_only' ] ?? false ),
+			'include_ignored'         => $this->toBool( $options[ 'include_ignored' ] ?? false ),
+			'include_repaired'        => $this->toBool( $options[ 'include_repaired' ] ?? false ),
+			'include_predicted_clean' => $this->toBool( $options[ 'include_predicted_clean' ] ?? false ),
+			'include_deleted'         => $this->toBool( $options[ 'include_deleted' ] ?? false ),
+			'ignored_only'            => $this->toBool( $options[ 'ignored_only' ] ?? false ),
 		];
 
 		if ( $normalized[ 'ignored_only' ] ) {
 			$normalized[ 'include_ignored' ] = true;
+			$normalized[ 'include_predicted_clean' ] = false;
 		}
 
 		return $normalized;
@@ -84,32 +61,19 @@ class ScanResultsDisplayOptions {
 	/**
 	 * @return array{
 	 *   display_context:string,
-	 *   results_display_options:array{
-	 *     include_ignored:bool,
-	 *     include_repaired:bool,
-	 *     include_deleted:bool,
-	 *     ignored_only:bool
-	 *   }
+	 *   results_display_options:DisplayOptions
 	 * }
 	 */
-	public function buildDisplayContextActionData() :array {
-		return $this->mergeIntoActionData( [], $this->activeOnly() );
+	public function buildDisplayContextActionData( ?array $options = null ) :array {
+		return [
+			'display_context'         => self::DISPLAY_CONTEXT,
+			'results_display_options' => $this->normalize( $options ),
+		];
 	}
 
-	/**
-	 * @param array<string,mixed> $options
-	 * @return array{
-	 *   display_context:string,
-	 *   results_display_options:array{
-	 *     include_ignored:bool,
-	 *     include_repaired:bool,
-	 *     include_deleted:bool,
-	 *     ignored_only:bool
-	 *   }
-	 * }
-	 */
+	/** @deprecated Kept for queue tables loaded before an in-place update. */
 	public function buildExplicitActionData( array $options ) :array {
-		return $this->mergeIntoActionData( [], $options );
+		return $this->buildDisplayContextActionData( $options );
 	}
 
 	/**
@@ -118,17 +82,12 @@ class ScanResultsDisplayOptions {
 	 *   display_context:string,
 	 *   subject_type:string,
 	 *   subject_id:string,
-	 *   results_display_options:array{
-	 *     include_ignored:bool,
-	 *     include_repaired:bool,
-	 *     include_deleted:bool,
-	 *     ignored_only:bool
-	 *   }
+	 *   results_display_options:DisplayOptions
 	 * }
 	 */
 	public function buildSubjectActionData( string $subjectType, string $subjectId, ?array $options = null ) :array {
 		return \array_merge(
-			$this->mergeIntoActionData( [], $options ?? $this->activeOnly() ),
+			$this->buildDisplayContextActionData( $options ),
 			[
 				'subject_type' => $subjectType,
 				'subject_id'   => $subjectId,
@@ -140,32 +99,17 @@ class ScanResultsDisplayOptions {
 	 * @param array<string,mixed> $actionData
 	 * @return array{
 	 *   display_context:string,
-	 *   results_display_options:array{
-	 *     include_ignored:bool,
-	 *     include_repaired:bool,
-	 *     include_deleted:bool,
-	 *     ignored_only:bool
-	 *   }
+	 *   results_display_options:DisplayOptions
 	 * }&array<string,mixed>
 	 */
 	public function mergeIntoActionData( array $actionData, ?array $options = null ) :array {
-		return \array_merge(
-			$actionData,
-			[
-				'display_context'         => self::DISPLAY_CONTEXT,
-				'results_display_options' => $this->normalize( $options ?? $this->activeOnly() ),
-			]
-		);
+		$options ??= $actionData[ 'results_display_options' ] ?? null;
+		return \array_merge( $actionData, $this->buildDisplayContextActionData( \is_array( $options ) ? $options : null ) );
 	}
 
 	/**
 	 * @param array<string,mixed> $actionData
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }|null
+	 * @phpstan-return DisplayOptions|null
 	 */
 	public function explicitOptionsFromActionData( array $actionData ) :?array {
 		return \is_array( $actionData[ 'results_display_options' ] ?? null )
@@ -175,12 +119,7 @@ class ScanResultsDisplayOptions {
 
 	/**
 	 * @param array<string,mixed> $actionData
-	 * @return array{
-	 *   include_ignored:bool,
-	 *   include_repaired:bool,
-	 *   include_deleted:bool,
-	 *   ignored_only:bool
-	 * }
+	 * @phpstan-return DisplayOptions
 	 */
 	public function currentOptionsFromActionData( array $actionData ) :array {
 		return $this->explicitOptionsFromActionData( $actionData ) ?? $this->activeOnly();

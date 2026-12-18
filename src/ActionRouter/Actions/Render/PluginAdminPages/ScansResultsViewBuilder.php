@@ -167,6 +167,7 @@ class ScansResultsViewBuilder {
 
 	private const RESULT_AREA_KEYS = [
 		'wordpress',
+		'wpcontent',
 		'plugins',
 		'themes',
 		'vulnerabilities',
@@ -176,6 +177,7 @@ class ScansResultsViewBuilder {
 	];
 	private const DIRECT_TABLE_AREA_KEYS = [
 		'wordpress',
+		'wpcontent',
 		'malware',
 	];
 
@@ -341,10 +343,7 @@ class ScansResultsViewBuilder {
 	protected function buildPluginThemeIssueRecords( string $assetType, ?array $resultsDisplayOptions = null ) :array {
 		return \array_values( \array_map(
 			fn( array $card ) :array => $this->normalizeQueueAssetCard( $card ),
-			$this->buildActionsQueueAssetCardsBuilder()->buildIssueRecords(
-				$assetType,
-				$this->queueScanResultsOptions()->normalize( $resultsDisplayOptions )
-			)
+			$this->buildActionsQueueAssetCardsBuilder()->buildIssueRecords( $assetType, $resultsDisplayOptions ?? [] )
 		) );
 	}
 
@@ -361,10 +360,7 @@ class ScansResultsViewBuilder {
 			'is_disabled'      => false,
 			'disabled_message' => '',
 			'disabled_actions' => [],
-			'cards'            => $this->buildPluginThemeIssueRecords(
-				$assetType,
-				$this->queueScanResultsOptions()->normalize( $resultsDisplayOptions )
-			),
+			'cards'            => $this->buildPluginThemeIssueRecords( $assetType, $resultsDisplayOptions ),
 		];
 	}
 
@@ -390,6 +386,9 @@ class ScansResultsViewBuilder {
 		return $items;
 	}
 
+	/**
+	 * @deprecated 22.5.3 The pane uses the vulnerable section status. Kept for subclasses.
+	 */
 	protected function buildVulnerabilitiesRailStatus( array $vulnerabilities ) :string {
 		$statuses = [];
 		foreach ( $this->normalizedVulnerabilitySections( $vulnerabilities ) as $section ) {
@@ -489,7 +488,7 @@ class ScansResultsViewBuilder {
 
 				case 'vulnerabilities':
 					$vulnerabilities = empty( $vulnerabilities ) ? $this->buildVulnerabilities() : $vulnerabilities;
-					$sectionPayload = $this->vulnerabilityPanePayload( $vulnerabilities, 'vulnerable' );
+					$sectionPayload = $this->vulnerabilityPanePayload( $vulnerabilities );
 					$items = $this->buildVulnerabilitiesRailItems( $sectionPayload );
 					$count = $sectionPayload[ 'count' ];
 					$status = $sectionPayload[ 'status' ];
@@ -581,6 +580,9 @@ class ScansResultsViewBuilder {
 		$tableBuilder = $this->buildScanResultsTableBuilder();
 
 		switch ( $areaKey ) {
+			case 'wpcontent':
+				return $tableBuilder->buildWpContentTable( $resultsDisplayOptions );
+
 			case 'wordpress':
 				return $tableBuilder->buildWordpressTable( $resultsDisplayOptions );
 
@@ -624,23 +626,15 @@ class ScansResultsViewBuilder {
 	 * @param array{count?:int,status?:string,sections?:array<string,mixed>} $vulnerabilities
 	 * @return array{count:int,status:string,sections:array<string,mixed>}
 	 */
-	private function vulnerabilityPanePayload( array $vulnerabilities, ?string $sectionKey ) :array {
-		if ( $sectionKey === null ) {
-			return [
-				'count'    => (int)( $vulnerabilities[ 'count' ] ?? 0 ),
-				'status'   => (string)( $vulnerabilities[ 'status' ] ?? $this->buildVulnerabilitiesRailStatus( $vulnerabilities ) ),
-				'sections' => $this->normalizedVulnerabilitySections( $vulnerabilities ),
-			];
-		}
-
+	private function vulnerabilityPanePayload( array $vulnerabilities ) :array {
 		$sections = $this->normalizedVulnerabilitySections( $vulnerabilities );
-		$section = $sections[ $sectionKey ] ?? $this->emptyVulnerabilitySection( $sectionKey );
+		$section = $sections[ 'vulnerable' ] ?? $this->emptyVulnerabilitySection();
 
 		return [
 			'count'    => $section[ 'count' ],
 			'status'   => $section[ 'status' ],
 			'sections' => [
-				$sectionKey => $section,
+				'vulnerable' => $section,
 			],
 		];
 	}
@@ -677,11 +671,9 @@ class ScansResultsViewBuilder {
 	 *   items:list<array<string,mixed>>
 	 * }
 	 */
-	private function emptyVulnerabilitySection( string $sectionKey ) :array {
+	private function emptyVulnerabilitySection() :array {
 		return [
-			'label'  => $sectionKey === 'abandoned'
-				? __( 'Abandoned Assets', 'wp-simple-firewall' )
-				: __( 'Known Vulnerabilities', 'wp-simple-firewall' ),
+			'label'  => __( 'Known Vulnerabilities', 'wp-simple-firewall' ),
 			'count'  => 0,
 			'status' => 'good',
 			'items'  => [],
@@ -900,8 +892,12 @@ class ScansResultsViewBuilder {
 		$rowTitle = \trim( $rowTitle );
 
 		$accessibleLabel = $label !== '' && $rowTitle !== ''
-			/* translators: %1$s: column label, %2$s: row title */
-			? \sprintf( __( '%1$s: %2$s', 'wp-simple-firewall' ), $label, $rowTitle )
+			? \sprintf(
+				/* translators: %1$s: label, such as a setting group, column heading or "File", %2$s: corresponding title or file path. */
+				__( '%1$s: %2$s', 'wp-simple-firewall' ),
+				$label,
+				$rowTitle
+			)
 			: ( $label !== '' ? $label : $rowTitle );
 		if ( $accessibleLabel === '' ) {
 			throw new \LogicException( 'Expandable scan result rows require a non-empty accessible label.' );
@@ -1019,7 +1015,4 @@ class ScansResultsViewBuilder {
 		return new ActionsQueueScanResultsTableBuilder();
 	}
 
-	private function queueScanResultsOptions() :ScanResultsDisplayOptions {
-		return new ScanResultsDisplayOptions();
-	}
 }

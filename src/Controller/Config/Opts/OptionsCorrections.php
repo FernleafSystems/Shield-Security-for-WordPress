@@ -40,10 +40,20 @@ class OptionsCorrections {
 		$this->requestLogging();
 		$this->alerts();
 		$this->actionsQueueKinds( $previousVersion );
+		$this->removeIpReputationTimestamp();
 		$this->dashboardDisplay();
 		$this->pluginBadgeMode();
 		$this->reporting();
 		$this->silentCaptcha();
+	}
+
+	private function removeIpReputationTimestamp() :void {
+		$con = self::con();
+		$data = $con->opts->optGet( 'snapi_data' );
+		if ( isset( $data[ 'last_send_iprep_at' ] ) ) {
+			unset( $data[ 'last_send_iprep_at' ], $con->comps->shieldnet->vo );
+			$con->opts->optSet( 'snapi_data', $data );
+		}
 	}
 
 	/**
@@ -392,7 +402,10 @@ class OptionsCorrections {
 		foreach ( $moved as $key => $value ) {
 			$opts->optSet( $key, $value );
 		}
+		// Shield's own write, so Security Admin's options restriction must let it through.
+		add_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
 		Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
+		remove_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
 	}
 
 	/**

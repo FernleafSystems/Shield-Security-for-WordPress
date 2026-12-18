@@ -20,7 +20,7 @@ class NetworkInviteRepository {
 	public const OPTION_KEY = 'importexport_pending_network_invites';
 	public const INVITE_BLOCK_UNTIL_OPTION_KEY = 'importexport_network_invite_block_until';
 	public const REVIEW_QUERY_KEY = 'network_invite';
-	private const REJECT_COOLDOWN = \WEEK_IN_SECONDS;
+	private const REJECT_COOLDOWN = \HOUR_IN_SECONDS;
 
 	/**
 	 * @return PendingNetworkInviteWithReviewUrl|null
@@ -98,6 +98,32 @@ class NetworkInviteRepository {
 			   && !$this->hasActiveClientSites();
 	}
 
+	public function clearExpired() :void {
+		$stored = self::con()->opts->optGet( self::OPTION_KEY );
+		if ( \is_array( $stored ) && !empty( $stored ) ) {
+			$current = $this->unexpired( $stored );
+			if ( $current !== $stored ) {
+				self::con()->opts->optSet( self::OPTION_KEY, $current )->store();
+			}
+		}
+	}
+
+	private function unexpired( array $invites ) :array {
+		$cutoff = Services::Request()->ts() - \WEEK_IN_SECONDS;
+		return \array_filter( $invites, static fn( $invite ) :bool =>
+			\is_array( $invite ) && (int)( $invite[ 'created_at' ] ?? 0 ) > $cutoff
+		);
+	}
+
+	public function shortenLegacyCooldown() :void {
+		$until = $this->blockUntil();
+		if ( $until > Services::Request()->ts() + self::REJECT_COOLDOWN ) {
+			// Older releases stored the rejection time plus a week.
+			$until = $until - \WEEK_IN_SECONDS + self::REJECT_COOLDOWN;
+			self::con()->opts->optSet( self::INVITE_BLOCK_UNTIL_OPTION_KEY, $until > Services::Request()->ts() ? $until : 0 )->store();
+		}
+	}
+
 	public function isCooldownActive() :bool {
 		return $this->blockUntil() > Services::Request()->ts();
 	}
@@ -146,7 +172,7 @@ class NetworkInviteRepository {
 		return \hash( 'sha256', $url );
 	}
 
-	private function blockUntil() :int {
+	public function blockUntil() :int {
 		return \max( 0, (int)self::con()->opts->optGet( self::INVITE_BLOCK_UNTIL_OPTION_KEY ) );
 	}
 
@@ -175,10 +201,7 @@ class NetworkInviteRepository {
 		$raw = self::con()->opts->optGet( self::OPTION_KEY );
 		$raw = \is_array( $raw ) ? $raw : [];
 		$invites = [];
-		foreach ( $raw as $key => $invite ) {
-			if ( !\is_array( $invite ) ) {
-				continue;
-			}
+		foreach ( $this->unexpired( $raw ) as $key => $invite ) {
 			$normalised = $this->normaliseInvite( (string)$key, $invite );
 			if ( $normalised !== null ) {
 				$invites[ $normalised[ 'id' ] ] = $normalised;

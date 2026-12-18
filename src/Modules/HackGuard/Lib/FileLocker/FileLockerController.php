@@ -31,6 +31,12 @@ class FileLockerController {
 	public const ANALYSIS_COOLDOWN = 60;
 	public const CRON_DELAY = 60;
 
+	/**
+	 * Holds when the last analysis started. It's written as often as once a minute, so it's kept apart from Shield's
+	 * settings: each settings save also rebuilds the rules and marks the site's status as changed.
+	 */
+	public const ANALYSIS_STARTED_AT_OPTION = 'filelocker_analysis_started_at';
+
 	private ?array $locks = null;
 
 	public function isEnabled(): bool {
@@ -47,9 +53,7 @@ class FileLockerController {
 		add_action( 'wp_loaded', function () {
 
 			if ( !self::con()->this_req->wp_is_cron && $this->shouldRunAnalysisNow() ) {
-				$state = $this->getState();
-				$state[ 'last_analysis_started_at' ] = Services::Request()->ts();
-				$this->setState( $state );
+				\update_option( $this->analysisStartedAtKey(), Services::Request()->ts(), true );
 				$this->runAnalysis();
 				( new AlertHandlerFileLocker() )->captureOutstandingAlerts();
 			}
@@ -198,8 +202,12 @@ class FileLockerController {
 	}
 
 	private function shouldRunAnalysisNow(): bool {
-		return Services::Request()->ts() - (int)$this->getState()[ 'last_analysis_started_at' ]
+		return Services::Request()->ts() - (int)\get_option( $this->analysisStartedAtKey(), 0 )
 		       >= self::ANALYSIS_COOLDOWN;
+	}
+
+	private function analysisStartedAtKey(): string {
+		return self::con()->prefix( self::ANALYSIS_STARTED_AT_OPTION );
 	}
 
 	protected function createLocksForType( string $type ) :void {
@@ -268,7 +276,7 @@ class FileLockerController {
 	public function canEncrypt( bool $forceCheck = false ): bool {
 		$state = $this->getState();
 
-		if ( $forceCheck || Services::Request()->carbon()->subDay()->timestamp > $state[ 'cipher_last_checked_at' ] ) {
+		if ( $forceCheck || ( Services::Request()->ts() - \DAY_IN_SECONDS ) > $state[ 'cipher_last_checked_at' ] ) {
 
 			$state[ 'cipher_last_checked_at' ] = Services::Request()->ts();
 			$this->setState( $state );

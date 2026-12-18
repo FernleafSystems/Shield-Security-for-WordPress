@@ -23,6 +23,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Dia
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Sites\SiteRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\PluginNotices\ImportExportNetworkInvite;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Services\Services;
@@ -75,11 +76,13 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			'importexport_handshake_expires_at',
 			'import_id',
 			'xfer_excluded',
+			SetupGuideState::OPT_KEY,
 		] );
 		$this->requireController()->opts
 								  ->optSet( 'importexport_enable', 'N' )
 								  ->optSet( 'importexport_masterurl', '' )
 								  ->optSet( 'importexport_whitelist', [] )
+								  ->optSet( SetupGuideState::OPT_KEY, [] )
 								  ->optSet( NetworkInviteRepository::OPTION_KEY, [] )
 								  ->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, 0 )
 								  ->optSet( 'importexport_sites_migrated_at', 1 )
@@ -170,6 +173,24 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( '', (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
 	}
 
+	public function test_expired_invites_stop_blocking_new_ones_and_are_removed_hourly() :void {
+		$this->enableSync();
+		$con = $this->requireController();
+		$repo = new NetworkInviteRepository();
+		$invite = $repo->receive( self::MASTER_INVITE_URL );
+		$con->comps->import_export->runHourlyCron();
+		$this->assertSame( $invite, $repo->first() );
+
+		$stored = $con->opts->optGet( NetworkInviteRepository::OPTION_KEY );
+		$stored[ $invite[ 'id' ] ][ 'created_at' ] = Services::Request()->ts() - \WEEK_IN_SECONDS;
+		$con->opts->optSet( NetworkInviteRepository::OPTION_KEY, $stored )->store();
+		$this->assertNull( $repo->find( $invite[ 'id' ] ) );
+		$this->assertTrue( $repo->canReceiveInvite() );
+		$con->comps->import_export->runHourlyCron();
+		$this->assertSame( [], $con->opts->optGet( NetworkInviteRepository::OPTION_KEY ) );
+		$this->assertNotNull( $repo->receive( self::SECOND_MASTER_URL ) );
+	}
+
 	public function test_pending_invites_are_single_and_ignore_followup_requests() :void {
 		$this->enableSync();
 		$repo = new NetworkInviteRepository();
@@ -252,7 +273,17 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( 'Y', (string)$this->requireController()->opts->optGet( 'importexport_enable' ) );
 	}
 
-	public function test_rejected_invite_blocks_future_invites_for_one_week() :void {
+	public function test_upgrading_shortens_a_week_long_invite_pause_without_restarting_it() :void {
+		$repo = new NetworkInviteRepository();
+		$rejectedAt = Services::Request()->ts() - 1800;
+		$this->requireController()->opts->optSet( NetworkInviteRepository::INVITE_BLOCK_UNTIL_OPTION_KEY, $rejectedAt + \WEEK_IN_SECONDS )->store();
+		$repo->shortenLegacyCooldown();
+		$this->assertSame( $rejectedAt + \HOUR_IN_SECONDS, $repo->blockUntil() );
+		$repo->shortenLegacyCooldown();
+		$this->assertSame( $rejectedAt + \HOUR_IN_SECONDS, $repo->blockUntil() );
+	}
+
+	public function test_rejected_invite_blocks_future_invites_for_one_hour() :void {
 		$this->enableSync();
 		$repo = new NetworkInviteRepository();
 		$invite = $repo->receive( self::REJECT_MASTER_URL );
@@ -262,6 +293,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 			],
 		] ) );
 
+		$this->assertSame( Services::Request()->ts() + \HOUR_IN_SECONDS, $repo->blockUntil() );
 		$blockedPayload = $this->submitAnonymousInvite( self::COOLDOWN_MASTER_URL );
 		$this->assertSame( [], $blockedPayload );
 		$this->assertSame( [], $repo->pending() );
@@ -275,7 +307,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertSame( self::COOLDOWN_MASTER_URL, $repo->first()[ 'master_url' ] );
 	}
 
-	public function test_accept_requires_checkbox_and_keeps_invite_on_failure() :void {
+	public function test_accept_requires_confirmation_and_keeps_invite_on_failure() :void {
 		$this->enableSync();
 		$invite = ( new NetworkInviteRepository() )->receive( self::CONFIRM_MASTER_URL );
 
@@ -288,6 +320,20 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertFalse( $payload[ 'success' ] );
 		$this->assertNotNull( ( new NetworkInviteRepository() )->find( $invite[ 'id' ] ) );
 		$this->assertSame( '', (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
+	}
+
+	public function test_manual_import_requires_confirmation_before_contacting_master() :void {
+		$this->enableSync();
+		$payload = ( new ActionProcessor() )->processAction( PluginImportFromSite::SLUG, ExternalEntryGuard::ActionDataFromTransport( [
+			'form_params' => [
+				'MasterSiteUrl' => self::ACCEPT_MASTER_URL,
+				'ShieldNetwork' => 'Y',
+			],
+		] ) )->payload();
+
+		$this->assertFalse( $payload[ 'success' ] );
+		$this->assertSame( '', $this->requireController()->comps->import_export->getImportExportMasterImportUrl() );
+		$this->assertFalse( \get_option( $this->clientObservationOptionKey() ) );
 	}
 
 	public function test_accept_requires_enabled_import_export_and_keeps_invite_on_failure() :void {
@@ -323,6 +369,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertTrue( $payload[ 'success' ], (string)\wp_json_encode( $payload ) );
 		$this->assertSame( [], ( new NetworkInviteRepository() )->pending() );
 		$this->assertSame( $master, (string)$this->requireController()->opts->optGet( 'importexport_masterurl' ) );
+		$this->assertTrue( ( new SetupGuideState() )->isDismissed() );
 		$this->assertSame( 'Y', (string)$this->requireController()->opts->optGet( 'importexport_enable' ) );
 	}
 
@@ -341,6 +388,7 @@ class ImportExportNetworkInviteIntegrationTest extends ShieldIntegrationTestCase
 		$this->assertFalse( $payload[ 'success' ] );
 		$this->assertNotSame( '', $payload[ 'message' ] );
 		$this->assertNotSame( '<script>remote secret</script>', $payload[ 'message' ] );
+		$this->assertFalse( ( new SetupGuideState() )->isDismissed() );
 		$this->assertStringNotContainsString( 'remote secret', $payload[ 'message' ] );
 		$observation = \get_option( $this->clientObservationOptionKey(), [] );
 		$this->assertIsArray( $observation );

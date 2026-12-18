@@ -1,3 +1,4 @@
+{% include '/wpadmin_pages/insights/scans/run/warnings.twig' with { warnings: vars.warnings } only %}
 <form id="StartScans" autocomplete="off">
 	<fieldset class="shield-tool-box shield-scan-choose">
 		<legend class="visually-hidden">{{ strings.scanselect }}</legend>

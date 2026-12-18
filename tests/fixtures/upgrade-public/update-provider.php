@@ -150,8 +150,6 @@ if ( !\function_exists( 'shield_upgrade_test_contract_classes' ) ) {
 		return [
 			'callback_owners' => [
 				'afs'                => $root.'Modules\\HackGuard\\Scan\\Controller\\Afs',
-				'cleanup'            => $root.'Modules\\HackGuard\\Scan\\AssetChange\\Cleanup',
-				'schedule_build_all' => $root.'Modules\\HackGuard\\Lib\\Snapshots\\StoreAction\\ScheduleBuildAll',
 				'wpv'                => $root.'Modules\\HackGuard\\Scan\\Controller\\Wpv',
 				'scan_base'          => $root.'Modules\\HackGuard\\Scan\\Controller\\Base',
 				'audit_plugins'      => $root.'Modules\\AuditTrail\\Auditors\\Plugins',
@@ -160,6 +158,9 @@ if ( !\function_exists( 'shield_upgrade_test_contract_classes' ) ) {
 				'capture_my_upgrade' => $root.'Controller\\Updates\\CaptureMyUpgrade',
 			],
 			'lazy_dependencies' => [
+				// Since 22.5.2 these executors load on demand through AssetCoordinator.
+				'cleanup'            => $root.'Modules\\HackGuard\\Scan\\AssetChange\\Cleanup',
+				'schedule_build_all' => $root.'Modules\\HackGuard\\Lib\\Snapshots\\StoreAction\\ScheduleBuildAll',
 				'find_assets_to_snap' => $root.'Modules\\HackGuard\\Lib\\Snapshots\\FindAssetsToSnap',
 				'store_base_action'   => $root.'Modules\\HackGuard\\Lib\\Snapshots\\StoreAction\\BaseAction',
 				'store_build'         => $root.'Modules\\HackGuard\\Lib\\Snapshots\\StoreAction\\Build',
@@ -281,6 +282,8 @@ if ( !\function_exists( 'shield_upgrade_test_validate_lazy_contracts' ) ) {
 		$classes = shield_upgrade_test_contract_classes();
 		$resolved = shield_upgrade_test_class_loaded_map( $classes[ 'lazy_dependencies' ], true );
 		$methodContracts = [
+			'report_frequency' => [ \FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportingController::class, 'getReportFrequencyAlert' ],
+			'vulnerability_callback' => [ \FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\InstantAlerts\Handlers\AlertHandlerVulnerabilities::class, 'collectScanResultAlerts' ],
 			'find_assets_to_snap_run' => [ $classes[ 'lazy_dependencies' ][ 'find_assets_to_snap' ], 'run' ],
 			'base_action_set_asset'   => [ $classes[ 'lazy_dependencies' ][ 'store_base_action' ], 'setAsset' ],
 			'store_build_run'         => [ $classes[ 'lazy_dependencies' ][ 'store_build' ], 'run' ],

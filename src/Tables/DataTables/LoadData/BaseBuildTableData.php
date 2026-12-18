@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\SearchPanes\BuildDataForDays;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Net\IpID;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 /**
  * @property array $table_data
@@ -318,10 +319,7 @@ abstract class BaseBuildTableData extends DynPropertiesClass {
 
 	protected function getColumnContent_Date( int $ts, bool $includeTimestamp = true ) :string {
 		return sprintf( '%s%s',
-			Services::Request()
-					->carbon( true )
-					->setTimestamp( $ts )
-					->diffForHumans(),
+			Timestamp::Relative( $ts ),
 			$includeTimestamp ? sprintf( '<br /><small>%s</small>',
 				Services::WpGeneral()->getTimeStringForDisplay( $ts ) ) : ''
 		);
@@ -446,14 +444,15 @@ abstract class BaseBuildTableData extends DynPropertiesClass {
 				}
 				else {
 					[ $year, $month, $day ] = \array_map( '\intval', \explode( '-', $selectedDay ) );
-					$carbon = Services::Request()->carbon( true )->setDate( $year, $month, $day );
+					// Midday, which exists on every date, even where clocks change at midnight.
+					$dayAt = Timestamp::Parse( \sprintf( '%04d-%02d-%02d 12:00:00', $year, $month, $day ) );
 					return sprintf( "(`%s`.`%s`>%s AND `%s`.`%s`<%s)",
 						$tableAbbr,
 						$column,
-						$carbon->startOfDay()->timestamp,
+						Timestamp::StartOf( 'day', $dayAt ),
 						$tableAbbr,
 						$column,
-						$carbon->endOfDay()->timestamp
+						Timestamp::EndOf( 'day', $dayAt )
 					);
 				}
 			},

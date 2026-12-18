@@ -19,6 +19,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\{
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class BotSignalsRecord {
 
@@ -133,7 +134,7 @@ class BotSignalsRecord {
 		foreach ( self::con()->db_con->bot_signals->getTableSchema()->getColumnNames() as $col ) {
 			if ( \preg_match( '#_at$#i', $col )
 				 && !\in_array( $col, [ 'created_at', 'updated_at', 'deleted_at' ] )
-				 && Services::Request()->carbon()->subMonth()->timestamp > $r->{$col} ) {
+				 && Timestamp::Shift( Services::Request()->ts(), '-1 month', 'UTC' ) > $r->{$col} ) {
 				$r->{$col} = 0;
 			}
 		}

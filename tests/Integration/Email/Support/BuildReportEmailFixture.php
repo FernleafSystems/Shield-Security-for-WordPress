@@ -2,6 +2,7 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Email\Support;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\BuildAlertDigestContract;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\Data\BuildForScans;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportVO;
@@ -32,15 +33,16 @@ trait BuildReportEmailFixture {
 			[
 				'slug'                    => 'afs_malware',
 				'name'                    => 'Malware Scan',
-				'count'                   => 4,
+				'count'                   => 3,
 				'new_count'               => 2,
 				'available'               => true,
 				'colour'                  => 'warning',
 				'has_count'               => true,
-				'items_total'             => 4,
+				'items_total'             => 3,
 				'items'                   => [
 					[ 'label' => '/wp-content/plugins/bad-plugin/malware.php', 'is_new' => true ],
 					[ 'label' => '/wp-content/uploads/suspicious/payload.js', 'is_new' => true ],
+					[ 'label' => '/wp-content/uploads/cache/legacy-shell.php', 'is_new' => false ],
 				],
 				'notification_target_ids' => [ 11, 12 ],
 			],
@@ -54,7 +56,7 @@ trait BuildReportEmailFixture {
 				'has_count'               => true,
 				'items_total'             => 1,
 				'items'                   => [
-					[ 'label' => 'Outdated dependency in Example Plugin', 'is_new' => true ],
+					[ 'label' => 'Example Forms v2.4', 'is_new' => true ],
 				],
 				'notification_target_ids' => [ 23 ],
 			],
@@ -73,10 +75,10 @@ trait BuildReportEmailFixture {
 		];
 		$report->areas_data = [
 			Constants::REPORT_AREA_SCANS => [
-				'scan_results' => $scanResults,
+				'scan_results' => $type === Constants::REPORT_TYPE_ALERT ? $scanResults : [ $scanResults[ 1 ] ],
 				'scan_repairs' => [
-					'auto_repair' => [
-						'name'    => 'Automatic Repairs',
+					'scan_item_repair_success' => [
+						'name'    => 'Scan Item Repair Success',
 						'count'   => 2,
 						'repairs' => [
 							'/wp-content/plugins/example-plugin/example.php',
@@ -90,86 +92,17 @@ trait BuildReportEmailFixture {
 					'title'             => 'Security Stats',
 					'has_non_zero_stat' => true,
 					'stats'             => [
-						'ip_offense' => [
-							'name'                  => 'IP Offenses',
-							'is_zero_stat'          => false,
-							'count_current_period'  => 14,
-							'count_previous_period' => 7,
-							'count_diff_abs'        => 7,
-							'diff_symbol_email'     => 'up',
-							'diff_symbol_plus_minus'=> '+',
-							'diff_percentage'       => 100,
-							'diff_colour'           => 'warning',
-						],
-						'login_fail' => [
-							'name'                  => 'Login Failures',
-							'is_zero_stat'          => false,
-							'count_current_period'  => 10,
-							'count_previous_period' => 12,
-							'count_diff_abs'        => 2,
-							'diff_symbol_email'     => 'down',
-							'diff_symbol_plus_minus'=> '-',
-							'diff_percentage'       => -17,
-							'diff_colour'           => 'success',
-						],
+						'firewall_block' => [ 'count_current_period' => 14, 'count_previous_period' => 7 ],
+						'ip_blocked'     => [ 'count_current_period' => 0, 'count_previous_period' => 3 ],
+					],
+				],
+				'user_access' => [
+					'stats' => [
+						'2fa_verify_success' => [ 'count_current_period' => 0, 'count_previous_period' => 0 ],
 					],
 				],
 			],
-			Constants::REPORT_AREA_CHANGES => [
-				'plugins' => [
-					'title'    => 'Plugins',
-					'total'    => 2,
-					'detailed' => [
-						[
-							'name' => 'Example Plugin',
-							'link' => [
-								'href' => 'https://example.com/plugin/example-plugin',
-								'text' => 'View',
-							],
-							'rows' => [
-								[
-									'lines' => [ 'Updated from 1.0.0 to 1.1.0' ],
-									'count' => 1,
-								],
-								[
-									'lines' => [ 'Automatic update completed' ],
-									'count' => 1,
-								],
-							],
-						],
-						[
-							'name' => 'Malware Cleanup Plugin',
-							'link' => [],
-							'rows' => [
-								[
-									'lines' => [ 'Activated' ],
-									'count' => 1,
-								],
-							],
-						],
-					],
-				],
-				'users' => [
-					'title'    => 'Users',
-					'total'    => 1,
-					'detailed' => [
-						[
-							'name' => 'New Administrator',
-							'link' => [],
-							'rows' => [
-								[
-									'lines' => [ 'Registered' ],
-									'count' => 1,
-								],
-								[
-									'lines' => [ 'Role: Administrator' ],
-									'count' => 1,
-								],
-							],
-						],
-					],
-				],
-			],
+			Constants::REPORT_AREA_CHANGES => [],
 		];
 
 		$record = $con->db_con->reports->getRecord();
@@ -178,71 +111,26 @@ trait BuildReportEmailFixture {
 		$report->record = $record;
 
 		if ( $type === Constants::REPORT_TYPE_ALERT ) {
-			$report->alert_digest = [
-				'has_new_items'           => true,
-				'notification_target_ids' => [ 11, 12, 23 ],
-				'summary'                 => [
-					'row_count'          => 2,
-					'new_total'          => 3,
-					'current_total'      => 5,
-					'outstanding_total'  => 2,
-					'actions_queue_href' => 'https://example.com/admin/scans',
-				],
-				'rows'          => [
-					[
-						'title'                    => 'Malware Scan',
-						'count'                    => 4,
-						'new_count'                => 2,
-						'count_summary'            => '4 total, 2 new',
-						'outstanding_count'        => 2,
-						'has_new'                  => true,
-						'new_items'                => [
-							[ 'label' => '/wp-content/plugins/bad-plugin/malware.php' ],
-							[ 'label' => '/wp-content/uploads/suspicious/payload.js' ],
-						],
-						'outstanding_items'        => [
-							[ 'label' => '/wp-content/uploads/cache/legacy-shell.php' ],
-						],
-						'hidden_new_count'         => 0,
-						'hidden_outstanding_count' => 1,
-						'notification_target_ids'  => [ 11, 12 ],
-						'review_href'              => 'https://example.com/admin/scans',
-						'review_action'            => 'Review Scan Results',
-					],
-					[
-						'title'                    => 'Vulnerability Scan',
-						'count'                    => 1,
-						'new_count'                => 1,
-						'count_summary'            => '1 total, 1 new',
-						'outstanding_count'        => 0,
-						'has_new'                  => true,
-						'new_items'                => [
-							[ 'label' => 'Outdated dependency in Example Plugin' ],
-						],
-						'outstanding_items'        => [],
-						'hidden_new_count'         => 0,
-						'hidden_outstanding_count' => 0,
-						'notification_target_ids'  => [ 23 ],
-						'review_href'              => 'https://example.com/admin/scans',
-						'review_action'            => 'Review Scan Results',
-					],
-				],
-			];
+			$report->alert_digest = ( new BuildAlertDigestContract() )->build( $report );
 		}
 		else {
 			$report->info_headline = [
+				'priorities' => [
+					[ 'key' => 'vulnerable_assets', 'label' => 'Vulnerabilities', 'count' => 1 ],
+					[ 'key' => 'admin_two_factor', 'label' => 'Admin two-factor authentication', 'count' => 1 ],
+				],
 				'summary' => [
-					'title'    => '2 issues need attention',
-					'subtitle' => 'Current alert status across your site.',
+					'title'    => 'Fix now (1) · Review next (1)',
+					'subtitle' => 'Current priorities in your Actions Queue.',
 					'state'    => 'attention',
 					'total_issues' => 2,
 				],
 				'cards'   => [
 					[
 						'key'    => 'attention',
-						'label'  => 'Alert Status',
+						'label'  => 'Actions Queue',
 						'value'  => '2 issues need attention',
-						'meta'   => 'Current issues requiring attention.',
+						'meta'   => 'Includes both Fix now and Review next.',
 						'state'  => 'attention',
 						'severity' => 'critical',
 						'total_issues' => 2,

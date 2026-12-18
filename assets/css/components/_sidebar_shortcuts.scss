@@ -1,0 +1,165 @@
+.sidebar-shortcuts {
+	color: #2f3d4d;
+	font-size: 0.79rem;
+	font-weight: 600;
+
+	[hidden] {
+		display: none !important;
+	}
+
+	button, a {
+		background: transparent;
+		border: 0;
+		border-radius: 7px;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		text-decoration: none;
+
+		&:hover, &:focus-visible {
+			background: #fff;
+			color: $mode-configure;
+		}
+
+		&:focus-visible {
+			@include shield-focus-ring(1px);
+		}
+	}
+
+	&[aria-busy='true'] button {
+		cursor: wait;
+		opacity: 0.6;
+	}
+
+	.shortcut-add, .shortcut-row, .shortcut-link, [data-shortcut-add] {
+		align-items: center;
+		display: flex;
+	}
+
+	.shortcut-heading {
+		padding: 0.24rem 0.16rem 0 0;
+	}
+
+	.shortcut-add, .shortcut-remove, .shortcut-synced {
+		color: #536479;
+		flex: none;
+		line-height: 1;
+		padding: 0.5rem;
+	}
+
+	.shortcut-add {
+		color: $mode-configure;
+		justify-content: space-between;
+		padding-left: 0.62rem;
+		width: 100%;
+
+		&[aria-disabled='true'] {
+			background: transparent;
+			color: #5f6b78;
+			cursor: not-allowed;
+		}
+	}
+
+	.shortcut-synced {
+		font-size: 1rem;
+		margin-left: auto;
+		padding: 0.25rem;
+	}
+
+	.shortcut-add[aria-expanded='true'], .shortcut-link.is-current {
+		background: $mode-configure-light;
+		color: $mode-configure;
+	}
+
+	.shortcut-row {
+		flex-wrap: wrap;
+	}
+
+	.shortcut-link, [data-shortcut-add] {
+		flex: 1;
+		gap: 0.46rem;
+		line-height: 1.25;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		padding: 0.45rem 0.3rem 0.45rem 0.6rem;
+	}
+
+	small {
+		color: #586779;
+		display: block;
+		font-size: 0.71rem;
+		font-weight: 400;
+	}
+
+	#ShieldShortcutSharing {
+		margin: 0.15rem 0.25rem 0.4rem 0.62rem;
+		line-height: 1.35;
+	}
+
+	.shortcut-confirm #ShieldShortcutSharing {
+		margin-left: 0;
+	}
+
+	.shortcut-icon {
+		font-size: 0.95rem;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.shortcut-row:not(:hover):not(:focus-within) .shortcut-remove[aria-expanded='false'] {
+			opacity: 0;
+		}
+	}
+
+	.shortcut-panel {
+		background: #fff;
+		border: 1px solid $mode-configure-border;
+		border-radius: 8px;
+		box-shadow: 0 2px 5px rgba($mode-configure, 0.09);
+		margin: 0.25rem 0;
+		padding: 0.22rem;
+		width: 100%;
+
+		button:hover, button:focus-visible {
+			background: $mode-configure-light;
+		}
+	}
+
+	[data-shortcut-add] {
+		width: 100%;
+
+		i {
+			color: $mode-configure;
+			font-size: 1rem;
+		}
+	}
+
+	.shortcut-confirm {
+		padding: 0.48rem;
+
+		span {
+			display: block;
+			margin-bottom: 0.25rem;
+		}
+
+		button {
+			padding: 0.38rem 0.44rem;
+		}
+
+		.shortcut-yes {
+			color: #a61b2b;
+		}
+	}
+}
+
+@include media-breakpoint-down(lg) {
+	#PageMainSide-Apto:not(:hover):not(:focus-within) .sidebar-shortcuts {
+		.shortcut-add {
+			justify-content: center;
+			padding-inline: 0;
+		}
+
+		.shortcut-add span, .shortcut-list, #ShieldShortcutSharing {
+			display: none;
+		}
+	}
+}

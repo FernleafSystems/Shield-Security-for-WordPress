@@ -84,7 +84,7 @@ class CloakedPluginsQueueIssueProvider implements ActionsQueueSecurityCheckProvi
 				'ignored_count'      => \count( $this->ignoredFindings() ),
 				'severity'           => 'critical',
 				'href'               => self::con()->plugin_urls->actionsQueueScans(),
-				'action'             => __( 'Review', 'wp-simple-firewall' ),
+				'action'             => _x( 'Review', 'Inspect a finding (action)', 'wp-simple-firewall' ),
 				'target'             => '',
 				'supports_sub_items' => true,
 			],

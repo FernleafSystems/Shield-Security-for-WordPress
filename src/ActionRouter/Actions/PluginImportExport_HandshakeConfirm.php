@@ -15,10 +15,24 @@ class PluginImportExport_HandshakeConfirm extends PluginImportExport_Base {
 		];
 	}
 
+	/**
+	 * The import ID authorises exports, so the master sends only its hash. The address it calls may be plain http.
+	 */
+	public static function IdHash( string $importId ) :string {
+		return \hash( 'sha256', $importId );
+	}
+
+	/**
+	 * The master asks whether this site is pulling from it right now, with the hash of the import ID the pull carries
+	 * (masters before 22.5.3 send none). Only a site that is answers. Any other request gets the site's ordinary page,
+	 * so it tells no one which plugins the site runs.
+	 */
 	protected function exec() {
-		if ( Services::Request()->ts() < self::con()->opts->optGet( 'importexport_handshake_expires_at' ) ) {
-			echo \wp_json_encode( [ 'success' => true ] );
-			die();
+		$opts = self::con()->opts;
+		$idHash = $this->fields()->string( 'id_hash', '' );
+		if ( Services::Request()->ts() < $opts->optGet( 'importexport_handshake_expires_at' )
+			 && ( $idHash === '' || \hash_equals( self::IdHash( (string)$opts->optGet( 'import_id' ) ), $idHash ) ) ) {
+			\wp_send_json( [ 'success' => true ] );
 		}
 		$this->response()->setPayload()->setPayloadSuccess( false );
 	}

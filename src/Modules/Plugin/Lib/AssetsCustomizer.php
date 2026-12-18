@@ -220,6 +220,8 @@ class AssetsCustomizer {
 						'network_invite_reject'  => ActionData::Build( Actions\ImportExportNetworkInviteReject::class ),
 						'profile_copy_from_master' => ActionData::Build( Actions\ImportExportProfileCopyFromMaster::class ),
 						'authorise_urls_submit'  => ActionData::Build( Actions\ImportExportSitesAuthoriseUrlsSubmit::class ),
+						'render_sync_profile'     => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSettings::class ),
+						'render_sync_exclusions'  => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSettings::class, [ 'editor' => 'exclusions' ] ),
 						'render_authorise_urls_offcanvas' => ActionData::BuildAjaxRender( Components\OffCanvas\ImportExportSitesAuthoriseUrls::class ),
 						'set_enabled'            => ActionData::Build( Actions\PluginImportExport_SetEnabled::class ),
 					],
@@ -324,6 +326,7 @@ class AssetsCustomizer {
 				'data'    => fn() => [
 					'ajax' => [
 						'form_save'                         => ActionData::Build( Actions\ModuleOptionsSave::class ),
+						'local_exclusions'                  => ActionData::Build( Actions\ImportExportLocalExclusions::class ),
 						'profile_form_save'                 => ActionData::Build( Actions\ImportExportProfileOptionsSave::class ),
 						'profile_xfer_include_toggle'       => ActionData::Build( Actions\ImportExportProfileOptionIncludeToggle::class ),
 						'profile_xfer_group_include_toggle' => ActionData::Build( Actions\ImportExportProfileOptionsIncludeToggle::class ),
@@ -452,14 +455,16 @@ class AssetsCustomizer {
 							'strings' => [
 								'remove_site_confirm'          => __( 'Remove this site from managed client sites? This affects this master site\'s authorization and record only; it does not change the remote client configuration.', 'wp-simple-firewall' ),
 								'remove_selected_sites_confirm' => __( 'Remove selected sites from managed client sites? This affects this master site\'s authorization and records only; it does not change remote client configuration.', 'wp-simple-firewall' ),
-								'repair_site_confirm'          => __( 'Use this if this site is stuck failing to sync or has not updated after several tries. Shield will try again now.', 'wp-simple-firewall' ),
+								'repair_site_confirm'          => __( 'Reset the stored Import ID and request a new sync? Only do this if you still trust the site at this address.', 'wp-simple-firewall' ),
+								'queue_label'                  => __( 'Request sync', 'wp-simple-firewall' ),
+								'remove_label'                 => __( 'Remove selected', 'wp-simple-firewall' ),
 								'retry_invitation_label'       => __( 'Retry invitation', 'wp-simple-firewall' ),
 								'select_all_label'             => __( 'Select all', 'wp-simple-firewall' ),
 								'deselect_all_label'           => __( 'Deselect all', 'wp-simple-firewall' ),
 								'filter_all'                   => __( 'All', 'wp-simple-firewall' ),
 								'filter_sync_label'            => __( 'Current Sync', 'wp-simple-firewall' ),
-								'filter_queue_label'           => __( 'Queue', 'wp-simple-firewall' ),
-								'filter_queue_any'             => __( 'Queue: any', 'wp-simple-firewall' ),
+								'filter_queue_label'           => __( 'Sync stage', 'wp-simple-firewall' ),
+								'filter_queue_any'             => __( 'All stages', 'wp-simple-firewall' ),
 							],
 							'vars' => [
 								'datatables_init' => ( new ForImportExportSites() )->buildRaw(),

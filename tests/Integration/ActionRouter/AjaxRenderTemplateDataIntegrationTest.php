@@ -71,8 +71,8 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 		// A first render settles anything a panel records about what it shows.
 		$this->renderOverAjax( $target, $data );
 
-		$fromPlugin = $this->outputOf( $this->requireController()->action_router->action( $target, $data ) );
-		$fromRequest = $this->outputOf( $this->renderOverAjax( $target, $data ) );
+		$fromPlugin = $this->outputOf( $target, $this->requireController()->action_router->action( $target, $data ) );
+		$fromRequest = $this->outputOf( $target, $this->renderOverAjax( $target, $data ) );
 
 		$this->assertSame( $fromPlugin, $fromRequest );
 	}
@@ -89,7 +89,7 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 
 		$response = $this->renderOverAjax( $target, \array_merge( $structures, $this->actionDataFor( $target ) ) );
 
-		$this->outputOf( $response );
+		$this->outputOf( $target, $response );
 		$this->assertStringNotContainsString( self::INJECTED, (string)\wp_json_encode( $response->payload() ) );
 	}
 
@@ -115,7 +115,7 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 	 * The HTML of a panel that rendered, with the IDs a render generates for itself taken out. A panel that
 	 * rendered nothing, or whose template failed, proves nothing about its data, so it fails here.
 	 */
-	private function outputOf( RoutedResponse $response ) :string {
+	private function outputOf( string $target, RoutedResponse $response ) :string {
 		$payload = $response->payload();
 		$output = (string)( $payload[ 'render_output' ] ?? $payload[ 'html' ] ?? '' );
 		$this->assertNotSame( '', $output, 'The panel rendered nothing.' );
@@ -123,6 +123,11 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 		$renderId = $payload[ 'render_data' ][ 'unique_render_id' ] ?? '';
 		if ( \is_string( $renderId ) && $renderId !== '' ) {
 			$output = \str_replace( $renderId, 'RENDER-ID', $output );
+		}
+		// The exclusions form inside the drawer has its own render ID. Require the editor, not the access notice.
+		if ( $target === Components\OffCanvas\ImportExportSettings::class ) {
+			$this->assertSame( 1, \preg_match( '#ImportExportProfileSearch-([A-Za-z0-9]{6})#', $output, $matches ) );
+			$output = \str_replace( $matches[ 1 ], 'FORM-ID', $output );
 		}
 		// Three things inside a panel take a fresh value of their own on every render: the IP analysis tabs, the
 		// options form's sections, and the cache-buster on a file download link.
@@ -143,7 +148,13 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 	 * to pageRequests() before it can be tested here.
 	 */
 	private function actionDataFor( string $target ) :array {
-		return ExternalEntryGuard::ActionDataFromTransport( $this->pageRequests()[ $target ] );
+		$request = $this->pageRequests()[ $target ];
+		if ( $target === Components\OffCanvas\ImportExportSettings::class ) {
+			$this->optionSnapshot += $this->snapshotSelectedOptions( [ 'importexport_enable' ] );
+			$this->enablePremiumCapabilities( [ 'import_export_level_2' ] );
+			$this->requireController()->opts->optSet( 'importexport_enable', 'Y' )->store();
+		}
+		return ExternalEntryGuard::ActionDataFromTransport( $request );
 	}
 
 	/**
@@ -183,6 +194,7 @@ class AjaxRenderTemplateDataIntegrationTest extends ShieldIntegrationTestCase {
 			Components\OffCanvas\AdminTwoFactorDetails::class          => [],
 			Components\OffCanvas\ConfigurationIssuesDetails::class     => [],
 			Components\OffCanvas\ConfigurationIssueTopic::class        => [ 'goal' => 'accounts', 'topic' => 'passwords' ],
+			Components\OffCanvas\ImportExportSettings::class           => [ 'editor' => 'exclusions' ],
 			Components\OffCanvas\ImportExportSitesAuthoriseUrls::class => [],
 			Components\OffCanvas\IpRuleAddForm::class                  => [],
 			Components\Rules\RuleBuilder::class                        => [],

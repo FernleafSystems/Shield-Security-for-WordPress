@@ -3,6 +3,9 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record as MalwareRecord;
+use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\StorageFailure;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Text\SafeDisplayText;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Utilities\{
 	IsExcludedPhpTranslationFile,
@@ -27,7 +30,7 @@ class FileScanner {
 	use ScanActionConsumer;
 
 	/**
-	 * @throws \Exception When the file cannot be reliably classified or a required finding record cannot be created.
+	 * @throws \Exception When the file cannot be reliably classified.
 	 */
 	public function scan( string $fullPath ) :?ResultItem {
 		$scanCon = self::con()->comps->scans->AFS();
@@ -260,13 +263,12 @@ class FileScanner {
 				if ( !isset( $mfe->getScanFileData()[ 'mal_sig' ] ) ) {
 					throw new \Exception( 'Cannot proceed without a malware signature' );
 				}
-				$malRecord = ( new Processing\CreateLocalMalwareRecords() )->run(
-					$item->path_fragment,
-					$mfe->getScanFileData()[ 'mal_sig' ]
-				);
-				$item->malware_record_id = $malRecord->id;
 				$item->auto_filter = false;
-				$this->applyCleanMalwareVerdict( $item, $malRecord );
+				$malRecord = $this->saveSample( $item, $mfe->getScanFileData()[ 'mal_sig' ] );
+				if ( $malRecord !== null ) {
+					$item->malware_record_id = $malRecord->id;
+					$this->applyCleanMalwareVerdict( $item, $malRecord );
+				}
 			}
 			catch ( \InvalidArgumentException $e ) {
 				$this->rethrowUnlessFileVanished( $e, $fullPath );
@@ -288,6 +290,24 @@ class FileScanner {
 		}
 
 		return $item;
+	}
+
+	// Detection has already succeeded. Losing the optional sample must never hide the finding
+	// or discard the rest of the batch. The next scan will try to save it again.
+	private function saveSample( ResultItem $item, string $signature ) :?MalwareRecord {
+		try {
+			return ( new Processing\CreateLocalMalwareRecords() )->run( $item->path_fragment, $signature );
+		}
+		catch ( \Throwable $e ) {
+			// Only StorageFailure messages are safe to log. Other exceptions can contain file data.
+			$failure = $e instanceof StorageFailure ? $e : new StorageFailure(
+				\sprintf( 'Could not save malware sample for %s (%s).', SafeDisplayText::inline( $item->path_fragment ), \get_class( $e ) )
+			);
+			$item->malware_record_id = 0;
+			$item->malware_storage_error = $failure->reason;
+			ErrorLog::write( 'Shield scan: '.$failure->getMessage() );
+			return null;
+		}
 	}
 
 	/**

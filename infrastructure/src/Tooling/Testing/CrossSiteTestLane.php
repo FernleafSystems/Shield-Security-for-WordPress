@@ -11,6 +11,11 @@ class CrossSiteTestLane {
 
 	private CrossSitePairManager $pairManager;
 
+	/**
+	 * Cleanup runs stages of its own, so the stage a scenario failed in is kept before cleanup starts.
+	 */
+	private ?string $failedStage = null;
+
 	public function __construct( ?CrossSitePairManager $pairManager = null ) {
 		$this->pairManager = $pairManager ?? new CrossSitePairManager();
 	}
@@ -26,6 +31,7 @@ class CrossSiteTestLane {
 			throw new \InvalidArgumentException( 'Choose either a B2 case or a Group E case.' );
 		}
 
+		$this->failedStage = null;
 		try {
 			$exitCode = $this->withLock(
 				$rootDir,
@@ -51,6 +57,7 @@ class CrossSiteTestLane {
 					}
 					catch ( \Throwable $throwable ) {
 						$scenarioFailure = $throwable;
+						$this->failedStage = $this->pairManager->lastStage();
 						throw $throwable;
 					}
 					finally {
@@ -78,7 +85,7 @@ class CrossSiteTestLane {
 		}
 		catch ( \Throwable $throwable ) {
 			\fwrite( \STDERR, \PHP_EOL.'Cross-site test lane failed'.\PHP_EOL );
-			\fwrite( \STDERR, 'Stage: '.$this->pairManager->lastStage().\PHP_EOL );
+			\fwrite( \STDERR, 'Stage: '.( $this->failedStage ?? $this->pairManager->lastStage() ).\PHP_EOL );
 			\fwrite( \STDERR, 'Compose project: '.$this->pairManager->composeProjectName().\PHP_EOL );
 			\fwrite( \STDERR, 'Master URL: '.$this->pairManager->masterInternalUrl().\PHP_EOL );
 			\fwrite( \STDERR, 'Slave URL: '.$this->pairManager->slaveInternalUrl().\PHP_EOL );

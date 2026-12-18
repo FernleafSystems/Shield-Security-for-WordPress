@@ -10,6 +10,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\FullPage
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\EmailVO;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Reports\Ops as ReportsDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
@@ -158,9 +159,6 @@ class ReportGenerator {
 		$con = self::con();
 
 		$isAlert = $report->type === Constants::REPORT_TYPE_ALERT;
-		$subjectLabel = $isAlert
-			? __( 'Security Alert', 'wp-simple-firewall' )
-			: __( 'Security Report', 'wp-simple-firewall' );
 		$renderClass = $isAlert
 			? ReportsActions\Contexts\EmailReportAlert::class
 			: ReportsActions\Contexts\EmailReportInfo::class;
@@ -168,19 +166,21 @@ class ReportGenerator {
 		try {
 			$email = EmailVO::Factory(
 				$con->comps->opts_lookup->getReportEmail(),
-				$subjectLabel.' - '.$con->labels->Name,
+				'— '.$renderClass::subject( $report ),
 				$con->action_router->render(
 					$renderClass,
 					[
-						'home_url'     => Services::WpGeneral()->getHomeUrl(),
-						'report'       => $report,
-						'detail_level' => 'detailed',
+						'home_url' => Services::WpGeneral()->getHomeUrl(),
+						'report'   => $report,
 					]
 				)
 			);
 			$email->is_alert = $isAlert;
 
-			$con->email_con->sendVO( $email );
+			$label = $isAlert ? __( 'Scan alert', 'wp-simple-firewall' ) : __( 'Security summary', 'wp-simple-firewall' );
+			if ( !NotificationEmail::send( $email, $label ) ) {
+				return;
+			}
 
 			$con->comps->events->fireEvent( 'report_sent', [
 				'audit_params' => [

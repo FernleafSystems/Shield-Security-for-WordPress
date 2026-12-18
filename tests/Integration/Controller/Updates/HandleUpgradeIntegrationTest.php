@@ -2,6 +2,8 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Controller\Updates;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\OptionsCorrections;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Updates\HandleUpgrade;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScanStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ScanActionVO;
@@ -13,6 +15,63 @@ class HandleUpgradeIntegrationTest extends ShieldIntegrationTestCase {
 	public function set_up() {
 		parent::set_up();
 		$this->requireDb( 'scans' );
+	}
+
+	/** @dataProvider oldAlertSettings */
+	public function test_alerts_migrate_before_cron_and_survive_the_scheduled_upgrade( string $frequency, string $instant ) :void {
+		$this->enablePremiumCapabilities( [ 'instant_alerts' ] );
+		$con = self::con();
+		$original = $con->opts;
+		try {
+			$legacy = new OptsHandler();
+			$legacy->mod_opts_all = [
+				'version' => '22.5.2',
+				'values' => [
+					'free' => [
+						'license_data' => $original->optGet( 'license_data' ),
+						'license_activated_at' => $original->optGet( 'license_activated_at' ),
+						'frequency_alert' => $frequency,
+						'frequency_info' => 'weekly',
+						'instant_alert_vulnerabilities' => 'disabled',
+						'instant_alert_admin_login' => 'email',
+						'instant_alert_hidden_plugins' => 'disabled',
+						'instant_alert_admins' => 'disabled',
+						'instant_alert_filelocker' => 'disabled',
+						'xfer_excluded' => [ 'frequency_alert', 'frequency_info' ],
+					],
+					'pro' => [ 'instant_alert_vulnerabilities' => $instant ],
+				],
+			];
+			$con->opts = $legacy;
+			$this->assertTrue( $con->opts->optHasAccess( 'instant_alert_admins' ) );
+			$expected = $frequency === 'disabled' ? 'disabled' : 'email';
+			$this->assertSame( $expected, $con->opts->optGet( 'scan_alert_core' ) );
+			$this->assertSame( $expected, $con->opts->optGet( 'scan_alert_malware' ) );
+			$this->assertSame( $frequency === 'disabled' ? $instant : 'email', $con->opts->optGet( 'scan_alert_vulnerabilities' ) );
+			$this->assertSame( 'disabled', $con->opts->optGet( 'scan_alert_abandoned' ) );
+			$this->assertSame( 'email', $con->opts->optGet( 'instant_alert_admin_login' ) );
+			$this->assertSame( 'disabled', $con->opts->optGet( 'instant_alert_hidden_plugins' ) );
+			$this->assertSame( 'disabled', $con->opts->optGet( 'instant_alert_admins' ) );
+			$this->assertContains( 'scan_alert_themes', $con->opts->optGet( 'xfer_excluded' ) );
+			$con->opts->optSet( 'scan_alert_abandoned', 'email' )->store();
+			$con->opts = new OptsHandler();
+			( new OptionsCorrections() )->runUpgradeMigrations( '22.5.2' );
+			$this->assertSame( 'email', $con->opts->optGet( 'scan_alert_abandoned' ) );
+			$this->assertSame( $expected, $con->opts->optGet( 'scan_alert_plugins' ) );
+			$this->assertSame( 'weekly', $con->opts->optGet( 'frequency_info' ) );
+		}
+		finally {
+			$con->opts = $original;
+		}
+	}
+
+	public function oldAlertSettings() :array {
+		return [
+			'daily' => [ 'daily', 'disabled' ],
+			'weekly' => [ 'weekly', 'email' ],
+			'vulnerabilities only' => [ 'disabled', 'email' ],
+			'no alerts' => [ 'disabled', 'disabled' ],
+		];
 	}
 
 	/** @group database-transaction-exception */

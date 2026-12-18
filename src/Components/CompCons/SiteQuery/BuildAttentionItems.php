@@ -59,6 +59,7 @@ class BuildAttentionItems {
 		'malware',
 		'vulnerable_assets',
 		'wp_files',
+		'wpcontent',
 		'plugin_files',
 		'theme_files',
 		'file_locker',

@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Components\CompCons\SiteQuery;
 
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SiteQuery\BuildRecentActivity;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -64,15 +63,15 @@ class BuildRecentActivityIntegrationTest extends ShieldIntegrationTestCase {
 			$event
 		) );
 
-		$day = Carbon::create( 2026, 6, 22, 0, 0, 0, 'UTC' );
-		$latestAt = ( clone $day )->addHours( 20 )->timestamp;
+		$day = gmmktime( 0, 0, 0, 6, 22, 2026 );
+		$latestAt = $day + 20*\HOUR_IN_SECONDS;
 		$this->insertEvent( $event, 3, $latestAt );
-		$this->insertEvent( $event, 2, ( clone $day )->addHours( 2 )->timestamp );
+		$this->insertEvent( $event, 2, $day + 2*\HOUR_IN_SECONDS );
 		$before = $this->recentItem( $event );
 
 		$this->assertTrue( self::con()->db_con->events->compactBoundary(
-			$day->timestamp,
-			( clone $day )->endOfDay()->timestamp
+			$day,
+			$day + \DAY_IN_SECONDS - 1
 		) );
 		$after = $this->recentItem( $event );
 

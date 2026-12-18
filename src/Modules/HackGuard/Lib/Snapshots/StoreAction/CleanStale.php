@@ -15,9 +15,7 @@ class CleanStale extends BaseExec {
 				return;
 			}
 
-			$boundary = Services::Request()
-								->carbon()
-								->subDay()->timestamp;
+			$boundary = Services::Request()->ts() - \DAY_IN_SECONDS;
 			foreach ( StandardDirectoryIterator::create( $hashDir ) as $file ) {
 				/** @var \SplFileInfo $file */
 				if ( $boundary > $file->getMTime() ) {

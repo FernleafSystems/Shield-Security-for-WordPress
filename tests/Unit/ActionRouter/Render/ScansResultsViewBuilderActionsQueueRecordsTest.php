@@ -15,7 +15,7 @@ class ScansResultsViewBuilderActionsQueueRecordsTest extends ScansResultsViewBui
 
 	use AjaxRenderPolicyAssertions;
 
-	public function test_actions_queue_plugin_pane_passes_caller_supplied_ignored_only_display_options_to_real_asset_card_tables() :void {
+	public function test_plugin_pane_passes_ignored_only_options_to_the_summary_query_and_table_builder() :void {
 		$assetMetadataResolver = new class extends ActionsQueueAssetMetadataResolver {
 
 			public function resolve( string $assetType, string $assetKey ) :?array {
@@ -44,23 +44,10 @@ class ScansResultsViewBuilderActionsQueueRecordsTest extends ScansResultsViewBui
 				];
 			}
 
-			protected function buildFullLogHref() :string {
-				return '/queue/scans';
-			}
-
 			protected function buildScanResultsTableBuilder() :ActionsQueueScanResultsTableBuilder {
 				return new class extends ActionsQueueScanResultsTableBuilder {
 					public function buildPluginTable( string $pluginFile, ?array $options = null ) :array {
-						$displayOptions = ( new \FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ScanResultsDisplayOptions() )
-							->normalize( $options );
-						return [
-							'table_action_attr' => \json_encode( [
-								'type'                    => 'plugin',
-								'file'                    => $pluginFile,
-								'display_context'         => 'actions_queue',
-								'results_display_options' => $displayOptions,
-							], \JSON_THROW_ON_ERROR ),
-						];
+						return [ 'file' => $pluginFile, 'options' => $options ];
 					}
 				};
 			}
@@ -106,25 +93,16 @@ class ScansResultsViewBuilderActionsQueueRecordsTest extends ScansResultsViewBui
 				[
 					'include_ignored'  => true,
 					'include_repaired' => false,
+					'include_predicted_clean' => false,
 					'include_deleted'  => false,
 					'ignored_only'     => true,
 				],
 			],
 			$assetCardsBuilder->getSeenOptions()
 		);
-		$tableAction = $this->decodeJsonAttr( $pane[ 'cards' ][ 0 ][ 'table' ][ 'table_action_attr' ] );
-		$this->assertSame( 'plugin', $tableAction[ 'type' ] ?? '' );
-		$this->assertSame( 'example-plugin/example-plugin.php', $tableAction[ 'file' ] ?? '' );
-		$this->assertSame( 'actions_queue', $tableAction[ 'display_context' ] ?? '' );
-		$this->assertSame(
-			[
-				'include_ignored'  => true,
-				'include_repaired' => false,
-				'include_deleted'  => false,
-				'ignored_only'     => true,
-			],
-			$tableAction[ 'results_display_options' ] ?? []
-		);
+		$table = $pane[ 'cards' ][ 0 ][ 'table' ];
+		$this->assertSame( 'example-plugin/example-plugin.php', $table[ 'file' ] );
+		$this->assertSame( $assetCardsBuilder->getSeenOptions()[ 0 ], $table[ 'options' ] );
 	}
 
 	public function test_actions_queue_plugin_pane_reuses_shared_issue_records_for_cards_and_rail_rows() :void {

@@ -17,10 +17,12 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\{
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\{
 	Counts,
 	Retrieve\RetrieveCount,
-	Retrieve\RetrieveItems
+	Retrieve\RetrieveItems,
+	Retrieve\WpContentFindings
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\{
+	MalwareFinding,
 	Processing\MalwareStatus,
 	ResultItem
 };
@@ -74,13 +76,15 @@ class BuildForScans extends BuildBase {
 	 */
 	protected function buildMergedResults() :array {
 		$scansCon = self::con()->comps->scans;
-		$cActive = new Counts( RetrieveCount::CONTEXT_ACTIVE_PROBLEMS );
+		// The report headline reads the same active counts through the Actions Queue.
+		$cActive = $scansCon->getScanResultsCount();
 		$cNew = new Counts( RetrieveCount::CONTEXT_NOT_YET_NOTIFIED );
 
 		$afsItems = [];
 		if ( !$scansCon->AFS()->isRestricted() ) {
 			foreach ( ( new RetrieveItems() )
 				->setScanController( $scansCon->AFS() )
+				->addWheres( [ 'NOT '.WpContentFindings::reviewOnly() ] )
 				->retrieveActiveProblems()
 				->getAllItems() as $item ) {
 				if ( !$item instanceof ResultItem ) {
@@ -89,8 +93,6 @@ class BuildForScans extends BuildBase {
 				$afsItems[] = $item;
 			}
 		}
-		$afsMalwareItems = $afsItems;
-		$afsAssetItems = $afsItems;
 		if ( $this->report->type === Constants::REPORT_TYPE_ALERT && self::con()->caps->canScanMalwareMalai() ) {
 			$now = Services::Request()->ts();
 			$pendingIDs = [];
@@ -99,7 +101,7 @@ class BuildForScans extends BuildBase {
 					$pendingIDs[ (int)$item->VO->resultitem_id ] = true;
 				}
 			}
-			$afsMalwareItems = $afsAssetItems = \array_values( \array_filter(
+			$afsItems = \array_values( \array_filter(
 				$afsItems,
 				fn( ResultItem $item ) :bool => !isset( $pendingIDs[ (int)$item->VO->resultitem_id ] )
 			) );
@@ -109,25 +111,44 @@ class BuildForScans extends BuildBase {
 			'file_locker'             => $this->buildFileLockerEntry(),
 			Wpv::SCAN_SLUG            => $this->buildWpvEntry( $scansCon, $cActive, $cNew ),
 			Apc::SCAN_SLUG            => $this->buildApcEntry( $scansCon, $cActive, $cNew ),
-			Afs::SCAN_SLUG.'_malware' => $this->buildAfsEntry(
-				$afsMalwareItems, 'is_mal', __( 'Potential Malware', 'wp-simple-firewall' ),
+			Afs::SCAN_SLUG.'_malware' => $this->buildMalwareEntry(
+				$afsItems, __( 'Potential Malware', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isEnabledMalwareScanPHP()
 			),
 			Afs::SCAN_SLUG.'_wp'      => $this->buildAfsGroupedEntry(
-				$afsAssetItems, 'is_in_core', __( 'WordPress Files', 'wp-simple-firewall' ),
+				$afsItems, 'is_in_core', __( 'WordPress Files', 'wp-simple-firewall' ),
 				// An earlier version's Afs can still be loaded when a report builds during an in-place upgrade.
 				\method_exists( $scansCon->AFS(), 'isScanEnabledWpFiles' )
 					? $scansCon->AFS()->isScanEnabledWpFiles() : $scansCon->AFS()->isScanEnabledWpCore()
 			),
 			Afs::SCAN_SLUG.'_plugin'  => $this->buildAfsGroupedEntry(
-				$afsAssetItems, 'is_in_plugin', __( 'Plugins With Changed Files', 'wp-simple-firewall' ),
+				$afsItems, 'is_in_plugin', __( 'Plugins With Changed Files', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isScanEnabledPlugins()
 			),
 			Afs::SCAN_SLUG.'_theme'   => $this->buildAfsGroupedEntry(
-				$afsAssetItems, 'is_in_theme', __( 'Themes With Changed Files', 'wp-simple-firewall' ),
+				$afsItems, 'is_in_theme', __( 'Themes With Changed Files', 'wp-simple-firewall' ),
 				$scansCon->AFS()->isScanEnabledThemes()
 			),
 		];
+
+		// Scheduled reports summarise the review task without marking any files as alerted.
+		if ( $this->report->type !== Constants::REPORT_TYPE_ALERT && $scansCon->AFS()->isScanEnabledWpContent()
+			 && \method_exists( $cActive, 'countWpContentFiles' ) ) {
+			$count = $cActive->countWpContentFiles();
+			$scanCounts[ Afs::SCAN_SLUG.'_wpcontent' ] = [
+				'name'                    => __( 'WP Content review tasks', 'wp-simple-firewall' ),
+				'count'                   => \min( 1, $count ),
+				'new_count'               => 0,
+				'available'               => true,
+				'items'                   => $count === 0 ? [] : [ [
+					/* translators: %s: number of unidentified files */
+					'label'  => \sprintf( _n( '%s unidentified file in Review next', '%s unidentified files in Review next', $count, 'wp-simple-firewall' ), \number_format_i18n( $count ) ),
+					'is_new' => false,
+				] ],
+				'items_total'             => \min( 1, $count ),
+				'notification_target_ids' => [],
+			];
+		}
 
 		$rows = [];
 		foreach ( $scanCounts as $slug => $scanCount ) {
@@ -247,14 +268,13 @@ class BuildForScans extends BuildBase {
 	/**
 	 * Malware counts each file found, and lists each file.
 	 * @param list<ResultItem> $allAfsItems
-	 * @phpstan-param 'is_mal' $filterField
 	 * @phpstan-return ScanReportRowBase
 	 */
-	private function buildAfsEntry( array $allAfsItems, string $filterField, string $name, bool $available ) :array {
+	private function buildMalwareEntry( array $allAfsItems, string $name, bool $available ) :array {
 		$items = [];
 		$notificationTargetIDs = [];
 		foreach ( $allAfsItems as $item ) {
-			if ( $item->{$filterField} ) {
+			if ( $item->is_mal && !MalwareFinding::isPredictedClean( $item ) ) {
 				$isNew = $item->VO->notified_at === 0;
 				$items[] = [
 					'label'  => $item->path_fragment,
@@ -292,6 +312,10 @@ class BuildForScans extends BuildBase {
 		$groups = [];
 		$notificationTargetIDs = [];
 		foreach ( $allAfsItems as $item ) {
+			// A discovery with a malware match belongs to the malware entry alone.
+			if ( $filterField === 'is_in_core' && WpContentFindings::isDiscovery( $item->getRawData() ) ) {
+				continue;
+			}
 			if ( $item->{$filterField} ) {
 				$groupKey = $filterField === 'is_in_core' ? '' : (string)$item->ptg_slug;
 				$isNew = $item->VO->notified_at === 0;
@@ -308,7 +332,7 @@ class BuildForScans extends BuildBase {
 		foreach ( $groups as $groupKey => $group ) {
 			$items[] = [
 				'label'  => \sprintf(
-					/* translators: %1$s: plugin, theme or WordPress, %2$s: how many of its files changed */
+					/* translators: %1$s: name of a scan, plugin, theme or WordPress itself, %2$s: scan scope or a count such as "3 files". */
 					__( '%1$s (%2$s)', 'wp-simple-firewall' ),
 					$groupKey === '' ? 'WordPress' : $this->assetLabel( (string)$groupKey, false ),
 					\sprintf(
@@ -351,7 +375,7 @@ class BuildForScans extends BuildBase {
 	}
 
 	private function shouldDeferPendingMalwareAlert( ResultItem $item, int $now ) :bool {
-		$createdAt = (int)$item->VO->created_at;
+		$createdAt = (int)( $item->malware_detected_at ?? $item->VO->created_at );
 		if ( !$item->is_mal
 			 || $createdAt < 1
 			 || $createdAt > $now

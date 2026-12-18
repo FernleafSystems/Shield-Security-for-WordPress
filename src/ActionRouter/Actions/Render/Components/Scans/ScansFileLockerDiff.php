@@ -7,6 +7,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Ops\Diff;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Decorate\FormatBytes;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class ScansFileLockerDiff extends BaseScans {
 
@@ -84,15 +85,13 @@ class ScansFileLockerDiff extends BaseScans {
 				]
 			];
 
-			$carb = Services::Request()->carbon( true );
-
 			$data[ 'vars' ][ 'relative_path' ] = \str_replace( wp_normalize_path( ABSPATH ), '/', wp_normalize_path( $lock->path ) );
-			$data[ 'vars' ][ 'locked_at' ] = $carb->setTimestamp( $lock->created_at )->diffForHumans();
+			$data[ 'vars' ][ 'locked_at' ] = Timestamp::Relative( $lock->created_at );
 			$data[ 'vars' ][ 'file_modified_at' ] =
 				Services::WpGeneral()->getTimeStampForDisplay( $FS->getModifiedTime( $lock->path ) );
 			$data[ 'vars' ][ 'file_modified_ago' ] =
-				$carb->setTimestamp( $FS->getModifiedTime( $lock->path ) )->diffForHumans();
-			$data[ 'vars' ][ 'change_detected_at' ] = $carb->setTimestamp( $lock->detected_at )->diffForHumans();
+				Timestamp::Relative( $FS->getModifiedTime( $lock->path ) );
+			$data[ 'vars' ][ 'change_detected_at' ] = Timestamp::Relative( $lock->detected_at );
 			$data[ 'vars' ][ 'file_size_modified' ] = $FS->exists( $lock->path ) ? FormatBytes::Format( $FS->getFileSize( $lock->path ), 3 ) : 0;
 
 			$data[ 'vars' ][ 'file_size_locked' ] = FormatBytes::Format( \strlen( $original ), 3 );

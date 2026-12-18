@@ -197,12 +197,8 @@ class Afs extends Base {
 		return $this->isEnabled() && \in_array( 'wp', $this->getFileScanAreas() );
 	}
 
-	/**
-	 * Whether the WordPress Files kind is scanned: the scanner files WP root and wp-content findings under core too
-	 * (is_in_core), so any of the three areas counts.
-	 */
 	public function isScanEnabledWpFiles() :bool {
-		return $this->isScanEnabledWpCore() || $this->isScanEnabledWpRoot() || $this->isScanEnabledWpContent();
+		return $this->isScanEnabledWpCore() || $this->isScanEnabledWpRoot();
 	}
 
 	public function isScanEnabledWpRoot() :bool {

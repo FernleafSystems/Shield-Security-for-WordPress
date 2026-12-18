@@ -11,7 +11,6 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\Scan;
 
 use Brain\Monkey\Functions;
-use Carbon\Carbon;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\{
@@ -57,7 +56,7 @@ class ScansControllerDailyCronTest extends BaseUnitTest {
 
 	public function test_daily_cron_cleans_stale_optimiser_cache_on_non_sunday() :void {
 		$cacheDir = $this->makeTempDir( 'cache' );
-		$request = new ScansDailyCronRequest( Carbon::create( 2024, 4, 7, 12, 0, 0, 'UTC' )->timestamp );
+		$request = new ScansDailyCronRequest( gmmktime( 12, 0, 0, 4, 7, 2024 ) );
 		$this->installEnvironment( $cacheDir, $request );
 		$old = $this->writeFile( ABSPATH.'wp-content/uploads/cron-old.php', '<?php old_clean();' );
 		$fresh = $this->writeFile( ABSPATH.'wp-content/uploads/cron-fresh.php', '<?php fresh_clean();' );
@@ -65,16 +64,26 @@ class ScansControllerDailyCronTest extends BaseUnitTest {
 		$optimiser = new FileScanOptimiser();
 
 		$optimiser->recordCleanMalwareVerdict( $old, $action );
-		$request->now = Carbon::create( 2024, 4, 9, 12, 0, 0, 'UTC' )->timestamp;
+		$request->now = gmmktime( 12, 0, 0, 4, 9, 2024 );
 		$optimiser->recordCleanMalwareVerdict( $fresh, $action );
 		$this->assertTrue( $optimiser->hasCleanMalwareVerdict( $old, $action ) );
 		$this->assertTrue( $optimiser->hasCleanMalwareVerdict( $fresh, $action ) );
 
-		$request->now = Carbon::create( 2024, 4, 15, 12, 0, 0, 'UTC' )->timestamp;
+		$request->now = gmmktime( 12, 0, 0, 4, 15, 2024 );
 		( new ScansController() )->runDailyCron();
 
 		$this->assertFalse( $optimiser->hasCleanMalwareVerdict( $old, $action ) );
 		$this->assertTrue( $optimiser->hasCleanMalwareVerdict( $fresh, $action ) );
+	}
+
+	public function test_first_scan_set_on_the_day_clocks_go_forward_keeps_its_start_hour() :void {
+		// Noon in London on 31 March 2024: the clocks went from 01:00 to 02:00 that morning.
+		ServicesState::installItems( [ 'service_request' => new ScansDailyCronRequest( gmmktime( 11, 0, 0, 3, 31, 2024 ) ) ] );
+		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'Europe/London' ) );
+		Functions\when( 'wp_rand' )->returnArg( 1 );
+
+		// Starts at 01:01, which didn't exist on 31 March, so the first scan is 01:01 BST on 1 April.
+		$this->assertSame( gmmktime( 0, 1, 0, 4, 1, 2024 ), ( new ScansController() )->getFirstRunTimestamp() );
 	}
 
 	private function installEnvironment( string $cacheDir, ScansDailyCronRequest $request ) :void {
@@ -124,11 +133,6 @@ class ScansDailyCronRequest extends Request {
 
 	public function __construct( int $now ) {
 		$this->now = $now;
-	}
-
-	public function carbon( $setTimezone = false, bool $userLocale = true ) :Carbon {
-		unset( $setTimezone, $userLocale );
-		return Carbon::createFromTimestampUTC( $this->now );
 	}
 
 	public function ts( bool $update = true ) :int {

@@ -22,9 +22,8 @@ class NotificationMetadataTest extends BaseUnitTest {
 	public function test_cycle_updates_preserve_unrelated_metadata() :void {
 		$metadata = new NotificationMetadata();
 		$meta = [
-			'invitation'            => [ 'cycle_id' => 'preserved' ],
-			'export_served_at'      => 100,
-			'handshake_attempt_at'  => 200,
+			'invitation'    => [ 'cycle_id' => 'preserved' ],
+			'unrelated_key' => 100,
 		];
 
 		$fresh = $metadata->startFreshCycle( $meta );

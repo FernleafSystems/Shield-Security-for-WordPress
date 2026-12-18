@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Rest;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Widgets\MaintenanceIssueStateProvider;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalwareStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 
@@ -152,6 +153,33 @@ class ShieldQueryRoutesIntegrationTest extends ShieldIntegrationTestCase {
 		$expected = self::con()->comps->site_query->scanFindings( [ 'wpv', 'apc' ], [ 'is_vulnerable' ] );
 
 		$this->assertSame( $expected[ 'results' ], $this->extractPayload( $data ) );
+	}
+
+	public function test_scan_results_keeps_predictions_in_the_malware_filter_and_marks_only_predicted_files() :void {
+		$this->requireDb( 'malware' );
+		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
+		foreach ( [
+			'predicted.php' => MalwareStatus::STATUS_PREDICTED_CLEAN,
+			'malware.php'   => MalwareStatus::STATUS_MALWARE,
+		] as $path => $status ) {
+			TestDataFactory::insertAfsFileScanResult( $scanID, $path, [
+				'is_mal'            => 1,
+				'malware_record_id' => TestDataFactory::insertMalwareRecord( $path, $path, [ 'malai_status' => $status ] ),
+			] );
+		}
+
+		$request = new \WP_REST_Request( 'GET', '/shield/v1/scan_results' );
+		$request->set_param( 'scan_slugs', [ 'afs' ] );
+		$request->set_param( 'filter_item_state', 'is_mal' );
+		$data = $this->assertSuccessfulResponse( $this->resetRestServer()->dispatch( $request ) );
+		$results = $this->extractPayload( $data )[ 'afs' ];
+
+		$this->assertSame( 2, $results[ 'total' ] );
+		$items = \array_column( $results[ 'items' ], null, 'item_id' );
+		$this->assertTrue( $items[ 'predicted.php' ][ 'is_predicted_clean' ] );
+		$this->assertFalse( $items[ 'predicted.php' ][ 'is_ignored' ] );
+		$this->assertSame( [ 'is_mal' ], $items[ 'predicted.php' ][ 'states' ] );
+		$this->assertFalse( $items[ 'malware.php' ][ 'is_predicted_clean' ] );
 	}
 
 	public function test_scan_results_route_ignores_inert_findings_model_option_state() :void {

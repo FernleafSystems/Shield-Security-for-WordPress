@@ -324,7 +324,7 @@ class Users extends Base {
 	}
 
 	/**
-	 * @snapshotDiffCron
+	 * @snapshotDiff
 	 */
 	public function snapshotDiffForUsers( DiffVO $diff ) {
 

@@ -4,6 +4,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Inv
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Common\IpAddressSql;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveBase;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 
 class InvestigationSubjectWheres {
 
@@ -34,6 +35,7 @@ class InvestigationSubjectWheres {
 
 	public static function forCoreResults( string $metaTableAbbr = RetrieveBase::ABBR_RESULTITEMMETA ) :array {
 		return [
+			'NOT '.WpContentFindings::discovery(),
 			\sprintf( "%s.`meta_key`='is_in_core'", $metaTableAbbr ),
 			\sprintf( "%s.`meta_value`=1", $metaTableAbbr ),
 		];
@@ -79,8 +81,8 @@ class InvestigationSubjectWheres {
 
 		$metaWhere = \sprintf(
 			'(%s OR %s)',
-			self::existsActivityMetaEquals( $activityMetaTable, 'plugin', $subjectId, 'meta_plugin' ),
-			self::existsActivityFileEditMetaMatches(
+			self::activityMetaEquals( $activityMetaTable, 'plugin', $subjectId, 'meta_plugin' ),
+			self::activityFileEditMetaMatches(
 				$activityMetaTable,
 				'plugin_file_edited',
 				self::pluginFileEditFallbacks( $subjectId ),
@@ -102,8 +104,8 @@ class InvestigationSubjectWheres {
 
 		$metaWhere = \sprintf(
 			'(%s OR %s)',
-			self::existsActivityMetaEquals( $activityMetaTable, 'theme', $subjectId, 'meta_theme' ),
-			self::existsActivityFileEditMetaMatches(
+			self::activityMetaEquals( $activityMetaTable, 'theme', $subjectId, 'meta_theme' ),
+			self::activityFileEditMetaMatches(
 				$activityMetaTable,
 				'theme_file_edited',
 				self::themeFileEditFallbacks( $subjectId ),
@@ -135,11 +137,11 @@ class InvestigationSubjectWheres {
 		];
 	}
 
-	private static function existsActivityMetaEquals( string $activityMetaTable, string $metaKey, string $metaValue, string $abbr ) :string {
+	private static function activityMetaEquals( string $activityMetaTable, string $metaKey, string $metaValue, string $abbr ) :string {
 		return \sprintf(
-			"EXISTS (SELECT 1 FROM `%s` as `%s` WHERE `%s`.`log_ref`=`log`.`id` AND `%s`.`meta_key`='%s' AND `%s`.`meta_value`='%s')",
-			$activityMetaTable,
+			"`log`.`id` IN (SELECT `%s`.`log_ref` FROM `%s` as `%s` WHERE `%s`.`meta_key`='%s' AND `%s`.`meta_value`='%s')",
 			$abbr,
+			$activityMetaTable,
 			$abbr,
 			$abbr,
 			esc_sql( $metaKey ),
@@ -151,7 +153,7 @@ class InvestigationSubjectWheres {
 	/**
 	 * @param array{exact:string[], prefix:string[]} $fallbacks
 	 */
-	private static function existsActivityFileEditMetaMatches( string $activityMetaTable, string $eventSlug, array $fallbacks, string $abbr ) :string {
+	private static function activityFileEditMetaMatches( string $activityMetaTable, string $eventSlug, array $fallbacks, string $abbr ) :string {
 		$clauses = \array_values( \array_unique( \array_merge(
 			\array_map(
 				static fn( string $file ) :string => \sprintf( "`%s`.`meta_value`='%s'", $abbr, esc_sql( $file ) ),
@@ -168,11 +170,11 @@ class InvestigationSubjectWheres {
 		}
 
 		return \sprintf(
-			"EXISTS (SELECT 1 FROM `%s` as `%s` WHERE `%s`.`log_ref`=`log`.`id` AND `log`.`event_slug`='%s' AND `%s`.`meta_key`='file' AND (%s))",
+			"(`log`.`event_slug`='%s' AND `log`.`id` IN (SELECT `%s`.`log_ref` FROM `%s` as `%s` WHERE `%s`.`meta_key`='file' AND (%s)))",
+			esc_sql( $eventSlug ),
+			$abbr,
 			$activityMetaTable,
 			$abbr,
-			$abbr,
-			esc_sql( $eventSlug ),
 			$abbr,
 			\implode( ' OR ', $clauses )
 		);

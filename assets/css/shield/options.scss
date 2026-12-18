@@ -305,7 +305,8 @@ $options-rail-width-max: 260px;
   width: 100%;
 }
 
-.shield-option-chip {
+.shield-option-chip,
+.shield-option-chip-lock {
   align-items: center;
   background: #ffffff;
   border: 1px solid #c3c4c7;
@@ -333,14 +334,9 @@ $options-rail-width-max: 260px;
   border: 1.5px solid #a7aaad;
   border-radius: 4px;
   box-sizing: border-box;
-  color: #ffffff;
   content: "";
   flex: none;
-  font-size: 10px;
-  font-weight: 700;
   height: 14px;
-  line-height: 11px;
-  text-align: center;
   width: 14px;
 }
 
@@ -349,10 +345,9 @@ $options-rail-width-max: 260px;
 }
 
 .shield-option-chip__input {
-  height: 1px;
-  opacity: 0;
-  position: absolute;
-  width: 1px;
+  // WordPress gives disabled checkboxes their own opacity. Clip the native box
+  // so only the chip's indicator is painted, including on mobile.
+  @include visually-hidden();
 }
 
 .shield-option-chip:has(.shield-option-chip__input:checked) {
@@ -362,9 +357,8 @@ $options-rail-width-max: 260px;
 }
 
 .shield-option-chip:has(.shield-option-chip__input:checked)::before {
-  background: #008000;
+  background: #008000 escape-svg($form-check-input-checked-bg-image) center / 16px 16px no-repeat;
   border-color: #008000;
-  content: "\2713";
 }
 
 .shield-option-chip:has(.shield-option-chip__input:focus-visible) {
@@ -374,6 +368,88 @@ $options-rail-width-max: 260px;
 .shield-option-chip.is-disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+// Keep the upgrade button outside the disabled label so it stays clickable and at full contrast.
+.shield-option-chip-lock {
+  cursor: default;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: space-between;
+  padding: 4px 6px;
+
+  .shield-option-chip {
+    border: 0;
+    color: #646970;
+    min-height: 0;
+    opacity: 1;
+    padding: 0;
+  }
+}
+
+#AptoOffcanvas.offcanvas:has(.shield-scan-areas) {
+  min-width: min(600px, 100%);
+}
+
+// Keep the floating Help Scout launcher below the scan drawer, without covering help articles.
+body:has(#AptoOffcanvas.show .shield-scan-areas) .BeaconFabButtonFrame {
+  z-index: 99999 !important;
+}
+
+.shield-scan-areas {
+  max-width: 760px;
+  overflow-wrap: anywhere;
+  width: 100%;
+
+  &__group {
+    border: 0;
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+
+    + .shield-scan-areas__group {
+      margin-top: 16px;
+    }
+
+    legend {
+      align-items: center;
+      border-top: 1px solid $options-border-subtle;
+      color: $options-text-strong;
+      display: flex;
+      flex-wrap: wrap;
+      float: none;
+      font-size: 14px;
+      font-weight: 600;
+      gap: 8px;
+      margin: 0 0 4px;
+      padding: 12px 0 0;
+      width: 100%;
+    }
+  }
+
+  &__description,
+  &__choice {
+    color: $options-text-muted;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .shield-option-chipset {
+    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+    margin-top: 8px;
+  }
+
+  &__choice {
+    display: grid;
+    gap: 5px;
+    grid-template-rows: 1fr;
+    min-width: 0;
+
+    &:only-child {
+      max-width: 240px;
+    }
+  }
 }
 
 // ─── Long lists (more than eight choices) ───

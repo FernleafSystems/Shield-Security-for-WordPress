@@ -51,6 +51,16 @@ export function buildScanResultsToolbarButtons( {
 				'data-scan-results-display-collection': '1',
 			},
 			buttons: [
+				...( displayFilters.predictedClean ? [ {
+					text: 'Show Predicted Clean Results',
+					name: 'display-filter-predicted-clean',
+					className: 'scan-results-display-filter btn-outline-secondary',
+					attr: {
+						'data-scan-results-display-filter': '1',
+						'data-scan-results-display-option': 'include_predicted_clean',
+					},
+					action: ( e, dt ) => displayFilters.onToggle( 'include_predicted_clean', dt ),
+				} ] : [] ),
 				{
 					text: 'Show Ignored Results',
 					name: 'display-filter-ignored',
@@ -360,33 +370,18 @@ function getScanResultsSelectionState( datatable ) {
 	return state;
 }
 
-export function syncScanResultsDisplayButtons( datatable, resultsDisplayOptions = {} ) {
-	const displayOptions = normalizeResultsDisplayOptions( resultsDisplayOptions );
+export function syncScanResultsDisplayButtons( datatable, displayOptions ) {
 
 	[
+		[ 'display-filter-predicted-clean:name', displayOptions.include_predicted_clean ],
 		[ 'display-filter-ignored:name', displayOptions.include_ignored ],
 		[ 'display-filter-repaired:name', displayOptions.include_repaired ],
 		[ 'display-filter-deleted:name', displayOptions.include_deleted ],
-		[ 'display-results:name', displayOptions.include_ignored || displayOptions.include_repaired || displayOptions.include_deleted ],
+		[ 'display-results:name', Object.values( displayOptions ).some( Boolean ) ],
 	].forEach( ( [ selector, isActive ] ) => {
 		const button = datatable.button( selector );
 		if ( button && typeof button.active === 'function' ) {
-			button.active( Boolean( isActive ) );
+			button.active( isActive );
 		}
 	} );
-}
-
-export function normalizeResultsDisplayOptions( options = {} ) {
-	const normalized = {
-		include_ignored: Boolean( options?.include_ignored ),
-		include_repaired: Boolean( options?.include_repaired ),
-		include_deleted: Boolean( options?.include_deleted ),
-		ignored_only: Boolean( options?.ignored_only ),
-	};
-
-	if ( normalized.ignored_only ) {
-		normalized.include_ignored = true;
-	}
-
-	return normalized;
 }

@@ -30,7 +30,7 @@ class ActivityLogRetentionPolicy {
 	public const RETENTION_WARNING_DAYS = 180;
 
 	/**
-	 * High-value lifecycle and security changes.
+	 * Plugin, theme and core changes.
 	 */
 	public const RETENTION_HIGH_VALUE_DAYS = 730;
 
@@ -139,7 +139,7 @@ class ActivityLogRetentionPolicy {
 				'notice'  => self::RETENTION_NOTICE_DAYS*\DAY_IN_SECONDS,
 				'warning' => self::RETENTION_WARNING_DAYS*\DAY_IN_SECONDS,
 			],
-			'high_value_events'           => ( new HighValueEvents() )->forDashboardTicker(),
+			'high_value_events'           => ( new HighValueEvents() )->forRetention(),
 			'high_value_retention_seconds' => self::RETENTION_HIGH_VALUE_DAYS*\DAY_IN_SECONDS,
 			'retention_seconds_by_event'  => [],
 		];

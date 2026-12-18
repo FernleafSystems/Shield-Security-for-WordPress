@@ -38,7 +38,7 @@
 				<div class="options-summary">{{ option.summary }}</div>
 			{% endif %}
 			{% if item.issues is not empty %}
-				<ul class="shield-panel-issues" id="Issues-{{ option.key }}">
+				<ul class="shield-panel-issues" id="{{ item.issues_id }}">
 					{% for issue in item.issues %}
 						{{ panel.issue( issue ) }}
 					{% endfor %}
@@ -48,11 +48,8 @@
 		<div class="shield-option-control-col shield-panel-item__control">
 			{{ panel.control( item, strings ) }}
 			{% if is_pro_only %}
-				{# Opens the same "what Pro adds" dialog as the plugin's other upgrade prompts. #}
-				<button type="button" class="shield-pro-only-button shield-panel-pro-only" data-pro-upsell="1" aria-haspopup="dialog" aria-controls="ShieldModalContainer"
-						aria-label="{{ strings.opt_pro_only }}: {{ option.name }}">
-					<i class="bi bi-lock-fill" aria-hidden="true"></i>{{ strings.opt_pro_only }}
-				</button>
+				{% import '/components/config/option_control.twig' as controls %}
+				{{ controls.pro_only_button( strings.opt_pro_only, option.name, 'shield-panel-pro-only' ) }}
 			{% endif %}
 		</div>
 		{% if item.details is not empty %}
@@ -100,7 +97,7 @@
 {% macro control( item, strings ) %}
 	{% set option = item.option %}
 	{% set is_disabled = option.disabled %}
-	{% set described_by = item.issues is not empty ? 'Issues-'~option.key : '' %}
+	{% set described_by = item.described_by %}
 
 	{% if item.control == 'switch' %}
 		{# A two-choice select shown as a switch: when off, the hidden field sends "disabled". #}
@@ -151,6 +148,11 @@
 			<output class="shield-range__value{{ current.value in [ '0', 'disabled' ] ? ' is-off' : '' }}"
 					for="Opt-{{ option.key }}" data-range-value="1">{{ current.label }}</output>
 			<input type="hidden" name="{{ option.key }}" value="{{ current.value }}" />
+			{% if item.slider_note is not null %}
+				<ul class="shield-panel-issues" id="{{ item.slider_note.id }}">
+					{{ _self.issue( item.slider_note ) }}
+				</ul>
+			{% endif %}
 		</div>
 
 	{% elseif item.control in [ 'segmented', 'radios' ] %}
@@ -168,31 +170,18 @@
 			{% endfor %}
 		</div>
 
-	{% elseif item.control in [ 'chips', 'roles' ] %}
-		{% if item.control == 'roles' %}
-			{# The empty entry means "no roles" is still sent when nothing is ticked; a disabled control sends nothing. #}
-			<input type="hidden" name="{{ option.key }}[]" value="" {% if is_disabled %}disabled="disabled"{% endif %} />
-		{% endif %}
-		{% set choices = item.control == 'roles'
-			? item.roles
-			: option.value_options|map( ( c, v ) => { value: v, label: c.name, is_on: v in option.value, is_available: c.is_available, unavailable_title: c.unavailable_title } ) %}
+	{% elseif item.control == 'chips' %}
+		{% import '/components/config/option_control.twig' as controls %}
+		{{ controls.multiple_select_chips( option, described_by, true ) }}
+
+	{% elseif item.control == 'roles' %}
+		{% import '/components/config/option_control.twig' as controls %}
+		{# The empty entry means "no roles" is still sent when nothing is ticked; a disabled control sends nothing. #}
+		<input type="hidden" name="{{ option.key }}[]" value="" {% if is_disabled %}disabled="disabled"{% endif %} />
 		<div class="shield-option-chipset shield-panel-chips" role="group" aria-labelledby="Label-{{ option.key }}"
 			 {% if described_by %}aria-describedby="{{ described_by }}"{% endif %}>
-			{% for choice in choices %}
-				{% set chip_disabled = is_disabled or not choice.is_available %}
-				{# A choice outside the site's plan says so when hovered, unless the whole setting already does. #}
-				{% set chip_title = is_disabled ? '' : choice.unavailable_title %}
-				<label class="shield-option-chip{% if chip_disabled %} is-disabled{% endif %}" for="Opt-{{ option.key }}_{{ choice.value }}"
-					   {% if chip_title is not empty %}data-bs-toggle="tooltip" data-bs-title="{{ chip_title }}"{% endif %}>
-					<input type="checkbox"
-						   class="shield-option-chip__input"
-						   id="Opt-{{ option.key }}_{{ choice.value }}"
-						   name="{{ option.key }}[]"
-						   value="{{ choice.value }}"
-						   {% if chip_disabled %}disabled="disabled"{% endif %}
-						   {% if choice.is_on %}checked="checked"{% endif %} />
-					<span class="shield-option-chip__text">{{ choice.label|raw }}</span>
-				</label>
+			{% for choice in item.roles %}
+				{{ controls.chip( option, choice.value, choice, choice.is_on ) }}
 			{% endfor %}
 		</div>
 

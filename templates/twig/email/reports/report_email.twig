@@ -1,0 +1,27 @@
+{% extends '/email/base_email.twig' %}
+
+{% block email_border %}#dce4e1{% endblock %}
+
+{% block email_branding %}
+	<tr>
+		<td style="padding: 16px 24px; border-top: 4px solid {{ body.vars.accent }}; border-bottom: 1px solid #e5eae8; font: 14px Arial, sans-serif; color: #415357;">
+			<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+				<tr>
+					<td>
+						{% if imgs.email_logo is not empty %}
+							<img src="{{ imgs.email_logo }}" alt="{{ strings.plugin_name }}" width="125" style="display: block; height: auto; border: 0;">
+						{% else %}
+							<strong>{{ strings.plugin_name }}</strong>
+						{% endif %}
+					</td>
+					<td align="right" style="word-break: break-word;">{{ body.vars.site }}</td>
+				</tr>
+			</table>
+		</td>
+	</tr>
+{% endblock %}
+
+{% block email_header %}
+	<div style="color: {{ body.vars.ink }}; font-size: 11px; font-weight: bold; letter-spacing: 1.4px; text-transform: uppercase;">{{ body.strings.category }}</div>
+	<h1 style="margin: 8px 0 0; font-size: 26px; line-height: 1.2; color: #1a2c32; word-break: break-word; overflow-wrap: anywhere;">{{ body.strings.title }}</h1>
+{% endblock %}

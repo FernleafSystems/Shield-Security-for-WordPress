@@ -34,7 +34,7 @@ class SecurityReportAlert extends \FernleafSystems\Wordpress\Plugin\Shield\Actio
 				'current_issues'         => __( 'Current Critical Issues', 'wp-simple-firewall' ),
 				'review_scan_results'    => __( 'Review Scan Results', 'wp-simple-firewall' ),
 				'new_badge'              => __( 'NEW', 'wp-simple-firewall' ),
-				/* translators: %s: number of additional issues not listed */
+				/* translators: %s: number of additional items not shown in the list. */
 				'and_x_more'             => __( '... and %s more', 'wp-simple-firewall' ),
 			],
 			'vars'    => [

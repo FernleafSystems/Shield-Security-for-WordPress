@@ -2,7 +2,6 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\I18n;
 
-use FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n\GetAllAvailableLocales;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\I18n\LoadTextDomain;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldWordPressTestCase;
 
@@ -10,101 +9,69 @@ class LoadTextDomainLanguageOverrideIntegrationTest extends ShieldWordPressTestC
 
 	private LoadTextDomain $loader;
 
+	/**
+	 * @var mixed
+	 */
+	private $originalTranslationCfg;
+
+	/**
+	 * @var array<string,string> locale => downloaded .mo path
+	 */
+	private array $downloaded = [];
+
 	public function set_up() {
 		parent::set_up();
 
 		$this->loader = new LoadTextDomain();
 		$this->loader->run();
 		$this->setLanguageOverride( '' );
+
+		// ShieldNET has these, and they've been downloaded.
+		$this->originalTranslationCfg = self::con()->opts->optGet( 'translation_config' );
+		$locales = [ 'de_DE', 'fr_FR', 'zh_CN', 'zh_TW' ];
+		self::con()->opts->optSet( 'translation_config', [
+			'locales' => \array_fill_keys( $locales, [ 'hash' => 'fixture-hash', 'hash_type' => 'sha256' ] ),
+		] );
+		foreach ( $locales as $locale ) {
+			$this->downloaded[ $locale ] = $this->writeDownloadedTranslation( $locale );
+		}
 	}
 
 	public function tear_down() {
+		foreach ( $this->downloaded as $path ) {
+			@\unlink( $path );
+		}
+		self::con()->opts->optSet( 'translation_config', $this->originalTranslationCfg );
 		$this->setLanguageOverride( '' );
 		remove_filter( 'load_textdomain_mofile', [ $this->loader, 'onLoadTextdomainMofile' ], 100 );
 		remove_action( 'shutdown', [ $this->loader, 'queueLocalesForDownload' ] );
 		parent::tear_down();
 	}
 
-	public function testLanguageOverrideSelectsMatchingIntegratedLocale() :void {
-		$con = self::con();
-		$this->assertNotNull( $con );
-
-		$expectedPath = $this->firstIntegratedLocalePathForLanguage( 'de' );
-		if ( $expectedPath === null ) {
-			$this->markTestSkipped( 'No integrated German locale is available in this environment.' );
-		}
-
+	public function testLanguageOverrideSelectsMatchingDownloadedLocale() :void {
 		$this->setLanguageOverride( 'de' );
-		$sourcePath = path_join( $con->getPath_Languages(), \sprintf( '%s-%s.mo', $con->getTextDomain(), 'fr_FR' ) );
-
-		$this->assertSame( $expectedPath, $this->resolveMoForPluginDomain( $sourcePath ) );
+		$this->assertSame( $this->downloaded[ 'de_DE' ], $this->resolveMoForPluginDomain( $this->wordPressMoPath( 'fr_FR' ) ) );
 	}
 
 	public function testLanguageOverrideUsesFirstAvailableLocaleForLanguage() :void {
-		$con = self::con();
-		$this->assertNotNull( $con );
-
-		$expectedPath = $this->firstIntegratedLocalePathForLanguage( 'zh' );
-		if ( $expectedPath === null ) {
-			$this->markTestSkipped( 'No integrated Chinese locale is available in this environment.' );
-		}
-
 		$this->setLanguageOverride( 'zh' );
-		$sourcePath = path_join( $con->getPath_Languages(), \sprintf( '%s-%s.mo', $con->getTextDomain(), 'fr_FR' ) );
-
-		$this->assertSame( $expectedPath, $this->resolveMoForPluginDomain( $sourcePath ) );
+		$this->assertSame( $this->downloaded[ 'zh_CN' ], $this->resolveMoForPluginDomain( $this->wordPressMoPath( 'fr_FR' ) ) );
 	}
 
 	public function testLanguageOverrideWithoutMatchAvoidsUnrelatedLocaleFile() :void {
-		$sourcePath = $this->firstIntegratedLocalePathForLanguage( 'de' );
-		if ( $sourcePath === null ) {
-			$this->markTestSkipped( 'No integrated German locale is available in this environment.' );
-		}
-
 		$this->setLanguageOverride( 'en' );
-		$resolved = $this->resolveMoForPluginDomain( $sourcePath );
-
-		$expectedEnglishPath = $this->firstIntegratedLocalePathForLanguage( 'en' );
-		if ( $expectedEnglishPath !== null ) {
-			$this->assertSame( $expectedEnglishPath, $resolved );
-		}
-		else {
-			$this->assertSame( '', $resolved );
-		}
+		$this->assertSame( '', $this->resolveMoForPluginDomain( $this->downloaded[ 'de_DE' ] ) );
 	}
 
 	public function testNoOverrideUsesPluginLocaleTarget() :void {
-		$expectedFrenchPath = $this->firstIntegratedLocalePathForLanguage( 'fr' );
-		if ( $expectedFrenchPath === null ) {
-			$this->markTestSkipped( 'No integrated French locale is available in this environment.' );
-		}
-
-		$sourcePath = $this->firstIntegratedLocalePathForLanguage( 'de' );
-		if ( $sourcePath === null ) {
-			$this->markTestSkipped( 'No integrated German locale is available in this environment.' );
-		}
-
-		$this->setLanguageOverride( '' );
-		$resolved = $this->invokeWithPluginLocale( 'fr_FR', fn() => $this->resolveMoForPluginDomain( $sourcePath ) );
-
-		$this->assertSame( $expectedFrenchPath, $resolved );
+		$resolved = $this->invokeWithPluginLocale( 'fr_FR', fn() => $this->resolveMoForPluginDomain( $this->downloaded[ 'de_DE' ] ) );
+		$this->assertSame( $this->downloaded[ 'fr_FR' ], $resolved );
 	}
 
 	public function testOverrideLanguageTakesPrecedenceOverPluginLocale() :void {
-		$expectedGermanPath = $this->firstIntegratedLocalePathForLanguage( 'de' );
-		if ( $expectedGermanPath === null ) {
-			$this->markTestSkipped( 'No integrated German locale is available in this environment.' );
-		}
-
-		$sourcePath = $this->firstIntegratedLocalePathForLanguage( 'fr' );
-		if ( $sourcePath === null ) {
-			$this->markTestSkipped( 'No integrated French locale is available in this environment.' );
-		}
-
 		$this->setLanguageOverride( 'de' );
-		$resolved = $this->invokeWithPluginLocale( 'fr_FR', fn() => $this->resolveMoForPluginDomain( $sourcePath ) );
-
-		$this->assertSame( $expectedGermanPath, $resolved );
+		$resolved = $this->invokeWithPluginLocale( 'fr_FR', fn() => $this->resolveMoForPluginDomain( $this->downloaded[ 'fr_FR' ] ) );
+		$this->assertSame( $this->downloaded[ 'de_DE' ], $resolved );
 	}
 
 	public function testLanguageOverrideIsNormalisedOnStore() :void {
@@ -174,14 +141,9 @@ class LoadTextDomainLanguageOverrideIntegrationTest extends ShieldWordPressTestC
 	}
 
 	public function testFilterIgnoredForDifferentDomain() :void {
-		$con = self::con();
-		$this->assertNotNull( $con );
-
 		$this->setLanguageOverride( 'de' );
-		$sourcePath = path_join( $con->getPath_Languages(), \sprintf( '%s-%s.mo', $con->getTextDomain(), 'fr_FR' ) );
-		$resolved = apply_filters( 'load_textdomain_mofile', $sourcePath, 'another-text-domain' );
-
-		$this->assertSame( $sourcePath, $resolved );
+		$sourcePath = $this->wordPressMoPath( 'fr_FR' );
+		$this->assertSame( $sourcePath, apply_filters( 'load_textdomain_mofile', $sourcePath, 'another-text-domain' ) );
 	}
 
 	/**
@@ -209,16 +171,24 @@ class LoadTextDomainLanguageOverrideIntegrationTest extends ShieldWordPressTestC
 		}
 	}
 
-	private function firstIntegratedLocalePathForLanguage( string $targetLang ) :?string {
-		$found = null;
+	/**
+	 * The path WordPress would load for the locale, before Shield's filter chooses its own.
+	 */
+	private function wordPressMoPath( string $locale ) :string {
+		return WP_LANG_DIR.'/plugins/'.self::con()->getTextDomain().'-'.$locale.'.mo';
+	}
 
-		foreach ( ( new GetAllAvailableLocales() )->run() as $locale => $path ) {
-			if ( \substr( $locale, 0, 2 ) === $targetLang ) {
-				$found = $path;
-				break;
-			}
+	private function writeDownloadedTranslation( string $locale ) :string {
+		$controller = self::con()->comps->translation_downloads;
+		$buildPath = new \ReflectionMethod( $controller, 'buildMoFilePath' );
+		$buildPath->setAccessible( true );
+		$path = (string)$buildPath->invoke( $controller, $locale );
+		if ( $path === '' ) {
+			$this->markTestSkipped( 'Translation cache path is not available in this integration environment.' );
 		}
-
-		return $found;
+		$mo = new \MO();
+		$mo->add_entry( new \Translation_Entry( [ 'singular' => 'Original', 'translations' => [ $locale ] ] ) );
+		$this->assertTrue( $mo->export_to_file( $path ) );
+		return $path;
 	}
 }

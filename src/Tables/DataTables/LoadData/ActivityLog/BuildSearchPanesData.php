@@ -69,15 +69,25 @@ class BuildSearchPanesData extends BaseBuildSearchPanesData {
 		return \is_array( $results ) ? $results : [];
 	}
 
+	/**
+	 * Users with at least one activity log. Probes each distinct request user for one log, using the
+	 * requests (uid, created_at) index, rather than joining every log to its request. The LIMIT 1 scalar
+	 * subquery stops MySQL turning the check into a semijoin that reads the whole activity log again.
+	 */
 	protected function runDistinctUsersQuery(): array {
 		$dbCon = self::con()->db_con;
 		$results = Services::WpDb()->selectCustom(
-			\sprintf( 'SELECT DISTINCT `req`.`uid` as `uid`
-						FROM `%s` as `log`
-						INNER JOIN `%s` as `req`
-							ON `log`.`req_ref` = `req`.`id`',
-				$dbCon->activity_logs->getTableSchema()->table,
-				$dbCon->req_logs->getTableSchema()->table
+			\sprintf( 'SELECT `u`.`uid` as `uid`
+						FROM (SELECT DISTINCT `uid` FROM `%s`) as `u`
+						WHERE (
+							SELECT 1 FROM `%s` as `req`
+							INNER JOIN `%s` as `log` ON `log`.`req_ref` = `req`.`id`
+							WHERE `req`.`uid` = `u`.`uid`
+							LIMIT 1
+						) IS NOT NULL',
+				$dbCon->req_logs->getTableSchema()->table,
+				$dbCon->req_logs->getTableSchema()->table,
+				$dbCon->activity_logs->getTableSchema()->table
 			)
 		);
 		return \is_array( $results ) ? $results : [];

@@ -3,9 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter\Support\ExternalEntryRefusalAssertions;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionProcessor;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\MaintenanceItemIgnore;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScanResultsTableAction;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansFileLockerEnableFile;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\ScansEnable;
@@ -157,30 +155,6 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		$this->resetScanResultCountMemoization();
 	}
 
-	private function seedCriticalAssetAndVulnerabilityQueue() :void {
-		$this->enableAssetScanFixture( [ 'wp', 'plugins', 'themes' ] );
-
-		$pluginSlug = self::con()->base_file;
-		$themeSlug = $this->requireAtLeastInstalledThemes( 1 )[ 0 ];
-
-		$afsId = TestDataFactory::insertCompletedScan( 'afs' );
-		TestDataFactory::insertAfsFileScanResult( $afsId, $this->pluginMainPathFragment( $pluginSlug ), [
-			'is_in_plugin' => 1,
-			'ptg_slug'     => $pluginSlug,
-		] );
-		TestDataFactory::insertAfsFileScanResult( $afsId, $this->themeMainPathFragment( $themeSlug ), [
-			'is_in_theme' => 1,
-			'ptg_slug'    => $themeSlug,
-		] );
-
-		$wpvId = TestDataFactory::insertCompletedScan( 'wpv' );
-		TestDataFactory::insertScanResultItem( $wpvId, [
-			'item_id'       => $pluginSlug,
-			'is_vulnerable' => 1,
-		] );
-		$this->resetScanResultCountMemoization();
-	}
-
 	private function pluginMainPathFragment( ?string $pluginSlug = null ) :string {
 		return TestDataFactory::afsFileItemIdFromPath( WP_PLUGIN_DIR.'/'.( $pluginSlug ?? self::con()->base_file ) );
 	}
@@ -228,7 +202,7 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 				'order'   => [],
 				'columns' => [],
 			],
-			...$displayOptions->buildExplicitActionData( $resultsDisplayOptions ?? $displayOptions->activeOnly() ),
+			...$displayOptions->buildDisplayContextActionData( $resultsDisplayOptions ),
 		];
 		if ( $actionsQueueNoticeContext ) {
 			$actionData[ 'scan_results_notice_context' ] = ActionsQueueScanResultScopeStateBuilder::NOTICE_CONTEXT_ACTIONS_QUEUE;
@@ -818,6 +792,22 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 		);
 		$this->assertSelectedGroupHasIgnoredOnlyRailContext( 'critical', 'wordpress' );
 		$this->assertScopedScanResultsDisplayMatrix( 'wordpress', 'wordpress', [], $ignoredIds );
+	}
+
+	public function test_wp_content_review_opens_its_own_table_and_keeps_ignored_files_accessible() :void {
+		$this->enablePremiumCapabilities( [ 'scan_files_everywhere' ] );
+		self::con()->opts->optSet( 'file_scan_areas', [ 'wpcontent' ] )->store();
+		$result = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), 'wp-content/example.php', [
+			'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1,
+		] );
+		$this->resetScanResultCountMemoization();
+		$this->assertDirectTableGroupAndDetailExposeIgnoreAllAction(
+			'review', 'wpcontent', [ 'type' => 'wpcontent', 'file' => 'wpcontent' ]
+		);
+		TestDataFactory::markScanResultItemIgnored( $result[ 'result_item_id' ] );
+		$this->resetScanResultCountMemoization();
+		self::con()->comps->site_query->statusChanged();
+		$this->assertSelectedGroupHasIgnoredOnlyRailContext( 'review', 'wpcontent' );
 	}
 
 	public function test_wordpress_direct_table_detail_can_ignore_all_from_its_table() :void {
@@ -2006,19 +1996,6 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 	/**
 	 * @return list<string>
 	 */
-	private function requireAtLeastInstalledPlugins( int $minimum ) :array {
-		$pluginFiles = $this->getInstalledPluginFiles();
-
-		if ( \count( $pluginFiles ) < $minimum ) {
-			$this->markTestSkipped( 'Not enough installed plugins are available for this integration fixture.' );
-		}
-
-		return \array_slice( $pluginFiles, 0, $minimum );
-	}
-
-	/**
-	 * @return list<string>
-	 */
 	private function requireAtLeastInstalledThemes( int $minimum ) :array {
 		$stylesheets = Services::WpThemes()->getInstalledStylesheets();
 		\natsort( $stylesheets );
@@ -2057,13 +2034,6 @@ class ActionsQueueLandingPageIntegrationTest extends ShieldIntegrationTestCase {
 
 	private function themeFixtureStylePath() :string {
 		return \trailingslashit( WP_CONTENT_DIR ).'themes/'.self::THEME_FIXTURE_STYLESHEET.'/style.css';
-	}
-
-	/**
-	 * @param class-string<MaintenanceItemIgnore> $actionClass
-	 */
-	private function processMaintenanceAction( string $actionClass, array $data ) :array {
-		return ( new ActionProcessor() )->processAction( $actionClass::SLUG, $data )->payload();
 	}
 
 	/**

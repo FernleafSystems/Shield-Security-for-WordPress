@@ -2,10 +2,12 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\FullPage\Mfa\Components;
 
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionData;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\MfaLoginVerifyStep;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\ActionException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\LoginRequestValues;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\URL;
 
 abstract class BaseForm extends Base {
 
@@ -46,12 +48,9 @@ abstract class BaseForm extends Base {
 				'show_branded_links' => !$con->comps->whitelabel->isEnabled(),
 			],
 			'hrefs'   => [
-				'form_action' => $con->plugin_urls->noncedPluginAction(
-					MfaLoginVerifyStep::class,
+				'form_action' => URL::Build(
 					Services::WpGeneral()->getLoginUrl(),
-					[
-						'wpe-login' => ( \function_exists( 'getenv' ) && @getenv( 'IS_WPE' ) ) ? 'true' : false
-					]
+					( \function_exists( 'getenv' ) && @getenv( 'IS_WPE' ) ) ? [ 'wpe-login' => 'true' ] : []
 				),
 			],
 			'strings' => [
@@ -97,7 +96,9 @@ abstract class BaseForm extends Base {
 			'wp-submit'     => __( 'Complete Login', 'wp-simple-firewall' ),
 		] );
 		$fields[ 'wp_user_id' ] = $data[ 'user_id' ];
-		return $fields;
+
+		// Login URL rewrites can drop the query string. Keep the verification route with the code.
+		return ActionData::Build( MfaLoginVerifyStep::class, false ) + $fields;
 	}
 
 	private function getLoginFieldTabIcon( string $slug ) :string {

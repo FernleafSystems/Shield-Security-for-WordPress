@@ -228,6 +228,8 @@ class ItemAnalysisInfoComparisonBasisTest extends BaseUnitTest {
 		$record = new Record();
 		$record->malai_status = 'predicted_clean';
 		$record->malai_status_context = '';
+		$assessment = ( new MalwareAssessmentPresenter() )->present( $record, false );
+		$this->assertSame( 'likely_clean', $assessment[ 'assessment_key' ] );
 
 		$malwareOnly = ( new ItemAnalysisInfoComparisonBasisTestDouble( [ 'scan_item' => $this->pluginItem( [
 			'is_mal' => true,
@@ -235,7 +237,7 @@ class ItemAnalysisInfoComparisonBasisTest extends BaseUnitTest {
 		$this->assertSame( 'warning', $malwareOnly[ 'vars' ][ 'verdict_tone' ] );
 		$this->assertStringContainsString( 'likely clean', $malwareOnly[ 'vars' ][ 'verdict_title' ] );
 		$this->assertSame( [
-			[ 'label' => 'Pattern match: likely clean', 'tone' => 'secondary' ],
+			[ 'label' => $assessment[ 'label' ], 'tone' => 'secondary' ],
 		], $malwareOnly[ 'vars' ][ 'file_statuses' ] );
 
 		$alsoModified = ( new ItemAnalysisInfoComparisonBasisTestDouble( [ 'scan_item' => $this->pluginItem( [
@@ -245,6 +247,23 @@ class ItemAnalysisInfoComparisonBasisTest extends BaseUnitTest {
 		$this->assertSame( 'warning', $alsoModified[ 'vars' ][ 'verdict_tone' ] );
 		$this->assertStringContainsString( 'modified', $alsoModified[ 'vars' ][ 'verdict_title' ] );
 		$this->assertStringContainsString( 'likely clean', $alsoModified[ 'vars' ][ 'verdict_note' ] );
+	}
+
+	public function test_wp_content_discovery_does_not_compete_with_a_malware_assessment() :void {
+		$item = $this->item( [ 'is_in_core' => true, 'is_in_wpcontent' => true, 'is_unidentified' => true, 'is_mal' => true ] );
+		$record = new Record();
+		$record->malai_status_context = '';
+		$item->setMalwareRecord( $record );
+		foreach ( [ 'predicted_clean', 'malware' ] as $status ) {
+			$record->malai_status = $status;
+			$vars = ( new ItemAnalysisInfoComparisonBasisTestDouble( [ 'scan_item' => $item ] ) )->renderDataForTest()[ 'vars' ];
+			$this->assertSame( '', $item->getFileFinding() );
+			$this->assertCount( 1, $vars[ 'file_statuses' ] );
+			$this->assertSame( '', $vars[ 'verdict_note' ] );
+			$this->assertSame( [], $vars[ 'recommendations_lines' ] );
+		}
+		$item->is_mal = false;
+		$this->assertSame( 'unidentified', $item->getFileFinding() );
 	}
 
 	public function test_overview_without_malware_uses_the_finding_as_its_verdict() :void {

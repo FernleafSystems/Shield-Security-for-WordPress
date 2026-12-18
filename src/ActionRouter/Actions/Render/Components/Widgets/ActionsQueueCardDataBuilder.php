@@ -249,6 +249,10 @@ class ActionsQueueCardDataBuilder {
 	) :array {
 		$count = $group[ 'total' ];
 		$status = $this->localDashboardStatus( $group );
+		// Opens the queue at the lane holding the group's most pressing items, rather than at its first lane.
+		if ( $status !== 'good' ) {
+			$href = URL::Build( $href, [ 'aq_section' => $status === 'critical' ? 'critical' : 'review' ] );
+		}
 		if ( $id === 'maintenance' && $status === 'critical' ) {
 			$status = 'warning';
 		}
@@ -283,11 +287,11 @@ class ActionsQueueCardDataBuilder {
 		// Security issues can be critical findings or items to review, such as critical files left unlocked; the
 		// status says which.
 		if ( $id === 'scans' ) {
-			/* translators: %s: number of issues */
+			/* translators: %s: number of issues. */
 			return sprintf( _n( '%s issue', '%s issues', $count, 'wp-simple-firewall' ), $count );
 		}
 
-		/* translators: %s: number of to-dos */
+		/* translators: %s: number of to-do items. */
 		return sprintf( _n( '%s to-do', '%s to-dos', $count, 'wp-simple-firewall' ), $count );
 	}
 
@@ -299,14 +303,21 @@ class ActionsQueueCardDataBuilder {
 		}
 
 		if ( $id === 'scans' ) {
+			if ( $criticalCount > 0 && $criticalCount < $count ) {
+				/* translators: %s: number of critical security findings */
+				return \sprintf( _n( '%s needs action in Fix now. See Review next for the rest.', '%s need action in Fix now. See Review next for the rest.', $criticalCount, 'wp-simple-firewall' ), $criticalCount );
+			}
 			return $status === 'critical'
 				? __( 'Critical security findings need review.', 'wp-simple-firewall' )
 				: __( 'Security items need review.', 'wp-simple-firewall' );
 		}
 
 		return $criticalCount > 0
-			/* translators: %s: number of critical to-dos */
-			? sprintf( _n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ), $criticalCount )
+			? sprintf(
+				/* translators: %s: number of critical to-dos */
+				_n( '%s is critical and needs action now.', '%s are critical and need action now.', $criticalCount, 'wp-simple-firewall' ),
+				$criticalCount
+			)
 			: __( 'Routine items to review when you have time.', 'wp-simple-firewall' );
 	}
 

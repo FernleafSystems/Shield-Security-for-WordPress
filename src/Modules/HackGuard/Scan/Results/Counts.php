@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ResultItems\Ops\Handler as ResultItemsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\RetrieveCount;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\LatestScanResultWheresBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -26,15 +27,15 @@ class Counts {
 	 * @deprecated 22.5.0 Released versions of the iControlWP plugin call this to export Shield's scan result counts.
 	 */
 	public function all() :array {
-		\array_map( fn( string $type ) => $this->getCount( $type ), [
-			'malware_files',
-			'abandoned',
-			'plugin_files',
-			'theme_files',
-			'assets_vulnerable',
-			'wp_files',
-		] );
-		return $this->counts;
+		// Export only the legacy categories, regardless of which queue counts are already cached.
+		return [
+			'malware_files'     => $this->countMalware(),
+			'abandoned'         => $this->countAbandoned(),
+			'plugin_files'      => $this->countPluginFiles(),
+			'theme_files'       => $this->countThemeFiles(),
+			'assets_vulnerable' => $this->countVulnerableAssets(),
+			'wp_files'          => $this->countWPFiles(),
+		];
 	}
 
 	public function countMalware() :int {
@@ -59,6 +60,10 @@ class Counts {
 
 	public function countVulnerableAssets() :int {
 		return $this->getCount( 'assets_vulnerable' );
+	}
+
+	public function countWpContentFiles() :int {
+		return $this->getCount( 'wpcontent' );
 	}
 
 	public function countWPFiles() :int {
@@ -122,8 +127,14 @@ class Counts {
 			switch ( $resultType ) {
 
 				case 'malware_files':
+					$resultsCount->malwareOnly = true;
 					$resultsCount->setScanController( $scansCon->AFS() )
 								 ->addWheres( $this->resultMetaFlagWheres( 'is_mal' ) );
+					break;
+				case 'wpcontent':
+					$resultsCount->wpContentOnly = true;
+					$resultsCount->setScanController( $scansCon->AFS() )
+								 ->addWheres( [ WpContentFindings::reviewOnly() ] );
 					break;
 				case 'wp_files':
 					$resultsCount->setScanController( $scansCon->AFS() )
@@ -162,6 +173,7 @@ class Counts {
 		return [
 			"`ri`.`item_type`='".ResultItemsHandler::ITEM_TYPE_FILE."'",
 			$this->resultMetaFlagExists( 'is_in_core' ),
+			'NOT '.WpContentFindings::discovery(),
 		];
 	}
 

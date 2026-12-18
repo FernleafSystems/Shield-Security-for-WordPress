@@ -1,0 +1,9 @@
+<div class="import-export-exclusions-link">
+	<button type="button" class="btn btn-sm btn-outline-primary" data-sync-exclusions aria-haspopup="dialog"
+			aria-describedby="NetworkExcludedCount">
+		<i class="bi bi-funnel" aria-hidden="true"></i> {{ consent.exclusions|e }}
+	</button>
+	<small id="NetworkExcludedCount">
+		<span data-excluded-count>{{ consent.count|e }}</span> {{ consent.excluded|e }}
+	</small>
+</div>

@@ -7,6 +7,7 @@ use FernleafSystems\ShieldPlatform\Tooling\PluginPackager\TwigTemplateReferenceV
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\PluginPathsTrait;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Path;
+use Symfony\Component\Process\Process;
 
 /**
  * Tests to validate the plugin package structure after build
@@ -98,6 +99,29 @@ class PluginPackageValidationTest extends TestCase {
 				"Development file/directory should not be in package: $item"
 			);
 		}
+	}
+
+	public function testPackagedCrawlerVerificationToleratesDisabledDnsFunctions() :void {
+		$script = <<<'PHP'
+require 'vendor/autoload.php';
+use FernleafSystems\Wordpress\Services\Utilities\Net\DNS;
+echo json_encode( [
+	DNS::MissingVerificationFunctions( 4 ),
+	DNS::MissingVerificationFunctions( 6 ),
+	DNS::ForwardAll( 'crawler.invalid', 4 ),
+	DNS::ForwardAll( 'crawler.invalid', 6 ),
+	DNS::Reverse( '192.0.2.1' ),
+] );
+PHP;
+		$process = new Process( [
+			\PHP_BINARY, '-d', 'disable_functions=gethostbynamel,gethostbyname,gethostbyaddr,dns_get_record', '-r', $script,
+		], $this->packagePath );
+		$process->mustRun();
+		$this->assertSame( [
+			[ 'gethostbyaddr', 'gethostbynamel' ],
+			[ 'gethostbyaddr', 'dns_get_record' ],
+			[], [], '',
+		], \json_decode( $process->getOutput(), true ) );
 	}
 
 	/**

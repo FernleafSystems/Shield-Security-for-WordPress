@@ -22,6 +22,24 @@ class ScanResultStoreLegacyReuseIntegrationTest extends ShieldIntegrationTestCas
 		$this->requireDb( 'scan_result_item_meta' );
 	}
 
+	public function test_wp_content_review_dismissal_does_not_hide_a_later_malware_finding() :void {
+		$path = 'wp-content/generated.php';
+		$flags = [ 'is_in_core' => 1, 'is_in_wpcontent' => 1, 'is_unidentified' => 1 ];
+		$tracked = TestDataFactory::insertAfsFileScanResultTracked( TestDataFactory::insertCompletedScan( 'afs' ), $path, $flags );
+		$id = $tracked[ 'result_item_id' ];
+		$items = self::con()->db_con->scan_result_items;
+		$store = new Store();
+		foreach ( [ false, true, true ] as $index => $hasMalware ) {
+			$items->getQueryUpdater()->updateById( $id, [ 'ignored_at' => 123, 'notified_at' => 456 ] );
+			$store->store( $this->newFullQueueItem( TestDataFactory::insertCompletedScan( 'afs' ) ), [
+				$flags + [ 'path_fragment' => $path, 'is_mal' => (int)$hasMalware ],
+			] );
+			$item = $items->getQuerySelector()->byId( $id );
+			$this->assertSame( $index === 1 ? 0 : 123, (int)$item->ignored_at );
+			$this->assertSame( $index === 1 ? 0 : 456, (int)$item->notified_at );
+		}
+	}
+
 	public function testStoreReusesUnresolvedBlankLegacyResultItemInRealSchema() :void {
 		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
 		$pathFragment = 'wp-admin/admin.php';

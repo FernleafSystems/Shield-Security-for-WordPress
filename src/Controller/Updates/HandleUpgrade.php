@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Updates;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\OptionsCorrections;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\ApplyDeclaredTableIndices;
 use FernleafSystems\Utilities\Logic\ExecOnce;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\MalaiEarlyRecheck;
@@ -29,14 +30,17 @@ class HandleUpgrade {
 		$con = self::con();
 		$prev = $con->cfg->previous_version;
 
+		// Hooked on every request: the scheduled upgrade runs in a later cron request, when the versions already match.
 		$hook = $con->prefix( 'plugin-upgrade' );
 		add_action( $hook, fn( $previousVersion = '' ) => $this->runScheduledUpgrade( (string)$previousVersion ) );
-		if ( \version_compare( $prev, $con->cfg->version(), '<' ) && !wp_next_scheduled( $hook, [ $prev ] ) ) {
-			wp_schedule_single_event( Services::Request()->ts() + 1, $hook, [ $prev ] );
-		}
 
-		$con->cfg->previous_version = $con->cfg->version();
-		$con->cfg->persist_required = true;
+		if ( $prev !== $con->cfg->version() ) {
+			if ( \version_compare( $prev, $con->cfg->version(), '<' ) && !wp_next_scheduled( $hook, [ $prev ] ) ) {
+				wp_schedule_single_event( Services::Request()->ts() + 1, $hook, [ $prev ] );
+			}
+			$con->cfg->previous_version = $con->cfg->version();
+			$con->cfg->persist_required = true;
+		}
 	}
 
 	/**
@@ -89,6 +93,9 @@ class HandleUpgrade {
 				ErrorLog::write( $message );
 			}
 		}
+
+		// Last: building an index on a large log table can take tens of seconds.
+		$this->runUpgradeSideEffect( 'declared table indices', fn() => ( new ApplyDeclaredTableIndices() )->all() );
 	}
 
 	private function alignMalaiStatusColumnWidth() :void {

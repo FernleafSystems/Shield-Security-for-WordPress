@@ -1,5 +1,11 @@
 <div class="operator-mode-landing">
 	<div class="operator-mode-landing__overview" data-shield-status="{{ vars.dashboard_strip.overall.status }}">
+		{% if vars.notification_warning %}
+			<div class="alert alert-warning mb-0" role="alert">
+				{{ vars.notification_warning }}
+				<a class="alert-link" href="{{ vars.dashboard_recent_events_href }}">{{ vars.dashboard_recent_events_link }}</a>
+			</div>
+		{% endif %}
 		<section class="dashboard-launchpad-section" aria-labelledby="dashboard-launchpad-heading">
 			<div class="investigate-landing__section-heading">
 				<span class="investigate-landing__section-icon" aria-hidden="true"><i class="bi bi-rocket-takeoff"></i></span>

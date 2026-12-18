@@ -140,7 +140,7 @@ class SetupGuideDataBuilder {
 		$copy = $this->stepCopy();
 		// How a step that's been decided stands, in words. A step still to do shows its hint instead.
 		$stateLabels = [
-			SetupGuideState::STEP_DONE    => __( 'Done', 'wp-simple-firewall' ),
+			SetupGuideState::STEP_DONE    => _x( 'Done', 'Setup step completed', 'wp-simple-firewall' ),
 			SetupGuideState::STEP_ALREADY => __( 'Already set up', 'wp-simple-firewall' ),
 			SetupGuideState::STEP_SKIPPED => __( 'Skipped', 'wp-simple-firewall' ),
 		];

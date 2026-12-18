@@ -8,6 +8,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
 	Actions\ScanResultsTableAction
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\ScanResultsScopeResolver;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve\WpContentFindings;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\Build\Scans\{
 	ForMalware,
@@ -70,14 +71,11 @@ class ScanResultsTableContractBuilder {
 		array $scanResultsActionData = []
 	) :array {
 		$scope = $this->scopeResolver->canonicalActionDataForSubject( $subjectType, $subjectId );
-		$tableActionData = \array_merge( $scanResultsActionData, $scope );
-		$tableActionData = $this->displayOptions->mergeIntoActionData(
-			$tableActionData,
-			$this->displayOptions->explicitOptionsFromActionData( $tableActionData )
-		);
+		$tableActionData = $this->displayOptions->mergeIntoActionData( \array_merge( $scanResultsActionData, $scope ) );
 
 		switch ( $scope[ 'type' ] ) {
 			case ScanResultsScopeResolver::SCOPE_TYPE_WORDPRESS:
+			case WpContentFindings::SCOPE_TYPE:
 				$datatablesInit = ( new ForWordpress() )->buildRaw();
 				break;
 			case ScanResultsScopeResolver::SCOPE_TYPE_PLUGIN:
@@ -130,11 +128,7 @@ class ScanResultsTableContractBuilder {
 			ScanResultsScopeResolver::SCOPE_TYPE_MALWARE,
 			ScanResultsScopeResolver::SCOPE_TYPE_MALWARE
 		);
-		$tableActionData = \array_merge( $scanResultsActionData, $scope );
-		$tableActionData = $this->displayOptions->mergeIntoActionData(
-			$tableActionData,
-			$this->displayOptions->explicitOptionsFromActionData( $tableActionData )
-		);
+		$tableActionData = $this->displayOptions->mergeIntoActionData( \array_merge( $scanResultsActionData, $scope ) );
 
 		return $this->buildTableContract(
 			__( 'Malware Results', 'wp-simple-firewall' ),
@@ -148,7 +142,7 @@ class ScanResultsTableContractBuilder {
 			$con->caps->canScanMalwareMalai() && !$con->comps->scans->AFS()->isRestricted()
 				? [
 					'label'       => __( 'Refresh malware assessments', 'wp-simple-firewall' ),
-					'description' => __( 'Check MALAI for updated results for all active malware findings.', 'wp-simple-firewall' ),
+					'description' => __( 'Recheck malware findings, including files predicted clean.', 'wp-simple-firewall' ),
 				]
 				: null
 		);
@@ -253,11 +247,10 @@ class ScanResultsTableContractBuilder {
 			return $this->scopeStateBuilder->hiddenDisplayNotice();
 		}
 
-		return $this->scopeStateBuilder->buildForActionScope(
+		return $this->scopeStateBuilder->buildNoticeForActionScope(
 			$scope[ 'type' ],
 			$scope[ 'file' ],
-			$this->displayOptions->currentOptionsFromActionData( $tableActionData ),
-			true
-		)[ 'display_notice' ];
+			$tableActionData[ 'results_display_options' ]
+		);
 	}
 }

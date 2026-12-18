@@ -8,8 +8,10 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Componen
 	ScanProgressBuilder,
 	ScansProgress
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\FileScanAreas;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component\FileScanning;
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Time\Timestamp;
 
 class PageScansRun extends PageScansBase {
 
@@ -34,6 +36,7 @@ class PageScansRun extends PageScansBase {
 		$reasonsCantScan = $con->comps->scans->getReasonsScansCantExecute();
 		$progress = new ScanProgressBuilder();
 		[ $step, $progressHtml ] = $this->opening( $progress );
+		$lastRan = $this->lastFinishedBySlug();
 		return \array_replace_recursive( parent::getRenderData(), [
 			'flags'   => [
 				'can_scan' => \count( $reasonsCantScan ) === 0,
@@ -49,8 +52,10 @@ class PageScansRun extends PageScansBase {
 				'configure_areas'       => __( 'Configure which file areas are scanned', 'wp-simple-firewall' ),
 				'select_a_scan'         => __( 'Select at least one scan to run.', 'wp-simple-firewall' ),
 			],
-			'scans'   => $this->buildScansVars(),
+			'scans'   => $this->buildScansVars( $lastRan ),
 			'vars'    => [
+				'warnings'            => $step === 'choose' && $lastRan[ 'afs' ] > 0
+					? ScansProgress::warningNotice( $progress->latestFileWarnings() ) : [],
 				'cannot_scan_reasons' => $reasonsCantScan,
 				'site_health_href'    => Services::WpGeneral()->getAdminUrl( 'site-health.php' ),
 				'opening_step'        => $step,
@@ -128,9 +133,8 @@ class PageScansRun extends PageScansBase {
 	 *   vars:array{slug:string,last_ran:string}
 	 * }>
 	 */
-	private function buildScansVars() :array {
+	private function buildScansVars( array $lastRanBySlug ) :array {
 		$con = self::con();
-		$lastRanBySlug = $this->lastFinishedBySlug();
 
 		$scans = [];
 		foreach ( ScansProgress::SCAN_ORDER as $slug ) {
@@ -139,8 +143,8 @@ class PageScansRun extends PageScansBase {
 			$subItems = [];
 			if ( $slug === $con->comps->scans->AFS()->getSlug() ) {
 				$areas = $con->comps->scans->AFS()->getFileScanAreas();
-				foreach ( $con->opts->optDef( 'file_scan_areas' )[ 'value_options' ] as $opt ) {
-					$subItems[ $opt[ 'text' ] ] = \in_array( $opt[ 'value_key' ], $areas, true );
+				foreach ( FileScanAreas::labels() as $key => $label ) {
+					$subItems[ $label ] = \in_array( $key, $areas, true );
 				}
 			}
 
@@ -156,9 +160,11 @@ class PageScansRun extends PageScansBase {
 				'vars'    => [
 					'slug'     => $slug,
 					'last_ran' => $lastRanBySlug[ $slug ] > 0
-						/* translators: %s: how long ago the scan last ran, such as "2 hours ago" */
-						? \sprintf( __( 'Last ran %s', 'wp-simple-firewall' ),
-							Services::Request()->carbon( true )->setTimestamp( $lastRanBySlug[ $slug ] )->diffForHumans() )
+						? \sprintf(
+							/* translators: %s: how long ago the scan last ran, such as "2 hours ago" */
+							__( 'Last ran %s', 'wp-simple-firewall' ),
+							Timestamp::Relative( $lastRanBySlug[ $slug ] )
+						)
 						: __( 'Not run yet', 'wp-simple-firewall' ),
 				],
 			];

@@ -134,6 +134,78 @@ PHP
 		);
 	}
 
+	public function testAlertHooksCanLoadWithThePreviousReportCoordinator() :void {
+		$this->runPhp( <<<'PHP'
+namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting {
+	class AutoReportCoordinator {
+		public function run() :void {}
+	}
+}
+
+namespace {
+	require 'vendor/autoload.php';
+
+	$controller = new class extends \FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\Reporting\ReportingController {
+		protected function setupCronHooks() {}
+
+		public function register() :void {
+			$this->run();
+		}
+	};
+	$controller->register();
+	$legacy = new \FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\InstantAlerts\Handlers\AlertHandlerVulnerabilities();
+	$legacy->collectScanResultAlerts();
+}
+PHP
+		);
+	}
+
+	public function testScanTableUsesThePreviousScopeResolverDuringAnUpgrade() :void {
+		$output = $this->runPhp( <<<'PHP'
+namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Results\Retrieve {
+	class ScanResultsScopeResolver {
+		public const SCOPE_TYPE_WORDPRESS = 'wordpress';
+		public const SCOPE_TYPE_MALWARE = 'malware';
+		public const SCOPE_TYPE_PLUGIN = 'plugin';
+		public const SCOPE_TYPE_THEME = 'theme';
+
+		public function normalizeActionScope( string $type, string $file ) :array {
+			$type = \strtolower( \trim( $type ) );
+			return [ 'type' => $type, 'file' => $type === 'malware' ? 'malware' : $file ];
+		}
+	}
+}
+
+namespace {
+	function esc_sql( string $value ) :string {
+		return $value;
+	}
+
+	require 'vendor/autoload.php';
+
+	$table = new class extends \FernleafSystems\Wordpress\Plugin\Shield\Tables\DataTables\LoadData\Scans\BuildScanTableData {
+		public function filters( string $type, string $file ) :array {
+			$this->type = $type;
+			$this->file = $file;
+			$this->table_data = [ 'order' => [], 'columns' => [] ];
+			$loader = $this->getRecordsLoader();
+			return [ $loader->malwareOnly, $loader->custom_record_retriever_wheres ];
+		}
+	};
+	echo \json_encode( [
+		$table->filters( ' MALWARE ', 'ignored' ),
+		$table->filters( 'plugin', 'malware' ),
+	] );
+}
+PHP
+		);
+
+		$this->assertSame( [
+			[ true, [ "`rim`.`meta_key`='is_mal'", "`rim`.`meta_value`=1" ] ],
+			[ false, [ "`ri`.`item_type`='f'", "`rim`.`meta_key`='ptg_slug'", "`rim`.`meta_value`='malware'" ] ],
+		], \json_decode( $output, true ) );
+	}
+
 	private function runPhp( string $code ) :string {
 		$process = new Process( [ \PHP_BINARY, '-r', $code ], $this->projectRoot() );
 		$process->run();

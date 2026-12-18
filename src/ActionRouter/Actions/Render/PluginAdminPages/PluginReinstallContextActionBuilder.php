@@ -76,12 +76,12 @@ class PluginReinstallContextActionBuilder {
 				] )
 			),
 			'confirm_text'     => \sprintf(
-				/* translators: %s: name of the plugin being reinstalled */
+				/* translators: Confirmation prompt. %s: name of the plugin or theme to reinstall. */
 				__( 'Reinstall %s from WordPress.org?', 'wp-simple-firewall' ),
 				$name
 			),
 			'processing_text'  => \sprintf(
-				/* translators: %s: name of the plugin being reinstalled */
+				/* translators: Progress message. %s: name of the plugin or theme being reinstalled. */
 				__( 'Reinstalling %s. Keep this page open until it completes.', 'wp-simple-firewall' ),
 				$name
 			),

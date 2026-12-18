@@ -1,4 +1,4 @@
-const { openShieldRoute, test, expect } = require( './support/shield-test' );
+const { openShieldRoute, recordPageLoads, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 
 /**
@@ -55,8 +55,7 @@ test( 'a topic opens over the list with only the settings that put it right, and
 test( 'saving a topic returns to the list as it now stands, and the queue refreshes in place', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withActionsQueueFixture( 'configuration', async () => {
 		await openTheTodo( page );
-		const navigations = [];
-		page.on( 'framenavigated', ( frame ) => frame === page.mainFrame() && navigations.push( frame.url() ) );
+		const pageLoads = recordPageLoads( page );
 
 		// Password policies come with the rules they enforce once on.
 		await topicRow( page, 'passwords' ).click();
@@ -71,6 +70,6 @@ test( 'saving a topic returns to the list as it now stands, and the queue refres
 		await expect( topicRow( page, 'passwords' ) ).toHaveCount( 0, { timeout: 30_000 } );
 		await expect( topicRow( page, 'ip_blocking' ) ).toBeVisible();
 		await expect( drawer( page ).locator( '.offcanvas-back' ) ).toHaveCount( 0 );
-		expect( navigations ).toEqual( [] );
+		expect( pageLoads ).toEqual( [] );
 	} );
 } );

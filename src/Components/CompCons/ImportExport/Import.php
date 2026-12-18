@@ -2,9 +2,12 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\PluginImportExport_Export;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\IpRules\Ops\Handler as IpRulesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\IPs\Lib\IpRules\AddRule;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\HttpOutcome;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\ObservationStore;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Diagnostics\SyncObservation;
@@ -20,6 +23,11 @@ class Import {
 	public const REQUEST_SAFETY_LEGACY_PRIVATE_ALLOWED = 'legacy_private_allowed';
 	public const REQUEST_SAFETY_PUBLIC_ONLY = 'public_only';
 	public const REQUEST_SAFETY_TRUSTED_SYNC = 'trusted_sync';
+	/**
+	 * The master may call this site back to confirm the pull before it builds the export, so it needs longer than
+	 * WordPress's default 5 seconds.
+	 */
+	public const EXPORT_REQUEST_TIMEOUT = 20;
 
 	private ?array $latestObservation = null;
 
@@ -31,6 +39,9 @@ class Import {
 	 * @throws \Exception
 	 */
 	public function fromFile( string $path, bool $delete = true ) {
+		if ( !self::con()->caps->canImportExportFile() ) {
+			throw new \Exception( __( 'Import/export by file is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX action and WP-CLI; the flag-file import ignores it.
+		}
 		$FS = Services::WpFs();
 
 		if ( !$FS->isAccessibleFile( $path ) ) {
@@ -124,9 +135,11 @@ class Import {
 	) :void {
 		$this->latestObservation = null;
 		$con = self::con();
+		if ( !$con->comps->import_export->isSyncAvailable() ) {
+			throw new \Exception( __( 'Import/export sync is not available on this plan.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text message: shown as text by the import AJAX actions and WP-CLI; the daily auto-import ignores it.
+		}
 		$optsCon = $con->opts;
 		$originalImportExportEnabled = (string)$optsCon->optGet( 'importexport_enable' );
-		$originalMasterSiteURL = (string)$optsCon->optGet( 'importexport_masterurl' );
 		try {
 			$requestSafety = $this->normaliseRequestSafety( $requestSafety );
 
@@ -156,7 +169,7 @@ class Import {
 			// Begin the handshake process.
 			$optsCon->optSet(
 				'importexport_handshake_expires_at',
-				Services::Request()->carbon()->addMinutes( 20 )->timestamp
+				Services::Request()->ts() + 20*\MINUTE_IN_SECONDS
 			);
 
 			$optsCon->store();
@@ -201,6 +214,10 @@ class Import {
 			catch ( \Throwable $e ) {
 				$this->recordObservation( SyncObservation::RESULT_TRANSPORT_FAILURE, $canonicalMasterURL );
 				throw $e;
+			}
+			finally {
+				// The master asks this site to confirm the pull while it's in progress, and not after.
+				$optsCon->optSet( 'importexport_handshake_expires_at', 0 )->store();
 			}
 
 			if ( !$outcome->hasResponse() ) {
@@ -251,6 +268,8 @@ class Import {
 		}
 
 		try {
+			// Only the local connection choice may change the master and its managed shortcuts.
+			unset( $importData[ 'options' ][ 'importexport_masterurl' ] );
 			$this->applyDataImport( $importData, $masterURL );
 
 			$optsCon->optSet( 'importexport_enable', Services::WpGeneral()->isCron() ? $originalImportExportEnabled : 'Y' );
@@ -258,6 +277,7 @@ class Import {
 			// Restore local sync state after imported options have been applied.
 			if ( $enableNetwork === true ) {
 				$optsCon->optSet( 'importexport_masterurl', $masterURL );
+				( new SetupGuideState() )->dismiss();
 				$con->comps->events->fireEvent(
 					'master_url_set',
 					[ 'audit_params' => [ 'site' => $masterURL ] ]
@@ -266,13 +286,13 @@ class Import {
 			elseif ( $enableNetwork === false ) {
 				$optsCon->optSet( 'importexport_masterurl', '' );
 			}
-			else {
-				// restore the original setting
-				$optsCon->optSet( 'importexport_masterurl', $originalMasterSiteURL );
-			}
 
-			// store & clean the master URL
+			// Apply shortcuts only after the connection has been saved. Importing once from a different
+			// site must not take ownership of the current master's list.
 			$optsCon->store();
+			if ( $optsCon->optGet( 'importexport_masterurl' ) === $masterURL ) {
+				( new SidebarShortcuts() )->replaceSynced( $importData[ 'sidebar_shortcuts' ] );
+			}
 		}
 		catch ( \Throwable $e ) {
 			$this->recordObservation( SyncObservation::RESULT_LOCAL_IMPORT_EXCEPTION, $canonicalMasterURL, $outcome );
@@ -286,7 +306,7 @@ class Import {
 		$con = self::con();
 		$opts = $con->opts;
 
-		foreach ( \array_diff_key( $data[ 'options' ] ?? [], \array_flip( $con->comps->opts_lookup->getXferExcluded() ) ) as $optKey => $value ) {
+		foreach ( \array_diff_key( $data[ 'options' ], \array_flip( $con->comps->opts_lookup->getXferExcluded() ) ) as $optKey => $value ) {
 			$opts->optSet( $optKey, $value );
 		}
 
@@ -344,8 +364,16 @@ class Import {
 			}
 		}
 
-		$data[ 'options' ] = $options;
+		$shortcuts = $data[ 'sidebar_shortcuts' ] ?? [];
+		if ( !\is_array( $shortcuts ) ) {
+			throw new \Exception( __( 'The imported sidebar shortcuts were invalid.', 'wp-simple-firewall' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text import error.
+		}
+
+		// Older exports can contain their own exclusions. Only this site chooses which settings to keep.
+		unset( $options[ 'xfer_excluded' ] );
+		$data[ 'options' ] = AlertPreferences::migrate( $options );
 		$data[ 'ip_rules' ] = $ipRules;
+		$data[ 'sidebar_shortcuts' ] = $shortcuts;
 		return $data;
 	}
 
@@ -423,6 +451,7 @@ class Import {
 
 	private function requestExport( string $targetExportURL, string $requestSafety, array $args = [] ) :HttpOutcome {
 		$http = Services::HttpRequest();
+		$args[ 'timeout' ] = self::EXPORT_REQUEST_TIMEOUT;
 		if ( $requestSafety === self::REQUEST_SAFETY_PUBLIC_ONLY ) {
 			$body = $http->getContent( $targetExportURL, \array_merge( $args, [
 				'reject_unsafe_urls' => true,
@@ -472,7 +501,7 @@ class Import {
 			);
 			if ( $observation !== null ) {
 				$this->latestObservation = $observation;
-				( new ObservationStore() )->saveClientImport( $observation );
+				( new ObservationStore() )->saveClientImport( $observation, Services::WpGeneral()->isCron() );
 			}
 		}
 		catch ( \Throwable $e ) {

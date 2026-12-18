@@ -167,14 +167,6 @@ class MfaLoginIntentRenderContractsTest extends BaseUnitTest {
 		$this->assertSame( '/target', $data[ 'vars' ][ 'form_hidden_fields' ][ 'redirect_to' ] );
 		$this->assertSame( '/wp-login.php', $data[ 'vars' ][ 'form_hidden_fields' ][ 'cancel_href' ] );
 		$this->assertSame( 42, $data[ 'vars' ][ 'form_hidden_fields' ][ 'wp_user_id' ] );
-		$formActionParts = \wp_parse_url( $data[ 'hrefs' ][ 'form_action' ] );
-		$formActionQuery = [];
-		\parse_str( (string)( $formActionParts[ 'query' ] ?? '' ), $formActionQuery );
-		$this->assertSame( '/wp-login.php', $formActionParts[ 'path' ] ?? '' );
-		$this->assertSame( 'shield_action', $formActionQuery[ 'action' ] ?? '' );
-		$this->assertSame( MfaLoginVerifyStep::SLUG, $formActionQuery[ 'ex' ] ?? '' );
-		$this->assertArrayHasKey( 'exnonce', $formActionQuery );
-		$this->assertIsString( $formActionQuery[ 'exnonce' ] );
 
 		$fields = $data[ 'content' ][ 'login_fields' ];
 		$this->assertCount( 2, $fields );
@@ -199,6 +191,21 @@ class MfaLoginIntentRenderContractsTest extends BaseUnitTest {
 			],
 			$fields[ 1 ]
 		);
+	}
+
+	public function test_verification_can_be_routed_from_the_post_body_alone() :void {
+		$this->installMfaEnvironment( [], 0, false );
+		$data = ( new BaseFormTestDouble( $this->renderData() ) )->commonFormDataForTest();
+		$fields = $data[ 'vars' ][ 'form_hidden_fields' ];
+
+		$this->assertSame( 'shield_action', $fields[ 'action' ] );
+		$this->assertSame( MfaLoginVerifyStep::SLUG, $fields[ 'ex' ] );
+		$this->assertArrayNotHasKey( 'exnonce', $fields );
+
+		$url = \wp_parse_url( $data[ 'hrefs' ][ 'form_action' ] );
+		$this->assertSame( '/wp-login.php', $url[ 'path' ] );
+		\parse_str( $url[ 'query' ] ?? '', $query );
+		$this->assertSame( [], $query );
 	}
 
 	public function test_base_form_emits_canonical_hidden_fields_and_literal_interim_global() :void {
@@ -396,11 +403,6 @@ class MfaLoginIntentRenderContractsTest extends BaseUnitTest {
 						}
 					},
 				],
-				'plugin_urls' => new class {
-					public function noncedPluginAction( string $action, ?string $url = null, array $aux = [] ) :string {
-						return '/wp-login.php?action=shield_action&ex='.$action::SLUG.'&exnonce=nonce-'.$action::SLUG;
-					}
-				},
 			]
 		);
 	}

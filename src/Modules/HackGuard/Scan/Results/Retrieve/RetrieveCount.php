@@ -10,6 +10,9 @@ class RetrieveCount extends RetrieveBase {
 	public const CONTEXT_NOT_YET_NOTIFIED = 1;
 	public const CONTEXT_RESULTS_DISPLAY = 2;
 
+	public bool $malwareOnly = false;
+	public bool $wpContentOnly = false;
+
 	public function buildQuery( array $selectFields = [] ) :string {
 		$wheres = $this->getWheres();
 		return sprintf(
@@ -20,24 +23,8 @@ class RetrieveCount extends RetrieveBase {
 	}
 
 	public function count( int $context = self::CONTEXT_ACTIVE_PROBLEMS ) :int {
-		$wheresBuilder = new LatestScanResultWheresBuilder();
-		$scanSlug = $this->getScanController()->getSlug();
-		switch ( $context ) {
-			case self::CONTEXT_NOT_YET_NOTIFIED:
-				$specificWheres = $wheresBuilder->forNotYetNotified( $scanSlug );
-				break;
-
-			case self::CONTEXT_RESULTS_DISPLAY:
-				$specificWheres = $wheresBuilder->forResultsDisplay( $scanSlug );
-				break;
-
-			case self::CONTEXT_ACTIVE_PROBLEMS:
-			default:
-				$specificWheres = $wheresBuilder->forActiveProblems( $scanSlug );
-				break;
-		}
-
-		return $this->countForSpecificWheres( $specificWheres );
+		$wheresBuilder = new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly );
+		return $this->countForSpecificWheres( $wheresBuilder->forContext( $this->getScanController()->getSlug(), $context ) );
 	}
 
 	/**
@@ -45,7 +32,8 @@ class RetrieveCount extends RetrieveBase {
 	 */
 	public function countForResultsDisplay( array $options = [] ) :int {
 		return $this->countForSpecificWheres(
-			( new LatestScanResultWheresBuilder() )->forResultsDisplayWithOptions( $this->getScanController()->getSlug(), $options )
+			( new LatestScanResultWheresBuilder( $this->malwareOnly, $this->wpContentOnly ) )
+				->forResultsDisplayWithOptions( $this->getScanController()->getSlug(), $options )
 		);
 	}
 

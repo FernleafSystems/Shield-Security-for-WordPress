@@ -13,6 +13,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Controller\Plugin;
 use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Database\DbCon;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Email\NotificationEmail;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginDelete;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\ConsolidateAllEvents;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
@@ -159,6 +160,8 @@ class PluginDeleteTest extends BaseUnitTest {
 			\explode( '`,`', $this->db->droppedTables[ 0 ] )
 		);
 		$this->assertSame( 1, $siteQuery->deletions );
+		$this->assertContains( $controller->prefix( 'sidebar_shortcuts' ), $this->deletedOptions );
+		$this->assertContains( $controller->prefix( 'sidebar_shortcuts_synced' ), $this->deletedOptions );
 		foreach ( [ 'importexport_client_observation', 'importexport_unassociated_rejection' ] as $observation ) {
 			$this->assertContains( $controller->prefix( $observation, '_' ), $this->deletedOptions );
 		}
@@ -167,6 +170,7 @@ class PluginDeleteTest extends BaseUnitTest {
 			$this->deletedUserMetaForAll
 		);
 		$this->assertContains( $controller->prefix( ScansBlockedCheck::LOOPBACK_TRANSIENT, '_' ), $this->deletedTransients );
+		$this->assertContains( NotificationEmail::FAILURES_TRANSIENT, $this->deletedTransients );
 	}
 
 	private function installController(

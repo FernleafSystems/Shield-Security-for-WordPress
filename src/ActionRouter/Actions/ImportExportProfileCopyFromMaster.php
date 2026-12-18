@@ -22,9 +22,10 @@ class ImportExportProfileCopyFromMaster extends BaseAction {
 		$message = __( 'Failed to copy master configuration to sync profile.', 'wp-simple-firewall' );
 
 		try {
-			$success = ( new ProfileRepository() )->copyCurrentSiteConfigToDefaultProfile();
+			$success = self::con()->comps->import_export->isSyncAvailable()
+					   && ( new ProfileRepository() )->copyCurrentSiteConfigToDefaultProfile();
 			if ( $success ) {
-				$message = __( 'Sync profile copied from master configuration. Reloading...', 'wp-simple-firewall' );
+				$message = __( 'Site settings copied to the sync profile.', 'wp-simple-firewall' );
 			}
 		}
 		catch ( \Throwable $e ) {
@@ -32,7 +33,7 @@ class ImportExportProfileCopyFromMaster extends BaseAction {
 
 		$this->response()->setPayload( [
 			'message'     => $message,
-			'page_reload' => $success,
+			'page_reload' => false,
 		] )->setPayloadSuccess( $success );
 	}
 }

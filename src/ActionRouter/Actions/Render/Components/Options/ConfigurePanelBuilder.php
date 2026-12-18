@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Options;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\ConfigureGoalPanels;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\AlertPreferences;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Zones\Component;
 
@@ -52,7 +53,10 @@ class ConfigurePanelBuilder {
 		foreach ( $topic[ 'blocks' ] as $block ) {
 			$items = $this->buildItems( $block[ 'items' ], $displayOptions );
 			if ( !empty( $items ) ) {
+				// A filtered or partial options form must never claim to apply a complete profile.
+				$picker = $goalKey === 'alerts' && \array_column( $items, 'key' ) === AlertPreferences::keys();
 				$blocks[] = [
+					'alerts'  => $picker ? $this->alertPicker( $items ) : null,
 					// Advanced options head each group of settings with the topic it belongs to.
 					'heading' => $labels[ 'headings' ][ $block[ 'heading' ] ?? '' ]
 								 ?? $labels[ 'topics' ][ $block[ 'heading' ] ?? '' ][ 'label' ] ?? '',
@@ -66,6 +70,55 @@ class ConfigurePanelBuilder {
 			'topic'   => $topicKey,
 			'blocks'  => $blocks,
 			'notices' => $issues[ 'notices' ],
+		];
+	}
+
+	private function alertPicker( array $items ) :array {
+		$available = \array_column( \array_filter( $items, static fn( array $item ) => !$item[ 'option' ][ 'disabled' ] ), 'key' );
+		$levels = [
+			'essential' => [
+				'name' => __( 'Essential', 'wp-simple-firewall' ),
+				'description' => \in_array( 'instant_alert_filelocker', $available, true )
+					? __( 'Malware, vulnerabilities and changes to protected files.', 'wp-simple-firewall' )
+					: __( 'Malware and vulnerabilities.', 'wp-simple-firewall' ),
+			],
+			'recommended' => [
+				'name' => __( 'Recommended', 'wp-simple-firewall' ),
+				'description' => \in_array( 'instant_alert_admins', $available, true )
+					? __( 'Adds hidden plugins, Shield deactivation and changes to files and admin accounts.', 'wp-simple-firewall' )
+					: __( 'Adds hidden plugins, Shield deactivation and changes to WordPress, plugin and theme files.', 'wp-simple-firewall' ),
+			],
+			'comprehensive' => [
+				'name' => __( 'Comprehensive', 'wp-simple-firewall' ),
+				'description' => __( 'Also includes abandoned plugins and administrator logins.', 'wp-simple-firewall' ),
+			],
+		];
+		$keys = [];
+		foreach ( AlertPreferences::GROUPS as $level => $group ) {
+			$keys = \array_merge( $keys, \array_intersect( $group, $available ) );
+			$levels[ $level ][ 'keys' ] = \implode( ' ', $keys );
+			$levels[ $level ][ 'count' ] = \sprintf(
+				/* translators: %s: number of alert types */
+				_n( '%s alert type', '%s alert types', \count( $keys ), 'wp-simple-firewall' ),
+				\count( $keys )
+			);
+		}
+		return [
+			'levels'    => $levels,
+			'default'   => __( 'Default', 'wp-simple-firewall' ),
+			'current'   => __( 'Current profile', 'wp-simple-firewall' ),
+			'custom'    => __( 'Custom', 'wp-simple-firewall' ),
+			'back'      => __( 'Back to my alerts', 'wp-simple-firewall' ),
+			'edit'      => __( 'Customise alerts', 'wp-simple-firewall' ),
+			'done'      => _x( 'Done', 'Finish editing alerts', 'wp-simple-firewall' ),
+			'active'    => __( 'Your selected alerts', 'wp-simple-firewall' ),
+			'changes'   => __( 'What will change', 'wp-simple-firewall' ),
+			'unchanged' => __( 'Staying on', 'wp-simple-firewall' ),
+			'on'        => __( 'On', 'wp-simple-firewall' ),
+			'off'       => __( 'Off', 'wp-simple-firewall' ),
+			'disabled'  => __( 'Alerts turned off', 'wp-simple-firewall' ),
+			'grouped'   => __( 'Shield sends one email for new findings from each scan. Only enabled scans can trigger alerts.', 'wp-simple-firewall' ),
+			'warning'   => __( 'Not recommended. Each firewall block can trigger an email. During an attack, this could fill your inbox quickly.', 'wp-simple-firewall' ),
 		];
 	}
 
@@ -177,6 +230,9 @@ class ConfigurePanelBuilder {
 				$option[ 'value' ] = 'N';
 			}
 			$control = $layoutItem[ 'control' ];
+			if ( $option[ 'unavailable' ] && $control === 'switch' ) {
+				$option[ 'value' ] = 'disabled';
+			}
 			if ( $control === 'segmented' && !$this->segmentsFitOneLine( $option ) ) {
 				$control = 'radios';
 			}
@@ -196,9 +252,14 @@ class ConfigurePanelBuilder {
 				'details'  => $this->details( $option ),
 			];
 
+			$item[ 'issues_id' ] = empty( $item[ 'issues' ] ) ? '' : 'Issues-'.$option[ 'key' ];
+			$descriptions = $item[ 'issues_id' ] === '' ? [] : [ $item[ 'issues_id' ] ];
 			switch ( $control ) {
 				case 'slider':
 					$item = \array_merge( $item, $this->sliderData( $option, $layoutItem[ 'stops' ] ?? [], (bool)( $layoutItem[ 'zero_disables' ] ?? false ) ) );
+					if ( $item[ 'slider_note' ] !== null ) {
+						$descriptions[] = $item[ 'slider_note' ][ 'id' ];
+					}
 					break;
 				case 'switch':
 					$item[ 'on_value' ] = (string)\current( \array_diff( \array_keys( $option[ 'value_options' ] ), [ 'disabled' ] ) );
@@ -210,6 +271,7 @@ class ConfigurePanelBuilder {
 					break;
 			}
 
+			$item[ 'described_by' ] = \implode( ' ', $descriptions );
 			$items[] = $item;
 		}
 		return $items;
@@ -274,7 +336,11 @@ class ConfigurePanelBuilder {
 	 * A select's choices in spec order, or an integer's chosen stops with the current value added if it
 	 * isn't one of them, so saving never changes a value the user didn't touch. Where 0 turns the setting
 	 * off rather than meaning nothing at all, its stop says so.
-	 * @return array{stops:list<array{value:string,label:string,is_available:bool}>,current_index:int,current_label:string}
+	 * @return array{
+	 *   stops:list<array{value:string,label:string,is_available:bool}>,
+	 *   current_index:int,
+	 *   slider_note:array{id:string,severity:'info',text:string}|null
+	 * }
 	 */
 	private function sliderData( array $option, array $integerStops, bool $zeroDisables = false ) :array {
 		$stops = [];
@@ -313,10 +379,15 @@ class ConfigurePanelBuilder {
 			}
 		}
 
+		$note = $option[ 'key' ] === 'track_fakewebcrawler' ? ( new Component\BotActions() )->crawlerDnsNote() : '';
 		return [
 			'stops'         => $stops,
 			'current_index' => $currentIndex,
-			'current_label' => $stops[ $currentIndex ][ 'label' ] ?? '',
+			'slider_note'   => $note === '' ? null : [
+				'id'       => 'Note-'.$option[ 'key' ],
+				'severity' => 'info',
+				'text'     => $note,
+			],
 		];
 	}
 
@@ -347,7 +418,7 @@ class ConfigurePanelBuilder {
 	 * Editable WordPress roles, plus any saved role no longer registered so saving keeps it.
 	 * Labels are escaped here: the chips template prints a label as HTML, as it does for choices from the spec.
 	 * Every role can be chosen, so each carries the same availability a choice from the spec does.
-	 * @return list<array{value:string,label:string,is_on:bool,is_available:true,unavailable_title:''}>
+	 * @return list<array{value:string,name:string,is_on:bool,is_available:true,unavailable_title:''}>
 	 */
 	private function roleChoices( string $optionKey ) :array {
 		$selected = \array_map( 'strval', (array)self::con()->opts->optGet( $optionKey ) );
@@ -356,7 +427,7 @@ class ConfigurePanelBuilder {
 		foreach ( $names as $role => $name ) {
 			$choices[] = [
 				'value'             => (string)$role,
-				'label'             => esc_html( translate_user_role( $name ) ),
+				'name'              => esc_html( translate_user_role( $name ) ),
 				'is_on'             => \in_array( (string)$role, $selected, true ),
 				'is_available'      => true,
 				'unavailable_title' => '',
@@ -365,7 +436,7 @@ class ConfigurePanelBuilder {
 		foreach ( \array_diff( $selected, \array_keys( $names ) ) as $role ) {
 			$choices[] = [
 				'value'             => $role,
-				'label'             => esc_html( $role ),
+				'name'              => esc_html( $role ),
 				'is_on'             => true,
 				'is_available'      => true,
 				'unavailable_title' => '',

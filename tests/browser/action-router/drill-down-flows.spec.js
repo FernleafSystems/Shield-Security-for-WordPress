@@ -1,7 +1,7 @@
 const { openShieldRoute, test, expect } = require( './support/shield-test' );
 const { ActionsQueuePage } = require( './support/actions-queue-page' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
-const { expectShieldAjaxSuccess, waitForShieldAjaxAction } = require( './support/security-assertions' );
+const { expectShieldAjaxSuccess, isAjaxRenderRequest, waitForShieldAjaxAction } = require( './support/security-assertions' );
 const {
 	expectFocusWithin,
 	expectModalHiddenWithoutAriaModal,
@@ -404,10 +404,7 @@ test( 'configure goals are tabs, and the Search tab returns to the search', asyn
 	await expect( page.locator( '[data-configure-tab="control"]' ) ).toHaveAttribute( 'aria-current', 'page' );
 	await expect( page.locator( '[data-configure-search-input="1"]' ) ).toBeHidden();
 
-	// Another goal opens in place.
-	await page.locator( '[data-configure-tab="alerts"]' ).click();
-	await expect( page.locator( '[data-configure-diagnosis="1"][data-configure-zone="alerts"]' ) ).toBeVisible();
-	await expect( page.locator( '[data-configure-tab="alerts"]' ) ).toHaveAttribute( 'aria-current', 'page' );
+	await expect( page.locator( '[data-configure-tab="alerts"]' ) ).toHaveCount( 0 );
 
 	// A filter carries to the next goal, and fades the goals with nothing for it.
 	await page.locator( '[data-configure-diagnosis="1"] [data-configure-zone-filter="1"]' ).fill( 'email' );
@@ -819,7 +816,7 @@ test( 'actions queue ignores all malware results from the table actions column w
 	} );
 } );
 
-test( 'actions queue lazy-loads the file locker asset panel to a terminal state on demand', async ( { page, fixtureApi } ) => {
+test( 'actions queue opens the first file locker tab and loads its file actions', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withActionsQueueFixture( 'file_locker_lazy', async ( fixture ) => {
 		const actionsQueuePage = new ActionsQueuePage( page );
 		await openShieldRoute( page, {
@@ -827,18 +824,19 @@ test( 'actions queue lazy-loads the file locker asset panel to a terminal state 
 			nav_sub: 'overview',
 		} );
 
-		await actionsQueuePage.drillToDetail( fixture );
+		// The first tab opens automatically, so its diff can arrive before drillToDetail returns.
+		const [ diffResponse ] = await Promise.all( [
+			page.waitForResponse( ( response ) => isAjaxRenderRequest( response.request(), 'filelocker_showdiff' ), { timeout: 20_000 } ),
+			actionsQueuePage.drillToDetail( fixture ),
+		] );
+		await expectShieldAjaxSuccess( diffResponse );
+
 		const panel = actionsQueuePage.assetPanel( fixture.panel_target );
+		await expect( panel ).toBeVisible();
 		await expect( panel ).toHaveAttribute( 'data-actions-queue-asset-panel-lazy', '1' );
-		await expect( panel ).toHaveAttribute( 'data-actions-queue-asset-panel-loaded', '0' );
-
-		await actionsQueuePage.openAssetPanel( fixture.panel_target );
-		await expect.poll( async () => {
-			return await panel.getAttribute( 'data-actions-queue-asset-panel-loading' ) || '';
-		}, { timeout: 20_000 } ).toBe( '' );
-
-		await expect( panel.locator( '.alert.alert-warning' ) ).toHaveCount( 0 );
 		await expect( panel ).toHaveAttribute( 'data-actions-queue-asset-panel-loaded', '1', { timeout: 20_000 } );
+		await expect( panel ).not.toHaveAttribute( 'data-actions-queue-asset-panel-loading', '1' );
+		await expect( panel.locator( '.alert.alert-warning' ) ).toHaveCount( 0 );
 		await expectNoAxeViolations(
 			page,
 			`[data-mode-panel="1"]:is([data-mode-panel-target-default="${fixture.panel_target}"], [data-mode-panel-target="${fixture.panel_target}"])[aria-hidden="false"]`

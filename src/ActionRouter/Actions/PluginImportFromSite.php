@@ -19,13 +19,14 @@ class PluginImportFromSite extends BaseAction {
 	protected function exec() {
 		$formParams = \array_merge( [
 			'confirm'             => 'N',
+			'ShieldNetwork'       => 'NC',
 			'MasterSiteUrl'       => '',
 			'MasterSiteSecretKey' => '',
 		], $this->formParams() );
 
 		if ( $formParams[ 'confirm' ] !== 'Y' ) {
 			$success = false;
-			$msg = __( 'Please check the box to confirm.', 'wp-simple-firewall' );
+			$msg = __( 'Confirm that you trust this master site and that it can overwrite your settings.', 'wp-simple-firewall' );
 		}
 		else {
 			$doNetwork = ( $formParams[ 'ShieldNetwork' ] === 'Y' ) ? true : ( ( $formParams[ 'ShieldNetwork' ] === 'N' ) ? false : null );
