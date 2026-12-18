@@ -582,6 +582,54 @@ class EmailAuthenticationIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( [], $this->requireController()->user_metas->for( $user )->login_intents );
 	}
 
+	public function test_login_form_sends_on_a_visitor_already_logged_in_with_the_email_link() :void {
+		\wp_set_current_user( 0 );
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLoginIntent( $user, 'email-link-then-form' );
+		$form = $this->requireController()->action_router->action(
+			LoginIntentFormShield::class,
+			LoginRequestValues::buildLoginIntentRenderData( [
+				'user_id'           => $user->ID,
+				'include_body'      => true,
+				'plain_login_nonce' => 'email-link-then-form',
+				'redirect_to'       => '/wp-admin/',
+			], '/wp-login.php' )
+		)->payload();
+		$this->otpSequence = [ 'EE33FF' ];
+		$this->processEmailSendAction( $user, 'email-link-then-form' );
+		$otpField = ( new Email( $user ) )->getLoginIntentFormParameter();
+
+		// The email's login link is opened while the form is still open, and the browser is then logged in.
+		( new PluginAdminRouteRuntime() )->processActionPayloadWithAdminBypass(
+			MfaEmailAutoLogin::SLUG,
+			ActionData::Build( MfaEmailAutoLogin::class, false, [
+				'login_nonce' => 'email-link-then-form',
+				'user_id'     => $user->ID,
+				$otpField     => 'EE33FF',
+			] )
+		);
+		$this->assertMfaLoginCompleted();
+		\wp_set_current_user( $user->ID );
+
+		$post = \array_map( 'strval', $form[ 'render_data' ][ 'vars' ][ 'form_hidden_fields' ] );
+		$post[ $otpField ] = 'EE33FF';
+		$this->applyCurrentRequestState( [
+			'REQUEST_METHOD' => 'POST',
+			'REQUEST_URI'    => '/wp-login.php',
+		], [], $post );
+		$response = $this->createMock( Response::class );
+		$response->expects( $this->once() )->method( 'redirect' )->with( '/wp-admin/', [], true, false );
+		$response->expects( $this->never() )->method( 'redirectToLogin' );
+		ServicesState::mergeItems( [ 'service_response' => $response ] );
+
+		( new CapturePluginAction() )->execute();
+		\do_action( 'wp_loaded' );
+
+		// Sent on, without a second login.
+		$this->assertMfaLoginCompleted();
+		$this->assertSame( $user->ID, \get_current_user_id() );
+	}
+
 	public function test_email_auto_login_accepts_latest_otp_and_returns_redirect_payload() :void {
 		$this->captureShieldEvents();
 

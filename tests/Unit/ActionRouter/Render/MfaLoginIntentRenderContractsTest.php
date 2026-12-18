@@ -11,7 +11,6 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render;
 
 use Brain\Monkey\Functions;
-use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\ActionNonce;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\MfaLoginVerifyStep;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\UserMfa\LoginIntent\LoginIntentFormFieldBase;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\FullPage\Mfa\BaseLoginIntentPage;
@@ -201,14 +200,12 @@ class MfaLoginIntentRenderContractsTest extends BaseUnitTest {
 
 		$this->assertSame( 'shield_action', $fields[ 'action' ] );
 		$this->assertSame( MfaLoginVerifyStep::SLUG, $fields[ 'ex' ] );
-		$this->assertTrue( ActionNonce::Verify( MfaLoginVerifyStep::class, $fields[ 'exnonce' ] ) );
+		$this->assertArrayNotHasKey( 'exnonce', $fields );
 
 		$url = \wp_parse_url( $data[ 'hrefs' ][ 'form_action' ] );
 		$this->assertSame( '/wp-login.php', $url[ 'path' ] );
 		\parse_str( $url[ 'query' ] ?? '', $query );
-		$this->assertArrayNotHasKey( 'action', $query );
-		$this->assertArrayNotHasKey( 'ex', $query );
-		$this->assertArrayNotHasKey( 'exnonce', $query );
+		$this->assertSame( [], $query );
 	}
 
 	public function test_base_form_emits_canonical_hidden_fields_and_literal_interim_global() :void {
