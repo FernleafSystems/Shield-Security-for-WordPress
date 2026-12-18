@@ -50,9 +50,7 @@ abstract class BaseForm extends Base {
 			'hrefs'   => [
 				'form_action' => URL::Build(
 					Services::WpGeneral()->getLoginUrl(),
-					[
-						'wpe-login' => ( \function_exists( 'getenv' ) && @getenv( 'IS_WPE' ) ) ? 'true' : false
-					]
+					( \function_exists( 'getenv' ) && @getenv( 'IS_WPE' ) ) ? [ 'wpe-login' => 'true' ] : []
 				),
 			],
 			'strings' => [
@@ -99,7 +97,7 @@ abstract class BaseForm extends Base {
 		] );
 		$fields[ 'wp_user_id' ] = $data[ 'user_id' ];
 
-		// Login URL rewrites can drop the query string. Keep the verification route and nonce with the code.
+		// Login URL rewrites can drop the query string. Keep the verification route with the code.
 		return ActionData::Build( MfaLoginVerifyStep::class, false ) + $fields;
 	}
 

@@ -120,9 +120,10 @@ class OrdinaryRouteEntryGuardIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( ( new OrdinaryRouteCaptureTestDouble() )->canRunForTest() );
 	}
 
-	public function test_logged_out_login_form_nonce_verifies_for_the_login_step() :void {
+	public function test_login_form_routes_the_login_step_without_a_nonce() :void {
 		\wp_set_current_user( 0 );
 		$request = ActionData::Build( MfaLoginVerifyStep::class, false );
+		$this->assertArrayNotHasKey( ActionData::FIELD_NONCE, $request );
 		$this->applyOrdinaryRequest( $request );
 
 		( new ExternalEntryGuard() )->verifyProof( MfaLoginVerifyStep::SLUG, ExternalEntryGuard::ENTRY_ORDINARY, $request );

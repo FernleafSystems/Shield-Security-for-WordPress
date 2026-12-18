@@ -1,4 +1,174 @@
 {
+  "22.6": {
+    "version":     "22.6",
+    "released_at": 1797516000,
+    "hrefs":       {
+      "release": "https://clk.shldscrty.com/shieldrelease226",
+      "upgrade": "https://clk.shldscrty.com/shieldupgradeguide226"
+    },
+    "title":       "Clearer Security Emails, Sidebar Shortcuts and Faster Logs",
+    "description": [
+      "Choose which scan findings and site changes trigger an email, and get one email after each scan with the most important issue first.",
+      "Add sidebar shortcuts to the Shield pages you use most, while Investigate and the log tables load faster on sites with large logs."
+    ],
+    "items":       [
+      {
+        "type":        "new",
+        "title":       "Sidebar Shortcuts",
+        "description": [
+          "Security Admins can add shortcuts to frequently used Shield pages and tabs. You can also share them with client sites through Network Sync without replacing their own shortcuts."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Security Emails and Reports",
+        "description": [
+          "In Reports, choose an alert profile or pick which scan findings and site changes trigger an email. Set a separate schedule for your security summary.",
+          "Shield groups new findings into one email after a scan, with the most important issue first and a link to review it.",
+          "Shield logs failed email attempts and warns you on the dashboard if WordPress repeatedly fails to send security emails."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "File Scans and the Actions Queue",
+        "description": [
+          "File scan settings now group integrity checks, malware scans and optional file discovery. Shield only recommends checks available on your plan.",
+          "Unidentified files in wp-content with no other findings appear together under Review next and no longer trigger critical alerts.",
+          "Filter these files by folder and file type, preview the matches, and ignore them all in one step.",
+          "Shield hides malware matches marked 'Predicted clean' by default. You can still see them in the malware results."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "More Reliable Site-to-Site Sync",
+        "description": [
+          "Client sites recover more reliably from missed syncs, changes between HTTP and HTTPS, and addresses with or without www. Queue Sync resends invitations to sites still waiting to connect.",
+          "Shield shows why a site failed to connect and how to fix it.",
+          "Before joining a network, you confirm that the master site's sync profile can overwrite your settings. The Setup Guide closes once you join and you can reopen it at any time.",
+          "A site's options import exclusions now only protect its settings from imports. Exports include every setting, and a master's new sync profile starts from its current settings with nothing excluded."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Charts and Trends",
+        "description": [
+          "Charts refresh as soon as you change a filter. Pause automatic refresh to make several changes at once."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Faster Investigate and Log Tables",
+        "description": [
+          "Investigate pages and the Activity and Traffic logs load faster on sites with large logs. Downloading the Traffic log is faster too.",
+          "Shield adds indexes to its log tables in the background without locking them, and tries again the next day if it can't do so safely."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Less Work on Each Page Load",
+        "description": [
+          "Shield makes fewer database queries and file checks on visitor requests. Rate limiting is faster on busy sites, and clearing spam is quicker on sites with many comments.",
+          "Shield's translations load faster on WordPress 6.5 and later, and English sites no longer look for translation files."
+        ]
+      },
+      {
+        "type":        "improved",
+        "title":       "Two-Factor Login",
+        "description": [
+          "Two-factor verification no longer fails when the host or another plugin drops query parameters from the login URL."
+        ]
+      },
+      {
+        "type":        "changed",
+        "title":       "Log Retention and Cleanup",
+        "description": [
+          "Shield clears expired logs hourly in small batches. The Requests tab warns you if cleanup hasn't finished in over two days.",
+          "Blocks and offences now follow the retention period for their log level. The two-year period is reserved for plugin, theme and WordPress core changes.",
+          "By default, Shield keeps requests with parameters for two days instead of seven, unless they involve an offence or are needed by the Activity Log."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Security Admin Restrictions",
+        "description": [
+          "WordPress administrators no longer gain temporary Security Admin access when Shield rebuilds its configuration after an update.",
+          "When you restrict changes to WordPress options, Shield now protects its own settings too, including on multisite."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "CrowdSec Blocklist",
+        "description": [
+          "One rejected CrowdSec decision no longer stops the rest of its group being imported. Later decisions now extend existing blocks, and the IP rules table shows each block's real expiry."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Search Engine Crawlers",
+        "description": [
+          "Shield now recognises legitimate crawlers such as Googlebot over IPv6. If your host lacks the DNS functions needed to verify a crawler, Shield skips the fake crawler penalty."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "File Scan Reliability",
+        "description": [
+          "If Shield can't save a malware sample, the scan now continues and reports the detection with a warning."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Activity Log Accuracy",
+        "description": [
+          "The Activity Log now records changes found during scheduled checks, such as plugins uploaded by FTP, and no longer records the same WordPress update twice."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Settings Imports, Exports and REST API",
+        "description": [
+          "Settings imports and exports now respect your plan limits in both the dashboard and WP-CLI. Scripts can now detect when a WP-CLI import fails.",
+          "The REST API's calls to get and set options no longer fail with an error."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Dates and Times",
+        "description": [
+          "Shield no longer uses the Carbon date library, so another plugin's copy of it can't cause errors in Shield. Automatic unblocking now waits the intended hour instead of 61 minutes."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Old Settings Coming Back",
+        "description": [
+          "If reading Shield's settings failed, for example because of a faulty object cache, settings from before Shield 19.1 could replace your current ones. Shield now checks the database directly, never saves over your settings after a failed read, and removes the old copies."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "File Editing To-Do",
+        "description": [
+          "Shield no longer asks you to turn off file editing when WordPress already blocks it, for example with DISALLOW_FILE_EDIT in wp-config.php."
+        ]
+      },
+      {
+        "type":        "fixed",
+        "title":       "Login Page and Plugin/Theme File Rules",
+        "description": [
+          "Rules that recognise requests to your login page and to plugin and theme files now match your site's paths exactly, and no longer fail with a PHP warning on Windows servers."
+        ]
+      },
+      {
+        "type":        "removed",
+        "title":       "ClassicPress Support",
+        "description": [
+          "Shield no longer supports ClassicPress."
+        ]
+      }
+    ],
+    "patches":     []
+  },
   "22.5": {
     "version":     "22.5",
     "released_at": 1796300000,
