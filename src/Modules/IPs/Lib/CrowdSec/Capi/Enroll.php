@@ -21,12 +21,16 @@ class Enroll {
 		}
 	}
 
+	public function configuredId() :string {
+		return \preg_replace( '#[^a-z\d]#i', '', self::con()->opts->optGet( 'cs_enroll_id' ) );
+	}
+
 	public function enroll() :void {
 		$csCon = self::con()->comps->crowdsec;
 		$auth = $csCon->getCApiStore()->getAuth();
 
 		// Enroll if we have the ID
-		$enrollID = \preg_replace( '#[^a-z\d]#i', '', self::con()->opts->optGet( 'cs_enroll_id' ) );
+		$enrollID = $this->configuredId();
 		if ( empty( $enrollID ) ) {
 			if ( empty( $auth[ 'machine_enrolled' ] ) ) {
 				$auth[ 'enrolled_id' ] = '';

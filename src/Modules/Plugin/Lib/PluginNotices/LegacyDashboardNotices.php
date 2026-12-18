@@ -98,17 +98,17 @@ class LegacyDashboardNotices extends Base {
 				),
 				sprintf(
 					'%s %s <a target="_blank" href="%s">%s</a>',
-					esc_html__( 'The data sent is always completely anonymous and we can never track you or your site.', 'wp-simple-firewall' ),
+					esc_html__( 'Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily.', 'wp-simple-firewall' ),
 					esc_html__( 'It can be turned-off at any time within the plugin options.', 'wp-simple-firewall' ),
 					$con->plugin_urls->noncedPluginAction( PluginDumpTelemetry::class ),
-					esc_html__( 'Click to see the RAW data that would be sent', 'wp-simple-firewall' )
+					esc_html__( 'Preview the usage statistics', 'wp-simple-firewall' )
 				),
 				sprintf(
 					'<button type="button" class="button button-primary me-3" id="icwpButtonPluginTrackingAgree">%s</button> <a target="_blank" href="%s" class="button me-3" id="icwpButtonPluginTrackingMore">%s</a> <button type="button" class="shield-button-link" id="icwpButtonPluginTrackingDisagree">%s</button>',
-					esc_html__( "Yes, I'd be happy share this info", 'wp-simple-firewall' ),
+					esc_html__( "Yes, share usage statistics", 'wp-simple-firewall' ),
 					'https://clk.shldscrty.com/shieldtrackinginfo',
 					esc_html__( "I'd like to learn more, please", 'wp-simple-firewall' ),
-					esc_html__( "No, I don't want to help", 'wp-simple-firewall' )
+					esc_html__( "No, keep usage statistics off", 'wp-simple-firewall' )
 				),
 			],
 			'locations'   => [

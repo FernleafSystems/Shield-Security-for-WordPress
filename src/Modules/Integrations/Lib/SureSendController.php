@@ -10,14 +10,14 @@ class SureSendController {
 	use PluginControllerConsumer;
 
 	public function can_2FA( \WP_User $user ) :bool {
-		return $this->isEnabled( '2fa' ) && $this->canUserSend( $user );
+		return $this->isEnabledFor2FA() && $this->canUserSend( $user );
 	}
 
 	public function canUserSend( \WP_User $user ) :bool {
 		return Services::WpUsers()->isUserAdmin( $user );
 	}
 
-	private function isEnabled( string $slug ) :bool {
-		return \in_array( $slug, self::con()->opts->optGet( 'suresend_emails' ) );
+	public function isEnabledFor2FA() :bool {
+		return \in_array( '2fa', self::con()->opts->optGet( 'suresend_emails' ), true );
 	}
 }

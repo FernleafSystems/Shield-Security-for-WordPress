@@ -168,6 +168,7 @@ class ConfigureGoalPanels {
 								'items' => [
 									[ 'key' => 'admin_access_restrict_options', 'control' => 'toggle' ],
 									[ 'key' => 'admin_access_restrict_admin_users', 'control' => 'toggle' ],
+									[ 'key' => 'admin_access_restrict_privileges', 'control' => 'toggle' ],
 								],
 							],
 							[
