@@ -34,6 +34,7 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$this->optionsSnapshot = $this->snapshotSelectedOptions( [
 			'enable_core_file_integrity_scan',
 			'file_scan_areas',
+			'scan_alert_malware',
 		] );
 		$this->enableCapabilities( true );
 		self::con()->opts
@@ -226,27 +227,57 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 	}
 
 	public function test_scheduled_recheck_restores_the_malware_count_and_alert_when_a_prediction_changes() :void {
+		self::con()->opts->optSet( 'scan_alert_malware', 'email' );
 		$scanID = TestDataFactory::insertCompletedScan( 'afs' );
 		$single = $this->seedFinding( $scanID, 'single.php', MalwareStatus::STATUS_PREDICTED_CLEAN );
 		$mixed = $this->seedFinding( $scanID, 'mixed.php', MalwareStatus::STATUS_PREDICTED_FP, [ 'is_checksumfail' => 1 ] );
 		$entries = $this->buildEntries();
 		$this->assertSame( 0, $entries[ 'afs_malware' ][ 'count' ] );
 		$this->assertSame( [ $mixed ], $entries[ 'afs_plugin' ][ 'notification_target_ids' ] );
+		$generator = new ReportGenerator();
+		$this->assertTrue( $generator->persistAlertNotifications( $this->buildAlertReport( $entries ) ) );
+		$this->assertGreaterThan( 0, $this->notifiedAt( $mixed ) );
 
 		$scans = self::con()->comps->scans;
 		$this->assertSame( 0, $scans->getScanResultsCount()->countMalware() );
-		self::con()->db_con->malware->getQueryUpdater()->updateById( $this->malwareRecordID( $single ), [
-			'last_malai_status_at' => Services::Request()->ts() - \WEEK_IN_SECONDS - 1,
-		] );
-		$recheck = new class extends RetrieveMalwareMalaiStatus {
-			protected function queryAssessments( array $hashes ) :array {
-				return \array_fill_keys( $hashes, [ 'status' => MalwareStatus::STATUS_MALWARE, 'context' => '' ] );
-			}
-		};
+		foreach ( [ $single, $mixed ] as $id ) {
+			self::con()->db_con->malware->getQueryUpdater()->updateById( $this->malwareRecordID( $id ), [
+				'last_malai_status_at' => Services::Request()->ts() - \WEEK_IN_SECONDS - 1,
+			] );
+		}
+		$recheck = $this->recheckReturning( MalwareStatus::STATUS_MALWARE );
 		$recheck->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_SCHEDULED );
 
-		$this->assertSame( 1, $scans->getScanResultsCount()->countMalware() );
-		$this->assertSame( [ $single ], $this->buildEntries()[ 'afs_malware' ][ 'notification_target_ids' ] );
+		$this->assertSame( 2, $scans->getScanResultsCount()->countMalware() );
+		$entries = $this->buildEntries();
+		$this->assertEqualsCanonicalizing( [ $single, $mixed ], $entries[ 'afs_malware' ][ 'notification_target_ids' ] );
+		$this->assertTrue( $generator->persistAlertNotifications( $this->buildAlertReport( $entries ) ) );
+
+		$recheck->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_MANUAL );
+		$this->assertSame( [], $this->buildEntries()[ 'afs_malware' ][ 'notification_target_ids' ] );
+	}
+
+	/** @dataProvider predictionRefreshes */
+	public function test_refresh_of_an_already_notified_plugin_file( string $status, string $context, string $preference, bool $expectAlert ) :void {
+		self::con()->opts->optSet( 'scan_alert_malware', $preference );
+		$id = $this->seedFinding(
+			TestDataFactory::insertCompletedScan( 'afs' ), 'changed.php', MalwareStatus::STATUS_PREDICTED_CLEAN, [ 'is_checksumfail' => 1 ]
+		);
+		$this->assertTrue( ( new ReportGenerator() )->persistAlertNotifications( $this->buildAlertReport( $this->buildEntries() ) ) );
+		$notifiedAt = $this->notifiedAt( $id );
+		$this->assertGreaterThan( 0, $notifiedAt );
+
+		$result = $this->recheckReturning( $status, $context )->reconcileActiveResults( RetrieveMalwareMalaiStatus::MODE_MANUAL );
+		$this->assertSame( $context === 'lookup_failed', $result[ 'has_failures' ] );
+		$this->assertSame( $expectAlert ? 0 : $notifiedAt, $this->notifiedAt( $id ) );
+	}
+
+	public static function predictionRefreshes() :array {
+		return [
+			'predicted malware' => [ MalwareStatus::STATUS_PREDICTED_MALWARE, '', 'email', true ],
+			'failed lookup'     => [ MalwareStatus::STATUS_UNKNOWN, 'lookup_failed', 'email', false ],
+			'alerts disabled'   => [ MalwareStatus::STATUS_MALWARE, '', 'disabled', false ],
+		];
 	}
 
 	public function test_settled_positive_verdict_remains_notifiable() :void {
@@ -266,6 +297,18 @@ class MalaiPendingAlertIntegrationTest extends ShieldIntegrationTestCase {
 		$entries = $this->buildEntries();
 		$this->assertSame( 1, $entries[ 'afs_malware' ][ 'count' ] );
 		$this->assertSame( [ $resultItemID ], $entries[ 'afs_malware' ][ 'notification_target_ids' ] );
+	}
+
+	private function recheckReturning( string $status, string $context = '' ) :RetrieveMalwareMalaiStatus {
+		$recheck = new class extends RetrieveMalwareMalaiStatus {
+			public array $assessment;
+
+			protected function queryAssessments( array $hashes ) :array {
+				return \array_fill_keys( $hashes, $this->assessment );
+			}
+		};
+		$recheck->assessment = [ 'status' => $status, 'context' => $context ];
+		return $recheck;
 	}
 
 	private function enableCapabilities( bool $withMalai ) :void {
