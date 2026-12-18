@@ -13,6 +13,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\ActionRouter\Render
 use Brain\Monkey\Functions;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\{
 	ChartsTrends,
+	PrivacyData,
 	ReportsTable
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\PluginAdminPages\PageReportsLanding;
@@ -59,14 +60,15 @@ class PageReportsLandingBehaviorTest extends BaseUnitTest {
 				PluginNavs::SUBNAV_REPORTS_CHARTS,
 				PluginNavs::SUBNAV_REPORTS_LIST,
 				PluginNavs::SUBNAV_REPORTS_SETTINGS,
+				PluginNavs::SUBNAV_REPORTS_PRIVACY,
 			],
 			\array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'key' )
 		);
 		$this->assertSame(
-			[ '/reports/charts', '/reports/list', '/reports/settings' ],
+			[ '/reports/charts', '/reports/list', '/reports/settings', '/reports/privacy' ],
 			\array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'href' )
 		);
-		$this->assertSame( [ true, false, false ], \array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'is_current' ) );
+		$this->assertSame( [ true, false, false, false ], \array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'is_current' ) );
 	}
 
 	public function test_a_workspace_link_opens_its_tab() :void {
@@ -75,7 +77,7 @@ class PageReportsLandingBehaviorTest extends BaseUnitTest {
 		$vars = $this->invokeNonPublicMethod( $page, 'getLandingVars' );
 
 		$this->assertSame( PluginNavs::SUBNAV_REPORTS_SETTINGS, $vars[ 'reports_current_tab' ] ?? '' );
-		$this->assertSame( [ false, false, true ], \array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'is_current' ) );
+		$this->assertSame( [ false, false, true, false ], \array_column( $vars[ 'reports_tabs' ][ 'tabs' ] ?? [], 'is_current' ) );
 	}
 
 	public function test_every_tab_is_on_the_page_with_the_settings_from_configure() :void {
@@ -87,10 +89,11 @@ class PageReportsLandingBehaviorTest extends BaseUnitTest {
 				[ 'key' => PluginNavs::SUBNAV_REPORTS_CHARTS, 'body' => 'rendered-1' ],
 				[ 'key' => PluginNavs::SUBNAV_REPORTS_LIST, 'body' => 'rendered-2' ],
 				[ 'key' => PluginNavs::SUBNAV_REPORTS_SETTINGS, 'body' => 'SETTINGS_HTML' ],
+				[ 'key' => PluginNavs::SUBNAV_REPORTS_PRIVACY, 'body' => 'rendered-3' ],
 			],
 			$vars[ 'reports_panels' ] ?? []
 		);
-		$this->assertSame( [ ChartsTrends::class, ReportsTable::class ], \array_column( $this->renderCapture->calls, 'action' ) );
+		$this->assertSame( [ ChartsTrends::class, ReportsTable::class, PrivacyData::class ], \array_column( $this->renderCapture->calls, 'action' ) );
 		$this->assertSame( 'alerts', PageReportsLanding::SETTINGS_GOAL );
 	}
 

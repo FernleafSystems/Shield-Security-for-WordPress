@@ -1,0 +1,86 @@
+<div class="shield-privacy">
+	<p>{{ strings.intro|e }}</p>
+	<p>{{ strings.privacy|e }}</p>
+	<div class="shield-privacy__filters">
+		<input class="form-control" type="search" aria-label="{{ strings.search|e('html_attr') }}" placeholder="{{ strings.search|e('html_attr') }}">
+		<select class="form-select" aria-label="{{ strings.provider|e('html_attr') }}">
+			<option value="">{{ strings.all|e }}</option>
+			{% for provider in vars.providers %}
+				<option value="{{ provider|e('html_attr') }}">{{ provider|e }}</option>
+			{% endfor %}
+		</select>
+	</div>
+	{% for section in vars.sections %}
+		<section class="shield-privacy__section" data-limit="{{ section.limit|e('html_attr') }}">
+			<h2><i class="bi {{ section.icon|e('html_attr') }}" aria-hidden="true"></i>
+				{{ section.title|e }} <span class="badge text-bg-light">{{ section.rows|length }}</span>
+			</h2>
+			<div class="shield-privacy__table">
+				<div class="shield-privacy__grid shield-privacy__labels">
+					<span>{{ strings.feature|e }}</span><span>{{ section.column|e }}</span>
+				</div>
+				{% for row in section.rows %}
+					<details>
+						<summary class="shield-privacy__grid">
+							<span>
+								<strong>{{ row.feature|e }}</strong>
+								<small>
+									{% for provider in row.providers %}<span class="shield-privacy__provider">{{ provider|e }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+									{% if row.trigger %} · {{ row.trigger|e }}{% endif %}
+								</small>
+							</span>
+							<span>
+								{% if row.subject %}<b>{{ row.subject|e }}</b>{% endif %}
+								{% for field in row.fields %}<span class="shield-privacy__field">{{ field|e }}</span>{% endfor %}
+								{% if row.no_log %}
+									<small>
+										<span data-bs-toggle="tooltip" data-bs-title="{{ strings.logs|e('html_attr') }}">
+											<i class="bi bi-check-lg text-success" aria-hidden="true"></i> {{ row.logging|e }}
+											<i class="bi bi-info-circle" aria-hidden="true"></i>
+										</span>
+									</small>
+								{% endif %}
+							</span>
+							<i class="bi bi-chevron-down" aria-hidden="true"></i>
+						</summary>
+						<div class="shield-privacy__detail">
+							<div>
+								<h3>{{ section.why|e }}</h3>
+								{{ row.why|e }}
+								{% if row.drawer %}
+									<button type="button" class="zone_component_action btn btn-link p-0"
+										{% for attr, value in row.drawer %}data-{{ attr|e('html_attr') }}="{{ value|e('html_attr') }}" {% endfor %}>
+										<i class="bi bi-sliders" aria-hidden="true"></i> {{ row.settings_label|e }}
+										<span class="visually-hidden">{{ row.feature|e }}</span>
+									</button>
+								{% elseif row.settings_url %}
+									<a href="{{ row.settings_url|e('html_attr') }}">{{ row.settings_label|e }}</a>
+								{% endif %}
+							</div>
+							<div>
+								<h3>{{ strings.logging|e }}</h3>
+								{% if row.no_log %}{{ strings.logs|e }}{% else %}{{ row.logging|e }}{% endif %}
+								{% for provider, source in row.sources %}
+									<a href="{{ source|e('html_attr') }}" target="_blank" rel="noopener noreferrer">
+										{{ provider|e }} · {{ strings.details|e }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+									</a>
+								{% endfor %}
+							</div>
+						</div>
+					</details>
+				{% endfor %}
+				<button type="button" class="shield-privacy__more btn btn-link" hidden aria-expanded="false">
+					<span>{{ strings.more|e }}</span><span hidden>{{ strings.less|e }}</span>
+				</button>
+			</div>
+		</section>
+	{% endfor %}
+	<p class="shield-privacy__empty" role="status" hidden>{{ strings.empty|e }}</p>
+	<details class="shield-privacy__info">
+		<summary>{{ strings.info|e }}</summary>
+		<p>{{ strings.logs|e }}</p>
+		<p>{{ strings.headers|e }}</p>
+		<p>{{ strings.access|e }}</p>
+		<a href="https://developer.wordpress.org/reference/classes/wp_http/request/" target="_blank" rel="noopener noreferrer">{{ strings.wordpress|e }}</a>
+	</details>
+</div>

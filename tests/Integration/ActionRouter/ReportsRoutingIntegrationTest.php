@@ -20,19 +20,10 @@ class ReportsRoutingIntegrationTest extends ShieldIntegrationTestCase {
 		$this->requireController()->this_req->wp_is_ajax = false;
 	}
 
-	private function renderReportsSubNavPayload( string $subNav ) :array {
-		$payload = $this->renderPluginAdminRoutePayload( PluginNavs::NAV_REPORTS, $subNav );
-		$this->assertRouteRenderOutputHealthy( $payload, 'reports/'.$subNav );
-		return $payload;
-	}
-
-	public function test_reports_overview_renders_shared_drilldown_with_three_landing_workspaces() :void {
-		$landingWorkspaceDefinitions = PluginNavs::reportsWorkspaceDefinitions();
-		$landingSubNavs = \array_keys( $landingWorkspaceDefinitions );
-		$expectedLandingCount = \count( $landingSubNavs );
-		$payload = $this->renderReportsSubNavPayload( PluginNavs::SUBNAV_REPORTS_OVERVIEW );
-
-		$this->assertSame( $expectedLandingCount, \count( $landingSubNavs ) );
+	public function test_reports_overview_opens_on_charts_by_default() :void {
+		$payload = $this->renderPluginAdminRoutePayload( PluginNavs::NAV_REPORTS, PluginNavs::SUBNAV_REPORTS_OVERVIEW );
+		$output = $this->assertRouteRenderOutputHealthy( $payload, 'reports overview' );
+		$this->assertStringContainsString( 'data-reports-current-tab="'.PluginNavs::SUBNAV_REPORTS_CHARTS.'"', $output );
 		$this->assertPluginAdminShellRouteState( $payload, PluginNavs::SUBNAV_REPORTS_OVERVIEW );
 	}
 

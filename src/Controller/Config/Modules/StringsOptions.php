@@ -967,14 +967,13 @@ class StringsOptions {
 				break;
 
 			case 'enable_tracking':
-				$name = __( 'Anonymous Usage Statistics', 'wp-simple-firewall' );
-				$summary = __( 'Permit Anonymous Telemetry Reports', 'wp-simple-firewall' );
+				$name = __( 'Usage Statistics', 'wp-simple-firewall' );
+				$summary = __( 'Share daily usage statistics with Shield Security', 'wp-simple-firewall' );
 				$desc = [
-					__( 'Allows us to gather information on statistics and features in-use across our client installations.', 'wp-simple-firewall' )
-					.' '.__( 'This information is strictly anonymous and contains no personally, or otherwise, identifiable data.', 'wp-simple-firewall' ),
+					__( 'Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily.', 'wp-simple-firewall' ),
 					sprintf( '<a href="%s" target="_blank">%s</a>',
 						self::con()->plugin_urls->noncedPluginAction( PluginDumpTelemetry::class ),
-						__( 'Click to see the exact data that would be sent.', 'wp-simple-firewall' )
+						__( 'Preview the usage statistics.', 'wp-simple-firewall' )
 					)
 				];
 				break;

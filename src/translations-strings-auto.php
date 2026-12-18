@@ -359,9 +359,9 @@ if ( false ) { // This ensures the code is never executed but is parsed for tran
 	__( 'In-Plugin Notices', 'wp-simple-firewall' ); // config_spec.options.127.name
 	__( 'Display Plugin Specific Notices', 'wp-simple-firewall' ); // config_spec.options.127.summary
 	__( 'Disable this option to hide certain plugin admin notices about available updates and post-update notices.', 'wp-simple-firewall' ); // config_spec.options.127.description
-	__( 'Enable Information Gathering', 'wp-simple-firewall' ); // config_spec.options.128.name
-	__( 'Permit Anonymous Telemetry Reports', 'wp-simple-firewall' ); // config_spec.options.128.summary
-	__( 'Allows us to gather information on statistics and features in-use across our client installations. This information is strictly anonymous and contains no personally, or otherwise, identifiable data.', 'wp-simple-firewall' ); // config_spec.options.128.description
+	__( 'Usage Statistics', 'wp-simple-firewall' ); // config_spec.options.128.name
+	__( 'Share daily usage statistics with Shield Security', 'wp-simple-firewall' ); // config_spec.options.128.summary
+	__( 'Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily.', 'wp-simple-firewall' ); // config_spec.options.128.description
 	__( 'Run In MU Mode', 'wp-simple-firewall' ); // config_spec.options.129.name
 	__( 'Setup the plugin to run as an MU-plugin to prevent accidental deactivation.', 'wp-simple-firewall' ); // config_spec.options.129.description
 	__( 'Self AutoUpdate', 'wp-simple-firewall' ); // config_spec.options.130.name

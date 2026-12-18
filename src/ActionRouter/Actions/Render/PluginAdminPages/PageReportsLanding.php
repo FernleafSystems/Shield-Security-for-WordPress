@@ -4,12 +4,13 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Pl
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\Reports\{
 	ChartsTrends,
+	PrivacyData,
 	ReportsTable
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Plugin\PluginNavs;
 
 /**
- * Reports is one page with tabs, like Investigate: charts and trends, the security reports, and the reporting
+ * Reports is one page with tabs, like Investigate: charts and trends, security reports, data sharing, and the reporting
  * and alerts settings. The settings reuse the standard option panel and save action.
  *
  * @phpstan-type ReportsTab array{key:string,label:string,icon_class:string,href:string,is_current:bool}
@@ -63,6 +64,7 @@ class PageReportsLanding extends PageModeLandingBase {
 			PluginNavs::SUBNAV_REPORTS_CHARTS   => 'bi bi-graph-up-arrow',
 			PluginNavs::SUBNAV_REPORTS_LIST     => 'bi bi-file-text',
 			PluginNavs::SUBNAV_REPORTS_SETTINGS => 'bi bi-sliders',
+			PluginNavs::SUBNAV_REPORTS_PRIVACY  => 'bi bi-shield-lock',
 		];
 		$tabs = [];
 		foreach ( $icons as $key => $icon ) {
@@ -98,6 +100,10 @@ class PageReportsLanding extends PageModeLandingBase {
 				'key'  => PluginNavs::SUBNAV_REPORTS_SETTINGS,
 				'body' => $this->renderSettings(),
 			],
+			[
+				'key'  => PluginNavs::SUBNAV_REPORTS_PRIVACY,
+				'body' => $router->render( PrivacyData::class ),
+			],
 		];
 	}
 
@@ -123,7 +129,7 @@ class PageReportsLanding extends PageModeLandingBase {
 	}
 
 	protected function getLandingSubtitle() :string {
-		return __( 'Review security reports, manage delivery settings, and chart security trends.', 'wp-simple-firewall' );
+		return __( 'Review security reports, trends, delivery settings and data sharing.', 'wp-simple-firewall' );
 	}
 
 	protected function getLandingIcon() :string {
@@ -138,7 +144,7 @@ class PageReportsLanding extends PageModeLandingBase {
 		return \array_replace(
 			parent::getOperatorRootStep(),
 			[
-				'focus'     => __( 'Charts, security reports, and delivery settings each have their own tab.', 'wp-simple-firewall' ),
+				'focus'     => __( 'Choose from trends, security reports, delivery settings and data sharing.', 'wp-simple-firewall' ),
 				'next_step' => __( 'Choose the tab you need.', 'wp-simple-firewall' ),
 			]
 		);

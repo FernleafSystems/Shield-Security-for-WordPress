@@ -2515,9 +2515,9 @@
         "type": "checkbox",
         "link_info": "https://clk.shldscrty.com/7i",
         "link_blog": "",
-        "name": "Enable Information Gathering",
-        "summary": "Permit Anonymous Telemetry Reports",
-        "description": "Allows us to gather information on statistics and features in-use across our client installations. This information is strictly anonymous and contains no personally, or otherwise, identifiable data."
+        "name": "Usage Statistics",
+        "summary": "Share daily usage statistics with Shield Security",
+        "description": "Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily."
     },
     {
         "key": "enable_mu",

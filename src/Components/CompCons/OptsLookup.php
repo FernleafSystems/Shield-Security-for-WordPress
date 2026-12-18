@@ -58,7 +58,7 @@ class OptsLookup {
 	}
 
 	public function enabledTelemetry() :bool {
-		return self::con()->isPremiumActive() || self::con()->opts->optIs( 'enable_tracking', 'Y' );
+		return self::con()->opts->optIs( 'enable_tracking', 'Y' );
 	}
 
 	public function enabledTrafficLimiter() :bool {

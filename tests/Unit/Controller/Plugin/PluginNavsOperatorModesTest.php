@@ -57,6 +57,7 @@ class PluginNavsOperatorModesTest extends BaseUnitTest {
 				PluginNavs::SUBNAV_REPORTS_LIST,
 				PluginNavs::SUBNAV_REPORTS_SETTINGS,
 				PluginNavs::SUBNAV_REPORTS_CHARTS,
+				PluginNavs::SUBNAV_REPORTS_PRIVACY,
 			],
 			\array_keys( $workspace )
 		);

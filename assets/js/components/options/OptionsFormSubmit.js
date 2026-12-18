@@ -111,6 +111,9 @@ export class OptionsFormSubmit extends BaseComponent {
 
 		request
 		.then( ( resp ) => {
+			if ( form.dataset.context === 'reports_privacy' && !resp?.success ) {
+				return;
+			}
 			if ( form.dataset.context === 'import_export_profile' && !resp?.data?.page_reload ) {
 				if ( resp?.success ) {
 					OptionsFormSubmit.savedProfiles.set( form, JSON.stringify( formData ) );
