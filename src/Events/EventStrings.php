@@ -108,6 +108,12 @@ class EventStrings {
 					sprintf( __( 'An attempt to deactivate the %s plugin by a non-admin was intercepted.', 'wp-simple-firewall' ), $labels->Name ),
 				],
 			],
+			'role_grant_blocked'           => [
+				'name'  => __( 'Role Permissions Blocked', 'wp-simple-firewall' ),
+				'audit' => [
+					__( 'Security Admin prevented the role {{role}} from gaining {{capabilities}}.', 'wp-simple-firewall' ),
+				],
+			],
 			'debug_log'                    => [
 				'name'  => __( 'Custom Debug', 'wp-simple-firewall' ),
 				'audit' => [

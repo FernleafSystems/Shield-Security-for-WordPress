@@ -13,7 +13,7 @@ class PluginTelemetry {
 	use PluginControllerConsumer;
 
 	public function collectAndSend( bool $forceSend = false ) {
-		if ( $forceSend || $this->canSend() ) {
+		if ( $this->isEnabled() && ( $forceSend || Services::Request()->ts() - \DAY_IN_SECONDS > self::con()->opts->optGet( 'tracking_last_sent_at' ) ) ) {
 			$data = $this->collectTrackingData();
 			if ( !empty( $data ) ) {
 				self::con()
@@ -25,9 +25,8 @@ class PluginTelemetry {
 		}
 	}
 
-	private function canSend() :bool {
-		return apply_filters( 'shield/can_send_telemetry', self::con()->comps->opts_lookup->enabledTelemetry() )
-			   && ( Services::Request()->ts() - \DAY_IN_SECONDS ) > self::con()->opts->optGet( 'tracking_last_sent_at' );
+	public function isEnabled() :bool {
+		return self::con()->comps->opts_lookup->enabledTelemetry() && apply_filters( 'shield/can_send_telemetry', true );
 	}
 
 	/**

@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Utilities\Tool;
 
 use FernleafSystems\Wordpress\Services\Services;
+use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\ApiBase;
 
 class ConvertHtmlToPDF {
 
@@ -11,7 +12,7 @@ class ConvertHtmlToPDF {
 	 */
 	public function run( string $content ) :string {
 		$req = Services::HttpRequest();
-		$req->post( 'https://wphashes.com/api/apto-wphashes/v2/convert/html/pdf', [
+		$req->post( ApiBase::API_URL.'/v2/convert/html/pdf', [
 			'body' => [
 				'source_data' => $content,
 			]

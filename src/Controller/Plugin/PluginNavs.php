@@ -42,6 +42,7 @@ class PluginNavs {
 	public const SUBNAV_REPORTS_LIST = 'list';
 	public const SUBNAV_REPORTS_CHARTS = 'charts';
 	public const SUBNAV_REPORTS_SETTINGS = 'settings';
+	public const SUBNAV_REPORTS_PRIVACY = 'privacy';
 	public const NAV_RULES = 'rules';
 	public const SUBNAV_RULES_MANAGE = 'manage';
 	public const SUBNAV_RULES_BUILD = 'build';
@@ -685,8 +686,7 @@ class PluginNavs {
 	 * The Reports tabs, keyed by the workspace each one's link names.
 	 * @return array<string,array{
 	 *   menu_title:string,
-	 *   page_title:string,
-	 *   page_subtitle:string
+	 *   page_title:string
 	 * }>
 	 */
 	public static function reportsWorkspaceDefinitions() :array {
@@ -694,17 +694,18 @@ class PluginNavs {
 			self::SUBNAV_REPORTS_LIST     => [
 				'menu_title'         => __( 'Security Reports', 'wp-simple-firewall' ),
 				'page_title'         => __( 'View & Create', 'wp-simple-firewall' ),
-				'page_subtitle'      => __( 'View and create new security reports.', 'wp-simple-firewall' ),
 			],
 			self::SUBNAV_REPORTS_SETTINGS => [
 				'menu_title'         => __( 'Reporting & Alerts Configuration', 'wp-simple-firewall' ),
 				'page_title'         => __( 'Reporting & Alerts Configuration', 'wp-simple-firewall' ),
-				'page_subtitle'      => '',
 			],
 			self::SUBNAV_REPORTS_CHARTS   => [
 				'menu_title'         => __( 'Charts & Trends', 'wp-simple-firewall' ),
 				'page_title'         => __( 'Charts & Trends', 'wp-simple-firewall' ),
-				'page_subtitle'      => '',
+			],
+			self::SUBNAV_REPORTS_PRIVACY  => [
+				'menu_title'    => __( 'Privacy & Data', 'wp-simple-firewall' ),
+				'page_title'    => __( 'Privacy & Data', 'wp-simple-firewall' ),
 			],
 		];
 	}
@@ -877,9 +878,8 @@ class PluginNavs {
 
 	private static function reportsSubNavDefinitions() :array {
 		$definitions = [];
-		$workspaceDefinitions = self::reportsWorkspaceDefinitions();
 		foreach ( self::reportsRouteHandlers() as $subNav => $handler ) {
-			$definitions[ $subNav ] = self::routeDefinition( $handler, $workspaceDefinitions[ $subNav ][ 'menu_title' ] ?? '' );
+			$definitions[ $subNav ] = self::routeDefinition( $handler );
 		}
 		return $definitions;
 	}

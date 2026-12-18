@@ -86,6 +86,8 @@ class SecurityAdminController {
 			Restrictions\Themes::class,
 			Restrictions\Posts::class,
 			Restrictions\Users::class,
+			Restrictions\PrivilegedCapabilities::class,
+			Restrictions\AdminApplicationPasswords::class,
 		];
 	}
 

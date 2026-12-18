@@ -1,7 +1,7 @@
 import { markCurrentTab, showTabPanel } from "../../util/Tabs";
 
 /**
- * Reports' tabs: charts and trends, the security reports, and the reporting and alerts settings. Every tab
+ * Reports' tabs: charts, security reports, reporting settings and data sharing. Every tab
  * is on the page from the start, so each opens in place; the address follows, so a reload or a copied link
  * opens the same tab. The settings open on their first component.
  */
@@ -17,8 +17,77 @@ export class ReportsTabs {
 		// Once every component is running, since the settings use Configure's.
 		const landing = document.querySelector( ReportsTabs.LANDING );
 		if ( landing instanceof HTMLElement ) {
+			this.setupPrivacy( landing );
 			window.setTimeout( () => this.openSettings( landing, String( landing.dataset.reportsCurrentTab || '' ) ) );
 		}
+	}
+
+	/** @param {HTMLElement} landing */
+	setupPrivacy( landing ) {
+		const report = landing.querySelector( '.shield-privacy' );
+		const search = report?.querySelector( 'input' );
+		const provider = report?.querySelector( 'select' );
+		const empty = report?.querySelector( '.shield-privacy__empty' );
+		if ( !report || !search || !provider || !( empty instanceof HTMLElement ) ) {
+			return;
+		}
+
+		const sections = Array.from( report.querySelectorAll( 'section' ) );
+		report.querySelectorAll( 'section details' ).forEach( row => {
+			const highlight = () => {
+				if ( row.hasAttribute( 'open' ) ) {
+					report.querySelector( 'section details.is-active' )?.classList.remove( 'is-active' );
+					row.classList.add( 'is-active' );
+				}
+				else {
+					row.classList.remove( 'is-active' );
+				}
+			};
+			row.addEventListener( 'toggle', highlight );
+			row.addEventListener( 'focusin', highlight );
+			row.addEventListener( 'click', highlight );
+		} );
+
+		const update = () => {
+			const query = search.value.trim().toLowerCase();
+			let total = 0;
+			sections.forEach( section => {
+				const more = section.querySelector( 'button.shield-privacy__more' );
+				const count = section.querySelector( '.badge' );
+				if ( !( more instanceof HTMLButtonElement ) || !count ) {
+					return;
+				}
+				const expanded = more.getAttribute( 'aria-expanded' ) === 'true';
+				const limit = Number( section.dataset.limit );
+				let matches = 0;
+				section.querySelectorAll( 'details' ).forEach( row => {
+					const text = row.textContent.toLowerCase();
+					const match = ( !provider.value || Array.from( row.querySelectorAll( '.shield-privacy__provider' ) )
+						.some( label => label.textContent === provider.value ) )
+						&& ( query === 'ip' ? /\bip(v[46])?\b/.test( text ) : text.includes( query ) );
+					if ( match ) {
+						matches++;
+					}
+					row.hidden = !match || ( !expanded && !query && !provider.value && matches > limit );
+				} );
+				section.hidden = matches === 0;
+				count.textContent = String( matches );
+				total += matches;
+				more.hidden = !!query || !!provider.value || matches <= limit;
+				more.querySelectorAll( 'span' ).forEach( ( label, i ) => label.hidden = expanded === ( i === 0 ) );
+			} );
+			empty.hidden = total !== 0;
+		};
+
+		report.querySelectorAll( '.shield-privacy__more' ).forEach( button => {
+			button.addEventListener( 'click', () => {
+				button.setAttribute( 'aria-expanded', String( button.getAttribute( 'aria-expanded' ) !== 'true' ) );
+				update();
+			} );
+		} );
+		search.addEventListener( 'input', update );
+		provider.addEventListener( 'change', update );
+		update();
 	}
 
 	/**

@@ -986,14 +986,13 @@ class StringsOptions {
 				break;
 
 			case 'enable_tracking':
-				$name = __( 'Anonymous Usage Statistics', 'wp-simple-firewall' );
-				$summary = __( 'Permit Anonymous Telemetry Reports', 'wp-simple-firewall' );
+				$name = __( 'Usage Statistics', 'wp-simple-firewall' );
+				$summary = __( 'Share daily usage statistics with Shield Security', 'wp-simple-firewall' );
 				$desc = [
-					__( 'Allows us to gather information on statistics and features in-use across our client installations.', 'wp-simple-firewall' )
-					.' '.__( 'This information is strictly anonymous and contains no personally, or otherwise, identifiable data.', 'wp-simple-firewall' ),
+					__( 'Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily.', 'wp-simple-firewall' ),
 					sprintf( '<a href="%s" target="_blank">%s</a>',
 						self::con()->plugin_urls->noncedPluginAction( PluginDumpTelemetry::class ),
-						__( 'Click to see the exact data that would be sent.', 'wp-simple-firewall' )
+						__( 'Preview the usage statistics.', 'wp-simple-firewall' )
 					)
 				];
 				break;
@@ -1369,6 +1368,11 @@ class StringsOptions {
 				$name = __( 'Admin Users', 'wp-simple-firewall' );
 				$summary = __( 'Restrict Access To Create/Delete/Modify Other Admin Users', 'wp-simple-firewall' );
 				$desc = [ sprintf( '%s: %s', __( 'Careful', 'wp-simple-firewall' ), __( 'This will restrict the ability of WordPress administrators from creating, modifying or promoting other administrators.', 'wp-simple-firewall' ) ) ];
+				break;
+			case 'admin_access_restrict_privileges':
+				$name = __( 'Admin Privileges', 'wp-simple-firewall' );
+				$summary = __( 'Require Approval for New Administrator Privileges', 'wp-simple-firewall' );
+				$desc = [ __( 'Require Security Admin approval to grant sensitive permissions directly, through role assignments or by editing roles. This also covers new application passwords for administrators, including your own. Existing access is unchanged.', 'wp-simple-firewall' ) ];
 				break;
 			case 'admin_access_restrict_themes':
 				$name = __( 'Themes', 'wp-simple-firewall' );

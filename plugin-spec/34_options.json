@@ -101,6 +101,18 @@
         "description": "Careful: This will restrict the ability of WordPress administrators from creating, modifying or promoting other administrators."
     },
     {
+        "key": "admin_access_restrict_privileges",
+        "section": "section_admin_access_restriction_areas",
+        "zone_comp_slugs": [
+            "module_secadmin"
+        ],
+        "default": "N",
+        "type": "checkbox",
+        "name": "Admin Privileges",
+        "summary": "Require Approval for New Administrator Privileges",
+        "description": "Require Security Admin approval to grant sensitive permissions directly, through role assignments or by editing roles. This also covers new application passwords for administrators, including your own. Existing access is unchanged."
+    },
+    {
         "key": "admin_access_restrict_plugins",
         "section": "section_admin_access_restriction_areas",
         "zone_comp_slugs": [
@@ -2554,9 +2566,9 @@
         "type": "checkbox",
         "link_info": "https://clk.shldscrty.com/7i",
         "link_blog": "",
-        "name": "Enable Information Gathering",
-        "summary": "Permit Anonymous Telemetry Reports",
-        "description": "Allows us to gather information on statistics and features in-use across our client installations. This information is strictly anonymous and contains no personally, or otherwise, identifiable data."
+        "name": "Usage Statistics",
+        "summary": "Share daily usage statistics with Shield Security",
+        "description": "Share your site URL, site hash, installation ID, software versions, selected settings and event counts daily."
     },
     {
         "key": "enable_mu",
