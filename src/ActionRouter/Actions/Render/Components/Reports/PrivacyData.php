@@ -309,9 +309,9 @@ class PrivacyData extends BaseRender {
 			[], __( 'When you visit Shield admin pages', 'wp-simple-firewall' ), [ 'Help Scout' => 'https://docs.helpscout.com/article/1233-manage-beacon-contact-settings' ]
 		);
 		$rows[ 'server' ] = $this->row(
-			true, __( 'IP Blocking · Server IP detection', 'wp-simple-firewall' ), '', [ __( 'Server’s public IPv4 or IPv6 address', 'wp-simple-firewall' ) ],
-			__( 'Shield asks ipify for your server’s public IP address so it can avoid blocking your own website.', 'wp-simple-firewall' ),
-			__( 'ipify does not log visitor information.', 'wp-simple-firewall' ), [], $periodic, [ 'ipify' => 'https://www.ipify.org/' ]
+			true, __( 'IP Blocking · Server IP detection', 'wp-simple-firewall' ), '', [ __( 'Server’s public IP addresses (IPv4, IPv6 or both)', 'wp-simple-firewall' ) ],
+			__( 'Shield checks your server’s public IP address to avoid blocking your own website. If the first check returns IPv6, Shield also checks for IPv4.', 'wp-simple-firewall' ),
+			$noLog, [], $periodic
 		);
 		$rows[ 'clock' ] = $this->row(
 			true, __( 'Debug Info · Server clock check', 'wp-simple-firewall' ), '', [ $standard ],
