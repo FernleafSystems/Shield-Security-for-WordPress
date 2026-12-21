@@ -68,7 +68,7 @@ if ( $runClean ) {
 }
 
 $pluginRootResolution = resolvePluginRoot( $projectRoot, $options );
-$pluginRoot = (string)( $pluginRootResolution['plugin_root'] ?? '' );
+$pluginRoot = $pluginRootResolution['plugin_root'];
 
 $runsRoot = pathJoin( $runtimeRoot, 'runs' );
 ensureDirectory( $runsRoot );
@@ -76,8 +76,8 @@ $pruned = pruneRunDirectories( $runsRoot, $retentionDays, $maxRuns, $safeRemover
 $localPlaygroundBinary = findLocalPlaygroundBinary( $projectRoot );
 
 if ( !$runBlueprintOnly ) {
-	if ( !(bool)( $pluginRootResolution['ok'] ?? false ) ) {
-		fwrite( STDERR, "Plugin root validation failed: ".(string)( $pluginRootResolution['error'] ?? 'unknown error' )."\n" );
+	if ( !$pluginRootResolution['ok'] ) {
+		fwrite( STDERR, "Plugin root validation failed: ".$pluginRootResolution['error']."\n" );
 		exit( EXIT_ENV );
 	}
 
@@ -247,7 +247,7 @@ function runSmokeCheck(
 	ensureDirectory( $tempDir );
 	applyTempEnvironment( $tempDir );
 
-	$blueprintPath = buildSmokeCheckBlueprint( $runDir, true, $phpVersion, $wpVersion );
+	$blueprintPath = buildSmokeCheckBlueprint( $runDir, $phpVersion, $wpVersion );
 	register_shutdown_function( static function () use ( $blueprintPath ) :void {
 		if ( is_file( $blueprintPath ) ) {
 			@unlink( $blueprintPath );
@@ -277,13 +277,13 @@ function runSmokeCheck(
 	$summary['preflight'] = [
 		'runtime_root_writable' => isWritableDirectory( $runtimeRoot ) ? 'pass' : 'fail',
 		'run_dir_writable' => isWritableDirectory( $runDir ) ? 'pass' : 'fail',
-		'plugin_root_valid' => (bool)( $pluginRootResolution['ok'] ?? false ) ? 'pass' : 'fail',
+		'plugin_root_valid' => $pluginRootResolution['ok'] ? 'pass' : 'fail',
 	];
 
 	$summary['preflight']['playground_cli_source'] = $localPlaygroundBinary !== null ? 'pass' : 'fail';
 
-	$wpOrgBlueprint = validateWpOrgBlueprint( $projectRoot );
-	$summary['checks']['blueprint_schema_valid'] = $wpOrgBlueprint['ok'] ? 'pass' : 'fail';
+	$wpOrgBlueprint = checkWpOrgBlueprintInstallStep( $projectRoot );
+	$summary['checks']['blueprint_has_install_step'] = $wpOrgBlueprint['ok'] ? 'pass' : 'fail';
 	if ( !$wpOrgBlueprint['ok'] ) {
 		$summary['errors'][] = $wpOrgBlueprint['message'];
 	}
@@ -297,9 +297,9 @@ function runSmokeCheck(
 		'stderr' => '',
 	];
 
-	if ( !(bool)( $pluginRootResolution['ok'] ?? false ) ) {
+	if ( !$pluginRootResolution['ok'] ) {
 		$environmentFailure = true;
-		$summary['errors'][] = (string)( $pluginRootResolution['error'] ?? 'Plugin root validation failed.' );
+		$summary['errors'][] = $pluginRootResolution['error'];
 	}
 	elseif ( $localPlaygroundBinary === null ) {
 		$environmentFailure = true;
@@ -379,7 +379,7 @@ function runSmokeCheck(
 	}
 	else {
 		$requestedPhpMajorMinor = normalizePhpMajorMinor( $phpVersion );
-		$actualRuntimePhpMajorMinor = (string)( $summary['version_verification']['actual_runtime_php_major_minor'] ?? '' );
+		$actualRuntimePhpMajorMinor = $summary['version_verification']['actual_runtime_php_major_minor'];
 		if ( $actualRuntimePhpMajorMinor === '' ) {
 			$summary['checks']['runtime_php_version_match'] = 'fail';
 			$summary['errors'][] = 'Runtime PHP probe did not provide php_major_minor.';
@@ -400,7 +400,7 @@ function runSmokeCheck(
 	}
 
 	$requiredChecks = [
-		'blueprint_schema_valid',
+		'blueprint_has_install_step',
 		'runtime_probe',
 		'runtime_php_version_match',
 		'bootstrap_wordpress',
@@ -456,8 +456,8 @@ function runSmokeCheck(
 	return (int)$summary['exit_code'];
 }
 
-function buildSmokeCheckBlueprint( string $baseDir, bool $isCheckMode, string $phpVersion, string $wpVersion ) :string {
-	$blueprintPath = pathJoin( $baseDir, $isCheckMode ? 'blueprint.check.json' : 'blueprint.server.json' );
+function buildSmokeCheckBlueprint( string $baseDir, string $phpVersion, string $wpVersion ) :string {
+	$blueprintPath = pathJoin( $baseDir, 'blueprint.check.json' );
 
 	$runtimeCode = wrapReportUpdateCode( <<<PHP
 require '/wordpress/wp-load.php';
@@ -572,7 +572,6 @@ PHP
 			[
 				'step'     => 'login',
 				'username' => 'admin',
-				'password' => 'password',
 			],
 			[
 				'step' => 'runPHP',
@@ -617,9 +616,8 @@ PHP;
 				'code' => $activationCode,
 			],
 			[
-				'step' => 'login',
+				'step'     => 'login',
 				'username' => 'admin',
-				'password' => 'password',
 			],
 		],
 	];
@@ -919,7 +917,7 @@ function isWritableDirectory( string $dir ) :bool {
 	return is_dir( $dir ) && is_writable( $dir );
 }
 
-function validateWpOrgBlueprint( string $projectRoot ) :array {
+function checkWpOrgBlueprintInstallStep( string $projectRoot ) :array {
 	$path = pathJoin( $projectRoot, 'infrastructure', 'wordpress-org', 'blueprints', 'blueprint.json' );
 	if ( !is_file( $path ) ) {
 		return [ 'ok' => false, 'message' => "WordPress.org blueprint file missing: {$path}" ];
@@ -946,7 +944,7 @@ function validateWpOrgBlueprint( string $projectRoot ) :array {
 	if ( !$hasInstallPlugin ) {
 		return [ 'ok' => false, 'message' => 'WordPress.org blueprint missing installPlugin step.' ];
 	}
-	return [ 'ok' => true, 'message' => 'WordPress.org blueprint validated.' ];
+	return [ 'ok' => true, 'message' => 'WordPress.org blueprint contains an installPlugin step.' ];
 }
 
 function readJsonFile( string $path ) :?array {
@@ -1226,6 +1224,7 @@ function tailOutput( string $output, int $lines = 30 ) :string {
 	return implode( "\n", array_slice( $parts, -$lines ) );
 }
 
+/** @return array{ok:bool,plugin_root:string,error:string} */
 function resolvePluginRoot( string $projectRoot, array $options ) :array {
 	$rawOption = $options['plugin-root'] ?? null;
 	$pluginRoot = $projectRoot;
