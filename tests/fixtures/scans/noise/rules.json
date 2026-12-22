@@ -1,8 +1,28 @@
 [
     {
+        "id": "backupbuddy_dat_file",
+        "maxBytes": 1048576,
+        "regex": "~\\A<\\?php die\\('Access Denied\\.'\\); // <!-- \\?>\\r?\\nYTozNzp7czoxOToiYmFja3VwYnVkZHlfdmVyc2lvbiI7(?=.{1024})[A-Za-z0-9+/]++={0,2}(?<=Ijt9|I7fQ==|O30=)\\z~"
+    },
+    {
+        "id": "settings_backup_file",
+        "maxBytes": 1048576,
+        "regex": "~\\A<\\?php die\\('Access Denied\\.'\\); // <!-- \\?>\\r?\\nYToxM[DT][AEIMQUYcgk]6e3M6MTI6ImRhdGFfdmVyc2lvbiI7(?=.{4096})[A-Za-z0-9+/]++={0,2}(?<=[BFJNRVZdhlptx159]9|[HXn3]0=|fQ==)\\z~"
+    },
+    {
+        "id": "guarded_backup_file",
+        "maxBytes": 131072,
+        "regex": "~\\A<\\?php exit; \\?>B(?:eyJlbmFibGVkIj|eyJsb2dvIj)(?=.{4096})[A-Za-z0-9+/]++={0,2}(?<=fQo6LToK|CjotOgo=|Oi06Cg==)\\z~"
+    },
+    {
         "id": "dompdf_font_metrics_file",
         "maxBytes": 4194304,
-        "regex": "~\\A<\\?php return array \\(\n  'codeToName' => \n  array \\(\n(?:    [0-9]++ => '[A-Za-z0-9_.-]++',\n)*+  \\),\n  'isUnicode' => true,\n(?:  '[A-Za-z]++' => '[^'\\\\\\r\\n<>]*+(?:\\\\['\\\\][^'\\\\\\r\\n<>]*+)*+',\n)++  'FontBBox' => \n  array \\(\n(?:    [0-3] => '-?[0-9]++',\n){4}  \\),\n  'StartCharMetrics' => '[0-9]++',\n  'C' => \n  array \\(\n(?:    [0-9]++ => -?[0-9]++(?:\\.[0-9]++)?+,\n)++  \\),\n(?:  'CIDtoGID_Compressed' => true,\n)?+  'CIDtoGID' => '[A-Za-z0-9+/]++={0,2}',\n  '_version_' => 6,\n\\);\\z~"
+        "regex": "~\\A<\\?php return array \\(\n  'codeToName' => \n  array \\(\n(?:    [0-9]++ => '[A-Za-z0-9_.-]++',\n)*+  \\),\n  'isUnicode' => true,\n(?:  '[A-Za-z]++' => '[^'\\\\\\r\\n<>]*+(?:\\\\['\\\\][^'\\\\\\r\\n<>]*+)*+',\n)++  'FontBBox' => \n  array \\(\n(?:    [0-3] => '-?[0-9]++',\n){4}  \\),\n  'StartCharMetrics' => '[0-9]++',\n  'C' => \n  array \\(\n(?:    [0-9]++ => -?[0-9]++(?:\\.[0-9]++)?+(?:E[+-][0-9]{1,3})?+,\n)++  \\),\n(?:  'CIDtoGID_Compressed' => true,\n)?+  'CIDtoGID' => '[A-Za-z0-9+/]++={0,2}',\n  '_version_' => 6,\n\\);\\z~"
+    },
+    {
+        "id": "google_fonts_file",
+        "maxBytes": 4194304,
+        "regex": "~\\A<\\?php return json_decode\\( '\\{(?=(?:[^\\[]*+\\[){1000})(?=(?:(?!\"Roboto\":)[^\\]]++\\][^\\]]++\\]\\},)*+\"Roboto\":)(?=(?:(?!\"Open Sans\":)[^\\]]++\\][^\\]]++\\]\\},)*+\"Open Sans\":)\"[A-Za-z0-9 ]{1,64}\":\\{\"variants\":\\[\\{\"id\":\"(?:regular|italic|[1-9]00(?:italic)?)\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\}(?:,\\{\"id\":\"(?:regular|italic|[1-9]00(?:italic)?)\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\})*+\\],\"subsets\":\\[\\{\"id\":\"[a-z0-9-]{1,32}\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\}(?:,\\{\"id\":\"[a-z0-9-]{1,32}\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\})*+\\]\\}(?:,\"[A-Za-z0-9 ]{1,64}\":\\{\"variants\":\\[\\{\"id\":\"(?:regular|italic|[1-9]00(?:italic)?)\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\}(?:,\\{\"id\":\"(?:regular|italic|[1-9]00(?:italic)?)\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\})*+\\],\"subsets\":\\[\\{\"id\":\"[a-z0-9-]{1,32}\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\}(?:,\\{\"id\":\"[a-z0-9-]{1,32}\",\"name\":\"[A-Za-z0-9 -]{1,32}\"\\})*+\\]\\})*+\\}', true \\);\\z~"
     },
     {
         "id": "sucuri_log_file",
@@ -23,6 +43,15 @@
         "id": "wp_translation_file",
         "maxBytes": 4194304,
         "regex": "~\\A<\\?php[ \\t\\n]++return[ \\t\\n]*+\\[[ \\t\\n]*+(?:(?!'plural-forms')'[a-z][a-z0-9-]*+'[ \\t\\n]*+=>[ \\t\\n]*+(?:'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+|NULL)[ \\t\\n]*+,[ \\t\\n]*+)*+'plural-forms'[ \\t\\n]*+=>[ \\t\\n]*+(?:'nplurals=[^'\\\\]*+'|NULL)[ \\t\\n]*+,[ \\t\\n]*+(?:'[a-z][a-z0-9-]*+'[ \\t\\n]*+=>[ \\t\\n]*+(?:'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+|NULL)[ \\t\\n]*+,[ \\t\\n]*+)*+'messages'[ \\t\\n]*+=>[ \\t\\n]*+\\[[ \\t\\n]*+(?:(?:(?:'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+|0|-?[1-9]\\d{0,17})[ \\t\\n]*+=>[ \\t\\n]*+)?+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+(?:[ \\t\\n]*+,[ \\t\\n]*+(?:(?:'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+|0|-?[1-9]\\d{0,17})[ \\t\\n]*+=>[ \\t\\n]*+)?+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'(?:[ \\t\\n]*+\\.[ \\t\\n]*+\"\\\\0\"[ \\t\\n]*+\\.[ \\t\\n]*+'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')*+)*+[ \\t\\n]*+,?[ \\t\\n]*+)?+\\][ \\t\\n]*+,?[ \\t\\n]*+\\][ \\t\\n]*+;[ \\t\\n]*+\\z~"
+    },
+    {
+        "id": "plugin_file_sha256",
+        "maxBytes": 65536,
+        "files": {
+            "sucuri-scanner/src/base.lib.php": "7e6010e5a8e588feb13aa1a76cc97ff13040edd7f0f3cfcfdc79f19e9a9b0e9f",
+            "sucuri-scanner/src/integrity.lib.php": "a1d187a5260ff73a398b579cb736defb04b764b6b213dcd874f17f9f3654af09",
+            "sucuri-scanner/src/sitecheck.lib.php": "5a0e1047439bc410c6b7e9baad6dbf15a0a6b696af88bc6093f03144d16c3a5d"
+        }
     },
     {
         "id": "wp_toolkit_token",
@@ -151,6 +180,13 @@
             "zcXJ0",
             "zdGF0",
             "zdHJf"
+        ]
+    },
+    {
+        "id": "wordfence_rule_comparison",
+        "maxBytes": 1048576,
+        "signatures": [
+            "ZXhlY"
         ]
     }
 ]

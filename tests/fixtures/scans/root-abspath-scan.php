@@ -254,10 +254,14 @@ namespace {
 			return '0.0.0';
 		}
 	};
-	$controller->opts = new class {
+	$defaults = \array_column( $spec[ 'config_spec' ][ 'options' ], 'default', 'key' );
+	$controller->opts = new class( $config[ 'scan_path_exclusions' ] ?? $defaults[ 'scan_path_exclusions' ] ) {
+
+		public function __construct( private array $exclusions ) {
+		}
 
 		public function optGet( string $key ) {
-			return [];
+			return $key === 'scan_path_exclusions' ? $this->exclusions : [];
 		}
 	};
 	$controller->cache_dir_handler = new class {

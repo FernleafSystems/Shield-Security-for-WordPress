@@ -820,7 +820,7 @@
             "*/php_mail.log",
             "*/.stylelintrc-css.json",
             "*/.stylelintrc.json",
-            "*/sucuri-*.php"
+            "wp-content/uploads/sucuri/sucuri-*.php"
         ],
         "type": "array",
         "link_info": "",

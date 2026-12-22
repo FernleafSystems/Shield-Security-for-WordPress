@@ -12,12 +12,16 @@ class NoiseRulesTest extends BaseUnitTest {
 	public function test_initial_font_rule_is_scoped_to_the_retired_skip_and_cannot_override_a_stored_set() :void {
 		$dir = \dirname( __DIR__, 3 ).'/fixtures/scans/noise/';
 		$published = \array_column( NoiseRulesFixture::publishedRules(), null, 'id' );
+		$this->assertSame( $published[ 'settings_backup_file' ], \json_decode( NoiseRules::INITIAL_SETTINGS_RULE, true ) );
+		$this->assertSame( $published[ 'guarded_backup_file' ], \json_decode( NoiseRules::INITIAL_GUARDED_RULE, true ) );
+		$this->assertSame( $published[ 'backupbuddy_dat_file' ], \json_decode( NoiseRules::INITIAL_BACKUP_RULE, true ) );
 		$this->assertSame( $published[ 'dompdf_font_metrics_file' ], \json_decode( NoiseRules::INITIAL_FONT_RULE, true ) );
 		$this->assertSame( $published[ 'sucuri_log_file' ], \json_decode( NoiseRules::INITIAL_SUCURI_RULE, true ) );
 		$this->assertSame( $published[ 'wpbakery_class_map_file' ], \json_decode( NoiseRules::INITIAL_WPBAKERY_RULE, true ) );
 		$this->assertSame( $published[ 'wp_toolkit_token' ][ 'signatures' ], \array_keys( NoiseRules::toolkitFields() ) );
 		$literals = \json_decode( \file_get_contents( \dirname( __DIR__, 4 ).'/src/Scans/Afs/Malware/literal-signatures.json' ), true, 8, \JSON_THROW_ON_ERROR );
 		$this->assertSame( $published[ 'wp_super_cache_image' ][ 'signatures' ], $literals[ 'imageSignatures' ] );
+		$this->assertSame( $published[ 'wordfence_rule_comparison' ][ 'signatures' ], $literals[ 'wordfenceSignatures' ] );
 		$bytes = \gzdecode( \file_get_contents( $dir.'Lato-Regular.ufm.php.gz' ) );
 		$fixture = new NoiseRulesFixture();
 		$client = $fixture->client();
@@ -31,6 +35,40 @@ class NoiseRulesTest extends BaseUnitTest {
 			update_option( NoiseRulesFixture::OPTION, $stored );
 			$this->assertFalse( $client->forFile( $path )->matches( $bytes ) );
 		}
+	}
+
+	public function test_signed_plugin_file_accepts_a_normalised_root_with_a_trailing_slash() :void {
+		Functions\when( 'wp_normalize_path' )->alias( static fn( string $path ) :string =>
+			$path === WP_PLUGIN_DIR ? '/plugins/' : $path
+		);
+		$fixture = new NoiseRulesFixture();
+		$file = [ 'plugin/test.php' => \hash( 'sha256', 'fixture' ) ];
+		$rules = [ [ 'id' => 'plugin_file_sha256', 'maxBytes' => 64, 'files' => $file ] ];
+		update_option( NoiseRulesFixture::OPTION, $fixture->signed( [ 'rules' => $rules ] ) );
+		$this->assertTrue( $fixture->client()->forFile( '/plugins/plugin/test.php' )->matches( 'fixture' ) );
+	}
+
+	public function test_signed_font_catalogue_checks_the_complete_file_and_minimum_size() :void {
+		Functions\when( 'wp_normalize_path' )->returnArg();
+		$fixture = new NoiseRulesFixture();
+		$client = $fixture->client();
+		$rules = NoiseRulesFixture::publishedRules();
+		update_option( NoiseRulesFixture::OPTION, $fixture->signed( [ 'rules' => $rules ] ) );
+		$family = [
+			'variants' => [ [ 'id' => 'regular', 'name' => 'Regular' ] ],
+			'subsets'  => [ [ 'id' => 'latin', 'name' => 'Latin' ] ],
+		];
+		$fonts = [ 'Roboto' => $family, 'Open Sans' => $family ];
+		for ( $i = 0; $i < 498; $i++ ) {
+			$fonts[ 'Family '.$i ] = $family;
+		}
+		$catalogue = "<?php return json_decode( '".\json_encode( $fonts, \JSON_THROW_ON_ERROR )."', true );";
+		$file = $client->forFile( '/fonts.php' );
+		$this->assertTrue( $file->matches( $catalogue ) );
+		$this->assertFalse( $file->matches( $catalogue.' echo 1;' ) );
+		$this->assertFalse( $file->matches( \str_replace( 'Open Sans', 'Other', $catalogue ) ) );
+		\array_pop( $fonts );
+		$this->assertFalse( $file->matches( "<?php return json_decode( '".\json_encode( $fonts, \JSON_THROW_ON_ERROR )."', true );" ) );
 	}
 
 	public function test_production_keys_load_and_ignore_an_untrusted_set() :void {
@@ -80,6 +118,8 @@ class NoiseRulesTest extends BaseUnitTest {
 		foreach ( [
 			[ 'id' => 'unknown' ],
 			[ 'id' => 'wp_toolkit_token' ],
+			[ 'id' => 'wordfence_rule_comparison' ],
+			[ 'id' => 'wordfence_rule_comparison', 'signatures' => [ 'ZXhlY' ], 'regex' => '~\Aany\z~' ],
 			[ 'signatures' => [] ],
 			[ 'signatures' => [ 'Nob3', 'Nob3' ] ],
 			[ 'signatures' => [ 'Nob3', 1234 ] ],
@@ -89,6 +129,19 @@ class NoiseRulesTest extends BaseUnitTest {
 			[ 'regex' => '~\Aany\z~' ],
 		] as $change ) {
 			$body = $fixture->signed( $new + [ 'rules' => [ $change + $scoped ] ] );
+			$rules->refresh( 'test' );
+			$this->assertSame( $original, get_option( NoiseRulesFixture::OPTION ) );
+		}
+		$plugin = \array_column( NoiseRulesFixture::publishedRules(), null, 'id' )[ 'plugin_file_sha256' ];
+		foreach ( [
+			[ 'id' => 'unknown' ],
+			[ 'files' => [] ],
+			[ 'files' => [ 'plugin/test.php' => 'invalid' ] ],
+			[ 'files' => [ '../test.php' => \str_repeat( 'a', 64 ) ] ],
+			[ 'regex' => '~\Aany\z~' ],
+			[ 'signatures' => [ 'Nob3' ] ],
+		] as $change ) {
+			$body = $fixture->signed( $new + [ 'rules' => [ $change + $plugin ] ] );
 			$rules->refresh( 'test' );
 			$this->assertSame( $original, get_option( NoiseRulesFixture::OPTION ) );
 		}

@@ -103,6 +103,51 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 		$this->assertNotContains( $this->siteDir( $result ).'wp-content/cache/page.php', $result[ 'items' ], 'Default exclusions apply' );
 	}
 
+	public function test_inventory_exclusions_are_distinct_from_unidentified_file_alerts() :void {
+		$site = $this->writeSite( 'directory' );
+		$cache = 'wp-content/cache/page.php';
+		$wordfence = 'wp-content/wflogs/ips.php';
+		$sucuri = 'wp-content/uploads/sucuri/sucuri-failedlogins.php';
+		$this->write( $site.$cache, '<?php echo 1;' );
+		$controls = [
+			'wp-content/cache-other/page.php',
+			'wp-content/plugins/sucuri-scanner/src/base.lib.php',
+			'wp-content/uploads/sucuri-x/nested.php',
+			'wp-admin/sucuri-x.php',
+		];
+		foreach ( $controls as $path ) {
+			$this->write( $site.$path, '<?php echo 1;' );
+		}
+		$fixtures = \dirname( __DIR__, 3 ).'/fixtures/scans/noise/';
+		foreach ( [ $wordfence, $sucuri ] as $path ) {
+			$this->write( $site.$path, \file_get_contents( $fixtures.\basename( $path ).'.txt' ) );
+		}
+
+		$defaults = $this->scan( $site );
+		$this->assertNull( $defaults[ 'exception' ] );
+		foreach ( [ $cache, $wordfence, $sucuri ] as $path ) {
+			$this->assertNotContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
+		}
+
+		foreach ( $controls as $path ) {
+			$this->assertContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
+		}
+		// Unlike the user option, cache is also in the built-in inventory exclusions.
+		$without = $this->scan( $site, [ 'scan_path_exclusions' => [] ] );
+		$this->assertNull( $without[ 'exception' ] );
+		$this->assertNotContains( $this->siteDir( $without ).$cache, $without[ 'items' ] );
+		$this->assertSame( [ 'is_unidentified' ], $without[ 'findings' ][ 'wp-content/cache-other/page.php' ] );
+		foreach ( [ $wordfence, $sucuri ] as $path ) {
+			$this->assertSame( [ 'is_unidentified' ], $without[ 'findings' ][ $path ] );
+		}
+
+		$custom = $this->scan( $site, [ 'scan_path_exclusions' => [ $wordfence, '*/sucuri-*.php' ] ] );
+		$this->assertNull( $custom[ 'exception' ] );
+		$this->assertNotContains( $this->siteDir( $custom ).$wordfence, $custom[ 'items' ] );
+		$this->assertNotContains( $this->siteDir( $custom ).$sucuri, $custom[ 'items' ] );
+		$this->assertNotContains( $this->siteDir( $custom ).'wp-content/plugins/sucuri-scanner/src/base.lib.php', $custom[ 'items' ] );
+	}
+
 	/**
 	 * Hosts can define these constants with one slash in wp-config.php, regardless of how ABSPATH is spelled.
 	 */

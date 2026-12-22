@@ -187,7 +187,6 @@
         "wp-content/uploads/cache/wpml/twig/*",
         "*/rosell-dk/image-mime-type-guesser/tests/images/*",
         "*/rosell-dk/image-mime-type-sniffer/tests/images/*",
-        "wp-content/cache/*",
         "*/src/Rules/rules.json",
         "*/error_log",
         "*/php_error_log",
