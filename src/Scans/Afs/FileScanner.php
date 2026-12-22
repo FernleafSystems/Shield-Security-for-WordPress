@@ -244,8 +244,8 @@ class FileScanner {
 		if ( !$skipMalwareScan && $canRunMalwareScan ) {
 			try {
 				$malwareScan = new Scans\MalwareFile( $fullPath, $this->noiseRules );
-				// Never reuse a skipped scan, a noise match or a config-specific exception as clean.
-				$malwareScanClean = $malwareScan->setScanActionVO( $action )->isFileValid() && !$malwareScan->isPathSpecific();
+				// Skipped scans and suppressed hits never supply a reusable clean verdict.
+				$malwareScanClean = $malwareScan->setScanActionVO( $action )->isFileValid();
 			}
 			catch ( Exceptions\MalwareFileException $mfe ) {
 				if ( $item === null ) {

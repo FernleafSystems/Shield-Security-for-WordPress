@@ -1,0 +1,8 @@
+<?php
+// datastore=auditqueue;
+// created_on=1797948296;
+// updated_on=1797948296;
+exit(0);
+?>
+1797948296_9936:"Warning: fixture, 127.0.0.1; Plugin activated: Sucuri Security - Auditing, Malware Scanner and Hardening (v2.8.2; sucuri-scanner\/sucuri.php)"
+test_event:"Finding @preg_replace in source text"

@@ -1,0 +1,2 @@
+<?php exit(0); ?>
+{"user_login":"fixture","attempt_time":1797948912,"remote_addr":"127.0.0.1","user_agent":"Local test @preg_replace"}

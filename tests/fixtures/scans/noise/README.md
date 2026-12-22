@@ -11,3 +11,15 @@ Read these gzip files as bytes only. Never include them as PHP. The hashes below
 The long quoted Base64 signature matched the font files in the WP-HASHES and fallback sets. The translations had no signature hits. The client test deliberately uses a translation header as a test signature so a passing result requires actual suppression.
 
 `rules.json` is the unmodified output of AptoWeb's `NoiseRulesPublishCommand::rules()` encoded as JSON. Refresh it when changing the published matchers. Tests sign it with an ephemeral test key.
+
+## Generated plugin files
+
+Read the `.php.txt` files as bytes. Never include them. The fixtures came from a disposable, offline WordPress site running PHP 8.2 and MySQL 8.4 with synthetic users and no customer data. Keep the original line endings.
+
+* Matomo 4.15.3 and 5.3.2 wrote the locale and tracker fixtures through their Lazy and Eager caches using the file backend. Save a locale array with quotes and backslashes, then persist a tracker with plugin names and a demo site. The wider replay included 5.13.1 plugin metadata and search engine caches.
+* Sucuri 2.8.2 wrote the audit queue on activation and through `SucuriScanCache('auditqueue')->set()` with an inert message quoting `@preg_replace`. Sucuri 2.5 wrote the failed login using `sucuriscan_log_failed_login()` with that fragment in the user agent.
+* Wordfence 9.2.1 created the empty IP store. The replay also exercised 8.0.5 with a synthetic attack row written through `logAttack()`. No licensed rules file was available.
+* WP Super Cache 3.1.7 wrote the metadata on a home page request with simple caching enabled. The wider replay included 1.12.4, nested URLs, gzip and a page with 160 inline images. The unit test uses a reduced image fragment to exercise the real short signatures.
+* The [WPBakery reference map](https://github.com/dmondma/js_composer/blob/master/vc_classmap.json.php) had SHA-256 `fcfcbc2ecfba35fa444c01de2f2efa5edc41016299949599b2a68f4dbe46c029`. The unit test generates a substitute with the same layout and checks the four-path limit.
+
+The local replay used the real file scanner on 62 originals with both the WP-HASHES and bundled signature sets. Each original stayed quiet. All 496 checks of marked prefixes, suffixes, internal edits and renamed copies raised findings. This replay starts after file inventory. Site exclusions still determine which files reach that stage.

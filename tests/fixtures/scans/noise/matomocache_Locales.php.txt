@@ -1,0 +1,1 @@
+<?php return unserialize('a:2:{s:8:"lifetime";i:0;s:4:"data";a:3:{s:2:"fr";s:5:"l\'ete";s:2:"en";s:8:"It\\works";s:4:"list";a:3:{i:0;b:0;i:1;i:12;i:2;N;}}}', ['allowed_classes' => false]);
