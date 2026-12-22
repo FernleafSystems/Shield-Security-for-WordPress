@@ -96,15 +96,25 @@ class ScansController {
 		);
 	}
 
-	public function runHourlyCron() {
-		// A withdrawal must not depend on the sample reporting service being available.
+	public function refreshNoiseRules() :void {
 		try {
-			if ( is_main_network() && $this->AFS()->isEnabledMalwareScanPHP() ) {
-				( new NoiseRules( self::con()->prefix( NoiseRules::OPTION ) ) )->refresh( self::con()->cfg->version() );
+			if ( $this->AFS()->isEnabledMalwareScanPHP() ) {
+				$this->newNoiseRules()->refresh( self::con()->cfg->version() );
 			}
 		}
 		catch ( \Throwable $e ) {
-			ErrorLog::write( 'Shield could not refresh malware noise rules. Retrying next hour.' );
+			ErrorLog::write( 'Shield could not refresh malware noise rules. Keeping the cached rules until expiry.' );
+		}
+	}
+
+	protected function newNoiseRules() :NoiseRules {
+		return new NoiseRules( self::con()->prefix( NoiseRules::OPTION ) );
+	}
+
+	public function runHourlyCron() {
+		// A withdrawal must not depend on the sample reporting service being available.
+		if ( is_main_network() ) {
+			$this->refreshNoiseRules();
 		}
 		( new QueueMaintenance() )->run();
 		self::con()->comps->scans_queue->getQueueWatchdog()->scheduleIfActive();

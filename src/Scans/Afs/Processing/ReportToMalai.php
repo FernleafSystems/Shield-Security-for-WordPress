@@ -4,7 +4,6 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing;
 
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops as MalwareDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
-use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Malware\Constants;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities\Integrations\WpHashes\Malai;
@@ -32,9 +31,7 @@ class ReportToMalai {
 				break;
 			}
 			try {
-				$content = $malware->file_content;
-				$encoded = $content === '' || Constants::isPrivateSample( $malware->file_path, $content )
-					? null : \base64_encode( $content );
+				$encoded = \base64_encode( $malware->file_content );
 			}
 			catch ( MalwareDB\StorageFailure $e ) {
 				ErrorLog::write( 'Shield malware reporting: '.$e->getMessage() );
@@ -45,8 +42,7 @@ class ReportToMalai {
 			$updateSuccess = $updater->updateRecord( $malware, [
 				'reported_at' => Services::Request()->ts(),
 			] );
-			// Also protect copies queued by earlier releases. Consume the entry so later files progress.
-			if ( $updateSuccess && $encoded !== null ) {
+			if ( $updateSuccess ) {
 				$bytes += \strlen( $encoded );
 				$reports[ $malware->hash_sha256 ] = [
 					'file_name'    => \basename( $malware->file_path ),

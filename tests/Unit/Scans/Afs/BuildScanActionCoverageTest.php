@@ -11,6 +11,9 @@ if ( !\function_exists( __NAMESPACE__.'\\shield_security_get_plugin' ) ) {
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Scans\Afs;
 
 use Brain\Monkey\Functions;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Controller\Afs;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansController;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\NoiseRulesFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\{
 	BuildScanAction,
@@ -52,7 +55,18 @@ class BuildScanActionCoverageTest extends BaseUnitTest {
 		array $enabled,
 		array $expected
 	) :void {
-		$this->installController( $enabled );
+		$fixture = new NoiseRulesFixture();
+		$this->installController( $enabled, $fixture );
+		$requests = 0;
+		$body = $fixture->signed();
+		Functions\when( 'wp_remote_get' )->alias( static function () use ( &$requests, $body ) {
+			$requests++;
+			return [ 'body' => $body ];
+		} );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( $response ) => $response[ 'body' ] );
+		delete_option( NoiseRulesFixture::OPTION );
 		$action = new ScanActionVO();
 		$action->scope_type = $scopeType;
 		$action->created_at = 1;
@@ -62,6 +76,32 @@ class BuildScanActionCoverageTest extends BaseUnitTest {
 			->build();
 
 		$this->assertSame( $expected, $action->coverage_families );
+		$this->assertSame( $enabled[ 'malware' ] ? 1 : 0, $requests );
+		$this->assertSame( $enabled[ 'malware' ] ? $body : false, get_option( NoiseRulesFixture::OPTION ) );
+	}
+
+	#[\PHPUnit\Framework\Attributes\TestWith( [ false ] )]
+	#[\PHPUnit\Framework\Attributes\TestWith( [ true ] )]
+	public function test_scan_setup_continues_offline_with_only_the_previously_cached_rules( bool $hasCache ) :void {
+		$fixture = new NoiseRulesFixture();
+		$this->installController( self::provideScopeCoverage()[ 'full' ][ 1 ], $fixture );
+		delete_option( NoiseRulesFixture::OPTION );
+		$cached = $hasCache ? $fixture->signed() : false;
+		if ( $hasCache ) {
+			update_option( NoiseRulesFixture::OPTION, $cached );
+		}
+		$attempts = 0;
+		Functions\when( 'wp_remote_get' )->alias( static function () use ( &$attempts ) {
+			$attempts++;
+			throw new \RuntimeException( 'Transport failed' );
+		} );
+		$action = new ScanActionVO();
+		$action->scope_type = 'full';
+		$action->created_at = 1;
+		( new CoverageOnlyBuildScanAction() )->setScanActionVO( $action )->build();
+		$this->assertSame( 1, $attempts );
+		$this->assertSame( $cached, get_option( NoiseRulesFixture::OPTION ) );
+		$this->assertSame( $hasCache, $fixture->client()->forFile( 'test.php' )->matches( 'SHIELD_TEST_MALWARE_MARKER' ) );
 	}
 
 	public static function provideScopeCoverage() :array {
@@ -127,60 +167,37 @@ class BuildScanActionCoverageTest extends BaseUnitTest {
 	/**
 	 * @param array<string,bool> $enabled
 	 */
-	private function installController( array $enabled ) :void {
+	private function installController( array $enabled, NoiseRulesFixture $fixture ) :void {
 		/** @var Controller $controller */
 		$controller = ( new \ReflectionClass( Controller::class ) )->newInstanceWithoutConstructor();
-		$controller->cfg = (object)[
-			'configuration' => new class {
-				public function def( string $key ) :array {
-					unset( $key );
-					return [ 'php' ];
-				}
-			},
-		];
-		$controller->comps = (object)[
-			'scans' => new class( $enabled ) {
-				private array $enabled;
+		$controller->cfg = new class {
+			public object $configuration;
 
-				public function __construct( array $enabled ) {
-					$this->enabled = $enabled;
-				}
+			public function __construct() {
+				$this->configuration = $this;
+			}
 
-				public function AFS() :object {
-					return new class( $this->enabled ) {
-						private array $enabled;
+			public function version() :string {
+				return 'test';
+			}
 
-						public function __construct( array $enabled ) {
-							$this->enabled = $enabled;
-						}
-
-						public function isScanEnabledWpCore() :bool {
-							return $this->enabled[ 'core' ];
-						}
-
-						public function isScanEnabledPlugins() :bool {
-							return $this->enabled[ 'plugin' ];
-						}
-
-						public function isScanEnabledThemes() :bool {
-							return $this->enabled[ 'theme' ];
-						}
-
-						public function isScanEnabledWpRoot() :bool {
-							return $this->enabled[ 'wproot' ];
-						}
-
-						public function isScanEnabledWpContent() :bool {
-							return $this->enabled[ 'wpcontent' ];
-						}
-
-						public function isEnabledMalwareScanPHP() :bool {
-							return $this->enabled[ 'malware' ];
-						}
-					};
-				}
-			},
-		];
+			public function def( string $key ) :array {
+				return [ 'php' ];
+			}
+		};
+		$afs = $this->createStub( Afs::class );
+		$afs->method( 'isScanEnabledWpCore' )->willReturn( $enabled[ 'core' ] );
+		$afs->method( 'isScanEnabledPlugins' )->willReturn( $enabled[ 'plugin' ] );
+		$afs->method( 'isScanEnabledThemes' )->willReturn( $enabled[ 'theme' ] );
+		$afs->method( 'isScanEnabledWpRoot' )->willReturn( $enabled[ 'wproot' ] );
+		$afs->method( 'isScanEnabledWpContent' )->willReturn( $enabled[ 'wpcontent' ] );
+		$afs->method( 'isEnabledMalwareScanPHP' )->willReturn( $enabled[ 'malware' ] );
+		$scans = $this->getMockBuilder( ScansController::class )
+					  ->onlyMethods( [ 'AFS', 'newNoiseRules' ] )
+					  ->getMock();
+		$scans->method( 'AFS' )->willReturn( $afs );
+		$scans->method( 'newNoiseRules' )->willReturn( $fixture->client() );
+		$controller->comps = (object)[ 'scans' => $scans ];
 
 		PluginControllerInstaller::install( $controller );
 	}

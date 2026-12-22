@@ -15,6 +15,8 @@ class BuildScanAction extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Bas
 		$action = $this->getScanActionVO();
 		$action->file_exts = $this->getFileExts();
 		$action->coverage_families = $this->buildCoverageFamilies( $action );
+		// The queue runs Scan::preScan() for every batch. Refresh only once, before splitting the scan.
+		self::con()->comps->scans->refreshNoiseRules();
 	}
 
 	/**

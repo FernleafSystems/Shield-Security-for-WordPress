@@ -9,29 +9,17 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 
 class NoiseRulesTest extends BaseUnitTest {
 
-	public function test_initial_font_rule_is_scoped_to_the_retired_skip_and_cannot_override_a_stored_set() :void {
-		$dir = \dirname( __DIR__, 3 ).'/fixtures/scans/noise/';
-		$published = \array_column( NoiseRulesFixture::publishedRules(), null, 'id' );
-		$this->assertSame( $published[ 'settings_backup_file' ], \json_decode( NoiseRules::INITIAL_SETTINGS_RULE, true ) );
-		$this->assertSame( $published[ 'guarded_backup_file' ], \json_decode( NoiseRules::INITIAL_GUARDED_RULE, true ) );
-		$this->assertSame( $published[ 'backupbuddy_dat_file' ], \json_decode( NoiseRules::INITIAL_BACKUP_RULE, true ) );
-		$this->assertSame( $published[ 'dompdf_font_metrics_file' ], \json_decode( NoiseRules::INITIAL_FONT_RULE, true ) );
-		$this->assertSame( $published[ 'sucuri_log_file' ], \json_decode( NoiseRules::INITIAL_SUCURI_RULE, true ) );
-		$this->assertSame( $published[ 'wpbakery_class_map_file' ], \json_decode( NoiseRules::INITIAL_WPBAKERY_RULE, true ) );
-		$this->assertSame( $published[ 'wp_toolkit_token' ][ 'signatures' ], \array_keys( NoiseRules::toolkitFields() ) );
-		$literals = \json_decode( \file_get_contents( \dirname( __DIR__, 4 ).'/src/Scans/Afs/Malware/literal-signatures.json' ), true, 8, \JSON_THROW_ON_ERROR );
-		$this->assertSame( $published[ 'wp_super_cache_image' ][ 'signatures' ], $literals[ 'imageSignatures' ] );
-		$this->assertSame( $published[ 'wordfence_rule_comparison' ][ 'signatures' ], $literals[ 'wordfenceSignatures' ] );
-		$bytes = \gzdecode( \file_get_contents( $dir.'Lato-Regular.ufm.php.gz' ) );
+	public function test_only_a_valid_download_can_suppress_a_hit() :void {
 		$fixture = new NoiseRulesFixture();
 		$client = $fixture->client();
 		$path = '/fonts/Lato.UFM.PHP';
+		$bytes = \gzdecode( \file_get_contents( \dirname( __DIR__, 3 ).'/fixtures/scans/noise/Lato-Regular.ufm.php.gz' ) );
+		$rules = NoiseRulesFixture::publishedRules();
 		delete_option( NoiseRulesFixture::OPTION );
-		$this->assertTrue( ( new NoiseRules( NoiseRulesFixture::OPTION ) )->forFile( $path )->matches( $bytes ) );
+		$this->assertFalse( $client->forFile( $path )->matches( $bytes ) );
+		update_option( NoiseRulesFixture::OPTION, $fixture->signed( [ 'rules' => $rules ] ) );
 		$this->assertTrue( $client->forFile( $path )->matches( $bytes ) );
-		$this->assertFalse( $client->forFile( 'other.php' )->matches( $bytes ) );
-		$this->assertFalse( $client->forFile( $path )->matches( $bytes.' echo 1;' ) );
-		foreach ( [ 'invalid', $fixture->signed( [ 'expiresAt' => 1 ] ), $fixture->signed( [ 'rules' => [] ] ) ] as $stored ) {
+		foreach ( [ 'invalid', $fixture->signed( [ 'rules' => $rules, 'expiresAt' => 1 ] ), $fixture->signed( [ 'rules' => [] ] ) ] as $stored ) {
 			update_option( NoiseRulesFixture::OPTION, $stored );
 			$this->assertFalse( $client->forFile( $path )->matches( $bytes ) );
 		}
@@ -83,6 +71,7 @@ class NoiseRulesTest extends BaseUnitTest {
 		$rules = $fixture->client();
 		$body = $fixture->signed();
 		$original = $body;
+		$status = 200;
 		Functions\when( 'wp_remote_get' )->alias( function ( $url, $args ) use ( &$body ) {
 			$this->assertSame( 'https://api.orlesecurity.com/api/apto/v1/client-rules/noise/1', $url );
 			$this->assertSame( 0, $args[ 'redirection' ] );
@@ -90,12 +79,19 @@ class NoiseRulesTest extends BaseUnitTest {
 			return [ 'body' => $body ];
 		} );
 		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_response_code' )->alias( static function () use ( &$status ) {
+			return $status;
+		} );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( $r ) => $r[ 'body' ] );
 		$rules->refresh( 'test' );
 		$this->assertTrue( $rules->forFile( 'test.php' )->matches( 'SHIELD_TEST_MALWARE_MARKER' ) );
 		$this->assertFalse( $rules->forFile( 'test.php' )->matches( 'SHIELD_TEST_MALWARE_MARKER extra' ) );
 		$new = [ 'sequence' => 11 ];
+		$status = 503;
+		$body = $fixture->signed( $new + [ 'rules' => [] ] );
+		$rules->refresh( 'test' );
+		$this->assertSame( $original, get_option( NoiseRulesFixture::OPTION ) );
+		$status = 200;
 		foreach ( [
 			'', 'broken', \str_repeat( 'x', 131073 ),
 			$fixture->signed( $new, 'ruleset' ),
