@@ -10,8 +10,10 @@ class LocateNeedles {
 
 	private ?string $path;
 
-	public function raw( string $needle ) :bool {
-		return \strpos( $this->getContent(), $needle ) !== false;
+	public function raw( string $needle, ?int $ignoredOffset = null ) :bool {
+		$content = $this->getContent();
+		$position = \strpos( $content, $needle );
+		return $position !== false && ( $position !== $ignoredOffset || \strpos( $content, $needle, $position + 1 ) !== false );
 	}
 
 	public function iRaw( string $needle ) :bool {
@@ -22,7 +24,7 @@ class LocateNeedles {
 		return \preg_match( '/('.$needle.')/i', $this->getContent() ) > 0;
 	}
 
-	public function getContent() :?string {
+	public function getContent() :string {
 		return $this->content ??= (string)Services::WpFs()->getFileContent( $this->getPath() );
 	}
 
