@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Fil
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScansBlockedCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SidebarShortcuts;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Malware\NoiseRules;
 use FernleafSystems\Wordpress\Services\Utilities\Options\Transient;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -32,6 +33,7 @@ class PluginDelete {
 	private function deleteOptions() {
 
 		self::con()->comps->asset_coordinator->deleteState();
+		NetworkOption::delete( self::con()->prefix( NoiseRules::OPTION ) );
 		// The firewall rule sets kept beside the settings. The compiled set's files went with the temporary directory.
 		NetworkOption::delete( self::con()->prefix( RuleSetStore::OPTION ) );
 		NetworkOption::delete( self::con()->prefix( CompiledStore::OPTION ) );

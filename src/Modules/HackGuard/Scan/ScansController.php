@@ -17,6 +17,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\{
 	Scan\Results\Update
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Malware\NoiseRules;
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Processing\{
 	FileScanOptimiser,
 	MalaiEarlyRecheck,
@@ -96,6 +97,15 @@ class ScansController {
 	}
 
 	public function runHourlyCron() {
+		// A withdrawal must not depend on the sample reporting service being available.
+		try {
+			if ( is_main_network() && $this->AFS()->isEnabledMalwareScanPHP() ) {
+				( new NoiseRules( self::con()->prefix( NoiseRules::OPTION ) ) )->refresh( self::con()->cfg->version() );
+			}
+		}
+		catch ( \Throwable $e ) {
+			ErrorLog::write( 'Shield could not refresh malware noise rules. Retrying next hour.' );
+		}
 		( new QueueMaintenance() )->run();
 		self::con()->comps->scans_queue->getQueueWatchdog()->scheduleIfActive();
 		$this->runMalaiReconciliation();

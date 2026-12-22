@@ -767,6 +767,23 @@ class FileScanOptimiserTest extends BaseUnitTest {
 		$this->assertTrue( $optimiser->hasCleanMalwareVerdict( $path, $action ) );
 	}
 
+	public function test_upgrade_rechecks_previously_skipped_content_without_invalidating_trusted_core_files() :void {
+		$cacheDir = $this->makeTempDir( 'cache' );
+		$known = $this->writeFile( ABSPATH.'wp-admin/schema-valid.php', '<?php clean_valid();' );
+		$original = $this->writeFile( ABSPATH.'wp-content/uploads/cache.ufm.php', '<?php bad_token();' );
+		$copy = $this->writeFile( ABSPATH.'wp-content/uploads/copy.php', '<?php bad_token();' );
+		$this->installEnvironment( $cacheDir );
+		$optimiser = new FileScanOptimiser();
+		$action = $this->newAction( [ 'bad_token' ] );
+		$optimiser->recordKnownValidFile( $known, $this->coreContext( 'wp-admin/schema-valid.php' ) );
+		$optimiser->recordCleanMalwareVerdict( $original, $action );
+		$this->assertTrue( $optimiser->hasCleanMalwareVerdict( $copy, $action ) );
+		$this->rewriteCacheRecords( $cacheDir, static fn( array $record ) :array => [ 'schema_version' => 1 ] + $record );
+		$this->assertFalse( $optimiser->hasCleanMalwareVerdict( $original, $action ) );
+		$this->assertFalse( $optimiser->hasCleanMalwareVerdict( $copy, $action ) );
+		$this->assertTrue( $optimiser->canSkipKnownValidFile( $known, $action ) );
+	}
+
 	#[\PHPUnit\Framework\Attributes\DataProvider( 'staleSchemaProvider' )]
 	public function test_records_without_current_schema_version_do_not_hit_cache( ?int $schemaVersion ) :void {
 		$cacheDir = $this->makeTempDir( 'cache' );

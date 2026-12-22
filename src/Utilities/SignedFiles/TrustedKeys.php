@@ -34,6 +34,10 @@ final class TrustedKeys {
 		$this->keys = $keys;
 	}
 
+	public function isEmpty() :bool {
+		return empty( $this->keys );
+	}
+
 	/**
 	 * A key ID is the first 8 bytes of the SHA-256 of the raw public key, in hex.
 	 */

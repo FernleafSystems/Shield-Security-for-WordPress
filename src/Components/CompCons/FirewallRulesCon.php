@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\Firewall\Rules\{
 	Reports\Sender,
 	RuleSetClient,
 	RuleSetStore,
+	Schema,
 	SelfTest,
 	VisitorLevel
 };
@@ -20,6 +21,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Events\StatsWriter;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Rules\Responses\FirewallRulesResponse;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\SignedFiles\SignedFileRefused;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\SignedFiles\TrustedKeys;
 use FernleafSystems\Wordpress\Services\Services;
 use Kanopi\Crs\CrsConfig;
 
@@ -96,14 +98,15 @@ class FirewallRulesCon {
 	}
 
 	public function runHourlyCron() {
+		$online = is_main_network() && !( new TrustedKeys( Schema::PRODUCTION_KEYS ) )->isEmpty();
 		if ( $this->isEnabled() ) {
-			if ( $this->canUseDownloads() && is_main_network() ) {
+			if ( $online && $this->canUseDownloads() ) {
 				$this->download();
 			}
 			$this->compileAndStore();
 		}
 		// Also while the firewall rules are off: the reports say so, along with any changes the site made.
-		if ( is_main_network() ) {
+		if ( $online ) {
 			( new Sender() )->run();
 		}
 	}

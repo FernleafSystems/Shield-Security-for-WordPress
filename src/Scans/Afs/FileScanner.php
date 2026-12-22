@@ -29,6 +29,12 @@ class FileScanner {
 	use PluginControllerConsumer;
 	use ScanActionConsumer;
 
+	private ?Malware\NoiseRules $noiseRules;
+
+	public function __construct( ?Malware\NoiseRules $noiseRules = null ) {
+		$this->noiseRules = $noiseRules;
+	}
+
 	/**
 	 * @throws \Exception When the file cannot be reliably classified.
 	 */
@@ -237,10 +243,9 @@ class FileScanner {
 
 		if ( !$skipMalwareScan && $canRunMalwareScan ) {
 			try {
-				$malwareScan = new Scans\MalwareFile( $fullPath );
-				$malwareScan->setScanActionVO( $action )->isFileValid();
-				// Content-only verdicts must never carry a config-specific exception to a copy.
-				$malwareScanClean = !$malwareScan->isPathSpecific();
+				$malwareScan = new Scans\MalwareFile( $fullPath, $this->noiseRules );
+				// Never reuse a skipped scan, a noise match or a config-specific exception as clean.
+				$malwareScanClean = $malwareScan->setScanActionVO( $action )->isFileValid() && !$malwareScan->isPathSpecific();
 			}
 			catch ( Exceptions\MalwareFileException $mfe ) {
 				if ( $item === null ) {

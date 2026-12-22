@@ -14,7 +14,9 @@ class FileScanOptimiser {
 	private const CACHE_DIR = 'afs-file-optimiser';
 	private const KNOWN_VALID = 'known-valid';
 	private const MALWARE_CLEAN = 'malware-clean';
-	private const CACHE_SCHEMA_VERSION = 1;
+	private const KNOWN_VALID_SCHEMA_VERSION = 1;
+	// Version 1 could cache a filename exclusion as a clean result for any copy of the same bytes.
+	private const MALWARE_CLEAN_SCHEMA_VERSION = 2;
 
 	public function canSkipKnownValidFile( string $path, ScanActionVO $action ) :bool {
 		try {
@@ -83,7 +85,7 @@ class FileScanOptimiser {
 		if ( $this->isCacheUsable() && Services::WpFs()->isAccessibleFile( $path ) ) {
 			$contextKey = $context->key();
 			$this->appendUniqueRecord( self::KNOWN_VALID, $contextKey, [
-				'schema_version' => self::CACHE_SCHEMA_VERSION,
+				'schema_version' => self::KNOWN_VALID_SCHEMA_VERSION,
 				'ts'             => Services::Request()->ts(),
 				'context_key'    => $contextKey,
 				'size'           => $this->fileSize( $path ),
@@ -114,7 +116,7 @@ class FileScanOptimiser {
 		if ( $this->isCacheUsable() && Services::WpFs()->isAccessibleFile( $path ) ) {
 			$sha256 = $this->fileSha256( $path );
 			$this->appendUniqueRecord( self::MALWARE_CLEAN, $sha256, [
-				'schema_version'       => self::CACHE_SCHEMA_VERSION,
+				'schema_version'       => self::MALWARE_CLEAN_SCHEMA_VERSION,
 				'ts'                   => Services::Request()->ts(),
 				'sha256'               => $sha256,
 				'size'                 => $this->fileSize( $path ),
@@ -278,7 +280,8 @@ class FileScanOptimiser {
 		$ts = $record[ 'ts' ] ?? null;
 		$size = $record[ 'size' ] ?? null;
 		$sha256 = $record[ 'sha256' ] ?? null;
-		if ( $schemaVersion !== self::CACHE_SCHEMA_VERSION
+		$expectedVersion = $type === self::MALWARE_CLEAN ? self::MALWARE_CLEAN_SCHEMA_VERSION : self::KNOWN_VALID_SCHEMA_VERSION;
+		if ( $schemaVersion !== $expectedVersion
 			 || !\is_numeric( $ts ) || !\is_numeric( $size ) || !\is_string( $sha256 )
 			 || !\preg_match( '#^[a-f0-9]{64}$#', $sha256 ) ) {
 			return null;
