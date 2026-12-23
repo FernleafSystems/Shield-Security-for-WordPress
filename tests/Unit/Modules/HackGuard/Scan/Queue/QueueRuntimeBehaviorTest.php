@@ -19,9 +19,11 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\{
 	CompleteQueue,
 	Controller as QueueController,
 	ProcessQueueItem,
+	QueueDispatch,
 	QueueHeartbeat,
 	QueueItemVO,
 	QueueItems,
+	QueueLog,
 	QueueMaintenance,
 	QueueProcessor,
 	QueueWatchdog,
@@ -38,6 +40,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Support\{
 	UnitTestSiteQueryCon
 };
 use FernleafSystems\Wordpress\Services\Core\Db;
+use Symfony\Component\Process\Process;
 
 class QueueRuntimeBehaviorTest extends BaseUnitTest {
 
@@ -58,7 +61,125 @@ class QueueRuntimeBehaviorTest extends BaseUnitTest {
 		parent::tearDown();
 	}
 
-	public function test_mark_failed_updates_run_and_deletes_unfinished_items() :void {
+	private function captureDispatchHooks( array &$hooks ) :void {
+		Functions\when( 'add_action' )->alias( static function ( $hook, $callback ) use ( &$hooks ) {
+			$hooks[ $hook ] = $callback;
+		} );
+		Functions\when( 'remove_action' )->alias( static function ( $hook, $callback ) use ( &$hooks ) {
+			if ( $hooks[ $hook ] === $callback ) {
+				unset( $hooks[ $hook ] );
+			}
+		} );
+	}
+
+	public function test_nonblocking_dispatch_reports_only_the_scan_transport_and_removes_hooks() :void {
+		$hooks = [];
+		$this->captureDispatchHooks( $hooks );
+		$response = [ 'response' => [ 'code' => false, 'message' => false ] ];
+		$action = 'icwp_wpsf_shield_scanq';
+		foreach ( [ $action.'build', $action ] as $sent ) {
+			$result = QueueDispatch::observe( $action, static function () use ( &$hooks, $sent, $response ) {
+				// No URL produces CURLE_URL_MALFORMAT without making a network request.
+				$curl = \curl_init();
+				$hooks[ 'http_api_curl' ]( $curl, [ 'method' => 'POST', 'blocking' => false ], 'https://example.test/admin-ajax.php?action='.$sent.'&nonce=private' );
+				\curl_exec( $curl );
+				$hooks[ 'requests-curl.after_request' ]();
+				// A later HTTP request can fire the same hook after this handle was closed or reset.
+				if ( \is_resource( $curl ) ) {
+					\curl_close( $curl );
+				}
+				else {
+					\curl_setopt( $curl, \CURLOPT_RETURNTRANSFER, true );
+				}
+				$hooks[ 'requests-curl.after_request' ]();
+				return $response;
+			} );
+			$this->assertSame( $response, $result );
+			$this->assertSame( [], $hooks );
+		}
+		$this->assertCount( 1, $this->errorLog->messages() );
+		$this->assertTrue( $this->errorLog->contains( 'curl_errno=3' ) );
+		$this->assertFalse( $this->errorLog->contains( 'private' ) );
+	}
+
+	public function test_dispatch_exception_propagates_once_and_releases_observer_hooks() :void {
+		$hooks = [];
+		$this->captureDispatchHooks( $hooks );
+		$failure = new \RuntimeException( 'Dispatch failed' );
+		$calls = 0;
+		try {
+			QueueDispatch::observe( 'scan', static function () use ( &$calls, $failure ) {
+				++$calls;
+				throw $failure;
+			} );
+			$this->fail( 'Dispatch exception was lost' );
+		}
+		catch ( \RuntimeException $e ) {
+			$this->assertSame( $failure, $e );
+		}
+		$this->assertSame( 1, $calls );
+		$this->assertSame( [], $hooks );
+	}
+
+	public function test_restricted_hosts_can_dispatch_without_optional_diagnostic_functions() :void {
+		// disable_functions can only be changed at PHP startup. No URL means cURL fails locally.
+		$script = <<<'PHP'
+require 'vendor/autoload.php';
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueDispatch;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
+function add_action( $name, $callback ) { $GLOBALS['hooks'][$name] = $callback; }
+function remove_action( $name, $callback ) { unset( $GLOBALS['hooks'][$name] ); }
+$result = QueueDispatch::observe( 'scan', static function () {
+	$curl = curl_init();
+	$GLOBALS['hooks']['http_api_curl']( $curl, [ 'method' => 'POST', 'blocking' => false ], 'https://example.test/?action=scan' );
+	curl_exec( $curl );
+	$GLOBALS['hooks']['requests-curl.after_request']();
+	return [ 'sent' ];
+} );
+if ( !function_exists( 'error_log' ) ) {
+	ErrorLog::write( 'Unavailable log' );
+}
+echo json_encode( $result );
+PHP;
+		foreach ( [ 'curl_strerror,curl_getinfo', 'curl_errno', 'error_log' ] as $disabled ) {
+			$process = new Process( [
+				\PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_log=', '-d', 'disable_functions='.$disabled, '-r', $script,
+			], \dirname( __DIR__, 6 ) );
+			$process->mustRun();
+			$this->assertSame( [ 'sent' ], \json_decode( $process->getOutput(), true ), $disabled );
+			if ( $disabled === 'curl_strerror,curl_getinfo' ) {
+				$this->assertStringContainsString( 'curl_errno=3', $process->getErrorOutput() );
+			}
+			else {
+				$this->assertSame( '', $process->getErrorOutput(), $disabled );
+			}
+		}
+	}
+
+	public function test_transport_distinguishes_http_rejection_from_slow_or_successful_workers() :void {
+		QueueLog::transportResult( 'scan', 0, 200 );
+		QueueLog::transportResult( 'scan', 28, 0, 123 );
+		QueueLog::transportResult( 'scan', 28, 0, null );
+		QueueLog::transportResult( 'scan', 0, 0 );
+		$this->assertSame( [], $this->errorLog->messages() );
+		QueueLog::transportResult( 'scan', 0, 403 );
+		QueueLog::transportResult( 'scan', 28, 503 );
+		$this->assertCount( 2, $this->errorLog->messages() );
+		$this->assertTrue( $this->errorLog->contains( 'http_status=403' ) );
+		$this->assertTrue( $this->errorLog->contains( 'http_status=503' ) );
+		$this->assertFalse( $this->errorLog->contains( 'curl_errno=28' ) );
+	}
+
+	public function test_transport_reports_redirects_and_timeouts_before_any_request_bytes() :void {
+		QueueLog::transportResult( 'scan', 0, 302 );
+		$this->assertTrue( $this->errorLog->contains( 'http_status=302' ) );
+		$this->errorLog->clear();
+		QueueLog::transportResult( 'scan', 28, 0, 0 );
+		$this->assertTrue( $this->errorLog->contains( 'curl_errno=28' ) );
+		$this->assertTrue( $this->errorLog->contains( 'request_bytes=0' ) );
+	}
+
+	public function test_mark_failed_updates_run_and_deletes_unfinished_items_even_if_logging_throws() :void {
 		ServicesState::installItems( [
 			'service_request' => new UnitTestRequest( [], '127.0.0.1', 1700001234 ),
 		] );
@@ -73,23 +194,17 @@ class QueueRuntimeBehaviorTest extends BaseUnitTest {
 
 					public function __construct( array &$updates ) {
 						$this->updates = &$updates;
-						$this->record = new class {
-							public int $id = 55;
-							public array $meta = [];
-
+						$this->record = new class( [
+							'scan'        => 'afs',
+							'scope_type'  => 'full',
+							'run_trigger' => 'manual',
+							'status'      => 'building',
+						] ) extends ScanRecord {
 							public function __get( string $key ) {
-								return $this->{$key} ?? null;
-							}
-
-							public function __set( string $key, $value ) :void {
-								$this->{$key} = $value;
-							}
-
-							public function getRawData() :array {
-								return [
-									'id' => $this->id,
-									'meta' => base64_encode( wp_json_encode( $this->meta ) ?: '{}' ),
-								];
+								if ( $key === 'scope_type' ) {
+									throw new \Error( 'Scan context unavailable' );
+								}
+								return parent::__get( $key );
 							}
 						};
 					}
@@ -433,13 +548,14 @@ class QueueRuntimeBehaviorTest extends BaseUnitTest {
 		$this->assertStringContainsString( 'Unknown scan slug: bad', $message );
 		$this->assertStringNotContainsString( 'old failure', $message );
 		$this->assertSame( 0, (int)$harness->scanItemRow( $itemID )[ 'finished_at' ] );
-		$this->assertTrue( $this->errorLog->contains(
-			\sprintf(
-				'Shield scan processing exception: scan_id=%d qitem_id=%d scan=bad message=Unknown scan slug: bad',
-				$scanID,
-				$itemID
-			)
-		) );
+		$entries = $this->errorLog->messages();
+		$this->assertCount( 1, $entries );
+		$this->assertStringContainsString( 'scan_id='.$scanID, $entries[ 0 ] );
+		$this->assertStringContainsString( 'qitem_id='.$itemID, $entries[ 0 ] );
+		$this->assertStringContainsString( 'scan=bad', $entries[ 0 ] );
+		$this->assertStringContainsString( 'attempt=2', $entries[ 0 ] );
+		$this->assertStringContainsString( 'exception=InvalidArgumentException', $entries[ 0 ] );
+		$this->assertStringContainsString( 'Unknown scan slug: bad', $entries[ 0 ] );
 	}
 
 	public function test_complete_queue_dispatches_next_builder_without_firing_queue_completed_when_backlog_remains() :void {

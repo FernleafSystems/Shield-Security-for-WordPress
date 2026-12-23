@@ -53,13 +53,15 @@ class RunState {
 		self::con()->db_con->scans->getQueryUpdater()->updateById( (int)$scan->id, $update );
 	}
 
-	public function markFailed( int $scanID, string $failureMessage = '' ) :void {
+	public function markBuildTimedOut( int $scanID ) :void {
+		$this->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT, [
+			'reason' => 'Queue builder stopped reporting progress before the queue was ready',
+		] );
+	}
+
+	/** @param array<string,int|string> $details Log only. Never stored in the scan result. */
+	public function markFailed( int $scanID, string $failureMessage = '', array $details = [] ) :void {
 		$now = Services::Request()->ts();
-		ErrorLog::write( \sprintf(
-			'Shield scan marked failed: scan_id=%d message=%s',
-			$scanID,
-			$failureMessage
-		) );
 		$update = [
 			'finished_at'     => $now,
 			'status'          => ScanStatus::FAILED,
@@ -67,19 +69,34 @@ class RunState {
 		];
 		/** @var ?Record $scan */
 		$scan = self::con()->db_con->scans->getQuerySelector()->byId( $scanID );
+		$priorException = null;
 		if ( !empty( $scan ) ) {
 			$meta = \is_array( $scan->meta ) ? $scan->meta : [];
 			if ( $failureMessage === '' ) {
 				unset( $meta[ self::META_KEY_LAST_ERROR ] );
 			}
-			elseif ( !$this->shouldPreserveQueueItemException( $failureMessage, $meta[ self::META_KEY_LAST_ERROR ] ?? null ) ) {
+			elseif ( $this->shouldPreserveQueueItemException( $failureMessage, $meta[ self::META_KEY_LAST_ERROR ] ?? null ) ) {
+				$priorException = $meta[ self::META_KEY_LAST_ERROR ];
+			}
+			else {
 				$meta[ self::META_KEY_LAST_ERROR ] = $failureMessage;
 			}
 			$scan->meta = $meta;
 			$update[ 'meta' ] = $scan->getRawData()[ 'meta' ];
 		}
 
-		self::con()->db_con->scans->getQueryUpdater()->updateById( $scanID, $update );
+		$updated = self::con()->db_con->scans->getQueryUpdater()->updateById( $scanID, $update );
+		QueueLog::attempt( static function () use ( $scanID, $scan, $now, $failureMessage, $details, $updated, $priorException ) {
+			if ( $priorException !== null && $scan !== null ) {
+				// The scan holds one exception, possibly from a different item or an earlier attempt.
+				$matchesAttempt = isset( $details[ 'qitem_id' ], $details[ 'item_attempts' ] )
+								   && \strpos( $priorException, \sprintf( '%s scan=%s qitem_id=%d attempt=%d ',
+									   self::QUEUE_ITEM_EXCEPTION_PREFIX, $scan->scan, $details[ 'qitem_id' ], $details[ 'item_attempts' ]
+								   ) ) === 0;
+				$details[ $matchesAttempt ? 'item_exception' : 'prior_scan_exception' ] = $priorException;
+			}
+			QueueLog::failed( $scanID, $scan, $now, $failureMessage, $details, $updated );
+		} );
 		$this->deleteUnfinishedItems( $scanID );
 	}
 
@@ -219,7 +236,7 @@ class RunState {
 	}
 
 	/**
-	 * @return array{persistence_succeeded:bool,should_dispatch:bool,should_fail:bool}
+	 * @return array{persistence_succeeded:bool,should_dispatch:bool,should_fail:bool,recorded_recoveries?:int}
 	 */
 	public function recoverReadyUnstartedScan(
 		int $scanID,
@@ -252,6 +269,7 @@ class RunState {
 					$attempts = (int)( $recovery[ 'attempts' ] ?? 0 );
 					if ( $attempts >= $maxAttempts ) {
 						$result[ 'should_fail' ] = true;
+						$result[ 'recorded_recoveries' ] = $attempts;
 						return $meta;
 					}
 
@@ -286,7 +304,7 @@ class RunState {
 			\is_array( $scans ) ? $scans : []
 		) as $scanID ) {
 			if ( $scanID > 0 ) {
-				$this->markFailed( $scanID );
+				$this->markFailed( $scanID, '', [ 'reason' => 'Plugin deactivated with scan still active' ] );
 			}
 		}
 	}

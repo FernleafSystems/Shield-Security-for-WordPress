@@ -12,7 +12,14 @@ class ErrorLog {
 	 * Records a failure that a site owner or support needs to be able to find.
 	 */
 	public static function write( string $message ) :void {
-		\error_log( $message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Shield's single route to the PHP error log, for failures that need recording on live sites.
+		try {
+			if ( \function_exists( 'error_log' ) ) {
+				@\error_log( $message ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Shield's single route to the PHP error log.
+			}
+		}
+		catch ( \Throwable $e ) {
+			// A host's error handler can throw even for a suppressed warning. Never retry a failed log write.
+		}
 	}
 
 	/**

@@ -438,7 +438,7 @@ class AsyncQueueHarness {
 	public array $remotePosts = [];
 
 	/**
-	 * @var array|false
+	 * @var array|false|\WP_Error
 	 */
 	public $remotePostResponse = [ 'response' => [ 'code' => 200 ] ];
 
