@@ -54,6 +54,33 @@
         }
     },
     {
+        "id": "wp_content_unidentified",
+        "maxBytes": 4194304,
+        "unidentified": {
+            "wflogs/attack-data.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/config.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/config-livewaf.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/config-synced.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/config-transient.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/ips.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/template.php": "~\\A<\\?php exit\\('Access denied'\\); __halt_compiler\\(\\); \\?>\\n[^<]*+(?:<(?!\\?(?i:php))[^<]*+)*+\\z~",
+            "wflogs/rules.php": "~\\A<\\?php\\nif \\(!defined\\('WFWAF_VERSION'\\)(?: \\|\\| defined\\('WFWAF_RULES_LOADED'\\))?\\) \\{\\n\\texit\\('Access denied'\\);\\n\\}\\n[^<?]*+(?:(?:<(?!\\?)|\\?(?!>))[^<?]*+)*+(?<=\\);\\n)\\?>\\z~",
+            "uploads/sucuri/sucuri-failedlogins.php": "~\\A<\\?php exit\\(0\\); \\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-lastlogins.php": "~\\A<\\?php exit\\(0\\); \\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-oldfailedlogins.php": "~\\A<\\?php exit\\(0\\); \\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-settings.php": "~\\A<\\?php exit\\(0\\); \\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-auditlogs.php": "~\\A<\\?php\\n// datastore=auditlogs;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-auditqueue.php": "~\\A<\\?php\\n// datastore=auditqueue;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-hookdata.php": "~\\A<\\?php\\n// datastore=hookdata;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-ignorescanning.php": "~\\A<\\?php\\n// datastore=ignorescanning;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-integrity.php": "~\\A<\\?php\\n// datastore=integrity;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-plugindata.php": "~\\A<\\?php\\n// datastore=plugindata;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-sitecheck.php": "~\\A<\\?php\\n// datastore=sitecheck;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-trustip.php": "~\\A<\\?php\\n// datastore=trustip;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~",
+            "uploads/sucuri/sucuri-vulnerabilities.php": "~\\A<\\?php\\n// datastore=vulnerabilities;\\n// created_on=[0-9]{10};\\n// updated_on=[0-9]{10};\\nexit\\(0\\);\\n\\?>\\n[^<]*+(?:<(?!\\?)[^<]*+)*+\\z~"
+        }
+    },
+    {
         "id": "wp_toolkit_token",
         "maxBytes": 65536,
         "signatures": [

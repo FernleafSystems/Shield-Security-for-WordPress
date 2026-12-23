@@ -813,14 +813,12 @@
         "default": [
             "wp-content/cache/",
             "wp-content/nfwlog/",
-            "wp-content/wflogs/",
             "*/error_log",
             "*/php_error_log",
             "*/mail.log",
             "*/php_mail.log",
             "*/.stylelintrc-css.json",
-            "*/.stylelintrc.json",
-            "wp-content/uploads/sucuri/sucuri-*.php"
+            "*/.stylelintrc.json"
         ],
         "type": "array",
         "link_info": "",

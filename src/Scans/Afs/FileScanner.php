@@ -146,7 +146,7 @@ class FileScanner {
 				if ( $assetOwnershipAmbiguous || $assetContext instanceof AssetFileContext ) {
 					$validFile = true;
 				}
-				elseif ( ( new Scans\WpContentUnidentified( $fullPath ) )
+				elseif ( ( new Scans\WpContentUnidentified( $fullPath, $this->noiseRules ) )
 					->setScanActionVO( $action )
 					->isFileValid() ) {
 					$validFile = true;

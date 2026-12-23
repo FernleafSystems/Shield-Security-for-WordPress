@@ -76,8 +76,9 @@ class BuildScanActionCoverageTest extends BaseUnitTest {
 			->build();
 
 		$this->assertSame( $expected, $action->coverage_families );
-		$this->assertSame( $enabled[ 'malware' ] ? 1 : 0, $requests );
-		$this->assertSame( $enabled[ 'malware' ] ? $body : false, get_option( NoiseRulesFixture::OPTION ) );
+		$refresh = $enabled[ 'malware' ] || $enabled[ 'wpcontent' ];
+		$this->assertSame( $refresh ? 1 : 0, $requests );
+		$this->assertSame( $refresh ? $body : false, get_option( NoiseRulesFixture::OPTION ) );
 	}
 
 	#[\PHPUnit\Framework\Attributes\TestWith( [ false ] )]

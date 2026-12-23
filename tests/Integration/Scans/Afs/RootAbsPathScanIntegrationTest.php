@@ -125,8 +125,10 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 
 		$defaults = $this->scan( $site );
 		$this->assertNull( $defaults[ 'exception' ] );
-		foreach ( [ $cache, $wordfence, $sucuri ] as $path ) {
-			$this->assertNotContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
+		$this->assertNotContains( $this->siteDir( $defaults ).$cache, $defaults[ 'items' ] );
+		foreach ( [ $wordfence, $sucuri ] as $path ) {
+			$this->assertContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
+			$this->assertSame( [ 'is_unidentified' ], $defaults[ 'findings' ][ $path ] );
 		}
 
 		foreach ( $controls as $path ) {

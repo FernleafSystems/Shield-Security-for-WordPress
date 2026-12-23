@@ -98,7 +98,7 @@ class ScansController {
 
 	public function refreshNoiseRules() :void {
 		try {
-			if ( $this->AFS()->isEnabledMalwareScanPHP() ) {
+			if ( $this->AFS()->isEnabledMalwareScanPHP() || $this->AFS()->isScanEnabledWpContent() ) {
 				$this->newNoiseRules()->refresh( self::con()->cfg->version() );
 			}
 		}

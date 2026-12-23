@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Scans;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Exceptions;
+use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\Malware\NoiseRules;
 use FernleafSystems\Wordpress\Services\Services;
 
 /**
@@ -10,11 +11,32 @@ use FernleafSystems\Wordpress\Services\Services;
  */
 class WpContentUnidentified extends BaseScan {
 
+	private ?NoiseRules $noiseRules;
+
+	public function __construct( string $pathFull, ?NoiseRules $noiseRules = null ) {
+		parent::__construct( $pathFull );
+		$this->noiseRules = $noiseRules;
+	}
+
+	private function isExpectedLog() :bool {
+		$expected = false;
+		if ( \str_ends_with( $this->pathFull, '.php' ) ) {
+			try {
+				$rules = $this->noiseRules ?? new NoiseRules( self::con()->prefix( NoiseRules::OPTION ) );
+				$expected = $rules->forFile( $this->pathFull )->isExpectedWpContentFile();
+			}
+			catch ( \Throwable $e ) {
+				// An unavailable feed must leave the unidentified finding intact.
+			}
+		}
+		return $expected;
+	}
+
 	/**
 	 * @throws Exceptions\WpContentFileUnidentifiedException
 	 */
 	protected function runScan() :bool {
-		if ( Services::WpFs()->isAccessibleFile( $this->pathFull ) && $this->inWpContentDir() ) {
+		if ( Services::WpFs()->isAccessibleFile( $this->pathFull ) && $this->inWpContentDir() && !$this->isExpectedLog() ) {
 			throw new Exceptions\WpContentFileUnidentifiedException( $this->pathFull ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: FileScanner catches it to flag the file; the message is never shown.
 		}
 		return false;
@@ -71,8 +93,6 @@ class WpContentUnidentified extends BaseScan {
 			'/autoptimize_404_handler.php',
 			'/breeze-config/breeze-config.php',
 			'/uploads/wph/environment.php',
-			'/wflogs/rules.php',
-			'/wflogs/config-livewaf.php',
 		];
 		$wpContentPathsRegex = [
 			'/uploads/siteground\-optimizer\-assets/siteground\-optimizer\-combined\-js\-[a-zA-Z\d]{32}\.js$',
