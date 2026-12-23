@@ -50,7 +50,7 @@ class OptionsCorrections {
 		$this->retireScanExclusions( $previousVersion );
 	}
 
-	/** From 23.0.0 the scanner identifies these logs without excluding them from malware scans. */
+	/** From 23.0.0 these logs and cache files can be scanned for malware without unidentified-file alerts. */
 	private function retireScanExclusions( string $previousVersion ) :void {
 		if ( $previousVersion === '' || \version_compare( $previousVersion, '23.0.0', '>=' ) ) {
 			return;
@@ -95,7 +95,7 @@ class OptionsCorrections {
 	/** Null leaves the saved value untouched. An empty list removes the last exclusion. */
 	private function migratedScanExclusions( mixed $paths ) :?array {
 		$paths = \is_array( $paths ) ? $paths : [];
-		$retired = [ 'wp-content/wflogs/', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
+		$retired = [ 'wp-content/cache/', 'wp-content/wflogs/', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
 		$keep = \array_filter( $paths, static fn( $path ) :bool => !\in_array( $path, $retired, true ) );
 		return $keep === $paths ? null : \array_values( $keep );
 	}

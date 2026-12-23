@@ -66,7 +66,7 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$profile = $repo->ensureDefaultProfile();
 		$this->assertNotNull( $profile );
 		$key = 'scan_path_exclusions';
-		$paths = [ 'wp-content/wflogs/', 'custom/*.php', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
+		$paths = [ 'wp-content/cache/', 'wp-content/wflogs/', 'custom/*.php', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
 		// Before 22.4 the profile had no dashboard_display and the site used a separate notices switch.
 		$con = $this->requireController();
 		$con->opts->optSet( 'dashboard_display', [ 'notices', 'admin_bar' ] )->optSet( 'enable_upgrade_admin_notice', 'N' );

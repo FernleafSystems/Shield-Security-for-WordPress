@@ -75,6 +75,7 @@ class WpContentUnidentified extends BaseScan {
 				$possibleExclusionPaths[] = path_join( $wpContentPossible, 'plugins' );
 				$possibleExclusionPaths[] = path_join( $wpContentPossible, 'themes' );
 				$possibleExclusionPaths[] = path_join( $wpContentPossible, 'mu-plugins' );
+				$possibleExclusionPaths[] = path_join( $wpContentPossible, 'cache' );
 			}
 			foreach ( $possibleExclusionPaths as $possibleExclusionPath ) {
 				if ( $FS->getPathRelativeToDir( $this->pathFull, $possibleExclusionPath ) !== null ) {

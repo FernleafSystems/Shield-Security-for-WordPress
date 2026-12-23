@@ -152,11 +152,20 @@ class BuildScanItems {
 		$files = [];
 		$processed = 0;
 		foreach ( $action->scan_root_dirs as $scanDir => $depth ) {
+			// Only malware scans need files in the content cache. Avoid queueing generated pages and assets.
+			$cacheDir = $scanDir === WP_CONTENT_DIR ? wp_normalize_path( path_join( $scanDir, 'cache' ) ).'/' : null;
+			$cacheExtensions = $cacheDir !== null && self::con()->comps->scans->AFS()->isEnabledMalwareScanPHP()
+				? Scans\MalwareFile::SUPPORTED_EXTENSIONS : [];
 			foreach ( StandardDirectoryIterator::create( $scanDir, (int)$depth, $action->file_exts ) as $item ) {
 				/** @var \SplFileInfo $item */
 				$this->tickProgressEvery( ++$processed );
+				$path = wp_normalize_path( $item->getPathname() );
+				if ( $cacheDir !== null && \str_starts_with( $path, $cacheDir )
+					 && !\in_array( \strtolower( $item->getExtension() ), $cacheExtensions, true ) ) {
+					continue;
+				}
 				if ( !$this->isAutoFilterFile( $item ) ) {
-					$files[] = wp_normalize_path( $item->getPathname() );
+					$files[] = $path;
 				}
 			}
 			$this->tickProgress();

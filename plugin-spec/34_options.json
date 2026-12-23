@@ -811,7 +811,6 @@
         ],
         "premium": true,
         "default": [
-            "wp-content/cache/",
             "wp-content/nfwlog/",
             "*/error_log",
             "*/php_error_log",

@@ -100,15 +100,49 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 
 		$this->assertNull( $result[ 'exception' ] );
 		$this->assertFindings( $this->expectedFindings(), $result );
-		$this->assertNotContains( $this->siteDir( $result ).'wp-content/cache/page.php', $result[ 'items' ], 'Default exclusions apply' );
+		$this->assertContains( $this->siteDir( $result ).'wp-content/cache/page.php', $result[ 'items' ] );
+	}
+
+	public function test_only_malware_candidates_enter_the_cache_inventory() :void {
+		$site = $this->writeSite( 'directory' );
+		$cache = 'wp-content/cache/';
+		$hit = $cache.'nested/test.PHP';
+		$this->write( $site.$hit, '<?php echo "SHIELD_ROOT_SCAN_TEST_SIGNATURE";' );
+		$this->write( $site.$cache.'clean.php', '<?php echo 1;' );
+		$this->write( $site.$cache.'page.html', '<p>Page</p>' );
+		$this->write( $site.$cache.'script.js', 'alert(1);' );
+		$this->write( $site.'wp-content/uploads/cache/page.php', '<?php echo 1;' );
+
+		$result = $this->scan( $site );
+		$this->assertNull( $result[ 'exception' ] );
+		$this->assertSame( [ $hit ], $result[ 'samples' ] );
+		$this->assertContains( $site.$cache.'clean.php', $result[ 'items' ] );
+		$this->assertNotContains( $site.$cache.'page.html', $result[ 'items' ] );
+		$this->assertNotContains( $site.$cache.'script.js', $result[ 'items' ] );
+		$this->assertFindings( [
+			$hit => [ 'is_mal' ],
+			'wp-content/uploads/cache/page.php' => [ 'is_unidentified' ],
+		], $result );
+
+		$custom = $this->scan( $site, [ 'scan_path_exclusions' => [ $cache.'nested/' ] ] );
+		$this->assertNull( $custom[ 'exception' ] );
+		$this->assertContains( $site.$cache.'clean.php', $custom[ 'items' ] );
+		$this->assertNotContains( $site.$hit, $custom[ 'items' ] );
+
+		foreach ( [ [ 'malware_enabled' => false ], [ 'scan_path_exclusions' => [ $cache ] ] ] as $options ) {
+			$result = $this->scan( $site, $options );
+			$this->assertNull( $result[ 'exception' ] );
+			$this->assertSame( [], $result[ 'samples' ] );
+			$this->assertNotContains( $site.$hit, $result[ 'items' ] );
+			$this->assertNotContains( $site.$cache.'clean.php', $result[ 'items' ] );
+			$this->assertSame( [ 'is_unidentified' ], $result[ 'findings' ][ 'wp-content/uploads/cache/page.php' ] );
+		}
 	}
 
 	public function test_inventory_exclusions_are_distinct_from_unidentified_file_alerts() :void {
 		$site = $this->writeSite( 'directory' );
-		$cache = 'wp-content/cache/page.php';
 		$wordfence = 'wp-content/wflogs/ips.php';
 		$sucuri = 'wp-content/uploads/sucuri/sucuri-failedlogins.php';
-		$this->write( $site.$cache, '<?php echo 1;' );
 		$controls = [
 			'wp-content/cache-other/page.php',
 			'wp-content/plugins/sucuri-scanner/src/base.lib.php',
@@ -125,7 +159,6 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 
 		$defaults = $this->scan( $site );
 		$this->assertNull( $defaults[ 'exception' ] );
-		$this->assertNotContains( $this->siteDir( $defaults ).$cache, $defaults[ 'items' ] );
 		foreach ( [ $wordfence, $sucuri ] as $path ) {
 			$this->assertContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
 			$this->assertSame( [ 'is_unidentified' ], $defaults[ 'findings' ][ $path ] );
@@ -134,10 +167,8 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 		foreach ( $controls as $path ) {
 			$this->assertContains( $this->siteDir( $defaults ).$path, $defaults[ 'items' ] );
 		}
-		// Unlike the user option, cache is also in the built-in inventory exclusions.
 		$without = $this->scan( $site, [ 'scan_path_exclusions' => [] ] );
 		$this->assertNull( $without[ 'exception' ] );
-		$this->assertNotContains( $this->siteDir( $without ).$cache, $without[ 'items' ] );
 		$this->assertSame( [ 'is_unidentified' ], $without[ 'findings' ][ 'wp-content/cache-other/page.php' ] );
 		foreach ( [ $wordfence, $sucuri ] as $path ) {
 			$this->assertSame( [ 'is_unidentified' ], $without[ 'findings' ][ $path ] );
@@ -246,6 +277,8 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 	public function test_relocated_content_directory( string $layout, ?string $contentDir ) :void {
 		$site = $this->writeSite( $layout );
 		$this->writeContentDir( $site.'content/' );
+		$this->write( $site.'content/cache/test.php', '<?php echo "SHIELD_ROOT_SCAN_TEST_SIGNATURE";' );
+		$this->write( $site.'content/cache/style.css', 'body {}' );
 
 		$contentDir = $contentDir ?? $site.'content';
 		$result = $this->scan( $site, [
@@ -254,7 +287,11 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 		] );
 
 		$this->assertNull( $result[ 'exception' ] );
-		$this->assertFindings( [ 'content/unknown.php' => [ 'is_unidentified' ] ], $result );
+		$this->assertNotContains( $this->siteDir( $result ).'content/cache/style.css', $result[ 'items' ] );
+		$this->assertFindings( [
+			'content/cache/test.php' => [ 'is_mal' ],
+			'content/unknown.php'    => [ 'is_unidentified' ],
+		], $result );
 	}
 
 	public static function provideRelocatedContentDirs() :array {
@@ -284,6 +321,7 @@ class RootAbsPathScanIntegrationTest extends ShieldWordPressTestCase {
 	 */
 	private function writeContentDir( string $dir ) :void {
 		$this->write( $dir.'unknown.php', '<?php echo "x";' );
+		$this->write( $dir.'cache/page.php', '<?php echo 1;' );
 		$this->write( $dir.'mu-plugins/example.php', '<?php echo "x";' );
 		$this->write( $dir.'plugins/sample/sample.php', '<?php echo "plugin";' );
 		$this->write( $dir.'themes/sample/functions.php', '<?php echo "theme";' );

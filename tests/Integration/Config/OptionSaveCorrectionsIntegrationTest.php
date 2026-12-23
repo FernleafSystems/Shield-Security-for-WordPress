@@ -267,9 +267,10 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		$key = 'scan_path_exclusions';
 		$defaults = $con->opts->optDefault( $key );
 		$this->replaceStoredOptionBuckets(
-			[ $key => \array_merge( $defaults, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] ) ],
+			[ $key => \array_merge( $defaults, [ 'wp-content/cache/', 'wp-content/wflogs/', '*/sucuri-*.php' ] ) ],
 			[ $key => [
 				'wp-content/cache/',
+				'wp-content/cache/custom/',
 				'wp-content/wflogs/',
 				'wp-content/wflogs/custom.php',
 				'*/sucuri-*.php',
@@ -295,7 +296,7 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 		$con->opts = new OptsHandler();
 		$this->assertSame( [
-			'wp-content/cache/',
+			'wp-content/cache/custom/',
 			'wp-content/wflogs/custom.php',
 			'wp-content/uploads/sucuri/sucuri-custom.php',
 			'custom/*.php',
@@ -306,7 +307,7 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		$con = $this->requireController();
 		$key = 'scan_path_exclusions';
 		$defaults = $con->opts->optDefault( $key );
-		$old = \array_merge( $defaults, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] );
+		$old = \array_merge( $defaults, [ 'wp-content/cache/', 'wp-content/wflogs/', '*/sucuri-*.php' ] );
 		$this->forgetStoredOptionValue( $key );
 		$this->replaceStoredOptionBuckets( [ $key => $old ], [] );
 
@@ -317,7 +318,7 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		$con->opts = new OptsHandler();
 		$this->assertSame( $defaults, $con->opts->optGet( $key ) );
 
-		$con->opts->optSet( $key, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] )->store();
+		$con->opts->optSet( $key, [ 'wp-content/cache/', 'wp-content/wflogs/', '*/sucuri-*.php' ] )->store();
 		$con->opts = new OptsHandler();
 		$corrections->runUpgradeMigrations( '22.7.0' );
 		$con->opts->store();

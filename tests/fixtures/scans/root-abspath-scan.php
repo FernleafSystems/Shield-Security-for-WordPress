@@ -5,8 +5,8 @@
  *
  * ABSPATH is a constant and vendor services read it directly, so a scan at the filesystem root can only be observed in
  * a process that defines it as WordPress would. The test writes a small site, whose wp-load.php defines ABSPATH from
- * its own directory and then includes this script. Scanning and path handling are the real code. Only the plugin
- * controller and the WordPress.org checksum fetch are replaced. Results are printed as JSON for the test to assert on.
+ * its own directory and then includes this script. Scanning and path handling are the real code. The fixture supplies the controller,
+ * checksums and in-memory sample storage. Results are printed as JSON for the test to assert on.
  */
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
@@ -18,8 +18,10 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules {
 
 namespace {
 
+	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Modules\ConfigurationVO;
 	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\WildCardOptions;
 	use FernleafSystems\Wordpress\Plugin\Shield\Controller\Controller;
+	use FernleafSystems\Wordpress\Plugin\Shield\DBs\Malware\Ops\Record as MalwareRecord;
 	use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\Hashes\AssetTrustResolver;
 	use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\BuildScanItems;
 	use FernleafSystems\Wordpress\Plugin\Shield\Scans\Afs\ResultItem;
@@ -39,21 +41,6 @@ namespace {
 	use FernleafSystems\Wordpress\Services\Utilities\WpOrg\Plugin\Files as PluginFiles;
 	use FernleafSystems\Wordpress\Services\Utilities\WpOrg\Theme\Files as ThemeFiles;
 
-	function shield_root_scan_find_config( array $node, string $key ) {
-		foreach ( $node as $k => $v ) {
-			if ( $k === $key ) {
-				return $v;
-			}
-			if ( \is_array( $v ) ) {
-				$found = shield_root_scan_find_config( $v, $key );
-				if ( $found !== null ) {
-					return $found;
-				}
-			}
-		}
-		return null;
-	}
-
 	$config = \json_decode( (string)\file_get_contents( (string)\getenv( 'SHIELD_ROOT_SCAN_CONFIG' ) ), true );
 
 	\define( 'WPINC', 'wp-includes' );
@@ -64,6 +51,11 @@ namespace {
 
 	// Core's own path functions, loaded from a full WordPress tree rather than from the site being scanned.
 	require_once $config[ 'wp_tree' ].'/wp-includes/plugin.php';
+	require_once $config[ 'wp_tree' ].'/wp-includes/compat.php';
+	if ( \is_file( $config[ 'wp_tree' ].'/wp-includes/utf8.php' ) ) {
+		require_once $config[ 'wp_tree' ].'/wp-includes/utf8.php';
+	}
+	add_filter( 'pre_option_blog_charset', static fn() => 'UTF-8' );
 	require_once $config[ 'wp_tree' ].'/wp-includes/l10n.php';
 	require_once $config[ 'wp_tree' ].'/wp-includes/formatting.php';
 	require_once $config[ 'wp_tree' ].'/wp-includes/functions.php';
@@ -175,14 +167,17 @@ namespace {
 		$reflected->setValue( null, $value );
 	}
 
-	$afs = new class {
+	$afs = new class( $config[ 'malware_enabled' ] ?? true ) {
+
+		public function __construct( private bool $malwareEnabled ) {
+		}
 
 		public function isEnabled() :bool {
 			return true;
 		}
 
 		public function isEnabledMalwareScanPHP() :bool {
-			return true;
+			return $this->malwareEnabled;
 		}
 
 		public function isScanEnabledWpRoot() :bool {
@@ -202,7 +197,11 @@ namespace {
 		}
 
 		public function getFileScanAreas() :array {
-			return [ 'wp', 'wproot', 'wpcontent', 'plugins', 'themes', 'malware_php' ];
+			$areas = [ 'wp', 'wproot', 'wpcontent', 'plugins', 'themes' ];
+			if ( $this->malwareEnabled ) {
+				$areas[] = 'malware_php';
+			}
+			return $areas;
 		}
 
 		public function getNewResultsSet() :ResultsSet {
@@ -229,32 +228,19 @@ namespace {
 		}
 	} ) )->newInstanceWithoutConstructor();
 
-	$controller->cfg = new class( $spec ) {
+	$configuration = ( new ConfigurationVO() )->applyFromArray( $spec[ 'config_spec' ] );
+	$controller->cfg = new class( $configuration ) {
 
 		public array $properties = [ 'slug_parent' => 'icwp', 'slug_plugin' => 'wpsf' ];
 
-		public object $configuration;
-
-		public function __construct( array $spec ) {
-			$this->configuration = new class( $spec ) {
-
-				private array $spec;
-
-				public function __construct( array $spec ) {
-					$this->spec = $spec;
-				}
-
-				public function def( string $key ) {
-					return shield_root_scan_find_config( $this->spec, $key ) ?? [];
-				}
-			};
+		public function __construct( public ConfigurationVO $configuration ) {
 		}
 
 		public function version() :string {
 			return '0.0.0';
 		}
 	};
-	$defaults = \array_column( $spec[ 'config_spec' ][ 'options' ], 'default', 'key' );
+	$defaults = \array_column( $configuration->options, 'default', 'key' );
 	$controller->opts = new class( $config[ 'scan_path_exclusions' ] ?? $defaults[ 'scan_path_exclusions' ] ) {
 
 		public function __construct( private array $exclusions ) {
@@ -264,6 +250,20 @@ namespace {
 			return $key === 'scan_path_exclusions' ? $this->exclusions : [];
 		}
 	};
+	$controller->db_con = (object)[
+		'malware' => new class {
+
+			public array $saved = [];
+
+			public function storeSample( string $path, string $content, string $signature ) :MalwareRecord {
+				$this->saved[] = $path;
+				$record = new MalwareRecord();
+				$record->id = \count( $this->saved );
+				$record->malai_status = 'unclassified';
+				return $record;
+			}
+		},
+	];
 	$controller->cache_dir_handler = new class {
 
 		public function exists() :bool {
@@ -306,9 +306,9 @@ namespace {
 	$action = new ScanActionVO();
 	$action->scan = 'afs';
 	$action->scope_type = 'full';
-	$action->file_exts = shield_root_scan_find_config( $spec, 'file_scan_extensions' );
+	$action->file_exts = $configuration->def( 'file_scan_extensions' );
 	$action->max_file_size = ScanActionVO::DEFAULT_MAX_FILE_SIZE;
-	$action->patterns_raw = [ 'SHIELD_ROOT_SCAN_MARKER_THAT_NO_FIXTURE_FILE_CONTAINS' ];
+	$action->patterns_raw = [ 'SHIELD_ROOT_SCAN_TEST_SIGNATURE' ];
 	$action->patterns_iraw = [];
 	$action->patterns_regex = [];
 	$action->patterns_functions = [];
@@ -350,6 +350,8 @@ namespace {
 	catch ( \Throwable $e ) {
 		$output[ 'exception' ] = \get_class( $e ).': '.$e->getMessage();
 	}
+
+	$output[ 'samples' ] = $controller->db_con->malware->saved;
 
 	// A result rebuilt from its stored fragment must still identify the same core file.
 	foreach ( [ 'wp-admin/about.php', 'wp-includes/version.php', 'index.php' ] as $fragment ) {
