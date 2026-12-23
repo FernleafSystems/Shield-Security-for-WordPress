@@ -215,12 +215,33 @@ class ProfileRepository {
 	 * @param ProfileConfig $config
 	 */
 	public function saveConfig( ProfileRecord $profile, array $config ) :bool {
+		return $this->persistConfig( $profile, $this->normaliseConfig( $config ) );
+	}
+
+	/**
+	 * Migrate only an explicitly stored option. Normalising here would freeze inherited settings.
+	 * @param callable(mixed):?array $migrate Returns null when no change is needed.
+	 */
+	public function migrateDefaultProfileOption( string $key, callable $migrate ) :bool {
+		$profile = $this->findBySlug( self::DEFAULT_SLUG );
+		if ( $profile !== null ) {
+			$config = $this->decodeConfig( $profile->config );
+			$value = $migrate( $config[ 'options' ][ $key ] ?? null );
+			if ( $value !== null ) {
+				$config[ 'options' ][ $key ] = $value;
+				return $this->persistConfig( $profile, $config );
+			}
+		}
+		return true;
+	}
+
+	private function persistConfig( ProfileRecord $profile, array $config ) :bool {
 		$dbh = $this->dbOrNull();
 		if ( !( $dbh instanceof ProfilesDB ) || !$dbh->isReady() || $profile->id <= 0 ) {
 			return false;
 		}
 
-		$encoded = $this->encodeConfig( $this->normaliseConfig( $config ) );
+		$encoded = $this->encodeConfig( $config );
 		$changed = $encoded !== $profile->config;
 		$updatedAt = Services::Request()->ts();
 		$success = $dbh->getQueryUpdater()->updateById( $profile->id, [

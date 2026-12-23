@@ -2,12 +2,14 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\Profiles\ProfileRepository;
 use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\OptsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Enum\EnumDashboardDisplay;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\SilentCaptcha\SilentCaptchaComplexity;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Lib\FileLocker\Utility\FileLockKeyApplicability;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\SecurityAdmin\Lib\SecurityAdmin\VerifySecurityAdminList;
+use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 use FernleafSystems\Wordpress\Services\Services;
 
 class OptionsCorrections {
@@ -45,6 +47,57 @@ class OptionsCorrections {
 		$this->pluginBadgeMode();
 		$this->reporting();
 		$this->silentCaptcha();
+		$this->retireScanExclusions( $previousVersion );
+	}
+
+	/** From 23.0.0 the scanner identifies these logs without excluding them from malware scans. */
+	private function retireScanExclusions( string $previousVersion ) :void {
+		if ( $previousVersion === '' || \version_compare( $previousVersion, '23.0.0', '>=' ) ) {
+			return;
+		}
+
+		$con = self::con();
+		$opts = $con->opts;
+		$key = 'scan_path_exclusions';
+		$paths = $opts->optGet( $key );
+		$premium = $con->isPremiumActive();
+		if ( !$premium ) {
+			// optGet() resets the free copy to the new default. The saved Pro list is separate until reactivation.
+			$all = $opts->mod_opts_all;
+			$paths = $all[ 'values' ][ OptsHandler::TYPE_PRO ][ $key ] ?? [];
+		}
+
+		$keep = $this->migratedScanExclusions( $paths );
+		if ( $keep !== null ) {
+			if ( $premium ) {
+				$opts->optSet( $key, $keep );
+			}
+			else {
+				$all[ 'values' ][ OptsHandler::TYPE_PRO ][ $key ] = $keep;
+				$opts->mod_opts_all = $all;
+				$this->storeMigratedOptions( $all );
+			}
+		}
+
+		// A saved profile can otherwise put the old exclusions back on every client at the next sync.
+		try {
+			$migrated = ( new ProfileRepository() )->migrateDefaultProfileOption( $key, $this->migratedScanExclusions(...) );
+		}
+		catch ( \Throwable $e ) {
+			// A profile failure must not prevent the site's own settings from being saved.
+			$migrated = false;
+		}
+		if ( !$migrated ) {
+			ErrorLog::write( 'Shield upgrade could not update the scan exclusions in the default sync profile.' );
+		}
+	}
+
+	/** Null leaves the saved value untouched. An empty list removes the last exclusion. */
+	private function migratedScanExclusions( mixed $paths ) :?array {
+		$paths = \is_array( $paths ) ? $paths : [];
+		$retired = [ 'wp-content/wflogs/', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
+		$keep = \array_filter( $paths, static fn( $path ) :bool => !\in_array( $path, $retired, true ) );
+		return $keep === $paths ? null : \array_values( $keep );
 	}
 
 	private function removeIpReputationTimestamp() :void {
@@ -354,8 +407,7 @@ class OptionsCorrections {
 	 * come back over a value chosen later.
 	 */
 	private function proOptionsNowFree() :void {
-		$con = self::con();
-		$opts = $con->opts;
+		$opts = self::con()->opts;
 		$all = $opts->mod_opts_all;
 		$values = \is_array( $all[ 'values' ] ?? null ) ? $all[ 'values' ] : [];
 		$free = \is_array( $values[ OptsHandler::TYPE_FREE ] ?? null ) ? $values[ OptsHandler::TYPE_FREE ] : [];
@@ -379,10 +431,20 @@ class OptionsCorrections {
 		foreach ( $moved as $key => $value ) {
 			$opts->optSet( $key, $value );
 		}
+		$this->storeMigratedOptions( $all );
+	}
+
+	private function storeMigratedOptions( array $all ) :void {
+		$con = self::con();
 		// Shield's own write, so Security Admin's options restriction must let it through.
-		add_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
-		Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
-		remove_filter( $con->prefix( 'bypass_is_plugin_admin' ), '__return_true' );
+		$hook = $con->prefix( 'bypass_is_plugin_admin' );
+		add_filter( $hook, '__return_true' );
+		try {
+			Services::WpGeneral()->updateOption( $con->prefix( 'opts_all', '_' ), $all );
+		}
+		finally {
+			remove_filter( $hook, '__return_true' );
+		}
 	}
 
 	/**

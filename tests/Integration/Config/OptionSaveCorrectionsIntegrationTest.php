@@ -257,6 +257,81 @@ class OptionSaveCorrectionsIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
+	#[\PHPUnit\Framework\Attributes\TestWith( [ true ] )]
+	#[\PHPUnit\Framework\Attributes\TestWith( [ false ] )]
+	public function test_upgrade_removes_only_retired_scan_exclusions( bool $premium ) :void {
+		$con = $this->requireController();
+		if ( !$premium ) {
+			$this->disablePremiumCapabilities();
+		}
+		$key = 'scan_path_exclusions';
+		$defaults = $con->opts->optDefault( $key );
+		$this->replaceStoredOptionBuckets(
+			[ $key => \array_merge( $defaults, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] ) ],
+			[ $key => [
+				'wp-content/cache/',
+				'wp-content/wflogs/',
+				'wp-content/wflogs/custom.php',
+				'*/sucuri-*.php',
+				'wp-content/uploads/sucuri/sucuri-*.php',
+				'wp-content/uploads/sucuri/sucuri-custom.php',
+				'custom/*.php',
+			] ]
+		);
+
+		$this->assertSame( $premium, $con->isPremiumActive() );
+		$previous = $con->cfg->previous_version;
+		try {
+			$con->cfg->previous_version = '22.7.0';
+			( new HandleUpgrade() )->execute();
+			do_action( $con->prefix( 'plugin-upgrade' ), '22.7.0' );
+		}
+		finally {
+			$con->cfg->previous_version = $previous;
+		}
+		$this->assertSame( $defaults, $this->storedOptionsAll()[ 'values' ][ OptsHandler::TYPE_FREE ][ $key ] );
+		if ( !$premium ) {
+			$this->enablePremiumCapabilities( self::PREMIUM_CAPABILITIES );
+		}
+		$con->opts = new OptsHandler();
+		$this->assertSame( [
+			'wp-content/cache/',
+			'wp-content/wflogs/custom.php',
+			'wp-content/uploads/sucuri/sucuri-custom.php',
+			'custom/*.php',
+		], $con->opts->optGet( $key ) );
+	}
+
+	public function test_upgrade_migrates_the_old_default_and_allows_exclusions_to_be_added_back() :void {
+		$con = $this->requireController();
+		$key = 'scan_path_exclusions';
+		$defaults = $con->opts->optDefault( $key );
+		$old = \array_merge( $defaults, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] );
+		$this->forgetStoredOptionValue( $key );
+		$this->replaceStoredOptionBuckets( [ $key => $old ], [] );
+
+		$corrections = new OptionsCorrections();
+		$corrections->runUpgradeMigrations( '22.6.0' );
+		$this->assertTrue( $con->opts->optChanged( $key ) );
+		$con->opts->store();
+		$con->opts = new OptsHandler();
+		$this->assertSame( $defaults, $con->opts->optGet( $key ) );
+
+		$con->opts->optSet( $key, [ 'wp-content/wflogs/', '*/sucuri-*.php' ] )->store();
+		$con->opts = new OptsHandler();
+		$corrections->runUpgradeMigrations( '22.7.0' );
+		$con->opts->store();
+		$con->opts = new OptsHandler();
+		$this->assertSame( [], $con->opts->optGet( $key ) );
+
+		$con->opts->optSet( $key, $old )->store();
+		$con->opts = new OptsHandler();
+		$corrections->runUpgradeMigrations();
+		$corrections->runUpgradeMigrations( '23.0.0' );
+		$this->assertFalse( $con->opts->optChanged( $key ) );
+		$this->assertSame( $old, $con->opts->optGet( $key ) );
+	}
+
 	public function test_scan_path_exclusions_discard_malformed_members_at_option_correction() :void {
 		$con = $this->requireController();
 

@@ -11,6 +11,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\{
 };
 use FernleafSystems\Wordpress\Plugin\Core\Databases\Common\TableReadyCache;
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Render\Components\ImportExport\ProfileOptionsForm;
+use FernleafSystems\Wordpress\Plugin\Shield\Controller\Config\Opts\OptionsCorrections;
 use FernleafSystems\Wordpress\Plugin\Shield\DBs\ImportExportProfiles\Ops\Handler as ProfilesDB;
 use FernleafSystems\Wordpress\Plugin\Shield\Components\CompCons\ImportExport\{
 	NetworkInviteRepository,
@@ -35,8 +36,10 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 		$this->optionsSnapshot = $this->snapshotSelectedOptions( [
 			'admin_access_timeout',
 			'bot_protection_locations',
+			'dashboard_display',
 			'display_plugin_badge',
 			'enable_tracking',
+			'enable_upgrade_admin_notice',
 			'import_id',
 			'import_url_ids',
 			'importexport_enable',
@@ -56,6 +59,35 @@ class ImportExportProfileActionsIntegrationTest extends ShieldIntegrationTestCas
 	public function tear_down() {
 		$this->restoreSelectedOptions( $this->optionsSnapshot );
 		parent::tear_down();
+	}
+
+	public function test_upgrade_retires_scan_exclusions_in_the_saved_sync_profile_only_once() :void {
+		$repo = new ProfileRepository();
+		$profile = $repo->ensureDefaultProfile();
+		$this->assertNotNull( $profile );
+		$key = 'scan_path_exclusions';
+		$paths = [ 'wp-content/wflogs/', 'custom/*.php', '*/sucuri-*.php', 'wp-content/uploads/sucuri/sucuri-*.php' ];
+		// Before 22.4 the profile had no dashboard_display and the site used a separate notices switch.
+		$con = $this->requireController();
+		$con->opts->optSet( 'dashboard_display', [ 'notices', 'admin_bar' ] )->optSet( 'enable_upgrade_admin_notice', 'N' );
+		$this->assertTrue( $con->db_con->import_export_profiles->getQueryUpdater()->updateById( $profile->id, [
+			'config' => \wp_json_encode( [ 'options' => [ $key => $paths ] ] ),
+		] ) );
+
+		$corrections = new OptionsCorrections();
+		$corrections->runUpgradeMigrations( '22.3.4' );
+		$profile = $repo->findById( $profile->id );
+		$this->assertNotNull( $profile );
+		$this->assertSame( [ 'options' => [ $key => [ 'custom/*.php' ] ] ], \json_decode( $profile->config, true ) );
+		$export = $repo->exportForProfile( $profile )[ 'options' ];
+		$this->assertSame( [ 'custom/*.php' ], $export[ $key ] );
+		$this->assertSame( [ 'admin_bar' ], $export[ 'dashboard_display' ] );
+
+		$this->assertTrue( $repo->saveOptionValues( $profile, [ $key => $paths ] ) );
+		$corrections->runUpgradeMigrations( '23.0.0' );
+		$profile = $repo->findById( $profile->id );
+		$this->assertNotNull( $profile );
+		$this->assertSame( $paths, $repo->exportForProfile( $profile )[ 'options' ][ $key ] );
 	}
 
 	public function test_upgrade_maps_each_saved_profile_before_filling_from_the_managing_site() :void {
