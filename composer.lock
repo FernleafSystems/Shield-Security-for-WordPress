@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6bc66c15c21c6e01a145969aa465c347",
+    "content-hash": "d2ff28c9d0d0ebe62a806eea34dcbd98",
     "packages": [
         {
             "name": "beberlei/assert",
@@ -573,16 +573,16 @@
         },
         {
             "name": "fernleafsystems/wordpress-services",
-            "version": "3.18.0",
+            "version": "3.18.2",
             "source": {
                 "type": "git",
                 "url": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services.git",
-                "reference": "467ff0e42a8a2b566a2d21922e1f482ced4e33a0"
+                "reference": "fc130de1cd0b521cb820b1486ffc3efdb4920c21"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-services/repository/archive.zip?sha=467ff0e42a8a2b566a2d21922e1f482ced4e33a0",
-                "reference": "467ff0e42a8a2b566a2d21922e1f482ced4e33a0",
+                "url": "https://gitlab.com/api/v4/projects/fernleafsystems%2Fwordpress%2Fwordpress-services/repository/archive.zip?sha=fc130de1cd0b521cb820b1486ffc3efdb4920c21",
+                "reference": "fc130de1cd0b521cb820b1486ffc3efdb4920c21",
                 "shasum": ""
             },
             "require": {
@@ -620,9 +620,10 @@
             "description": "Base WordPress Services provider for all AptoWeb WordPress plugins",
             "support": {
                 "issues": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/issues",
-                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/tree/3.18.0"
+                "source": "https://gitlab.com/fernleafsystems/wordpress/wordpress-services/-/tree/3.18.2"
             },
-            "time": "2026-12-16T13:22:20+00:00"
+            "time": "2026-12-24T10:40:10+00:00",
+            "published-time": "2026-12-24T10:40:17+00:00"
         },
         {
             "name": "fernleafsystems/worpdrive-client",
@@ -6769,5 +6770,5 @@
     "platform-overrides": {
         "php": "7.4"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
