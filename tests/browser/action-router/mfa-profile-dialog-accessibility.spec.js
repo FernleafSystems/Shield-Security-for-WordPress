@@ -383,6 +383,147 @@ test( 'google authenticator setup and removal use action payloads and mutate ins
 	} );
 } );
 
+// The browser lane uses HTTP. Exercise SimpleWebAuthn and the real profile redraw, with a stand-in
+// for the authenticator and the two registration responses that require a matching ceremony.
+async function mockPasskeyRegistration( page, ajax, presets = [] ) {
+	await page.evaluate( () => {
+		window.passkeyCreations = 0;
+		navigator.credentials.create = async () => {
+			window.passkeyCreations++;
+			const bytes = new Uint8Array( [ 1 ] ).buffer;
+			return {
+				id: 'AQ', rawId: bytes, type: 'public-key',
+				response: { attestationObject: bytes, clientDataJSON: bytes },
+				getClientExtensionResults: () => ( {} ),
+			};
+		};
+	} );
+
+	const calls = { starts: 0, verified: [] };
+	await page.route( '**/admin-ajax.php*', ( route ) => {
+		const request = route.request();
+		if ( requestMatchesPayload( request, ajax.passkey_start_registration ) ) {
+			const data = {
+				challenge: { challenge: 'AQ', user: { id: 'profile' } },
+				passkey_label: presets[ calls.starts++ ] ?? '',
+			};
+			return route.fulfill( { json: { success: true, data } } );
+		}
+		if ( requestMatchesPayload( request, ajax.passkey_verify_registration ) ) {
+			const params = requestParams( request );
+			calls.verified.push( { label: params.get( 'label' ), id: JSON.parse( params.get( 'reg' ) ).id } );
+			return route.fulfill( { json: { success: true, data: {} } } );
+		}
+		return route.continue();
+	} );
+	return calls;
+}
+
+test( 'passkey creation waits for a valid label and can be retried after cancellation', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		const renderData = await openMfaProfile( page, fixture );
+		const calls = await mockPasskeyRegistration( page, renderData.vars.providers.passkey.ajax );
+		const register = page.locator( '.shield_passkey_reg' );
+		await register.click();
+		const dialog = await expectNamedMfaDialog( page );
+		await dialog.locator( '.shield-accessible-dialog__cancel' ).click();
+		await expect( register ).toBeFocused();
+		await expectNoMfaDialog( page );
+		expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( 0 );
+		expect( calls ).toEqual( { starts: 1, verified: [] } );
+
+		await register.click();
+		const input = dialog.getByRole( 'textbox' );
+		const confirm = dialog.locator( '.shield-accessible-dialog__confirm' );
+		await input.fill( 'bad!' );
+		await confirm.click();
+		await expect( input ).toHaveAttribute( 'aria-invalid', 'true' );
+		expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( 0 );
+
+		await input.fill( 'Laptop_1' );
+		const redraw = waitForMfaProfileRenderResponse( page );
+		await confirm.click();
+		await redraw;
+		expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( 1 );
+		expect( calls ).toEqual( { starts: 2, verified: [ { label: 'Laptop_1', id: 'AQ' } ] } );
+	} );
+} );
+
+async function removePasskey( page, button ) {
+	await button.click();
+	const dialog = await expectNamedMfaDialog( page );
+	const confirm = dialog.locator( '.shield-accessible-dialog__confirm' );
+	await confirm.click();
+	// Acknowledge the result so the profile redraws.
+	await expectMfaDialogTitleState( dialog, { hidden: true } );
+	await confirm.click();
+	await expect( button ).toHaveCount( 0 );
+}
+
+test( 'passkey registration starts once, skips only valid presets and survives profile redraws', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		const renderData = await openMfaProfile( page, fixture );
+		const ajax = renderData.vars.providers.passkey.ajax;
+		const calls = await mockPasskeyRegistration( page, ajax, [ 'Phone', 'A label too long for a passkey' ] );
+		const register = page.locator( '.shield_passkey_reg' );
+		await expect( register ).toBeEnabled();
+		const redraw = waitForMfaProfileRenderResponse( page );
+		// Both clicks run in the same turn, before the first start request can resolve.
+		await register.evaluate( ( button ) => {
+			button.click();
+			button.click();
+		} );
+		await redraw;
+		expect( calls ).toEqual( { starts: 1, verified: [ { label: 'Phone', id: 'AQ' } ] } );
+		expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( 1 );
+		await expectNoMfaDialog( page );
+
+		await removePasskey( page, page.getByRole( 'button', { name: /Desk Key/ } ) );
+		await register.click();
+		const dialog = await expectNamedMfaDialog( page );
+		await expect( dialog.getByRole( 'textbox' ) ).toBeVisible();
+		await dialog.locator( '.shield-accessible-dialog__cancel' ).click();
+		await expect( register ).toBeFocused();
+		expect( calls.starts ).toBe( 2 );
+		expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( 1 );
+	} );
+} );
+
+test( 'without WebAuthn, passkey removal still requires confirmation and registration stays disabled', async ( { page, fixtureApi } ) => {
+	await page.addInitScript( () => {
+		window.PublicKeyCredential = undefined;
+	} );
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		const renderData = await openMfaProfile( page, fixture );
+		const ajax = renderData.vars.providers.passkey.ajax;
+		let removals = 0;
+		page.on( 'request', ( request ) => {
+			if ( requestMatchesPayload( request, ajax.passkey_remove_registration ) ) {
+				removals++;
+			}
+		} );
+
+		const register = page.locator( '.shield_passkey_reg' );
+		await expect( register ).toBeDisabled();
+		const desk = page.getByRole( 'button', { name: /Desk Key/ } );
+		const spare = page.getByRole( 'button', { name: /Spare Key/ } );
+		await desk.click();
+		const dialog = await expectNamedMfaDialog( page );
+		await dialog.locator( '.shield-accessible-dialog__cancel' ).click();
+		await expect( desk ).toBeFocused();
+		expect( removals ).toBe( 0 );
+
+		await removePasskey( page, desk );
+		await expect( spare ).toBeVisible();
+		await expect( register ).toBeDisabled();
+		expect( removals ).toBe( 1 );
+		expect( ( await fixtureApi.inspectMfaProfileFixture() ).user_record_counts.passkey ).toBe( 1 );
+		await removePasskey( page, spare );
+		expect( removals ).toBe( 2 );
+		await expect( register ).toBeDisabled();
+	} );
+} );
+
 test( 'yubikey label prompt is labelled and validates inline', async ( { page, fixtureApi } ) => {
 	const nativeDialogs = installNativeDialogGuard( page );
 	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {

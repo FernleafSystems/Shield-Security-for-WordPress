@@ -6,10 +6,6 @@ import { isValidMfaDeviceLabel, mfaConfirm, mfaPrompt } from "./MfaProfileDialog
 
 export class ProviderPasskeys extends ProviderBase {
 
-	canRun() {
-		return browserSupportsWebAuthn() && ( this.container().querySelector( 'button.shield_passkey_reg' ) !== null );
-	}
-
 	run() {
 		shieldEventsHandler_UserProfile.add_Click( '.shield_remove_passkey', async ( targetEl ) => {
 			if ( await mfaConfirm( {
@@ -23,53 +19,45 @@ export class ProviderPasskeys extends ProviderBase {
 				this.sendReq( ObjectOps.Merge( this._base_data.ajax.passkey_remove_registration, targetEl.dataset ), targetEl );
 			}
 		} );
-
-		shieldEventsHandler_UserProfile.add_Click( 'button.shield_passkey_reg', ( targetEl ) => this.runRegister( targetEl ) );
 	}
 
 	postRender() {
-		if ( this.canRun() ) {
-			this.container().querySelector( 'button.shield_passkey_reg' ).removeAttribute( 'disabled' );
+		const selector = 'button.shield_passkey_reg';
+		const button = this.container().querySelector( selector );
+		if ( button && browserSupportsWebAuthn() ) {
+			shieldEventsHandler_UserProfile.add_Click( selector, ( targetEl ) => this.runRegister( targetEl ) );
+			button.disabled = false;
 		}
 	}
 
-	runRegister( launcher = null ) {
-		( new AjaxService() )
-		.send( ObjectOps.Merge( this._base_data.ajax.passkey_start_registration ), false, true )
-		.then( async ( resp ) => {
-			if ( resp.success ) {
-				const challenge = resp.data.challenge;
+	async runRegister( launcher = null ) {
+		// A second start would replace the challenge for the registration in progress.
+		if ( this.registering ) {
+			return;
+		}
 
-				let attResp;
-				try {
-					// Pass the options to the authenticator and wait for a response
-					attResp = await startRegistration( challenge );
-				}
-				catch ( error ) {
-					// Some basic error handling
-					if ( error.name === 'InvalidStateError' ) {
-					}
-					else {
-					}
-					throw error;
-				}
-
-				let label = resp.data.passkey_label;
-				if ( !isValidMfaDeviceLabel( label ) ) {
-					label = '';
-				}
-				if ( label.length === 0 ) {
-					label = await this.promptForLabel( launcher );
-				}
-
-				if ( typeof label === 'string' && isValidMfaDeviceLabel( label ) ) {
-					this.sendReq( ObjectOps.Merge( this._base_data.ajax.passkey_verify_registration, {
-						label: label, reg: JSON.stringify( attResp ),
-					} ), launcher );
-				}
+		this.registering = true;
+		try {
+			const resp = await ( new AjaxService() )
+			.send( ObjectOps.Merge( this._base_data.ajax.passkey_start_registration ), false, true );
+			if ( !resp.success ) {
+				return;
 			}
-		} )
-		.finally();
+
+			const preset = resp.data.passkey_label;
+			const label = isValidMfaDeviceLabel( preset ) ? preset : await this.promptForLabel( launcher );
+			if ( label === null ) {
+				return;
+			}
+
+			const attResp = await startRegistration( resp.data.challenge );
+			await this.sendReq( ObjectOps.Merge( this._base_data.ajax.passkey_verify_registration, {
+				label, reg: JSON.stringify( attResp ),
+			} ), launcher );
+		}
+		finally {
+			this.registering = false;
+		}
 	}
 
 	promptForLabel( launcher ) {

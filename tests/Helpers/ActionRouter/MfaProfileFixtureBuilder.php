@@ -65,6 +65,7 @@ class MfaProfileFixtureBuilder {
 				->optSet( 'allow_backupcodes', 'Y' )
 				->optSet( 'enable_email_authentication', 'Y' )
 				->optSet( 'enable_google_authenticator', 'Y' )
+				->optSet( 'enable_passkeys', 'Y' )
 				->optSet( 'global_enable_plugin_features', 'Y' )
 				->optSet( 'enable_yubikey', 'Y' )
 				->optSet( 'mfa_user_setup_pages', [ 'profile', 'dedicated' ] )
@@ -75,6 +76,7 @@ class MfaProfileFixtureBuilder {
 				'allow_backupcodes'             => 'Y',
 				'enable_email_authentication'   => 'Y',
 				'enable_google_authenticator'   => 'Y',
+				'enable_passkeys'               => 'Y',
 				'global_enable_plugin_features' => 'Y',
 				'enable_yubikey'                => 'Y',
 				'mfa_user_setup_pages'          => [ 'profile', 'dedicated' ],
@@ -101,6 +103,14 @@ class MfaProfileFixtureBuilder {
 					'unique_id' => 'cccccccccccc',
 				]
 			);
+			foreach ( [ 'Desk Key', 'Spare Key' ] as $label ) {
+				$state[ 'mfa_record_ids' ][] = TestDataFactory::insertMfaRecord(
+					$userID,
+					'passkey',
+					[],
+					[ 'label' => $label ]
+				);
+			}
 			$targetUserID = $this->createTargetUser();
 			$state[ 'created_user_id' ] = $targetUserID;
 			$state[ 'target_user_id' ] = $targetUserID;
