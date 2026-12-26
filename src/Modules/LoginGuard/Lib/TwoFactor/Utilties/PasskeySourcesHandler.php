@@ -112,12 +112,15 @@ class PasskeySourcesHandler implements PublicKeyCredentialSourceRepository {
 	}
 
 	public function deleteSource( string $encodedID ) :bool {
+		$user = $this->getWpUser();
 		/** @var MfaDB\Delete $deleter */
 		$deleter = self::con()->db_con->mfa->getQueryDeleter();
-		$deleter->filterBySlug( Passkey::ProviderSlug() )
-				->filterByUniqueID( $encodedID )
-				->queryWithResult();
-		return true;
+		$deleted = $deleter->filterByUserID( $user->ID )
+						   ->filterBySlug( Passkey::ProviderSlug() )
+						   ->filterByUniqueID( $encodedID )
+						   ->query();
+		( new MfaRecordsHandler() )->clearForUser( $user );
+		return $deleted;
 	}
 
 	private function normalisedSourceID( string $publicKeyCredentialId ) :string {

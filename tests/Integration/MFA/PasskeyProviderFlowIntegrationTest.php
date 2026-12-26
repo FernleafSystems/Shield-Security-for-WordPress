@@ -12,6 +12,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Pro
 	GoogleAuth,
 	Passkey
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\MfaRecordsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\MFA\Support\{
 	PasskeyFixtureLoader,
@@ -73,7 +74,57 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertNotSame( PasskeyFixtureLoader::userHandleRaw(), $this->registerPasskey( $user ) );
 	}
 
-	public function test_adding_a_passkey_preserves_legacy_passkey_and_totp_logins() :void {
+	public function test_removing_last_passkey_deactivates_profile_and_keeps_handle_for_registration() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLegacyPasskey( $user );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+
+		$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertEmpty( $this->passkeyRecords( $user ) );
+		$this->assertFalse( $provider->isProfileActive() );
+		$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->persistedPasskeys( $user )[ 'user_key' ] );
+		$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->registerPasskey( $user ) );
+		$this->assertTrue( $provider->isProfileActive() );
+	}
+
+	public function test_removing_an_already_deleted_passkey_refreshes_the_profile() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$id = $this->seedLegacyPasskey( $user );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+
+		// Simulate another request deleting the row after this request cached it.
+		$this->assertTrue( $this->requireController()->db_con->mfa->getQueryDeleter()->deleteById( $id ) );
+		$this->assertFalse( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertFalse( $provider->isProfileActive() );
+	}
+
+	public function test_removing_a_passkey_preserves_another_users_matching_record_and_cache() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$other = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLegacyPasskey( $user );
+		$this->seedLegacyPasskey( $other );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+		$records = new MfaRecordsHandler();
+		$cached = $records->loadFor( $other, Passkey::ProviderSlug() );
+		$this->assertCount( 1, $cached );
+
+		$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertEmpty( $this->passkeyRecords( $user ) );
+		$this->assertCount( 1, $this->passkeyRecords( $other ) );
+		$this->assertSame( $cached, $records->loadFor( $other, Passkey::ProviderSlug() ) );
+	}
+
+	public function secondPasskeyScenarios() :array {
+		return [
+			'second key retained' => [ false ],
+			'second key removed'  => [ true ],
+		];
+	}
+
+	/**
+	 * @dataProvider secondPasskeyScenarios
+	 */
+	public function test_adding_a_passkey_preserves_legacy_passkey_and_totp_logins( bool $removeSecondKey ) :void {
 		$snapshot = $this->snapshotSelectedOptions( [ 'enable_google_authenticator' ] );
 		try {
 			$this->requireController()->opts->optSet( 'enable_google_authenticator', 'Y' )->store();
@@ -86,8 +137,14 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertCount( 2, $this->passkeyRecords( $user ) );
 
 			$provider = $this->assertPasskeyProviderActiveFor( $user );
+			if ( $removeSecondKey ) {
+				$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::registrationCredentialUniqueId() ) );
+				$this->assertCount( 1, $this->passkeyRecords( $user ) );
+				$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->persistedPasskeys( $user )[ 'user_key' ] );
+			}
 			$this->seedLoginIntent( $user, 'legacy-passkey-login' );
 			$options = $provider->startNewAuth();
+			$this->assertCount( $removeSecondKey ? 1 : 2, $options[ 'allowCredentials' ] );
 			$options[ 'challenge' ] = PasskeyFixtureLoader::authenticationOptions()[ 'challenge' ];
 			$this->mergePasskeyMeta( $user, [ 'auth_challenge' => $options ] );
 			$submitted = $this->passkeyLoginSubmission( $provider, PasskeyFixtureLoader::authenticationResponse() );
