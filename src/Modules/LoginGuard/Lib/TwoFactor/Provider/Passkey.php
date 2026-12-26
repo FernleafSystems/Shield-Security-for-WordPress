@@ -94,9 +94,10 @@ class Passkey extends AbstractShieldProviderMfaDB {
 	 * @throws \Exception
 	 */
 	public function startNewRegistration() :array {
+		$context = $this->getPasskeyAdapterContext();
 		$WAN = $this->getPasskeysData();
 		$WAN[ 'reg_start' ] = $this->getPasskeyAdapter()->startRegistration(
-			$this->getPasskeyAdapterContext(),
+			$context,
 			$this->getSourceRepo()
 		);
 		$this->setPasskeysData( $WAN );
@@ -224,8 +225,7 @@ class Passkey extends AbstractShieldProviderMfaDB {
 	}
 
 	private function getPasskeysData() :array {
-		$meta = $this->con()->user_metas->for( $this->getUser() );
-		return \is_array( $meta->passkeys ) ? $meta->passkeys : ( $meta->passkeys = [] );
+		return $this->con()->user_metas->for( $this->getUser() )->passkeys;
 	}
 
 	protected function buildPasskeyAdapter() :PasskeyAdapterInterface {
