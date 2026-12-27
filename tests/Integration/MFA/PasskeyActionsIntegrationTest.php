@@ -109,7 +109,22 @@ class PasskeyActionsIntegrationTest extends ShieldIntegrationTestCase {
 
 		$repeat = $router->action( MfaPasskeyRemoveSource::class, $data )->payload();
 		$this->assertFalse( $repeat[ 'success' ] );
-		$this->assertTrue( $repeat[ 'page_reload' ] );
+		$this->assertFalse( $repeat[ 'page_reload' ] );
+	}
+
+	public function test_remove_source_action_requests_a_reload_when_passkeys_are_disabled() :void {
+		$userId = $this->loginAsAdministrator();
+		$recordId = $this->insertLegacyPasskeyActionRecord( $userId );
+		$con = $this->requireController();
+		$con->opts->optSet( 'enable_passkeys', 'N' )->store();
+
+		$result = $con->action_router->action( MfaPasskeyRemoveSource::class, [
+			'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId(),
+		] )->payload();
+
+		$this->assertFalse( $result[ 'success' ] );
+		$this->assertTrue( $result[ 'page_reload' ] );
+		$this->assertNotEmpty( $con->db_con->mfa->getQuerySelector()->byId( $recordId ) );
 	}
 
 	public function test_remove_source_action_refuses_a_source_id_that_is_not_text_and_keeps_the_passkey() :void {
