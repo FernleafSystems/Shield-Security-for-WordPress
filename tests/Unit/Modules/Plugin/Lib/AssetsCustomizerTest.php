@@ -135,6 +135,33 @@ class AssetsCustomizerTest extends BaseUnitTest {
 		$this->assertArrayNotHasKey( 'ip_detect', $this->getLocalisedComponents( 'wpadmin', 'ip_detect' ) );
 	}
 
+	public function test_ip_check_retries_after_a_day_when_the_worker_never_calls_back() :void {
+		$this->installEnvironment();
+		$this->assertTrue( $this->ipCheckFlagsAfter( 0 )[ 'is_check_required' ] );
+		$this->assertFalse( $this->ipCheckFlagsAfter( 60 )[ 'is_check_required' ] );
+		$this->assertTrue( $this->ipCheckFlagsAfter( \DAY_IN_SECONDS )[ 'is_check_required' ] );
+		$this->assertFalse( $this->ipCheckFlagsAfter( \DAY_IN_SECONDS + 60 )[ 'is_check_required' ] );
+	}
+
+	public function test_confirmed_automatic_source_waits_a_month_unless_manually_rechecked() :void {
+		$controller = $this->installEnvironment();
+		$controller->opts->optSet( 'ipdetect_at', 1700000000 );
+		$this->assertFalse( $this->ipCheckFlagsAfter( 2*\DAY_IN_SECONDS )[ 'is_check_required' ] );
+		$this->assertTrue( $this->ipCheckFlagsAfter( \MONTH_IN_SECONDS )[ 'is_check_required' ] );
+
+		$controller->opts->optSet( 'ipdetect_at', 1700000000 );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_get_current_user' )->justReturn( new \stdClass() );
+		$this->assertSame( [ 'is_check_required' => true, 'quiet' => false ], $this->ipCheckFlagsAfter( 0, true ) );
+	}
+
+	private function ipCheckFlagsAfter( int $elapsed, bool $manual = false ) :array {
+		ServicesState::mergeItems( [
+			'service_request' => new UnitTestRequest( $manual ? [ 'shield_check_ip_source' => '1' ] : [], '127.0.0.1', 1700000000 + $elapsed ),
+		] );
+		return $this->getLocalisedComponents( 'wpadmin', 'ip_detect' )[ 'ip_detect' ][ 'flags' ];
+	}
+
 	public function test_email_delivery_verified_dialog_is_localized_when_its_link_verified_this_request() :void {
 		$this->installEnvironment( [], false, true, true );
 
@@ -304,7 +331,7 @@ class AssetsCustomizerTest extends BaseUnitTest {
 		bool $hasRunningScans = false,
 		bool $meetsBasePermissions = true,
 		bool $emailDeliveryVerifiedByLink = false
-	) :void {
+	) :AssetsCustomizerControllerStub {
 		$query = \array_merge( [
 			'page'                  => 'icwp-wpsf-plugin',
 			PluginNavs::FIELD_NAV    => PluginNavs::NAV_DASHBOARD,
@@ -325,17 +352,16 @@ class AssetsCustomizerTest extends BaseUnitTest {
 			'service_wpusers'  => new UnitTestUsers( 1 ),
 		] );
 
-		PluginControllerInstaller::install(
-			new AssetsCustomizerControllerStub(
-				true,
-				true,
-				$hasRunningScans,
-				$meetsBasePermissions,
-				$emailDeliveryVerifiedByLink
-			)
+		$controller = new AssetsCustomizerControllerStub(
+			true,
+			true,
+			$hasRunningScans,
+			$meetsBasePermissions,
+			$emailDeliveryVerifiedByLink
 		);
-
+		PluginControllerInstaller::install( $controller );
 		( new AssetsCustomizer() )->execute();
+		return $controller;
 	}
 
 	private function getLocalisedCompsForHandle( string $handle ) :array {
@@ -484,8 +510,14 @@ class AssetsCustomizerControllerStub extends Controller {
 			'setup_guide_return_step'         => null,
 		];
 		$this->opts = new class {
+			private array $values = [ 'ipdetect_at' => 1 ];
+
+			public function optSet( string $key, $value ) :void {
+				$this->values[ $key ] = $value;
+			}
+
 			public function optGet( string $key ) {
-				return $key === 'ipdetect_at' ? 1 : null;
+				return $this->values[ $key ] ?? null;
 			}
 
 			public function optIs( string $key, $value ) :bool {
@@ -493,11 +525,6 @@ class AssetsCustomizerControllerStub extends Controller {
 			}
 		};
 		$this->comps = (object)[
-			'opts_lookup' => new class {
-				public function ipSource() :string {
-					return 'AUTO_DETECT_IP';
-				}
-			},
 			'scans_queue' => new class( $hasRunningScans ) {
 				private bool $hasRunningScans;
 

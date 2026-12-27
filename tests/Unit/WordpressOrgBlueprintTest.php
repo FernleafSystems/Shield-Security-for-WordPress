@@ -2,8 +2,9 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit;
 
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\PluginNotices\IpStatus;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\Lib\SetupGuideState;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\PluginPathsTrait;
-use Symfony\Component\Filesystem\Path;
 
 /**
  * Validates the source-controlled WordPress.org preview blueprint.
@@ -18,65 +19,32 @@ class WordpressOrgBlueprintTest extends BaseUnitTest {
 		}
 	}
 
-	private function getBlueprintPath() :string {
-		return Path::join( $this->getPluginRoot(), 'infrastructure/wordpress-org/blueprints/blueprint.json' );
-	}
-
-	private function getBlueprint() :array {
-		$path = $this->getBlueprintPath();
-		$this->assertFileExistsWithDebug( $path, 'WordPress.org blueprint source file is missing' );
-
-		$content = file_get_contents( $path );
-		$this->assertNotFalse( $content, 'Unable to read WordPress.org blueprint source file' );
-
-		$data = json_decode( $content, true );
-		$this->assertSame( JSON_ERROR_NONE, json_last_error(), 'Blueprint JSON must be valid: '.json_last_error_msg() );
-		$this->assertIsArray( $data, 'Blueprint JSON should decode to an array' );
-		return $data;
-	}
-
-	public function testBlueprintFileExistsAndIsValidJson() :void {
+	public function testBlueprintOpensShieldDashboardAsAdmin() :void {
 		$this->skipWhenTestingPackage();
-		$this->getBlueprint();
+		$blueprint = $this->decodePluginJsonFile( 'infrastructure/wordpress-org/blueprints/blueprint.json', 'WordPress.org blueprint' );
+
+		$this->assertArrayHasKey( '$schema', $blueprint );
+		$this->assertSame( '/wp-admin/admin.php', parse_url( $blueprint['landingPage'], PHP_URL_PATH ) );
+		parse_str( parse_url( $blueprint['landingPage'], PHP_URL_QUERY ), $query );
+		$this->assertSame( 'icwp-wpsf-plugin', $query['page'] );
+		$this->assertSame( 'dashboard', $query['nav'] );
+		$this->assertSame( 'overview', $query['nav_sub'] );
+
+		$steps = array_column( $blueprint['steps'], null, 'step' );
+		$this->assertSame( [ 'installPlugin', 'runPHP', 'login' ], array_keys( $steps ) );
+		$install = $steps['installPlugin'];
+		$this->assertSame( 'wordpress.org/plugins', $install['pluginData']['resource'] );
+		$this->assertSame( 'wp-simple-firewall', $install['pluginData']['slug'] );
+		$this->assertTrue( $install['options']['activate'] );
+		$this->assertSame( 'admin', $steps['login']['username'] );
+		$this->assertArrayNotHasKey( 'password', $steps['login'] );
 	}
 
-	public function testBlueprintDefinesAdminSmokeFlow() :void {
+	public function testPreviewCustomisationsAreStillCallable() :void {
 		$this->skipWhenTestingPackage();
-		$blueprint = $this->getBlueprint();
 
-		$this->assertArrayHasKey( '$schema', $blueprint, 'Blueprint should declare schema URL' );
-		$this->assertArrayHasKey( 'landingPage', $blueprint, 'Blueprint should declare a landing page' );
-		$this->assertStringContainsString( '/wp-admin/admin.php?page=icwp-wpsf-plugin', (string)$blueprint['landingPage'] );
-
-		$this->assertArrayHasKey( 'steps', $blueprint, 'Blueprint should declare steps' );
-		$this->assertIsArray( $blueprint['steps'] );
-		$this->assertNotEmpty( $blueprint['steps'], 'Blueprint steps should not be empty' );
-
-		$stepNames = array_map(
-			static function ( array $step ) :string {
-				return (string)( $step['step'] ?? '' );
-			},
-			array_filter( $blueprint['steps'], static fn( $step ) :bool => is_array( $step ) )
-		);
-
-		$this->assertContains( 'installPlugin', $stepNames, 'Blueprint should install the plugin for preview' );
-		$this->assertContains( 'login', $stepNames, 'Blueprint should include an admin login step' );
-
-		$installStep = null;
-		foreach ( $blueprint['steps'] as $step ) {
-			if ( is_array( $step ) && ( $step['step'] ?? '' ) === 'installPlugin' ) {
-				$installStep = $step;
-				break;
-			}
-		}
-
-		$this->assertIsArray( $installStep, 'Blueprint installPlugin step is required' );
-		$this->assertArrayHasKey( 'pluginData', $installStep );
-		$this->assertArrayHasKey( 'url', $installStep['pluginData'] );
-		$this->assertStringContainsString(
-			'downloads.wordpress.org/plugin/wp-simple-firewall.latest-stable.zip',
-			(string)$installStep['pluginData']['url'],
-			'Blueprint should install Shield from WordPress.org stable zip'
-		);
+		// The SVN blueprint uses these methods independently of the plugin release cycle.
+		$this->assertIsCallable( [ IpStatus::class, 'dismissNotPublicForCurrentUser' ] );
+		$this->assertIsCallable( [ new SetupGuideState(), 'minimise' ] );
 	}
 }

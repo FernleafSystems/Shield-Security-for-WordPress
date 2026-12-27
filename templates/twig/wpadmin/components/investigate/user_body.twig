@@ -7,9 +7,16 @@
 
 	{% set panes = [
 		{
+			id: vars.tabs.timeline.pane_id,
+			nav_id: vars.tabs.timeline.nav_id,
+			is_active: vars.tabs.timeline.is_active,
+			body_include: '/wpadmin/components/investigate/user_timeline.twig',
+			body_vars: vars.timeline
+		},
+		{
 			id: vars.tabs.overview.pane_id,
 			nav_id: vars.tabs.overview.nav_id,
-			is_active: true,
+			is_active: vars.tabs.overview.is_active,
 			body_include: '/wpadmin/components/investigate/overview_table.twig',
 			body_vars: {
 				rows: vars.overview_rows
@@ -18,7 +25,7 @@
 		{
 			id: vars.tabs.sessions.pane_id,
 			nav_id: vars.tabs.sessions.nav_id,
-			is_active: false,
+			is_active: vars.tabs.sessions.is_active,
 			body_include: '/wpadmin/components/investigate/table_container.twig',
 			body_vars: {
 				table: vars.tables.sessions
@@ -27,7 +34,7 @@
 		{
 			id: vars.tabs.activity.pane_id,
 			nav_id: vars.tabs.activity.nav_id,
-			is_active: false,
+			is_active: vars.tabs.activity.is_active,
 			body_include: '/wpadmin/components/investigate/table_container.twig',
 			body_vars: {
 				table: vars.tables.activity
@@ -36,7 +43,7 @@
 		{
 			id: vars.tabs.requests.pane_id,
 			nav_id: vars.tabs.requests.nav_id,
-			is_active: false,
+			is_active: vars.tabs.requests.is_active,
 			body_include: '/wpadmin/components/investigate/table_container.twig',
 			body_vars: {
 				table: vars.tables.requests
@@ -45,7 +52,7 @@
 		{
 			id: vars.tabs.ips.pane_id,
 			nav_id: vars.tabs.ips.nav_id,
-			is_active: false,
+			is_active: vars.tabs.ips.is_active,
 			body_include: '/wpadmin/components/investigate/user_related_ips_panel.twig',
 			body_vars: {
 				strings: strings,

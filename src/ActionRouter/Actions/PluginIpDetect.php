@@ -19,26 +19,39 @@ class PluginIpDetect extends BaseAction {
 		];
 	}
 
+	public static function FailureMessage() :string {
+		return __( 'Could not confirm the visitor IP address source.', 'wp-simple-firewall' );
+	}
+
 	protected function exec() {
-		$ip = $this->fields()->string( 'ip', '' );
-		self::con()->opts->optSet( 'ipdetect_at', Services::Request()->ts() );
-		$source = ( new FindSourceFromIp() )->run( $ip );
-		if ( !empty( $source ) ) {
-			self::con()->opts->optSet( 'visitor_address_source', $source );
+		$con = self::con();
+		$ip = \trim( $this->fields()->string( 'ip', '' ) );
+		$source = null;
+		if ( Services::IP()->isValidIp_PublicRemote( $ip ) ) {
+			// Another plugin can load an older finder. Its one-argument lookup can match an unused IP.
+			$run = new \ReflectionMethod( FindSourceFromIp::class, 'run' );
+			if ( $run->getNumberOfParameters() >= 2 ) {
+				$source = $run->invoke( new FindSourceFromIp(), $ip, $con->comps->opts_lookup->ipSource() );
+			}
+			if ( $source !== null ) {
+				$con->opts->optSet( 'visitor_address_source', $source );
+			}
+			elseif ( Services::IP()->IpIn( $ip, [ $con->this_req->ip ] ) ) {
+				$source = Services::Request()->getIpDetector()->getPublicRequestSource();
+			}
+		}
+		if ( $source !== null ) {
+			$con->opts->optSet( 'ipdetect_at', Services::Request()->ts() );
 		}
 		$this->response()->setPayload( [
-			'message'   => empty( $source )
-				? sprintf(
-					/* translators: %s: IP address whose source could not be identified. */
-					__( 'Could not find source from IP: %s', 'wp-simple-firewall' ),
-					\esc_html( $ip )
-				)
+			'message'   => $source === null
+				? self::FailureMessage()
 				: sprintf(
 					/* translators: %s: name of the detected IP address source. */
 					__( 'IP Source Found: %s', 'wp-simple-firewall' ),
 					$source
 				),
 			'ip_source' => $source,
-		] )->setPayloadSuccess( (bool)( !empty( $source ) ) );
+		] )->setPayloadSuccess( $source !== null );
 	}
 }

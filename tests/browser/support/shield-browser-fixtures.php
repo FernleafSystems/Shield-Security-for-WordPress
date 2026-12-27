@@ -311,6 +311,7 @@ function shield_browser_fixture_allowed_actions() :array {
 		'setup-guide-state' => [ 'seed', 'cleanup' ],
 		'unlicensed' => [ 'seed', 'cleanup' ],
 		'user-ui-state' => [ 'reset' ],
+		'user-timeline' => [ 'seed', 'cleanup' ],
 	];
 }
 
@@ -347,6 +348,7 @@ function shield_browser_fixture_require_helpers() :void {
 		'tests/Helpers/ActionRouter/SetupGuideStateFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/UnlicensedFixtureBuilder.php',
 		'tests/Helpers/ActionRouter/UserUiStateFixtureBuilder.php',
+		'tests/Helpers/ActionRouter/UserTimelineFixtureBuilder.php',
 	] as $relativePath ) {
 		require_once $pluginRoot.'/'.$relativePath;
 	}

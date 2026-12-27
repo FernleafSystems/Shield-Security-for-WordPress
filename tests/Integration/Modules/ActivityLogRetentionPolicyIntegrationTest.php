@@ -7,6 +7,74 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationT
 
 class ActivityLogRetentionPolicyIntegrationTest extends ShieldIntegrationTestCase {
 
+	public function test_only_selected_account_events_get_custom_retention() :void {
+		$policy = new ActivityLogRetentionPolicy();
+		$retention = $policy->retentionSecondsByEvent();
+		$events = $this->requireController()->comps->events->getEvents();
+		$daysByEvent = [
+			'user_login'                    => 730,
+			'2fa_verify_success'            => 730,
+			'user_login_app'                => 14,
+			'user_password_reset_requested' => 90,
+			'user_registered'               => 1095,
+			'user_password_reset'           => 1095,
+			'user_password_updated'         => 1095,
+			'user_email_updated'            => 1095,
+			'user_promoted'                 => 1095,
+			'user_demoted'                  => 1095,
+			'app_pass_created'              => 1095,
+		];
+
+		foreach ( $daysByEvent as $event => $days ) {
+			$this->assertArrayHasKey( $event, $events );
+			$this->assertSame( $days*\DAY_IN_SECONDS, $retention[ $event ], $event );
+		}
+		foreach ( [ '2fa_success', 'login_success', 'loginpage_load' ] as $event ) {
+			$this->assertSame( \DAY_IN_SECONDS, $retention[ $event ], $event );
+		}
+		foreach ( [ 'bottrack_loginfailed', 'app_incorrect_password', '2fa_verify_fail', 'user_password_reset_request_failed' ] as $event ) {
+			$this->assertSame( 180*\DAY_IN_SECONDS, $retention[ $event ], $event );
+		}
+		$this->assertSame( 30*\DAY_IN_SECONDS, $policy->defaultRetentionSeconds() );
+		$this->assertSame( 730*\DAY_IN_SECONDS, $retention[ 'plugin_activated' ] );
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'accountPolicyOverrides' )]
+	public function test_site_policy_takes_precedence_over_account_defaults(
+		int $warningDays, bool $highValue, ?int $eventDays, int $appLoginDays, int $registrationDays
+	) :void {
+		$filter = static function ( array $policy ) use ( $warningDays, $highValue, $eventDays ) :array {
+			$policy[ 'retention_seconds_by_level' ][ 'warning' ] = $warningDays*\DAY_IN_SECONDS;
+			if ( $highValue ) {
+				$policy[ 'high_value_events' ][] = 'user_login_app';
+			}
+			if ( $eventDays !== null ) {
+				$policy[ 'retention_seconds_by_event' ][ 'user_login_app' ] = $eventDays*\DAY_IN_SECONDS;
+			}
+			return $policy;
+		};
+		add_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $filter );
+		try {
+			$retention = ( new ActivityLogRetentionPolicy() )->retentionSecondsByEvent();
+			$this->assertSame( $appLoginDays*\DAY_IN_SECONDS, $retention[ 'user_login_app' ] );
+			$this->assertSame( $registrationDays*\DAY_IN_SECONDS, $retention[ 'user_registered' ] );
+			$this->assertSame( 90*\DAY_IN_SECONDS, $retention[ 'user_password_reset_requested' ] );
+		}
+		finally {
+			remove_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $filter );
+		}
+	}
+
+	public static function accountPolicyOverrides() :array {
+		return [
+			'longer warning window'                => [ 365, false, null, 365, 365 ],
+			'shorter warning window'               => [ 30, false, null, 30, 30 ],
+			'high value with stock warning window' => [ 180, true, null, 730, 1095 ],
+			'high value precedes level'            => [ 365, true, null, 730, 365 ],
+			'explicit 14 days precedes high value' => [ 365, true, 14, 14, 365 ],
+		];
+	}
+
 	private function firstEventForLevel( string $level, array $exclude = [] ) :string {
 		foreach ( $this->requireController()->comps->events->getEvents() as $event => $def ) {
 			if ( ( $def[ 'level' ] ?? 'notice' ) === $level && !\in_array( $event, $exclude, true ) ) {

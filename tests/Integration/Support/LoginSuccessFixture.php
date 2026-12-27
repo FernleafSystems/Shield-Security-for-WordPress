@@ -18,12 +18,16 @@ trait LoginSuccessFixture {
 		global $wp_filter;
 		$con = $this->requireController();
 		$this->savedLoginRecorder = $con->comps->login_success;
-		foreach ( [ 'set_logged_in_cookie', 'clear_auth_cookie', 'wp_login', 'shield/event', $con->prefix( 'plugin_shutdown' ) ] as $hook ) {
+		foreach ( [
+			'set_logged_in_cookie', 'clear_auth_cookie', 'wp_login', 'shield/event',
+			$con->prefix( 'pre_plugin_shutdown' ), $con->prefix( 'plugin_shutdown' ),
+		] as $hook ) {
 			$this->savedLoginHooks[ $hook ] = isset( $wp_filter[ $hook ] ) ? clone $wp_filter[ $hook ] : null;
 		}
 		\remove_action( 'set_logged_in_cookie', [ $this->savedLoginRecorder, 'onSetLoggedInCookie' ], 5 );
 		\remove_action( 'clear_auth_cookie', [ $this->savedLoginRecorder, 'onClearAuthCookie' ], 0 );
 		\remove_action( 'wp_login', [ $this->savedLoginRecorder, 'onWpLogin' ], 20 );
+		\remove_action( $con->prefix( 'pre_plugin_shutdown' ), [ $this->savedLoginRecorder, 'auditOutstandingLogin' ] );
 		$recorder = new LoginSuccessRecorder();
 		$con->comps->login_success = $recorder;
 		if ( $execute ) {

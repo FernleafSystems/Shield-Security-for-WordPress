@@ -5,6 +5,8 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\B
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\ScanStatus;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\RunState;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueInit;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueDispatch;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\QueueLog;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Services\Utilities;
@@ -52,7 +54,7 @@ class QueueBuilder extends Utilities\BackgroundProcessing\BackgroundProcess {
 		// ensure any scheduled scans have been saved before remote post
 		$this->save();
 		// Perform remote post.
-		$result = parent::dispatch();
+		$result = QueueDispatch::observe( $this->identifier, fn() => parent::dispatch() );
 		if ( $result === false && !$this->is_queue_empty() ) {
 			$this->schedule_event();
 		}
@@ -91,7 +93,7 @@ class QueueBuilder extends Utilities\BackgroundProcessing\BackgroundProcess {
 			( new QueueInit() )->init( $scanID );
 		}
 		catch ( \Throwable $e ) {
-			( new RunState() )->markFailed( $scanID, \sprintf( 'Scan queue build failed: %s', $e->getMessage() ) );
+			( new RunState() )->markFailed( $scanID, \sprintf( 'Scan queue build failed: %s', $e->getMessage() ), QueueLog::exceptionDetails( $e ) );
 		}
 
 		return false;

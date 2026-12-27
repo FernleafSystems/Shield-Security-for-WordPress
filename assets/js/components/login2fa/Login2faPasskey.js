@@ -17,6 +17,14 @@ export class Login2faPasskey extends Login2faBase {
 
 	run() {
 		if ( browserSupportsWebAuthn() ) {
+			this.statusRegion = document.createElement( 'span' );
+			this.statusRegion.className = 'shield-login2fa-status shield-login2fa-status--error';
+			this.statusRegion.setAttribute( 'role', 'status' );
+			this.statusRegion.setAttribute( 'aria-live', 'assertive' );
+			this.statusRegion.setAttribute( 'aria-atomic', 'true' );
+			const anchor = this.buttonStartPasskey.closest( 'p' ) || this.buttonStartPasskey;
+			anchor.insertAdjacentElement( 'afterend', this.statusRegion );
+
 			if ( this._base_data.flags.passkey_auth_auto ) {
 				this.auth();
 			}
@@ -27,41 +35,29 @@ export class Login2faPasskey extends Login2faBase {
 		}
 	}
 
-	auth() {
-		this.buttonStartPasskey.setAttribute( 'disabled', 'disabled' );
-		let reEnableButton = true;
-
-		( new AjaxService() )
-		.send( this._base_data.ajax.passkey_auth_start, true, true )
-		.then( async ( resp ) => {
-			if ( resp.success ) {
-				const challenge = resp.data.challenge;
-
-				let attResp;
-				try {
-					// Pass the options to the authenticator and wait for a response
-					attResp = await startAuthentication( challenge );
-					this.inputWanAuthAtt.value = Base64.encode( JSON.stringify( attResp ) );
-					this.buttonStartPasskey
-						.closest( 'form' )
-						.requestSubmit();
-					reEnableButton = false;
-				}
-				catch ( error ) {
-					// Some basic error handling
-					if ( error.name === 'InvalidStateError' ) {
-					}
-					else {
-					}
-				}
+	async auth() {
+		this.buttonStartPasskey.disabled = true;
+		this.statusRegion.textContent = '';
+		try {
+			const resp = await ( new AjaxService() ).send( this._base_data.ajax.passkey_auth_start, true, true );
+			if ( !resp?.success || !resp.data?.challenge ) {
+				return this.showFailure();
 			}
-		} )
-		.catch( ( error ) => {
-		} )
-		.finally( () => {
-			if ( reEnableButton ) {
-				this.buttonStartPasskey.removeAttribute( 'disabled' );
-			}
-		} );
+
+			const attResp = await startAuthentication( resp.data.challenge );
+			this.inputWanAuthAtt.value = Base64.encode( JSON.stringify( attResp ) );
+			this.buttonStartPasskey.closest( 'form' ).requestSubmit();
+		}
+		catch {
+			this.showFailure();
+		}
+	}
+
+	showFailure() {
+		this.buttonStartPasskey.disabled = false;
+		if ( document.activeElement === document.body ) {
+			this.buttonStartPasskey.focus();
+		}
+		this.statusRegion.textContent = this._base_data.strings.passkey_failed;
 	}
 }

@@ -104,6 +104,21 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 		);
 	}
 
+	public function test_reset_error_uses_the_resolved_account_even_when_the_submitted_text_differs() :void {
+		$user = $this->makeUser( 19, 'known-user' );
+		$this->installServices( [], [ 'user_login' => '123' ] );
+		$errors = new \WP_Error();
+		$errors->add( 'blocked', 'Blocked.' );
+
+		( new Users() )->capturePasswordResetRequestErrors( $errors, $user );
+
+		$this->assertSame( [
+			'requested_login' => '123',
+			'reason'          => 'blocked',
+			'subject_user_id' => 19,
+		], $this->events->firedEvents[ 0 ][ 'meta' ][ 'audit_params' ] );
+	}
+
 	public function test_reset_disallowed_logs_failure_only_during_active_reset_request() :void {
 		$user = $this->makeUser( 23, 'known-user' );
 		$this->installServices( [ $user ], [ 'user_login' => 'known-user' ] );
@@ -120,6 +135,7 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 			[
 				'requested_login' => 'known-user',
 				'reason'          => 'no_password_reset',
+				'subject_user_id' => 23,
 			],
 			$this->events->firedEvents[ 0 ][ 'meta' ][ 'audit_params' ] ?? []
 		);
@@ -140,7 +156,8 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 					'event' => 'user_password_reset_requested',
 					'meta'  => [
 						'audit_params' => [
-							'user_login' => 'reset-user',
+							'user_login'      => 'reset-user',
+							'subject_user_id' => 34,
 						],
 					],
 				],
@@ -157,13 +174,14 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 		$auditor->captureUserPasswordResetStarted( $user, 'new-secret' );
 		$auditor->captureUserPasswordSet( 'new-secret', $user->ID );
 		$auditor->captureUserPasswordReset( $user, 'new-secret' );
+		$auditor->captureUserPasswordReset( $user, 'new-secret' );
 
 		$this->assertSame(
 			[ 'user_password_reset' ],
 			\array_column( $this->events->firedEvents, 'event' )
 		);
 		$this->assertSame(
-			[ 'user_login' => 'reset-complete-user' ],
+			[ 'user_login' => 'reset-complete-user', 'subject_user_id' => 45 ],
 			$this->events->firedEvents[ 0 ][ 'meta' ][ 'audit_params' ] ?? []
 		);
 	}
@@ -172,7 +190,9 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 		$user = $this->makeUser( 56, 'ordinary-update-user' );
 		$this->installServices( [ $user ] );
 
-		( new Users() )->captureUserPasswordSet( 'new-secret', $user->ID );
+		$auditor = new Users();
+		$auditor->captureUserPasswordSet( 'new-secret', $user->ID );
+		$auditor->captureUserPasswordUpdate( true, [ 'ID' => $user->ID ] );
 
 		$this->assertSame(
 			[
@@ -180,7 +200,8 @@ class UsersPasswordResetAuditTest extends BaseUnitTest {
 					'event' => 'user_password_updated',
 					'meta'  => [
 						'audit_params' => [
-							'user_login' => 'ordinary-update-user',
+							'user_login'      => 'ordinary-update-user',
+							'subject_user_id' => 56,
 						],
 					],
 				],

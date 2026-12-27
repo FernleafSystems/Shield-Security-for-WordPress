@@ -653,7 +653,7 @@ class EmailAuthenticationIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertTrue( (bool)( $payload[ 'success' ] ?? false ) );
 		$this->assertSame( 'redirect', (string)( $payload[ 'next_step' ][ 'type' ] ?? '' ) );
 		$this->assertSame( '/wp-admin/', (string)( $payload[ 'next_step' ][ 'url' ] ?? '' ) );
-		$this->assertNotEmpty( $this->getCapturedEventsByKey( '2fa_success' ) );
+		$this->assertSame( $user->ID, $this->getCapturedEventsByKey( '2fa_success' )[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
 		$this->assertMfaLoginCompleted();
 
 		// The link goes through the same 2FA check as the login form: the audit names the user, and the pending

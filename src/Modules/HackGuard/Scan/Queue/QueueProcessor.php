@@ -35,7 +35,7 @@ class QueueProcessor extends Utilities\BackgroundProcessing\BackgroundProcess {
 	}
 
 	public function dispatch() {
-		$result = parent::dispatch();
+		$result = QueueDispatch::observe( $this->identifier, fn() => parent::dispatch() );
 		if ( $result === false && !$this->is_queue_empty() ) {
 			$this->schedule_event();
 		}

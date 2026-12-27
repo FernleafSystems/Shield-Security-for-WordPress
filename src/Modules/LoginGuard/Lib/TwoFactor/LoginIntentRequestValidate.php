@@ -90,12 +90,14 @@ class LoginIntentRequestValidate {
 	}
 
 	protected function auditLoginIntent( bool $success, string $providerName ) {
+		$user = $this->getWpUser();
 		self::con()->comps->events->fireEvent(
 			$success ? '2fa_verify_success' : '2fa_verify_fail',
 			[
 				'audit_params' => [
-					'user_login' => $this->getWpUser()->user_login,
-					'method'     => $providerName,
+					'user_login'      => $user->user_login,
+					'subject_user_id' => $user->ID,
+					'method'          => $providerName,
 				]
 			]
 		);

@@ -136,7 +136,9 @@ class LoginIntentRequestCapture {
 				( new MfaSkip() )->addMfaSkip( $this->user );
 			}
 
-			$con->comps->events->fireEvent( '2fa_success' );
+			$con->comps->events->fireEvent( '2fa_success', [
+				'audit_params' => [ 'subject_user_id' => $this->user->ID ],
+			] );
 			$con->comps->login_success->recordSuccessfulLogin( $this->user );
 
 			global $interim_login;

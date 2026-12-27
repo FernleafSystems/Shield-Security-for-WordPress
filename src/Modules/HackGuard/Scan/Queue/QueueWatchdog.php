@@ -73,7 +73,7 @@ class QueueWatchdog {
 					break;
 
 				case ScanStatus::BUILDING:
-					( new RunState() )->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT );
+					( new RunState() )->markBuildTimedOut( $scanID );
 					break;
 
 				case ScanStatus::BUILT:
@@ -134,7 +134,7 @@ class QueueWatchdog {
 
 		$runState = new RunState();
 		foreach ( $this->staleScans( $cutoff, [ ScanStatus::BUILDING ] ) as $scan ) {
-			$runState->markFailed( $scan->id, ReconcileQueue::MESSAGE_TIMED_OUT );
+			$runState->markBuildTimedOut( $scan->id );
 		}
 
 		$builderDispatchAllowed = true;
@@ -187,7 +187,10 @@ class QueueWatchdog {
 
 		$attempts = (int)( $recovery[ 'attempts' ] ?? 0 );
 		if ( $attempts >= QueueRecovery::MAX_RESUME_ATTEMPTS ) {
-			( new RunState() )->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT );
+			( new RunState() )->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT, [
+				'reason'              => 'Scan still queued after builder recovery limit reached',
+				'recorded_recoveries' => $attempts,
+			] );
 			return true;
 		}
 

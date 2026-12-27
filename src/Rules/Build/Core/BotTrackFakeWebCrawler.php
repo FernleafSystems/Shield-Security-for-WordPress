@@ -51,8 +51,30 @@ class BotTrackFakeWebCrawler extends BuildRuleIpsBase {
 
 	private function buildCrawlerUserAgentConditions(): array {
 		$conditions = [];
-		foreach ( Services::ServiceProviders()->getProviders()[ 'crawlers' ] ?? [] as $crawler ) {
-			$conditions = \array_merge( $conditions, $this->buildCrawlerUserAgentConditionsForSpec( $crawler ) );
+		foreach ( Services::ServiceProviders()->getProviders()[ 'crawlers' ] ?? [] as $id => $crawler ) {
+			$claims = $this->buildCrawlerUserAgentConditionsForSpec( $crawler );
+			if ( empty( $claims ) ) {
+				continue;
+			}
+
+			// A matching crawler identity clears only its own claim, even without a request bypass.
+			$conditions[] = [
+				'logic'      => Enum\EnumLogic::LOGIC_AND,
+				'conditions' => [
+					[
+						'logic'      => Enum\EnumLogic::LOGIC_OR,
+						'conditions' => $claims,
+					],
+					[
+						'conditions' => Conditions\MatchRequestIpIdentity::class,
+						'logic'      => Enum\EnumLogic::LOGIC_INVERT,
+						'params'     => [
+							'match_type'  => Enum\EnumMatchTypes::MATCH_TYPE_EQUALS,
+							'match_ip_id' => $id,
+						],
+					],
+				],
+			];
 		}
 		return $conditions;
 	}

@@ -1,0 +1,48 @@
+<div class="user-timeline" data-user-timeline="{{ action_attr|e('html_attr') }}">
+	<div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+		<div class="small text-muted me-auto">
+			{% if strings.scope %}{{ strings.scope|e }} · {% endif %}{{ strings.time|e }}
+		</div>
+		<select class="form-select form-select-sm w-auto" aria-label="{{ strings.order|e('html_attr') }}">
+			<option value="DESC">{{ strings.newest|e }}</option>
+			<option value="ASC">{{ strings.oldest|e }}</option>
+		</select>
+	</div>
+	<div class="user-timeline__body">
+		<div class="user-timeline__filters" role="group" aria-label="{{ strings.filter|e('html_attr') }}">
+			{% for group, label in groups %}
+				<button type="button" value="{{ group|e('html_attr') }}"
+						aria-pressed="{{ group == 'all' ? 'true' : 'false' }}">{{ label|e }}</button>
+			{% endfor %}
+		</div>
+		<div>
+			<div class="alert alert-warning" role="alert" hidden>{{ strings.partial|e }}</div>
+			<div class="user-timeline__days"></div>
+			<div role="status">
+				<div class="user-timeline__loading" hidden>{{ strings.loading|e }}</div>
+				<div class="user-timeline__failed" hidden>{{ strings.failed|e }}</div>
+				<div class="user-timeline__empty" hidden>{{ strings.empty|e }}</div>
+			</div>
+			<button type="button" class="user-timeline__more btn btn-sm btn-outline-secondary mt-2" hidden>
+				<span>{{ strings.more|e }}</span>
+				<span hidden>{{ strings.retry|e }}</span>
+			</button>
+			<p class="small text-muted mt-2 mb-0">{{ strings.expiry|e }}</p>
+		</div>
+	</div>
+	<template>
+		<details>
+			<summary>
+				<time></time>
+				<span><span class="user-timeline__action"></span><span class="user-timeline__context"></span></span>
+				<i class="bi bi-chevron-down" aria-hidden="true"></i>
+			</summary>
+			<div class="user-timeline__detail">
+				<div class="user-timeline__actor"></div>
+				<div class="user-timeline__affected"></div>
+				<div class="user-timeline__ip"><a>{{ strings.ip|e }} <span></span></a></div>
+				<div class="user-timeline__request">{{ strings.request|e }} <span></span></div>
+			</div>
+		</details>
+	</template>
+</div>

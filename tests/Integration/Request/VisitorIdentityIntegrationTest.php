@@ -7,8 +7,12 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\LicenseSchedule
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\Plugin\ModCon;
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\v1\Route\LicenseCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Rest\v1\Route\LicenseStatus;
+use FernleafSystems\Wordpress\Plugin\Shield\Rules\Build\Core\BotTrackFakeWebCrawler;
 use FernleafSystems\Wordpress\Plugin\Shield\Rules\Conditions\IsBotOfType;
+use FernleafSystems\Wordpress\Plugin\Shield\Rules\Conditions\RequestBypassesAllRestrictions;
+use FernleafSystems\Wordpress\Plugin\Shield\Rules\Processors\ProcessConditions;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ServicesState;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Services\Core\Request;
@@ -41,7 +45,8 @@ class VisitorIdentityIntegrationTest extends ShieldIntegrationTestCase {
 							'shield' => [ 'name' => 'Shield', 'ips' => [ 4 => [ '8.8.8.8' ] ] ],
 						],
 						'crawlers' => [
-							'google' => [ 'name' => 'Google', 'type' => [ 'search' ], 'ips' => [ 6 => [ '2001:4860:4801::/48' ] ] ],
+							'google' => [ 'name' => 'Google', 'type' => [ 'search' ], 'agents' => [ 'Googlebot' ], 'ips' => [ 6 => [ '2001:4860:4801::/48' ] ] ],
+							'bing'   => [ 'name' => 'Bing', 'agents' => [ 'bingbot' ] ],
 						],
 					];
 				}
@@ -95,6 +100,58 @@ class VisitorIdentityIntegrationTest extends ShieldIntegrationTestCase {
 			'forwarded' => [ 'HTTP_X_FORWARDED_FOR', $proxy, '2001:4860:4801::10', 'google', true, false ],
 			'loopback'  => [ 'REMOTE_ADDR', [ 'REMOTE_ADDR' => '127.0.0.1' ], '127.0.0.1', 'loopback', false, true ],
 			'absent'    => [ 'AUTO_DETECT_IP', [], '', 'unknown', false, false ],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'providerExemptionSources' )]
+	public function test_provider_exemption_uses_the_detected_source( string $preferred, array $server, bool $manual, bool $bypass ) :void {
+		$this->resetIpCaches();
+		if ( $manual ) {
+			TestDataFactory::insertBypass( '8.8.8.8' );
+		}
+		$request = new Request();
+		$request->server = $server;
+		$request->getIpDetector()->setPreferredSource( $preferred );
+		ServicesState::mergeItems( [ 'service_request' => $request ] );
+		$con = $this->requireController();
+		$con->this_req = null;
+		$current = $con->this_req;
+		$current->request_subject_to_shield_restrictions = true;
+		$current->is_site_lockdown_active = false;
+
+		$this->assertSame( ServiceProviders::PROVIDER_SHIELD, $current->ip_id );
+		$this->assertSame( $bypass, ( new RequestBypassesAllRestrictions() )->setThisRequest( $current )->run() );
+	}
+
+	public static function providerExemptionSources() :array {
+		$forwarded = [ 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_FOR' => '8.8.8.8, 198.51.100.25' ];
+		return [
+			'direct provider' => [ '', [ 'REMOTE_ADDR' => '8.8.8.8' ], false, true ],
+			'auto forwarded'  => [ '', $forwarded, false, false ],
+			'fallback'        => [ 'REMOTE_ADDR', $forwarded, false, false ],
+			'explicit header' => [ 'HTTP_X_FORWARDED_FOR', [ 'REMOTE_ADDR' => '198.51.100.25', 'HTTP_X_FORWARDED_FOR' => '8.8.8.8' ], false, false ],
+			'manual bypass'   => [ '', $forwarded, true, true ],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'forwardedCrawlerClaims' )]
+	public function test_forwarded_crawler_claim_is_checked_without_a_global_bypass( string $ip, string $agent, bool $fake ) :void {
+		$this->resetIpCaches();
+		$request = $this->applyCurrentRequestState( [
+			'REMOTE_ADDR'          => '127.0.0.1',
+			'HTTP_X_FORWARDED_FOR' => $ip,
+			'HTTP_USER_AGENT'      => $agent,
+		] );
+		$rule = ( new BotTrackFakeWebCrawler() )->build();
+		$this->assertSame( $fake, ( new ProcessConditions( $rule->conditions ) )->setThisRequest( $request )->process() );
+		$this->assertFalse( $request->request_bypasses_all_restrictions );
+	}
+
+	public static function forwardedCrawlerClaims() :array {
+		return [
+			'matching crawler'  => [ '2001:4860:4801::10', 'Googlebot/2.1', false ],
+			'different crawler' => [ '2001:4860:4801::10', 'bingbot/2.0', true ],
+			'unrelated service' => [ '8.8.8.8', 'Googlebot/2.1', true ],
 		];
 	}
 

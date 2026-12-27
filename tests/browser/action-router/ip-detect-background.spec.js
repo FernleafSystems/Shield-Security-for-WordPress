@@ -8,7 +8,46 @@ const {
 
 test.setTimeout( 180_000 );
 
-test( 'background IP detect ignores auth-refresh UI and navigation on a non-Shield admin page', async ( {
+const workerUrl = /https:\/\/ip-detect\.workers\.aptoweb\.com\/?$/;
+
+test( 'a failed Worker check backs off on the next admin visit and allows a manual recheck', async ( {
+	page,
+	fixtureApi,
+} ) => {
+	await fixtureApi.withIpDetectBackgroundFixture( async ( contract ) => {
+		const errors = [];
+		let attempts = 0;
+		let submissions = 0;
+		page.on( 'pageerror', error => errors.push( error.message ) );
+		page.on( 'request', request => {
+			if ( isAdminAjaxRequest( request ) && requestActionSlug( request ) === contract.action_slug ) {
+				submissions++;
+			}
+		} );
+		await page.route( workerUrl, route => {
+			attempts++;
+			return route.abort( 'blockedbyclient' );
+		} );
+		const failed = page.waitForEvent( 'requestfailed', request => workerUrl.test( request.url() ) );
+		await page.goto( contract.routes.pages_admin );
+		await failed;
+		await expect( page.locator( contract.selectors.toast ) ).toHaveCount( 0 );
+
+		await page.reload();
+		expect( await page.evaluate( () => window.shield_vars_wpadmin.comps.ip_detect.flags.is_check_required ) ).toBe( false );
+		expect( attempts ).toBe( 1 );
+
+		const manual = new URL( page.url() );
+		manual.searchParams.set( 'shield_check_ip_source', '1' );
+		await page.goto( manual.href );
+		await expect( page.locator( contract.selectors.toast ) ).toBeVisible();
+		expect( attempts ).toBe( 2 );
+		expect( submissions ).toBe( 0 );
+		expect( errors ).toEqual( [] );
+	} );
+} );
+
+test( 'background IP detect ignores auth-refresh, session dialogs and navigation on a non-Shield admin page', async ( {
 	page,
 	fixtureApi,
 } ) => {
@@ -18,6 +57,8 @@ test( 'background IP detect ignores auth-refresh UI and navigation on a non-Shie
 			success: true,
 			data: {
 				auth_refresh_required: true,
+				session_changed: true,
+				dialog: { title: 'Session changed', confirm_label: 'Reload' },
 				page_reload: true,
 				show_toast: true,
 				message: 'Background response must remain silent.',
@@ -36,7 +77,6 @@ test( 'background IP detect ignores auth-refresh UI and navigation on a non-Shie
 			await dialog.dismiss();
 		} );
 
-		const workerUrl = /https:\/\/ip-detect\.workers\.aptoweb\.com\/?$/;
 		const workerHandler = async ( route ) => {
 			await workerResponseGate;
 			await route.fulfill( {

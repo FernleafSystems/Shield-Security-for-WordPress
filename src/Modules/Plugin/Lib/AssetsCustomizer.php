@@ -294,14 +294,9 @@ class AssetsCustomizer {
 				'data'    => fn() => [
 					'url'     => 'https://ip-detect.workers.aptoweb.com',
 					'ajax'    => ActionData::Build( Actions\PluginIpDetect::class ),
-					'flags'   => [
-						'is_check_required' => $this->isIpAutoDetectRequired(),
-						'quiet'             => empty( Services::Request()->query( 'shield_check_ip_source' ) ),
-					],
+					'flags'   => $this->ipDetectFlags(),
 					'strings' => [
-						'source_found' => __( 'Valid visitor IP address source discovered.', 'wp-simple-firewall' ),
-						'ip_source'    => __( 'IP Source', 'wp-simple-firewall' ),
-						'reloading'    => __( 'Please reload the page.', 'wp-simple-firewall' ),
+						'failed' => Actions\PluginIpDetect::FailureMessage(),
 					],
 				],
 			],
@@ -708,13 +703,22 @@ class AssetsCustomizer {
 		return $value === '' ? null : $value;
 	}
 
-	private function isIpAutoDetectRequired() :bool {
+	/** @return array{is_check_required:bool,quiet:bool} */
+	private function ipDetectFlags() :array {
 		$req = Services::Request();
-		$since = $req->ts() - self::con()->opts->optGet( 'ipdetect_at' );
-		return ( $since > \MONTH_IN_SECONDS
-				 || ( self::con()->comps->opts_lookup->ipSource() === 'AUTO_DETECT_IP' && $since > \DAY_IN_SECONDS )
-				 || ( Services::WpUsers()->isUserAdmin() && !empty( $req->query( 'shield_check_ip_source' ) ) )
-		);
+		$manual = !empty( $req->query( 'shield_check_ip_source' ) ) && Services::WpUsers()->isUserAdmin();
+		$now = $req->ts();
+		$last = self::con()->opts->optGet( 'ipdetect_at' );
+		// Positive timestamps are confirmed checks. A negative timestamp reserves a one-day retry
+		// before the browser starts, even if the Worker or AJAX request never reaches us.
+		$due = $manual || $now - \abs( $last ) >= ( $last < 0 ? \DAY_IN_SECONDS : \MONTH_IN_SECONDS );
+		if ( $due ) {
+			self::con()->opts->optSet( 'ipdetect_at', -$now );
+		}
+		return [
+			'is_check_required' => $due,
+			'quiet'             => !$manual,
+		];
 	}
 
 	/**

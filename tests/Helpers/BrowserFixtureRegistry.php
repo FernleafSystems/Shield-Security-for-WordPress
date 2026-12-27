@@ -27,6 +27,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\SecurityA
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\SecurityHeadersFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\SetupGuideStateFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\UserUiStateFixtureBuilder;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\UserTimelineFixtureBuilder;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ActionRouter\CustomRulesTerminalFinalizationFixtureBuilder;
 
 class BrowserFixtureRegistry {
@@ -93,6 +94,8 @@ class BrowserFixtureRegistry {
 				return self::runUnlicensedFixture( $action );
 			case 'user-ui-state':
 				return self::runUserUiStateFixture( $action );
+			case 'user-timeline':
+				return self::runUserTimelineFixture( $action );
 			default:
 				throw new \RuntimeException( 'Unknown browser fixture: '.$fixture );
 		}
@@ -130,7 +133,27 @@ class BrowserFixtureRegistry {
 		self::runSetupGuideStateFixture( 'cleanup', [] );
 		self::runCustomRulesTerminalFinalizationFixture( 'cleanup', [] );
 		self::runUnlicensedFixture( 'cleanup' );
+		self::runUserTimelineFixture( 'cleanup' );
 		return [ 'cleaned' => true ];
+	}
+
+	private static function runUserTimelineFixture( string $action ) :array {
+		if ( !\in_array( $action, [ 'seed', 'cleanup' ], true ) ) {
+			throw new \RuntimeException( 'Unknown browser fixture action: '.$action );
+		}
+		$builder = new UserTimelineFixtureBuilder();
+		$option = self::fixtureOptionKey( 'user-timeline' );
+		$state = \get_option( $option, [] );
+		if ( !empty( $state ) ) {
+			$builder->cleanup( $state );
+			\delete_option( $option );
+		}
+		if ( $action === 'cleanup' ) {
+			return [ 'cleaned' => true ];
+		}
+		$result = $builder->seed();
+		\update_option( $option, $result[ 'state' ], false );
+		return $result[ 'contract' ];
 	}
 
 	/**

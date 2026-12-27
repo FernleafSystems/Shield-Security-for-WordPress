@@ -16,6 +16,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
 	TestDataFactory
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\ActivityLogCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\LoginSuccessFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\AdminNotices\Controller as AdminNoticesController;
@@ -69,6 +70,7 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_expired_login_intent_cannot_record_success() :void {
 		$user = \get_user_by( 'id', $this->createAdministratorUser() );
 		$this->seedLoginIntent( $user, 'expired-nonce' );
+		$logger = new ActivityLogCapture();
 		$meta = $this->requireController()->user_metas->for( $user );
 		$intents = $meta->login_intents;
 		foreach ( $intents as &$intent ) {
@@ -83,6 +85,9 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		$this->runMfaVerifyStep();
 		$this->assertSame( 'redirectToLogin', $this->responseCapture->method );
 		$this->assertLoginSuccessCount( 0 );
+		$logs = $logger->flushAndRead();
+		$this->assertSame( (string)$user->ID, $logs[ '2fa_nonce_verify_fail' ][ 'subject_user_id' ] );
+		$this->assertArrayNotHasKey( 'user_login', $logs );
 	}
 
 	public function test_mfa_verify_wp_loaded_hook_rejects_malformed_identity_without_throwing() :void {
@@ -254,6 +259,7 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		] );
 
 		$con = $this->requireController();
+		$this->captureShieldEvents();
 		$originalRouter = $con->action_router;
 		$renderCalls = [];
 		$con->action_router = new MfaBoundaryActionCapture( $originalRouter, $renderCalls, function () {
@@ -265,6 +271,12 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		finally {
 			$con->action_router = $originalRouter;
 		}
+
+		\do_action( $con->prefix( 'pre_plugin_shutdown' ) );
+		$failed = $this->getCapturedEventsByKey( '2fa_verify_fail' );
+		$this->assertCount( 1, $failed );
+		$this->assertSame( $user->ID, $failed[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
 
 		$this->assertCount( 1, $renderCalls );
 		$renderData = $renderCalls[ 0 ][ 'render_data' ] ?? [];
@@ -303,6 +315,7 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 			'interim-login' => [ '1' ],
 			'redirect_to' => '/requested-destination',
 		] );
+		$logger = new ActivityLogCapture();
 		$maliciousRedirect = static fn() :string => 'https://evil.example/filtered';
 		$remembered = null;
 		$authCookieObserver = static function ( int $length, int $userID, bool $remember ) use ( &$remembered ) :int {
@@ -327,9 +340,14 @@ class MfaRequestBoundaryIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( '/wp-login.php', $this->responseCapture->redirectUrl );
 		$this->assertSame( [], $this->requireController()->user_metas->for( $user )->login_intents );
 		$this->assertEmpty( $this->requireController()->user_metas->for( $user )->hash_loginmfa );
-		$this->assertNotEmpty( $this->getCapturedEventsByKey( '2fa_success' ) );
-		$this->assertNotEmpty( $this->getCapturedEventsByKey( '2fa_verify_success' ) );
 		$this->assertMfaLoginCompleted();
+		\do_action( $this->requireController()->prefix( 'pre_plugin_shutdown' ) );
+		$logs = $logger->flushAndRead();
+		foreach ( [ '2fa_verify_success', '2fa_success', 'login_success', 'user_login' ] as $event ) {
+			$this->assertCount( 1, $this->getCapturedEventsByKey( $event ) );
+			$this->assertSame( (string)$user->ID, $logs[ $event ][ 'subject_user_id' ], $event );
+		}
+		$this->assertArrayNotHasKey( 'user_login_app', $logs );
 	}
 
 	public function test_valid_mfa_exact_tokens_enable_persistence_skip_and_interim_mode() :void {

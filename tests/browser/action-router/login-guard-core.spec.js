@@ -251,6 +251,82 @@ test( 'hide-login contrasts custom path with blocked old login and disabled stat
 	} );
 } );
 
+for ( const scenario of [ 'passkey-only', 'passkey-plus-ga-wp-login' ] ) {
+	test( `passkey login failures allow retry or another method on ${ scenario }`, async ( { browser, lane, fixtureApi } ) => {
+		await fixtureApi.withLoginGuardCoreFixture( scenario, async ( fixture ) => {
+			const { context, page } = await anonymousPage( browser, lane );
+			try {
+				let starts = 0;
+				await page.route( '**/admin-ajax.php*', ( route ) => {
+					if ( new URLSearchParams( route.request().postData() ).get( 'ex' ) !== 'mfa_passkey_auth_start' ) {
+						return route.continue();
+					}
+					const json = ++starts === 1
+						? { success: false, data: { message: 'private start detail' } }
+						: { success: true, data: { challenge: { challenge: 'AQ' } } };
+					return route.fulfill( { json } );
+				} );
+				await page.addInitScript( () => {
+					const errors = [ 'NotAllowedError', 'UnknownError' ];
+					window.passkeyPrompts = 0;
+					navigator.credentials.get = async () => {
+						window.passkeyPrompts++;
+						if ( errors.length ) {
+							throw new DOMException( 'private browser detail', errors.shift() );
+						}
+						const bytes = new Uint8Array( [ 1 ] ).buffer;
+						return {
+							id: 'AQ', rawId: bytes, type: 'public-key',
+							response: { authenticatorData: bytes, clientDataJSON: bytes, signature: bytes },
+							getClientExtensionResults: () => ( {} ),
+						};
+					};
+				} );
+				await submitWpLogin( page, fixture.login_path, fixture.user_login, fixture.user_pass );
+				await page.waitForLoadState( 'load' );
+				const button = page.locator( 'button[name="icwp_wpsf_start_passkey"]' );
+				const status = page.locator( '#loginform' ).getByRole( 'status' );
+				const automatic = scenario === 'passkey-only';
+				const message = await page.evaluate( () => window.shield_vars_login_2fa.comps.login_2fa.strings.passkey_failed );
+				for ( let attempt = 1; attempt <= 3; attempt++ ) {
+					if ( !automatic || attempt > 1 ) {
+						await button.click();
+					}
+					await expect.poll( () => starts ).toBe( attempt );
+					await expect( button ).toBeEnabled();
+					await expect( status ).toBeVisible();
+					await expect( status ).toHaveText( message );
+					expect( await page.evaluate( () => window.passkeyPrompts ) ).toBe( attempt - 1 );
+					await expect( page.locator( 'input[name="icwp_wpsf_passkey_otp"]' ) ).toHaveValue( '' );
+				}
+
+				if ( automatic ) {
+					await page.evaluate( () => {
+						window.submissions = [];
+						document.getElementById( 'loginform' ).addEventListener( 'submit', ( event ) => {
+							event.preventDefault();
+							window.submissions.push( !!new FormData( event.target ).get( 'icwp_wpsf_passkey_otp' ) );
+						} );
+					} );
+					await expect( button ).toBeFocused();
+					await button.press( 'Enter' );
+					await expect.poll( () => page.evaluate( () => window.submissions ) ).toEqual( [ true ] );
+					await expect( status ).toBeEmpty();
+				}
+				else {
+					const { current_otp } = await fixtureApi.inspectLoginGuardCoreFixture();
+					await fillOtp( page, fixture.otp_field_name, current_otp );
+					await submitMfaForm( page );
+					await expect( page ).toHaveURL( /\/wp-admin\// );
+				}
+			}
+			finally {
+				await context.close();
+			}
+		} );
+	} );
+}
+
 test( 'remember-me checkbox creates skip state and suppresses the next login intent', async ( { browser, lane, fixtureApi } ) => {
 	await assertRememberMeLoginFlow( browser, lane, fixtureApi, 'remember-me', {
 		mfaVerifyPage: MFA_VERIFY_PAGE_SHIELD,

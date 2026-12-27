@@ -278,7 +278,6 @@ class CleanLogsRetentionPolicyTest extends ShieldIntegrationTestCase {
 		$now = \time();
 		$highValueEvents = ( new ActivityLogRetentionPolicy() )->highValueEventSlugs();
 		$infoEvent = $this->firstEventForLevel( 'info', $highValueEvents );
-		$warningEvent = $this->firstEventForLevel( 'warning', $highValueEvents );
 		$highValueEvent = \current( $highValueEvents );
 		if ( !\is_string( $highValueEvent ) || empty( $highValueEvent ) ) {
 			$this->markTestSkipped( 'No high-value event slugs were available.' );
@@ -311,7 +310,7 @@ class CleanLogsRetentionPolicyTest extends ShieldIntegrationTestCase {
 
 			$standardOldReqWithWarning = $this->insertRequestLog( false );
 			$this->setCreatedAt( 'req_logs', $standardOldReqWithWarning, $now - 6*\DAY_IN_SECONDS );
-			$warningActivity = $this->insertActivityLogForRequest( $standardOldReqWithWarning, $warningEvent );
+			$warningActivity = $this->insertActivityLogForRequest( $standardOldReqWithWarning, 'user_login_app' );
 			$this->setCreatedAt( 'activity_logs', $warningActivity, $now - 20*\DAY_IN_SECONDS );
 
 			$standardOldReqWithInfo = $this->insertRequestLog( false );
@@ -478,6 +477,100 @@ class CleanLogsRetentionPolicyTest extends ShieldIntegrationTestCase {
 		finally {
 			remove_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $activityFilter );
 		}
+	}
+
+	public function test_account_and_site_changes_expire_only_after_their_cutoffs() :void {
+		$now = \time();
+		$windows = [
+			'user_registered'                    => 1095,
+			'user_login'                         => 730,
+			'2fa_verify_success'                 => 730,
+			'plugin_activated'                   => 730,
+			'user_password_reset_request_failed' => 180,
+			'user_password_reset_requested'      => 90,
+			'user_login_app'                     => 14,
+		];
+		$rows = [];
+		foreach ( $windows as $event => $days ) {
+			foreach ( [ -1, 0, 1 ] as $offset ) {
+				$created = $now - $days*\DAY_IN_SECONDS + $offset;
+				$request = $this->insertRequestLog( false );
+				$activity = $this->insertActivityLogForRequest( $request, $event );
+				$this->setCreatedAt( 'req_logs', $request, $created );
+				$this->setCreatedAt( 'activity_logs', $activity, $created );
+				$rows[ $event.' offset '.$offset ] = [ $activity, $request, $offset >= 0 ];
+			}
+		}
+
+		$this->withFixedRequestTimestamp( $now, function () use ( $rows ) {
+			( new CleanDatabases() )->cleanRequestLogs();
+			foreach ( $rows as $label => [ $activity, $request, $keep ] ) {
+				$this->assertSame( $keep, $this->existsById( 'activity_logs', $activity ), $label );
+				$this->assertSame( $keep, $this->existsById( 'req_logs', $request ), $label );
+			}
+		} );
+	}
+
+	public function test_shared_request_and_ip_survive_until_last_activity_expires_under_site_policy() :void {
+		$this->requireDb( 'bot_signals' );
+		$this->requireDb( 'ip_rules' );
+		$this->requireDb( 'user_meta' );
+		$created = \time() - 100*\DAY_IN_SECONDS;
+		$request = $this->insertRequestLog( false );
+		$ip = (int)$this->requireController()->db_con->req_logs->getQuerySelector()->byId( $request )->ip_ref;
+		$appLogin = $this->insertActivityLogForRequest( $request, 'user_login_app' );
+		$change = $this->insertActivityLogForRequest( $request, 'user_email_updated' );
+		$this->setCreatedAt( 'ips', $ip, $created );
+		$this->setCreatedAt( 'req_logs', $request, $created );
+		$this->setCreatedAt( 'activity_logs', $appLogin, $created );
+		$this->setCreatedAt( 'activity_logs', $change, $created );
+
+		$filter = static function ( array $policy ) :array {
+			$policy[ 'retention_seconds_by_event' ][ 'user_email_updated' ] = 60*\DAY_IN_SECONDS;
+			return $policy;
+		};
+		add_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $filter );
+		try {
+			$clean = new CleanDatabases();
+			foreach ( [ -1, 0, 1 ] as $offset ) {
+				$this->withFixedRequestTimestamp( $created + 60*\DAY_IN_SECONDS + $offset, function () use ( $clean ) {
+					$clean->cleanRequestLogs();
+					$clean->purgeUnreferencedIPs();
+				} );
+				$this->assertFalse( $this->existsById( 'activity_logs', $appLogin ) );
+				$this->assertSame( $offset <= 0, $this->existsById( 'activity_logs', $change ) );
+				$this->assertSame( $offset <= 0, $this->existsById( 'req_logs', $request ) );
+				$this->assertSame( $offset <= 0, $this->existsById( 'ips', $ip ) );
+			}
+		}
+		finally {
+			remove_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $filter );
+		}
+	}
+
+	public function test_app_login_backlog_exceeding_one_delete_range_is_pruned_with_its_requests() :void {
+		global $wpdb;
+		$db = $this->requireController()->db_con;
+		$requests = $db->req_logs->getTable();
+		$activity = $db->activity_logs->getTable();
+		$ip = (int)( new IPRecords() )->loadIP( '192.0.2.101' )->id;
+		$created = \time() - 30*\DAY_IN_SECONDS;
+		$rows = [];
+		for ( $i = 0; $i < 10001; $i++ ) {
+			$rows[] = "('app{$i}',{$ip},{$created})";
+		}
+		$this->assertSame( 10001, $wpdb->query(
+			"INSERT INTO {$requests} (req_id,ip_ref,created_at) VALUES ".\implode( ',', $rows )
+		) );
+		$this->assertSame( 10001, $wpdb->query(
+			"INSERT INTO {$activity} (req_ref,event_slug,created_at)
+			 SELECT id,'user_login_app',created_at FROM {$requests} WHERE ip_ref={$ip}"
+		) );
+
+		( new CleanDatabases() )->cleanRequestLogs();
+
+		$this->assertSame( '0', (string)$wpdb->get_var( "SELECT COUNT(*) FROM {$requests} WHERE ip_ref={$ip}" ) );
+		$this->assertSame( '0', (string)$wpdb->get_var( "SELECT COUNT(*) FROM {$activity} WHERE event_slug='user_login_app' AND created_at={$created}" ) );
 	}
 
 	public function test_activity_retention_precedence_event_then_high_value_then_level_then_notice_fallback() :void {

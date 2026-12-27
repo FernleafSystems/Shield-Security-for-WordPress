@@ -110,23 +110,37 @@ class PasskeyActionsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertArrayNotHasKey( 'auth_challenge', $passkeys );
 	}
 
-	public function test_remove_source_action_deletes_existing_passkey_record() :void {
+	public function test_remove_source_action_only_reports_success_for_the_first_removal() :void {
 		$userId = $this->loginAsAdministrator();
 		$this->insertLegacyPasskeyActionRecord( $userId );
+		$router = $this->requireController()->action_router;
+		$data = [ 'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId() ];
 
-		$routed = $this->requireController()->action_router->action(
-			MfaPasskeyRemoveSource::class,
-			[
-				'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId(),
-			],
-			ActionRoutingController::ACTION_SHIELD
-		);
-		$payload = $routed->payload();
-
-		$this->assertSuccessfulPayload( $payload );
+		$first = $router->action( MfaPasskeyRemoveSource::class, $data )->payload();
+		$this->assertSuccessfulPayload( $first );
+		$this->assertFalse( $first[ 'page_reload' ] );
 		$this->assertEmpty(
 			$this->requireController()->db_con->mfa->getQuerySelector()->filterByUserID( $userId )->queryWithResult()
 		);
+
+		$repeat = $router->action( MfaPasskeyRemoveSource::class, $data )->payload();
+		$this->assertFailedPayload( $repeat );
+		$this->assertFalse( $repeat[ 'page_reload' ] );
+	}
+
+	public function test_remove_source_action_requests_a_reload_when_passkeys_are_disabled() :void {
+		$userId = $this->loginAsAdministrator();
+		$recordId = $this->insertLegacyPasskeyActionRecord( $userId );
+		$con = $this->requireController();
+		$con->opts->optSet( 'enable_passkeys', 'N' )->store();
+
+		$result = $con->action_router->action( MfaPasskeyRemoveSource::class, [
+			'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId(),
+		] )->payload();
+
+		$this->assertFailedPayload( $result );
+		$this->assertTrue( $result[ 'page_reload' ] );
+		$this->assertNotEmpty( $con->db_con->mfa->getQuerySelector()->byId( $recordId ) );
 	}
 
 	public function test_remove_source_action_rejects_unknown_passkey_id() :void {

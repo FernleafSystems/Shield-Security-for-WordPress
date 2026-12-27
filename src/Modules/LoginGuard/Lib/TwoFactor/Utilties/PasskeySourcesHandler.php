@@ -117,12 +117,7 @@ class PasskeySourcesHandler {
 
 	public function deleteSource( string $uniqueID ) :bool {
 		$record = $this->getRecordFromUniqueID( $uniqueID );
-		if ( $record === null ) {
-			return false;
-		}
-
-		( new MfaRecordsHandler() )->delete( $record );
-		return true;
+		return $record !== null && ( new MfaRecordsHandler() )->delete( $record );
 	}
 
 	private function normalisedSourceID( string $publicKeyCredentialId ) :string {

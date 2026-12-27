@@ -33,13 +33,14 @@ class MfaRecordsHandler {
 		unset( self::$records[ $record->user_id ] );
 	}
 
-	public function delete( MfaDB\Record $record ) {
-		self::con()
+	public function delete( MfaDB\Record $record ): bool {
+		$deleted = self::con()
 			->db_con
 			->mfa
 			->getQueryDeleter()
 			->deleteRecord( $record );
 		unset( self::$records[ $record->user_id ] );
+		return $deleted;
 	}
 
 	public function deleteFor( \WP_User $user, string $providerSlug ): void {

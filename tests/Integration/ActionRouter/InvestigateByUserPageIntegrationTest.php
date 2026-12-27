@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ActionRouter;
 
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\{
+	Actions\InvestigationTableAction,
 	Actions\Render\PluginAdminPages\InvestigateByUserPanelBody,
 	Constants
 };
@@ -76,6 +77,11 @@ class InvestigateByUserPageIntegrationTest extends ShieldIntegrationTestCase {
 		$tables = (array)( $vars[ 'tables' ] ?? [] );
 		$this->assertSame( true, $renderData[ 'flags' ][ 'has_lookup' ] ?? null );
 		$this->assertSame( true, $renderData[ 'flags' ][ 'has_subject' ] ?? null );
+		$this->assertSame( 'timeline', \array_key_first( $vars[ 'tabs' ] ) );
+		$this->assertTrue( $vars[ 'tabs' ][ 'timeline' ][ 'is_active' ] );
+		$this->assertFalse( $vars[ 'tabs' ][ 'overview' ][ 'is_active' ] );
+		$this->assertSame( $vars[ 'tabs' ][ 'timeline' ][ 'nav_id' ], $vars[ 'rail_nav_items' ][ 0 ][ 'id' ] );
+		$this->assertTrue( $vars[ 'rail_nav_items' ][ 0 ][ 'is_focus' ] );
 		$this->assertArrayNotHasKey( 'back_to_investigate', $renderData[ 'hrefs' ] ?? [] );
 		$this->assertArrayNotHasKey( 'back_to_investigate', $renderData[ 'strings' ] ?? [] );
 		$this->assertSame( 'sessions', (string)( $tables[ 'sessions' ][ 'table_type' ] ?? '' ) );
@@ -93,6 +99,60 @@ class InvestigateByUserPageIntegrationTest extends ShieldIntegrationTestCase {
 		$routePayload = $this->renderByUserPage( (string)$userId );
 		$this->assertRouteRenderOutputHealthy( $routePayload, 'activity by-user route' );
 		$this->assertPluginAdminShellRouteState( $routePayload, PluginNavs::SUBNAV_ACTIVITY_BY_USER );
+	}
+
+	public function test_panel_timeline_identifies_the_resolved_user_and_site_and_formats_only_allowed_event_details() :void {
+		$this->requireDb( 'activity_logs_meta' );
+		$logs = $this->requireDb( 'activity_logs' );
+		\update_option( 'timezone_string', 'Asia/Tokyo' );
+		$userId = self::factory()->user->create( [ 'user_login' => 'delivery-editor', 'user_registered' => '2020-01-01 00:00:00' ] );
+		$admin = \wp_get_current_user();
+		$events = [
+			'post_updated'                  => [ 'uid' => $userId, 'title' => 'Delivery &amp; returns', 'type' => 'page' ],
+			'user_email_updated'            => [ 'uid' => $admin->ID, 'subject_user_id' => $userId, 'email' => 'excluded@example.org' ],
+			'plugin_upgraded'               => [ 'uid' => $userId, 'plugin' => 'delivery/options.php', 'from' => 'excluded@example.org' ],
+			'theme_file_edited'             => [ 'uid' => $userId, 'theme' => 'shopfront', 'file' => 'excluded@example.org' ],
+			'plugin_activated'              => [ 'uid' => $userId, 'name' => 'Orders &amp; stock', 'plugin' => 'excluded@example.org' ],
+			'user_password_reset_requested' => [ 'subject_user_id' => $userId, 'requested_login' => 'excluded@example.org' ],
+			'user_password_reset'           => [ 'subject_user_id' => $userId ],
+			'user_login'                    => [ 'user_login' => 'delivery-editor', 'uid' => $userId ],
+			'2fa_verify_success'            => [ 'subject_user_id' => $userId ],
+		];
+		$ts = \strtotime( '2026-01-01 15:00:00 UTC' );
+		foreach ( $events as $slug => $meta ) {
+			$request = TestDataFactory::insertRequestLog( '203.0.113.44', [ 'uid' => $admin->ID ] );
+			$id = TestDataFactory::insertActivityLogForRequest( $request, $slug );
+			$logs->getQueryUpdater()->updateById( $id, [ 'updated_at' => $ts-- ] );
+			foreach ( $meta as $key => $value ) {
+				TestDataFactory::insertActivityLogMeta( $id, $key, (string)$value );
+			}
+		}
+
+		$vars = $this->renderByUserPanelBody( 'delivery-editor' )[ 'render_data' ][ 'vars' ];
+		$action = \json_decode( $vars[ 'timeline' ][ 'action_attr' ], true, 512, \JSON_THROW_ON_ERROR );
+		$this->assertSame( $userId, $action[ 'subject_id' ] );
+		$this->assertSame( \get_current_blog_id(), $action[ 'site_id' ] );
+		$this->assertSame( InvestigationTableAction::SLUG, $action[ 'ex' ] );
+		$page = $this->processActionPayloadWithAdminBypass( $action[ 'ex' ], $action );
+		$rows = \array_column( $page[ 'entries' ], null, 'event_slug' );
+		$this->assertSame( \array_keys( $events ), \array_keys( $rows ) );
+		$this->assertSame( '00:00', $rows[ 'post_updated' ][ 'time' ] );
+		$this->assertSame( '23:59', $rows[ 'user_email_updated' ][ 'time' ] );
+		$this->assertNotSame( $rows[ 'post_updated' ][ 'day' ], $rows[ 'user_email_updated' ][ 'day' ] );
+		$this->assertStringContainsString( 'Delivery & returns', $rows[ 'post_updated' ][ 'action' ] );
+		$this->assertStringContainsString( 'delivery/options.php', $rows[ 'plugin_upgraded' ][ 'action' ] );
+		$this->assertStringContainsString( 'shopfront', $rows[ 'theme_file_edited' ][ 'action' ] );
+		$this->assertStringContainsString( 'Orders & stock', $rows[ 'plugin_activated' ][ 'action' ] );
+		$this->assertStringContainsString( $admin->user_login, $rows[ 'user_email_updated' ][ 'context' ] );
+		$this->assertStringContainsString( 'delivery-editor', $rows[ 'user_email_updated' ][ 'affected' ] );
+		$this->assertStringContainsString( 'Requester unknown', $rows[ 'user_password_reset_requested' ][ 'context' ] );
+		$this->assertStringContainsString( 'completed', $rows[ 'user_password_reset' ][ 'action' ] );
+		$this->assertStringContainsString( 'username', $rows[ 'user_login' ][ 'context' ] );
+		$this->assertStringContainsString( 'unconfirmed', $rows[ 'user_login' ][ 'action' ] );
+		$this->assertStringNotContainsString( 'Logged in', $rows[ '2fa_verify_success' ][ 'action' ] );
+		$this->assertSame( '203.0.113.44', $rows[ 'post_updated' ][ 'ip' ] );
+		$this->assertSame( self::con()->plugin_urls->investigateByIp( '203.0.113.44' ), $rows[ 'post_updated' ][ 'ip_href' ] );
+		$this->assertStringNotContainsString( 'excluded@example.org', \wp_json_encode( $page ) );
 	}
 
 	public function test_no_lookup_route_preloads_user_panel_lookup_form() :void {
