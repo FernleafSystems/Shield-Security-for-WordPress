@@ -5,6 +5,7 @@ namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Events;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
 use FernleafSystems\Wordpress\Plugin\Shield\Events\StatsWriter;
 use FernleafSystems\Wordpress\Plugin\Shield\Rules\Responses\UserSessionRotateAuthCookies;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\ActivityLogCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\LoginSuccessFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\RuntimeTestState;
 
@@ -25,8 +26,13 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 20, \has_action( 'wp_login', [ $recorder, 'onWpLogin' ] ) );
 		$this->captureShieldEvents();
 		$user = $this->passwordLogin();
+		$this->runPreShutdown();
 		$this->assertInstanceOf( \WP_User::class, $user );
-		$this->assertCount( 1, $this->getCapturedEventsByKey( 'login_success' ) );
+		foreach ( [ 'login_success', 'user_login' ] as $event ) {
+			$captured = $this->getCapturedEventsByKey( $event );
+			$this->assertCount( 1, $captured );
+			$this->assertSame( $user->ID, $captured[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+		}
 	}
 
 	public function test_signon_records_once_after_cookie_and_persists_one_count() :void {
@@ -46,6 +52,56 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( $before + 1, $this->storedCount() );
 	}
 
+	/** @dataProvider cookieOnlyProvider */
+	public function test_cookie_only_sign_in_is_audited_once_at_shutdown_without_counting( bool $loginFirst ) :void {
+		$this->startLoginSuccessFixture();
+		$user = self::factory()->user->create_and_get();
+		\wp_set_current_user( $user->ID );
+		$this->captureShieldEvents();
+		$logger = new ActivityLogCapture();
+
+		if ( $loginFirst ) {
+			\do_action( 'wp_login', $user->user_login, $user );
+		}
+		$this->issueCookie( $user );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
+		$this->runPreShutdown();
+		$this->runPreShutdown();
+
+		$this->assertLoginSuccessCount( 0 );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'user_login' ) );
+		$logs = $logger->flushAndRead();
+		$this->assertSame( (string)$user->ID, $logs[ 'user_login' ][ 'subject_user_id' ] );
+		$this->assertSame( $user->user_login, $logs[ 'user_login' ][ 'user_login' ] );
+		$this->assertArrayNotHasKey( 'login_success', $logs );
+	}
+
+	public static function cookieOnlyProvider() :array {
+		return [ 'cookie only' => [ false ], 'wp_login before cookie' => [ true ] ];
+	}
+
+	public function test_refresh_of_an_incoming_session_does_not_audit_a_new_login() :void {
+		$this->startLoginSuccessFixture();
+		$con = $this->requireController();
+		$user = self::factory()->user->create_and_get();
+		\wp_set_current_user( $user->ID );
+		$token = \WP_Session_Tokens::get_instance( $user->ID )->create( \time() + 3600 );
+		$request = $con->this_req->request;
+		$incoming = clone $request;
+		$incoming->cookie_copy = [ LOGGED_IN_COOKIE => \wp_generate_auth_cookie( $user->ID, \time() + 3600, 'logged_in', $token ) ];
+		$con->this_req->request = $incoming;
+		try {
+			$this->captureShieldEvents();
+			\wp_set_auth_cookie( $user->ID, false, '', $token );
+			$this->runPreShutdown();
+			$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
+			$this->assertLoginSuccessCount( 0 );
+		}
+		finally {
+			$con->this_req->request = $request;
+		}
+	}
+
 	public function test_invalid_password_has_no_success() :void {
 		$this->startLoginSuccessFixture();
 		$user = self::factory()->user->create_and_get( [ 'user_pass' => 'correct-password' ] );
@@ -57,9 +113,13 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 	public function test_cookie_only_and_old_browser_cookie_do_not_count() :void {
 		$recorder = $this->startLoginSuccessFixture();
 		$user = self::factory()->user->create_and_get();
+		$this->captureShieldEvents();
 		$token = $this->issueCookie( $user );
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
 		$this->assertLoginSuccessCount( 0 );
 		\wp_clear_auth_cookie();
+		$this->runPreShutdown();
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
 		$previous = $_COOKIE[ LOGGED_IN_COOKIE ] ?? null;
 		$_COOKIE[ LOGGED_IN_COOKIE ] = \wp_generate_auth_cookie( $user->ID, \time() + 3600, 'logged_in', $token );
 		try {
@@ -80,17 +140,21 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$recorder = $this->startLoginSuccessFixture();
 		$user = self::factory()->user->create_and_get();
 		$other = self::factory()->user->create_and_get();
+		$this->captureShieldEvents();
 		$token = $this->issueCookie( $user );
 		$recorder->recordSuccessfulLogin( $other );
 		$this->assertLoginSuccessCount( 0 );
 		\WP_Session_Tokens::get_instance( $user->ID )->destroy( $token );
 		$recorder->recordSuccessfulLogin( $user );
+		$this->runPreShutdown();
+		$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
 		$this->assertLoginSuccessCount( 0 );
 	}
 
 	public function test_reentrant_and_replayed_completion_count_once_per_token() :void {
 		$recorder = $this->startLoginSuccessFixture();
 		$recorder->execute();
+		$this->captureShieldEvents();
 		$user = self::factory()->user->create_and_get();
 		$token = $this->issueCookie( $user );
 		\add_action( 'shield/event', static function ( $event ) use ( $recorder, $user ) {
@@ -102,7 +166,9 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$recorder->recordSuccessfulLogin( $user );
 		\wp_set_auth_cookie( $user->ID, false, '', $token );
 		$recorder->recordSuccessfulLogin( $user );
+		$this->runPreShutdown();
 		$this->assertLoginSuccessCount( 1 );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'user_login' ) );
 		$this->issueCookie( $user );
 		$recorder->recordSuccessfulLogin( $user );
 		$this->assertLoginSuccessCount( 2 );
@@ -160,7 +226,10 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 			$request = clone $con->this_req->request;
 			$request->cookie_copy = [ LOGGED_IN_COOKIE => $cookie ];
 			$con->this_req->request = $request;
+			$this->captureShieldEvents();
 			( new UserSessionRotateAuthCookies() )->setThisRequest( $con->this_req )->execResponse();
+			$this->runPreShutdown();
+			$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
 			$this->assertFalse( \WP_Session_Tokens::get_instance( $user->ID )->verify( $token ) );
 			$this->assertTrue( $con->this_req->session->valid );
 			$this->assertTrue( \WP_Session_Tokens::get_instance( $user->ID )->verify( $con->this_req->session->token ) );
@@ -169,6 +238,10 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		finally {
 			$con->this_req = $oldRequest;
 		}
+	}
+
+	private function runPreShutdown() :void {
+		\do_action( $this->requireController()->prefix( 'pre_plugin_shutdown' ) );
 	}
 
 	private function passwordLogin() :\WP_User {

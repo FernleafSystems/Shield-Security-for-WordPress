@@ -67,7 +67,9 @@ class MfaEmailAutoLogin extends BaseAction {
 
 		if ( $success ) {
 			wp_set_auth_cookie( $userID, true );
-			$con->comps->events->fireEvent( '2fa_success' );
+			$con->comps->events->fireEvent( '2fa_success', [
+				'audit_params' => [ 'subject_user_id' => $user->ID ],
+			] );
 			$con->comps->login_success->recordSuccessfulLogin( $user );
 		}
 

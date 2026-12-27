@@ -79,6 +79,40 @@ class EventsServiceTest extends ShieldIntegrationTestCase {
 			'Extra audit params should be silently stripped' );
 	}
 
+	public function test_subject_is_optional_and_filtered_without_relaxing_existing_audit_params() :void {
+		$this->captureShieldEvents();
+		$base = [ 'user_login' => 'account', 'snapshot_discovery' => 1 ];
+		foreach ( [ 57, 0, -1, '57', null ] as $subject ) {
+			$this->events()->fireEvent( 'user_login', [
+				'audit_params' => $base + [ 'subject_user_id' => $subject, 'unrelated' => true ],
+			] );
+		}
+		$this->events()->fireEvent( 'user_login', [ 'audit_params' => $base ] );
+		$this->events()->fireEvent( 'user_login', [ 'audit_params' => [ 'subject_user_id' => 57 ] ] );
+
+		$this->assertSame(
+			[ $base + [ 'subject_user_id' => 57 ], $base, $base, $base, $base, $base ],
+			\array_map( static fn( $event ) => $event[ 'meta' ][ 'audit_params' ], $this->getCapturedEventsByKey( 'user_login' ) )
+		);
+	}
+
+	public function test_custom_event_can_still_require_a_subject_parameter() :void {
+		$this->enablePremiumCapabilities();
+		\add_filter( 'shield/events/custom_definitions', static fn() => [
+			'custom_subject' => [
+				'audit_params' => [ 'subject_user_id' ],
+				'strings'      => [ 'name' => 'Subject', 'audit' => [ 'Subject event' ] ],
+			],
+		] );
+		$this->captureShieldEvents();
+		$this->events()->fireEvent( 'custom_subject' );
+		$this->events()->fireEvent( 'custom_subject', [ 'audit_params' => [ 'subject_user_id' => 'external' ] ] );
+
+		$events = $this->getCapturedEventsByKey( 'custom_subject' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( 'external', $events[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+	}
+
 	public function test_report_sent_requires_all_audit_params() {
 		$this->captureShieldEvents();
 
