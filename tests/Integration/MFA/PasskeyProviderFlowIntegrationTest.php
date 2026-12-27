@@ -6,6 +6,7 @@ use Base64Url\Base64Url;
 use Dolondro\GoogleAuthenticator\GoogleAuthenticator;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Exceptions\OtpVerificationFailedException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\LoginIntentRequestValidate;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\MfaController;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\{
 	BackupCodes,
 	Email,
@@ -348,7 +349,17 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( PasskeyFixtureLoader::legacyRecordCounter(), (int)( $record->data[ 'counter' ] ?? 0 ) );
 	}
 
-	public function test_login_intent_validation_succeeds_for_existing_passkey_record() :void {
+	public static function loginLayoutProvider() :array {
+		return [
+			'Shield'     => [ MfaController::LOGIN_INTENT_PAGE_FORMAT_SHIELD ],
+			'WP replica' => [ MfaController::LOGIN_INTENT_PAGE_FORMAT_WP ],
+		];
+	}
+
+	/**
+	 * @dataProvider loginLayoutProvider
+	 */
+	public function test_render_preserves_pending_passkey_challenge_and_login_succeeds( string $format ) :void {
 		$this->captureShieldEvents();
 
 		$userId = $this->createAdministratorUser();
@@ -358,6 +369,10 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->seedLoginIntent( $user, 'fixture-passkey-login' );
 
 		$provider = $this->assertPasskeyProviderActiveFor( $user );
+		$field = $provider->renderLoginIntentFormField( $format );
+		$this->assertStringContainsString( $provider->getLoginIntentFormParameter(), $field );
+		$this->assertSame( PasskeyFixtureLoader::authenticationOptions(), $this->persistedPasskeys( $user )[ 'auth_challenge' ] );
+
 		$submitted = $this->passkeyLoginSubmission( $provider, PasskeyFixtureLoader::authenticationResponse() );
 
 		$validatedSlug = ( new LoginIntentRequestValidate() )

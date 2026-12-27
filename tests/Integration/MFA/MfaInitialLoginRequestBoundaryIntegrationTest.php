@@ -73,6 +73,39 @@ class MfaInitialLoginRequestBoundaryIntegrationTest extends ShieldIntegrationTes
 		$this->assertNotEmpty( $this->requireController()->user_metas->for( $user )->login_intents );
 	}
 
+	/**
+	 * @dataProvider priorLoginIntentProvider
+	 */
+	public function test_new_login_keeps_passkey_challenge_only_with_an_active_intent( ?int $age, bool $keepChallenge ) :void {
+		$user = $this->createMfaUser();
+		$con = $this->requireController();
+		$meta = $con->user_metas->for( $user );
+		$otherData = [
+			'user_key'  => 'existing-handle',
+			'reg_start' => [ 'challenge' => 'registration' ],
+		];
+		$passkeys = $otherData + [ 'auth_challenge' => [ 'challenge' => 'pending' ] ];
+		$meta->passkeys = $passkeys;
+		if ( $age !== null ) {
+			$hash = \wp_hash_password( 'previous-login'.$user->ID );
+			$meta->login_intents = [
+				$hash => [ 'hash' => $hash, 'start' => \time() - $age, 'attempts' => 0 ],
+			];
+		}
+
+		$this->assertCount( 1, $this->captureInitialLogin( $user, [] ) );
+		$saved = \get_user_meta( $user->ID, $con->prefix().'-meta', true );
+		$this->assertSame( $keepChallenge ? $passkeys : $otherData, $saved[ 'passkeys' ] );
+	}
+
+	public static function priorLoginIntentProvider() :array {
+		return [
+			'no prior intent' => [ null, false ],
+			'expired intent'  => [ DAY_IN_SECONDS, false ],
+			'active intent'   => [ 0, true ],
+		];
+	}
+
 	public function test_real_wp_login_preserves_exact_initial_render_tokens() :void {
 		$user = $this->createMfaUser();
 

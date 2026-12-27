@@ -18,7 +18,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Uti
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\PasskeyCompatibilityCheck;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\PasskeySourcesHandler;
 use FernleafSystems\Wordpress\Services\Services;
-use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
 class Passkey extends AbstractShieldProviderMfaDB {
 
@@ -64,30 +63,18 @@ class Passkey extends AbstractShieldProviderMfaDB {
 	}
 
 	public function getFormField() :array {
-		$fieldData = [];
-		try {
-
-			$fieldData = [
-				'slug'              => static::ProviderSlug(),
-				'name'              => 'icwp_wpsf_start_passkey',
-				'hidden_input_name' => $this->getLoginIntentFormParameter(),
-				'element'           => 'button',
-				'type'              => 'button',
-				'value'             => '',
-				'text'              => __( 'Verify Passkey', 'wp-simple-firewall' ),
-				'classes'           => [ 'button', 'btn', 'btn-light' ],
-				'help_link'         => '',
-				'description'       => 'Passkey, Windows Hello, FIDO2, Yubikey, Titan',
-				'datas'             => [
-					'auth_challenge' => \base64_encode( \wp_json_encode( $this->startNewAuth() ) ),
-				]
-			];
-		}
-		catch ( \Exception $e ) {
-			ErrorLog::write( $e->getMessage() );
-		}
-
-		return $fieldData;
+		return [
+			'slug'              => static::ProviderSlug(),
+			'name'              => 'icwp_wpsf_start_passkey',
+			'hidden_input_name' => $this->getLoginIntentFormParameter(),
+			'element'           => 'button',
+			'type'              => 'button',
+			'value'             => '',
+			'text'              => __( 'Verify Passkey', 'wp-simple-firewall' ),
+			'classes'           => [ 'button', 'btn', 'btn-light' ],
+			'help_link'         => '',
+			'description'       => 'Passkey, Windows Hello, FIDO2, Yubikey, Titan',
+		];
 	}
 
 	/**
