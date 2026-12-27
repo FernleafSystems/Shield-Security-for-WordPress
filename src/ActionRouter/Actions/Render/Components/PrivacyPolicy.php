@@ -17,16 +17,22 @@ class PrivacyPolicy extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRoute
 	protected function getRenderData() :array {
 		$con = self::con();
 		$white = $con->comps->whitelabel->isEnabled();
-		$retentionPolicy = new ActivityLogRetentionPolicy();
-		$retentionByLevel = $retentionPolicy->retentionSecondsByLevel();
+		$policy = ( new ActivityLogRetentionPolicy() )->policy();
+		$retentionByLevel = $policy[ 'retention_seconds_by_level' ];
+		$longestRetention = \max(
+			\max( $retentionByLevel ),
+			$policy[ 'high_value_retention_seconds' ],
+			...\array_values( $policy[ 'retention_seconds_by_event' ] )
+		);
 		return [
 			'name'             => $white ? $con->labels->Name : $con->cfg->menu[ 'title' ],
 			'href'             => $white ? $con->labels->PluginURI : $con->cfg->meta[ 'privacy_policy_href' ],
 			'audit_retention'  => [
-				'info_hours'      => \max( 1, (int)\round( ( $retentionByLevel[ 'info' ] ?? \DAY_IN_SECONDS )/\HOUR_IN_SECONDS ) ),
-				'notice_days'     => \max( 1, (int)\round( ( $retentionByLevel[ 'notice' ] ?? 30*\DAY_IN_SECONDS )/\DAY_IN_SECONDS ) ),
-				'warning_days'    => \max( 1, (int)\round( ( $retentionByLevel[ 'warning' ] ?? 180*\DAY_IN_SECONDS )/\DAY_IN_SECONDS ) ),
-				'high_value_days' => \max( 1, (int)\round( $retentionPolicy->highValueRetentionSeconds()/\DAY_IN_SECONDS ) ),
+				'info_hours'      => (int)\round( $retentionByLevel[ 'info' ]/\HOUR_IN_SECONDS ),
+				'notice_days'     => \max( 1, (int)\round( $retentionByLevel[ 'notice' ]/\DAY_IN_SECONDS ) ),
+				'warning_days'    => \max( 1, (int)\round( $retentionByLevel[ 'warning' ]/\DAY_IN_SECONDS ) ),
+				'high_value_days' => (int)\round( $policy[ 'high_value_retention_seconds' ]/\DAY_IN_SECONDS ),
+				'longest_days'    => (int)\round( $longestRetention/\DAY_IN_SECONDS ),
 			],
 			'strings'          => [
 				'heading_security'           => __( 'Security', 'wp-simple-firewall' ),
@@ -61,8 +67,10 @@ class PrivacyPolicy extends \FernleafSystems\Wordpress\Plugin\Shield\ActionRoute
 				'audit_explanation_1'        => __( 'For logged-in users this represents information that may be used to locate (by IP address) and identify individuals and their activity on the site.', 'wp-simple-firewall' ),
 				'audit_explanation_2'        => __( 'This information is stored for security purposes by the site administrator.', 'wp-simple-firewall' ),
 				'audit_retention_sentence_1' => __( 'This data is retained using an automated policy based on event sensitivity and then purged from the database.', 'wp-simple-firewall' ),
-				/* translators: %1$s: number of hours for low-signal events, %2$s: number of days for standard events, %3$s: number of days for warnings, %4$s: number of days for high-value events */
-				'audit_retention_sentence_2' => __( 'Retention currently spans approximately %1$s hours (low signal), %2$s days (standard), %3$s days (warnings), and up to %4$s days for high-value events.', 'wp-simple-firewall' ),
+				/* translators: %1$s: hours for low-signal events, %2$s: days for standard events, %3$s: days for warnings, %4$s: days for site changes */
+				'audit_retention_sentence_2' => __( 'Typical retention periods are approximately %1$s hours for low-signal events, %2$s days for standard events, %3$s days for warnings and %4$s days for site changes.', 'wp-simple-firewall' ),
+				/* translators: %s: longest configured event retention in days */
+				'audit_retention_sentence_3' => __( 'Sign-ins and account changes may have different retention periods. The longest configured period is approximately %s days. The associated request and IP address are kept for at least as long as the event.', 'wp-simple-firewall' ),
 			],
 		];
 	}

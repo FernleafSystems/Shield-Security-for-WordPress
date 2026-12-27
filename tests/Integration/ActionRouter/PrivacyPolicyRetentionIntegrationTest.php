@@ -17,6 +17,7 @@ class PrivacyPolicyRetentionIntegrationTest extends ShieldIntegrationTestCase {
 				'warning' => 45*\DAY_IN_SECONDS,
 			];
 			$policy[ 'high_value_retention_seconds' ] = 365*\DAY_IN_SECONDS;
+			$policy[ 'retention_seconds_by_event' ][ 'user_registered' ] = 400*\DAY_IN_SECONDS;
 			return $policy;
 		};
 		add_filter( ActivityLogRetentionPolicy::FILTER_ACTIVITY_POLICY, $activityFilter );
@@ -30,6 +31,7 @@ class PrivacyPolicyRetentionIntegrationTest extends ShieldIntegrationTestCase {
 				'notice_days'     => 7,
 				'warning_days'    => 45,
 				'high_value_days' => 365,
+				'longest_days'    => 400,
 			], $auditRetention );
 			$this->assertArrayHasKey( 'render_output', $payload );
 		}
