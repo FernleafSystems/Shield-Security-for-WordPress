@@ -385,11 +385,14 @@ test( 'google authenticator setup and removal use action payloads and mutate ins
 
 // The browser lane uses HTTP. Exercise SimpleWebAuthn and the real profile redraw, with a stand-in
 // for the authenticator and the two registration responses that require a matching ceremony.
-async function mockPasskeyRegistration( page, ajax, presets = [] ) {
-	await page.evaluate( () => {
+async function mockPasskeyRegistration( page, ajax, presets = [], errors = [] ) {
+	await page.evaluate( ( errors ) => {
 		window.passkeyCreations = 0;
 		navigator.credentials.create = async () => {
 			window.passkeyCreations++;
+			if ( errors.length ) {
+				throw new DOMException( 'private browser detail', errors.shift() );
+			}
 			const bytes = new Uint8Array( [ 1 ] ).buffer;
 			return {
 				id: 'AQ', rawId: bytes, type: 'public-key',
@@ -397,7 +400,7 @@ async function mockPasskeyRegistration( page, ajax, presets = [] ) {
 				getClientExtensionResults: () => ( {} ),
 			};
 		};
-	} );
+	}, errors );
 
 	const calls = { starts: 0, verified: [] };
 	await page.route( '**/admin-ajax.php*', ( route ) => {
@@ -418,6 +421,39 @@ async function mockPasskeyRegistration( page, ajax, presets = [] ) {
 	} );
 	return calls;
 }
+
+test( 'passkey registration failures give one safe dialog and allow another attempt', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {
+		const { ajax, strings } = ( await openMfaProfile( page, fixture ) ).vars.providers.passkey;
+		const register = page.locator( '.shield_passkey_reg' );
+		const errors = [ 'NotAllowedError', 'UnknownError', 'InvalidStateError' ];
+		const calls = await mockPasskeyRegistration( page, ajax, Array( 4 ).fill( 'Phone' ), errors );
+		let failStart = true;
+		await page.route( '**/admin-ajax.php*', ( route ) => {
+			if ( failStart && requestMatchesPayload( route.request(), ajax.passkey_start_registration ) ) {
+				failStart = false;
+				return route.fulfill( { json: { success: false, data: { message: 'private start detail' } } } );
+			}
+			return route.fallback();
+		} );
+
+		for ( const [ attempt, message ] of [ strings.failed, strings.failed, strings.failed, strings.already_registered ].entries() ) {
+			await register.click();
+			const dialog = await expectNamedMfaDialog( page );
+			await expect( dialog ).toHaveAccessibleDescription( message );
+			expect( await page.evaluate( () => window.passkeyCreations ) ).toBe( attempt );
+			await dialog.locator( '.shield-accessible-dialog__confirm' ).click();
+			await expect( register ).toBeFocused();
+			await expectNoMfaDialog( page );
+			expect( calls.verified ).toEqual( [] );
+		}
+
+		const redraw = waitForMfaProfileRenderResponse( page );
+		await register.click();
+		await redraw;
+		expect( calls.verified ).toEqual( [ { label: 'Phone', id: 'AQ' } ] );
+	} );
+} );
 
 test( 'passkey creation waits for a valid label and can be retried after cancellation', async ( { page, fixtureApi } ) => {
 	await fixtureApi.withMfaProfileFixture( async ( fixture ) => {

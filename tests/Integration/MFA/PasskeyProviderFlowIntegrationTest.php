@@ -210,6 +210,7 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$result = $provider->verifyRegistrationResponse( '{"id":"broken"}', 'Desk Key' );
 
 		$this->assertFalse( $result->success );
+		$this->assertSame( $provider->getJavascriptVars()[ 'strings' ][ 'failed' ], $result->error_text );
 		$this->assertEmpty(
 			$this->requireController()->db_con->mfa->getQuerySelector()->filterByUserID( $user->ID )->queryWithResult()
 		);

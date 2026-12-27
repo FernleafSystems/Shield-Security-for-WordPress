@@ -46,14 +46,13 @@ class Passkey extends AbstractShieldProviderMfaDB {
 					'has_validated' => $this->hasValidatedProfile()
 				],
 				'strings' => [
-					'not_supported' => __( "Passkey registration isn't supported in this browser", 'wp-simple-firewall' ),
-					'failed'        => __( 'Key registration failed.', 'wp-simple-firewall' )
-									   .' '.__( "Perhaps the device isn't supported, or you've already registered it.", 'wp-simple-firewall' )
-									   .' '.__( 'Please retry or refresh the page.', 'wp-simple-firewall' ),
-					'do_save'       => __( 'Key registration was successful.', 'wp-simple-firewall' )
-									   .' '.__( 'Please now save your profile settings.', 'wp-simple-firewall' ),
-					'prompt_dialog' => __( 'Please provide a label to identify the new authenticator.', 'wp-simple-firewall' ),
-					'are_you_sure'  => __( 'Are you sure?', 'wp-simple-firewall' ),
+					'not_supported'      => __( "Passkey registration isn't supported in this browser", 'wp-simple-firewall' ),
+					'failed'             => $this->registrationFailureMessage(),
+					'already_registered' => __( 'This passkey may already be registered. Try another passkey.', 'wp-simple-firewall' ),
+					'do_save'            => __( 'Key registration was successful.', 'wp-simple-firewall' )
+											.' '.__( 'Please now save your profile settings.', 'wp-simple-firewall' ),
+					'prompt_dialog'      => __( 'Please provide a label to identify the new authenticator.', 'wp-simple-firewall' ),
+					'are_you_sure'       => __( 'Are you sure?', 'wp-simple-firewall' ),
 				],
 				'vars'    => [
 					'username' => $this->getUser()->user_login,
@@ -182,12 +181,14 @@ class Passkey extends AbstractShieldProviderMfaDB {
 		}
 		catch ( \Throwable $e ) {
 			$response->success = false;
-			/* translators: %s: error message */
-			$response->error_text = sprintf( __( 'Passkey registration failed with the following error: %s', 'wp-simple-firewall' ),
-				$e->getMessage() );
+			$response->error_text = $this->registrationFailureMessage();
 		}
 
 		return $response;
+	}
+
+	private function registrationFailureMessage() :string {
+		return __( 'Passkey registration was not completed. Please try again.', 'wp-simple-firewall' );
 	}
 
 	protected function processOtp( string $otp ) :bool {

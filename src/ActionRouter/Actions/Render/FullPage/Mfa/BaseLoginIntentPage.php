@@ -25,7 +25,7 @@ abstract class BaseLoginIntentPage extends Actions\Render\FullPage\BaseFullPageR
 		$prov = $user instanceof \WP_User ? self::con()->comps->mfa->getProvidersActiveForUser( $user ) : [];
 
 		return [
-			'ajax'  => [
+			'ajax'    => [
 				'passkey_auth_start' => ActionData::Build( MfaPasskeyAuthenticationStart::class, true, [
 					'login_wp_user' => $data[ 'user_id' ],
 					'login_nonce'   => $data[ 'plain_login_nonce' ],
@@ -36,8 +36,11 @@ abstract class BaseLoginIntentPage extends Actions\Render\FullPage\BaseFullPageR
 					'redirect_to' => esc_url_raw( $data[ 'redirect_to' ] ),
 				] ),
 			],
-			'flags' => [
+			'flags'   => [
 				'passkey_auth_auto' => \count( $prov ) === 1 && isset( $prov[ Passkey::ProviderSlug() ] ),
+			],
+			'strings' => [
+				'passkey_failed' => __( 'Passkey verification was not completed. Please try again.', 'wp-simple-firewall' ),
 			],
 		];
 	}

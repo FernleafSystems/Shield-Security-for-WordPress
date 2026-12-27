@@ -2,7 +2,7 @@ import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/brow
 import { AjaxService } from "../services/AjaxService";
 import { ObjectOps } from "../../util/ObjectOps";
 import { ProviderBase } from "./ProviderBase";
-import { isValidMfaDeviceLabel, mfaConfirm, mfaPrompt } from "./MfaProfileDialog";
+import { isValidMfaDeviceLabel, mfaAlert, mfaConfirm, mfaPrompt } from "./MfaProfileDialog";
 
 export class ProviderPasskeys extends ProviderBase {
 
@@ -38,9 +38,29 @@ export class ProviderPasskeys extends ProviderBase {
 
 		this.registering = true;
 		try {
-			const resp = await ( new AjaxService() )
-			.send( ObjectOps.Merge( this._base_data.ajax.passkey_start_registration ), false, true );
-			if ( !resp.success ) {
+			const strings = this._base_data.strings;
+			const showFailure = ( message ) => mfaAlert( {
+				title: shieldStrings.string( 'request_failed' ),
+				message,
+				launcher,
+			} );
+			let resp;
+			try {
+				resp = await ( new AjaxService() )
+				.send( ObjectOps.Merge( this._base_data.ajax.passkey_start_registration ), false, true );
+			}
+			catch {
+				await showFailure( strings.failed );
+				return;
+			}
+			if ( resp?.data?.session_changed ) {
+				if ( !AjaxService.sessionChangedDialogOpen ) {
+					await showFailure( resp.data.message );
+				}
+				return;
+			}
+			if ( !resp?.success || !resp.data?.challenge ) {
+				await showFailure( strings.failed );
 				return;
 			}
 
@@ -50,7 +70,14 @@ export class ProviderPasskeys extends ProviderBase {
 				return;
 			}
 
-			const attResp = await startRegistration( resp.data.challenge );
+			let attResp;
+			try {
+				attResp = await startRegistration( resp.data.challenge );
+			}
+			catch ( error ) {
+				await showFailure( error?.name === 'InvalidStateError' ? strings.already_registered : strings.failed );
+				return;
+			}
 			await this.sendReq( ObjectOps.Merge( this._base_data.ajax.passkey_verify_registration, {
 				label, reg: JSON.stringify( attResp ),
 			} ), launcher );
