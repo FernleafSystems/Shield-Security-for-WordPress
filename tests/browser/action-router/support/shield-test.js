@@ -351,6 +351,15 @@ async function createFixtureApi( playwright, lane, authStatePath ) {
 			async inspectIpAnalysisActivityMetaFixture() {
 				return runFixture( 'ip-analysis-activity-meta', 'inspect' );
 			},
+			async withUserTimelineFixture( runScenario ) {
+				const fixture = await runFixture( 'user-timeline', 'seed' );
+				try {
+					return await runScenario( fixture );
+				}
+				finally {
+					await runFixture( 'user-timeline', 'cleanup' );
+				}
+			},
 			async withIpDetectBackgroundFixture( runScenario ) {
 				let seeded = false;
 				try {

@@ -31,6 +31,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Modules\HackGuard\Scan\Queue\{
 	ReconcileQueue,
 	RunState
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\ErrorLogCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TempDirLifecycleTrait;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\BaseUnitTest;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Unit\Modules\HackGuard\Scan\Queue\Support\ScanQueueLifecycleHarness;
@@ -532,8 +533,10 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			'status' => 'queued',
 		] );
 
-		$harness->builder()->handle_cron_healthcheck();
+		$log = $this->captureLog( [ $harness->builder(), 'handle_cron_healthcheck' ] );
 
+		$this->assertStringContainsString( 'exception=RuntimeException', $log );
+		$this->assertStringContainsString( 'origin=ScanQueueLifecycleHarness.php:', $log );
 		$scan = $harness->scanRow( $scanID );
 		$meta = $this->scanMeta( $scan );
 		$this->assertSame( 'failed', $scan[ 'status' ] );
@@ -558,6 +561,36 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 		$this->assertSame( 1, \count( $harness->async->remotePosts ) );
 		$this->assertTrue( $harness->async->hasScheduledHook( 'icwp_wpsf_shield_scanqbuild_cron' ) );
 		$this->assertSame( 1, $harness->async->scheduledHookAttempts( 'icwp_wpsf_shield_scanqbuild_cron' ) );
+	}
+
+	public function test_dispatch_reports_transport_errors_without_logging_request_data() :void {
+		$harness = ( new ScanQueueLifecycleHarness() )->install();
+		$error = new \WP_Error( 'http_request_not_executed', "Blocked request to\nhttps://example.test/wp-admin/admin-ajax.php?nonce=unit-nonce", [ 'secret' => 'private-data' ] );
+		$harness->async->remotePostResponse = $error;
+		$log = $this->captureLog( function () use ( $harness, $error ) :void {
+			$this->assertSame( $error, $harness->builder()->dispatch() );
+			$this->assertSame( $error, $harness->processor()->dispatch() );
+		} );
+
+		$this->assertStringContainsString( 'action=icwp_wpsf_shield_scanqbuild', $log );
+		$this->assertStringContainsString( 'action=icwp_wpsf_shield_scanq;', $log );
+		$this->assertSame( 2, \substr_count( $log, 'http_request_not_executed' ) );
+		$this->assertSame( 2, \substr_count( $log, 'Blocked request to [URL]' ) );
+		$this->assertStringNotContainsString( 'private-data', $log );
+		$this->assertStringNotContainsString( 'unit-nonce', $log );
+	}
+
+	public function test_dispatch_returns_original_error_even_when_reading_diagnostics_throws() :void {
+		$harness = ( new ScanQueueLifecycleHarness() )->install();
+		$error = new class extends \WP_Error {
+			public function get_error_message( $code = '' ) :string {
+				throw new \Error( 'Unable to read error details' );
+			}
+		};
+		$harness->async->remotePostResponse = $error;
+
+		$this->assertSame( $error, $harness->processor()->dispatch() );
+		$this->assertCount( 1, $harness->async->remotePosts );
 	}
 
 	public function test_queue_init_persists_built_state() :void {
@@ -703,8 +736,12 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			}
 		};
 
-		( new ProcessQueueItem() )->run( ( new QueueItems() )->next() );
+		$log = $this->captureLog( static function () :void {
+			( new ProcessQueueItem() )->run( ( new QueueItems() )->next() );
+		} );
 
+		$this->assertStringContainsString( 'finished_at update unconfirmed', $log );
+		$this->assertStringContainsString( 'qitem_id='.$itemID, $log );
 		$this->assertSame( 0, (int)$harness->scanItemRow( $itemID )[ 'finished_at' ] );
 		$this->assertSame(
 			$diagnostic,
@@ -1037,8 +1074,11 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			'meta'            => $this->recoveryMeta( 2, 1699999000 ),
 		] );
 		$harness->async->resetTransport();
-		$watchdog->runScheduled();
+		$log = $this->captureLog( [ $watchdog, 'runScheduled' ] );
 
+		$this->assertStringContainsString( 'stage=queued', $log );
+		$this->assertStringContainsString( 'recorded_recoveries=2', $log );
+		$this->assertStringContainsString( 'builder', $log );
 		$this->assertSame( 'failed', $harness->scanRow( $scanID )[ 'status' ] );
 		$this->assertSame( [], $harness->async->remotePosts );
 	}
@@ -1134,17 +1174,41 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 		$this->assertSingleRemoteAction( $harness, 'icwp_wpsf_shield_scanqbuild' );
 	}
 
+	public function test_failure_log_does_not_claim_a_status_change_when_the_write_fails() :void {
+		$harness = ( new ScanQueueLifecycleHarness() )->install();
+		$scanID = $harness->insertScan( [
+			'scan'            => 'afs',
+			'status'          => 'building',
+			'last_process_at' => 1699999000,
+		] );
+		$harness->scansDb->failNextUpdate();
+		$log = $this->captureLog( [ new QueueWatchdog(), 'run' ] );
+		$this->assertSame( 'building', $harness->scanRow( $scanID )[ 'status' ] );
+		$this->assertStringContainsString( 'failure update unconfirmed', $log );
+		$this->assertStringContainsString( 'stage=building', $log );
+		$this->assertStringNotContainsString( 'marked failed', $log );
+	}
+
 	public function test_watchdog_run_fails_stale_building_scan() :void {
 		$harness = ( new ScanQueueLifecycleHarness() )->install();
 		$scanID = $harness->insertScan( [
 			'scan'            => 'afs',
 			'status'          => 'building',
-			'created_at'      => 1699999000,
+			'created_at'      => 1699998000,
 			'last_process_at' => 1699999000,
 		] );
 
-		( new QueueWatchdog() )->run();
+		$log = $this->captureLog( [ new QueueWatchdog(), 'run' ] );
 
+		$this->assertStringContainsString( 'scan_id='.$scanID, $log );
+		$this->assertStringContainsString( 'scan=afs', $log );
+		$this->assertStringContainsString( 'stage=building', $log );
+		$this->assertStringContainsString( 'scope=full', $log );
+		$this->assertStringContainsString( 'trigger=manual', $log );
+		$this->assertStringContainsString( 'scan_age_s=2000', $log );
+		$this->assertStringContainsString( 'since_last_activity_or_recovery_s=1000', $log );
+		$this->assertStringContainsString( 'stale_after_s='.QueueWatchdog::STALE_AFTER, $log );
+		$this->assertStringNotContainsString( 'recorded_recoveries', $log );
 		$scan = $harness->scanRow( $scanID );
 		$this->assertSame( 'failed', $scan[ 'status' ] );
 		$this->assertSame( 1700000000, (int)$scan[ 'finished_at' ] );
@@ -1401,10 +1465,15 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 				RunState::META_KEY_LAST_ERROR => $specificError,
 			] ),
 		] );
-		$harness->insertScanItem( $scanID, [ 'afs-a' ], 1699999000, 0, QueueRecovery::MAX_ITEM_ATTEMPTS );
+		$itemID = $harness->insertScanItem( $scanID, [ 'afs-a' ], 1699999000, 0, QueueRecovery::MAX_ITEM_ATTEMPTS );
 
-		( new QueueWatchdog() )->run();
+		$log = $this->captureLog( [ new QueueWatchdog(), 'run' ] );
 
+		$this->assertStringContainsString( 'qitem_id='.$itemID.';', $log );
+		$this->assertStringContainsString( 'item_attempts='.QueueRecovery::MAX_ITEM_ATTEMPTS, $log );
+		$this->assertStringContainsString( 'prior_scan_exception='.$specificError, $log );
+		$this->assertStringNotContainsString( 'item_exception=', $log );
+		$this->assertStringNotContainsString( 'afs-a', $log );
 		$scan = $harness->scanRow( $scanID );
 		$this->assertSame( 'failed', $scan[ 'status' ] );
 		$this->assertSame( 1700000000, (int)$scan[ 'finished_at' ] );
@@ -1475,7 +1544,12 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 		$this->assertNotSame( $firstDiagnostic, $secondDiagnostic );
 
 		$harness->sql->updateRowById( 'scans', $scanID, [ 'last_process_at' => 1699999000 ] );
-		$this->assertTrue( $watchdog->recoverScanIfStale( $scanID ) );
+		$log = $this->captureLog( function () use ( $watchdog, $scanID ) :void {
+			$this->assertTrue( $watchdog->recoverScanIfStale( $scanID ) );
+		} );
+		$this->assertStringContainsString( 'item_exception='.$secondDiagnostic, $log );
+		$this->assertStringContainsString( 'reason=Queue item still unfinished after final attempt', $log );
+		$this->assertStringNotContainsString( 'since_last_activity_or_recovery_s=', $log );
 
 		$scan = $harness->scanRow( $scanID );
 		$this->assertSame( 'failed', $scan[ 'status' ] );
@@ -1901,7 +1975,7 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			'started_at'      => 1699999000,
 			'meta'            => $this->recoveryMeta( 1, 1699999000 ),
 		] );
-		$harness->insertScanItem( $scanID, [ 'afs-a' ] );
+		$itemID = $harness->insertScanItem( $scanID, [ 'afs-a' ] );
 
 		( new QueueWatchdog() )->run();
 
@@ -1914,8 +1988,12 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			'meta'            => $this->recoveryMeta( 2, 1699999000 ),
 		] );
 		$harness->async->resetTransport();
-		( new QueueWatchdog() )->run();
+		$log = $this->captureLog( [ new QueueWatchdog(), 'run' ] );
 
+		$this->assertStringContainsString( 'stage=running', $log );
+		$this->assertStringContainsString( 'recorded_recoveries=2', $log );
+		$this->assertStringContainsString( 'qitem_id='.$itemID, $log );
+		$this->assertStringNotContainsString( 'item_attempts', $log );
 		$this->assertSame( 'failed', $harness->scanRow( $scanID )[ 'status' ] );
 		$this->assertSame( 0, $harness->countScanItems( $scanID ) );
 		$this->assertSame( [], $harness->async->remotePosts );
@@ -2551,6 +2629,17 @@ class ScanQueueAsyncLifecycleTest extends BaseUnitTest {
 			}
 		}
 		return $match;
+	}
+
+	private function captureLog( callable $operation ) :string {
+		$capture = ErrorLogCapture::start();
+		try {
+			$operation();
+			return \implode( "\n", $capture->messages() );
+		}
+		finally {
+			$capture->stop();
+		}
 	}
 
 	private function recoveryMeta( int $attempts, int $lastAttemptAt ) :string {

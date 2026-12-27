@@ -215,8 +215,9 @@ class UserSuspendController {
 			$meta->record->hard_suspended_at = Services::Request()->ts();
 			$con->comps->events->fireEvent( 'user_hard_suspended', [
 				'audit_params' => [
-					'user_login' => $user->user_login,
-					'admin'      => Services::WpUsers()->getCurrentWpUsername(),
+					'user_login'      => $user->user_login,
+					'subject_user_id' => $user->ID,
+					'admin'           => Services::WpUsers()->getCurrentWpUsername(),
 				]
 			] );
 		}
@@ -224,8 +225,9 @@ class UserSuspendController {
 			$meta->record->hard_suspended_at = 0;
 			$con->comps->events->fireEvent( 'user_hard_unsuspended', [
 				'audit_params' => [
-					'user_login' => $user->user_login,
-					'admin'      => Services::WpUsers()->getCurrentWpUsername(),
+					'user_login'      => $user->user_login,
+					'subject_user_id' => $user->ID,
+					'admin'           => Services::WpUsers()->getCurrentWpUsername(),
 				]
 			] );
 		}

@@ -42,7 +42,9 @@ php bin/sync-wporg-blueprint.php --svn-root=/path/to/wporg-svn/wp-simple-firewal
 npx @wp-playground/cli@latest run-blueprint --blueprint=./infrastructure/wordpress-org/blueprints/blueprint.json
 ```
 
-Note: this blueprint installs `wp-simple-firewall.latest-stable.zip` from WordPress.org.
+This installs the current stable Shield release by its WordPress.org slug. The preview uses Shield's own actions to dismiss the demo admin's private IP warning and minimise the setup guide. No security settings or setup steps are changed. If either method changes in a later release, the preview logs that error and continues with the affected UI in its default state.
+
+When testing in the browser, check that the dashboard opens without the private IP warning or the email prompt. Open the Actions Queue to confirm the warning stays dismissed, then reopen the setup guide from the sidebar.
 
 Interactive local preview session (same blueprint):
 
@@ -127,7 +129,9 @@ Required checks for PASS:
 - Shield activation succeeds
 - Shield plugin is active after activation
 - Admin login step succeeds
-- WordPress.org blueprint schema is valid
+- The WordPress.org blueprint parses as JSON and includes an `installPlugin` step
+
+The local smoke check runs its own generated blueprint. Use the WordPress.org blueprint command in section A to validate and execute the published preview flow.
 
 Warnings and failure diagnostics are shown explicitly in console output, including an output tail on failure. `php bin/run-playground-local.php --run-blueprint` always removes per-run temp artifacts after execution. Interactive `php bin/run-playground-local.php` performs a runtime PHP probe before startup and blocks startup on mismatch.
 
@@ -135,9 +139,8 @@ Warnings and failure diagnostics are shown explicitly in console output, includi
 
 1. Sync blueprint into SVN root `assets/blueprints/blueprint.json`.
 2. Commit SVN changes.
-3. Set plugin preview mode to `committer`.
-4. Validate with committer account (`?preview=1`).
-5. Set preview mode to `public`.
-6. Rollback path: set preview mode to `none`.
+3. Sign in as a plugin committer and use [Test Preview](https://wordpress.org/plugins/wp-simple-firewall/?preview=1) to check the imported blueprint.
+4. Enable public previews in the [Advanced view](https://wordpress.org/plugins/wp-simple-firewall/advanced/) and check the Preview button while signed out.
+5. To withdraw the public preview, disable it in the same view.
 
-If this is a blueprint-only update, no SVN tag is required.
+A blueprint-only update needs no plugin release or SVN tag. See the [WordPress.org preview requirements](https://developer.wordpress.org/plugins/wordpress-org/previews-and-blueprints/).

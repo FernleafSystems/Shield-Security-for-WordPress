@@ -34,6 +34,20 @@ class ActivityLogRetentionPolicy {
 	 */
 	public const RETENTION_HIGH_VALUE_DAYS = 730;
 
+	private const ACCOUNT_RETENTION_DAYS = [
+		'user_login'                    => 730,
+		'2fa_verify_success'            => 730,
+		'user_login_app'                => 14,
+		'user_password_reset_requested' => 90,
+		'user_registered'               => 1095,
+		'user_password_reset'           => 1095,
+		'user_password_updated'         => 1095,
+		'user_email_updated'            => 1095,
+		'user_promoted'                 => 1095,
+		'user_demoted'                  => 1095,
+		'app_pass_created'              => 1095,
+	];
+
 	/**
 	 * @var array<string,mixed>|null
 	 */
@@ -151,8 +165,9 @@ class ActivityLogRetentionPolicy {
 		);
 		$retentionByEvent = \is_array( $policy[ 'retention_seconds_by_event' ] ?? null ) ? $policy[ 'retention_seconds_by_event' ] : [];
 		$highValueEvents = \is_array( $policy[ 'high_value_events' ] ?? null ) ? $policy[ 'high_value_events' ] : [];
+		$events = self::con()->comps->events->getEvents();
 
-		return [
+		$normalised = [
 			'retention_seconds_by_level'  => \array_map(
 				fn( $seconds ) => \max( \HOUR_IN_SECONDS, (int)$seconds ),
 				$retentionByLevel
@@ -162,7 +177,7 @@ class ActivityLogRetentionPolicy {
 					fn( $event ) => \is_scalar( $event ) ? (string)$event : '',
 					$highValueEvents
 				),
-				fn( string $event ) => !empty( $event ) && self::con()->comps->events->eventExists( $event )
+				fn( string $event ) => !empty( $event ) && !empty( $events[ $event ] )
 			) ) ),
 			'high_value_retention_seconds' => \max(
 				\DAY_IN_SECONDS,
@@ -179,5 +194,16 @@ class ActivityLogRetentionPolicy {
 				[]
 			),
 		];
+
+		// Site rules for individual events, high-value events and changed levels take precedence.
+		$changedLevels = \array_diff_assoc( $normalised[ 'retention_seconds_by_level' ], $defaults[ 'retention_seconds_by_level' ] );
+		foreach ( self::ACCOUNT_RETENTION_DAYS as $event => $days ) {
+			if ( isset( $events[ $event ] )
+				 && !isset( $changedLevels[ $events[ $event ][ 'level' ] ?? 'notice' ] )
+				 && !\in_array( $event, $normalised[ 'high_value_events' ], true ) ) {
+				$normalised[ 'retention_seconds_by_event' ][ $event ] ??= $days*\DAY_IN_SECONDS;
+			}
+		}
+		return $normalised;
 	}
 }

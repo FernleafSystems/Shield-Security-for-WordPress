@@ -94,23 +94,37 @@ class PasskeyActionsIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( PasskeyFixtureLoader::credentialId(), $payload[ 'challenge' ][ 'allowCredentials' ][ 0 ][ 'id' ] ?? '' );
 	}
 
-	public function test_remove_source_action_deletes_existing_passkey_record() :void {
+	public function test_remove_source_action_only_reports_success_for_the_first_removal() :void {
 		$userId = $this->loginAsAdministrator();
 		$this->insertLegacyPasskeyActionRecord( $userId );
+		$router = $this->requireController()->action_router;
+		$data = [ 'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId() ];
 
-		$routed = $this->requireController()->action_router->action(
-			MfaPasskeyRemoveSource::class,
-			[
-				'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId(),
-			],
-			ActionRoutingController::ACTION_SHIELD
-		);
-		$payload = $routed->payload();
-
-		$this->assertTrue( (bool)( $payload[ 'success' ] ?? false ) );
+		$first = $router->action( MfaPasskeyRemoveSource::class, $data )->payload();
+		$this->assertTrue( $first[ 'success' ] );
+		$this->assertFalse( $first[ 'page_reload' ] );
 		$this->assertEmpty(
 			$this->requireController()->db_con->mfa->getQuerySelector()->filterByUserID( $userId )->queryWithResult()
 		);
+
+		$repeat = $router->action( MfaPasskeyRemoveSource::class, $data )->payload();
+		$this->assertFalse( $repeat[ 'success' ] );
+		$this->assertFalse( $repeat[ 'page_reload' ] );
+	}
+
+	public function test_remove_source_action_requests_a_reload_when_passkeys_are_disabled() :void {
+		$userId = $this->loginAsAdministrator();
+		$recordId = $this->insertLegacyPasskeyActionRecord( $userId );
+		$con = $this->requireController();
+		$con->opts->optSet( 'enable_passkeys', 'N' )->store();
+
+		$result = $con->action_router->action( MfaPasskeyRemoveSource::class, [
+			'wan_source_id' => PasskeyFixtureLoader::credentialUniqueId(),
+		] )->payload();
+
+		$this->assertFalse( $result[ 'success' ] );
+		$this->assertTrue( $result[ 'page_reload' ] );
+		$this->assertNotEmpty( $con->db_con->mfa->getQuerySelector()->byId( $recordId ) );
 	}
 
 	public function test_remove_source_action_refuses_a_source_id_that_is_not_text_and_keeps_the_passkey() :void {

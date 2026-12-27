@@ -80,6 +80,7 @@ class UserSuspensionIntegrationTest extends ShieldIntegrationTestCase {
 
 		$suspendedEvents = $this->getCapturedEventsByKey( 'user_hard_suspended' );
 		$this->assertCount( 1, $suspendedEvents );
+		$this->assertSame( $target->ID, $suspendedEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
 		$this->assertSame( $target->user_login, $suspendedEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'user_login' ] ?? '' );
 
 		$controller->addRemoveHardSuspendUser( $target, false );
@@ -90,6 +91,7 @@ class UserSuspensionIntegrationTest extends ShieldIntegrationTestCase {
 
 		$unsuspendedEvents = $this->getCapturedEventsByKey( 'user_hard_unsuspended' );
 		$this->assertCount( 1, $unsuspendedEvents );
+		$this->assertSame( $target->ID, $unsuspendedEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
 		$this->assertSame( $target->user_login, $unsuspendedEvents[ 0 ][ 'meta' ][ 'audit_params' ][ 'user_login' ] ?? '' );
 	}
 

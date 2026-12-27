@@ -28,7 +28,7 @@ class MfaPasskeyRemoveSource extends MfaUserConfigBase {
 		$this->response()->setPayload( [
 			'message'     => $success ? __( 'Passkey removed from your profile', 'wp-simple-firewall' )
 				: __( 'There was a problem removing this passkey', 'wp-simple-firewall' ),
-			'page_reload' => !$success,
+			'page_reload' => $provider === null,
 		] )->setPayloadSuccess( $success );
 	}
 }

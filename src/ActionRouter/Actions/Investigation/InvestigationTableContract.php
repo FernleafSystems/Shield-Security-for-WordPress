@@ -12,6 +12,7 @@ class InvestigationTableContract {
 	public const REQ_KEY_RID = 'rid';
 	public const SUB_ACTION_RETRIEVE_TABLE_DATA = 'retrieve_table_data';
 	public const SUB_ACTION_GET_REQUEST_META = 'get_request_meta';
+	public const SUB_ACTION_USER_TIMELINE = 'user_timeline';
 	public const TABLE_TYPE_ACTIVITY = 'activity';
 	public const TABLE_TYPE_TRAFFIC = 'traffic';
 	public const TABLE_TYPE_SESSIONS = 'sessions';

@@ -2,14 +2,18 @@
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\MFA;
 
+use Base64Url\Base64Url;
+use Dolondro\GoogleAuthenticator\GoogleAuthenticator;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Exceptions\OtpVerificationFailedException;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\LoginIntentRequestValidate;
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\MfaController;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Provider\{
 	BackupCodes,
 	Email,
 	GoogleAuth,
 	Passkey
 };
+use FernleafSystems\Wordpress\Plugin\Shield\Modules\LoginGuard\Lib\TwoFactor\Utilties\MfaRecordsHandler;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\TestDataFactory;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\MFA\Support\{
 	PasskeyFixtureLoader,
@@ -32,15 +36,12 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		parent::tear_down();
 	}
 
-	public function test_registration_verification_persists_passkey_record() :void {
+	public function test_first_registration_persists_passkey_record_with_generated_handle() :void {
 		$userId = $this->createAdministratorUser();
 		$user = \get_user_by( 'id', $userId );
-		$this->seedPasskeyRegistrationOptions( $user );
+		$this->assertSame( [], $this->persistedPasskeys( $user ) );
 
-		$provider = $this->assertPasskeyProviderAvailableFor( $user );
-		$result = $provider->verifyRegistrationResponse( PasskeyFixtureLoader::registrationResponse(), 'Desk Key' );
-
-		$this->assertTrue( $result->success );
+		$this->registerPasskey( $user );
 
 		$records = $this->requireController()->db_con->mfa->getQuerySelector()->filterByUserID( $user->ID )->queryWithResult();
 		$this->assertCount( 1, $records );
@@ -48,9 +49,121 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( 'Desk Key', $records[ 0 ]->label );
 		$this->assertTrue( (bool)$records[ 0 ]->passwordless );
 		$this->assertSame( PasskeyFixtureLoader::registrationCredentialUniqueId(), $records[ 0 ]->unique_id );
-		$this->assertSame( PasskeyFixtureLoader::registrationCredentialId(), $records[ 0 ]->data[ 'publicKeyCredentialId' ] ?? '' );
-		$this->assertSame( PasskeyFixtureLoader::registrationExpectedCounter(), (int)( $records[ 0 ]->data[ 'counter' ] ?? 0 ) );
-		$this->assertSame( 'empty', $records[ 0 ]->data[ 'trustPath' ][ 'type' ] ?? '' );
+		$this->assertSame( PasskeyFixtureLoader::registrationCredentialId(), $records[ 0 ]->data[ 'publicKeyCredentialId' ] );
+		$this->assertSame( PasskeyFixtureLoader::registrationExpectedCounter(), $records[ 0 ]->data[ 'counter' ] );
+		$this->assertSame( 'empty', $records[ 0 ]->data[ 'trustPath' ][ 'type' ] );
+	}
+
+	public function test_repeated_registration_starts_retain_the_first_handle() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$provider = $this->assertPasskeyProviderAvailableFor( $user );
+		$first = \base64_decode( $provider->startNewRegistration()[ 'user' ][ 'id' ], true );
+		$second = \base64_decode( $provider->startNewRegistration()[ 'user' ][ 'id' ], true );
+
+		$this->assertSame( $first, $second );
+		$this->assertSame( $first, $this->persistedPasskeys( $user )[ 'user_key' ] ?? null );
+	}
+
+	public function test_registration_after_profile_reset_persists_a_new_handle() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLegacyPasskey( $user );
+		$this->assertPasskeyProviderActiveFor( $user )->removeFromProfile();
+
+		$this->assertSame( [], $this->persistedPasskeys( $user ) );
+		$this->assertEmpty( $this->passkeyRecords( $user ) );
+
+		$this->assertNotSame( PasskeyFixtureLoader::userHandleRaw(), $this->registerPasskey( $user ) );
+	}
+
+	public function test_removing_last_passkey_deactivates_profile_and_keeps_handle_for_registration() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLegacyPasskey( $user );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+
+		$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertEmpty( $this->passkeyRecords( $user ) );
+		$this->assertFalse( $provider->isProfileActive() );
+		$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->persistedPasskeys( $user )[ 'user_key' ] );
+		$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->registerPasskey( $user ) );
+		$this->assertTrue( $provider->isProfileActive() );
+	}
+
+	public function test_removing_an_already_deleted_passkey_refreshes_the_profile() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$id = $this->seedLegacyPasskey( $user );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+
+		// Simulate another request deleting the row after this request cached it.
+		$this->assertTrue( $this->requireController()->db_con->mfa->getQueryDeleter()->deleteById( $id ) );
+		$this->assertFalse( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertFalse( $provider->isProfileActive() );
+	}
+
+	public function test_removing_a_passkey_preserves_another_users_matching_record_and_cache() :void {
+		$user = \get_user_by( 'id', $this->createAdministratorUser() );
+		$other = \get_user_by( 'id', $this->createAdministratorUser() );
+		$this->seedLegacyPasskey( $user );
+		$this->seedLegacyPasskey( $other );
+		$provider = $this->assertPasskeyProviderActiveFor( $user );
+		$records = new MfaRecordsHandler();
+		$cached = $records->loadFor( $other, Passkey::ProviderSlug() );
+		$this->assertCount( 1, $cached );
+
+		$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::credentialUniqueId() ) );
+		$this->assertEmpty( $this->passkeyRecords( $user ) );
+		$this->assertCount( 1, $this->passkeyRecords( $other ) );
+		$this->assertSame( $cached, $records->loadFor( $other, Passkey::ProviderSlug() ) );
+	}
+
+	public function secondPasskeyScenarios() :array {
+		return [
+			'second key retained' => [ false ],
+			'second key removed'  => [ true ],
+		];
+	}
+
+	/**
+	 * @dataProvider secondPasskeyScenarios
+	 */
+	public function test_adding_a_passkey_preserves_legacy_passkey_and_totp_logins( bool $removeSecondKey ) :void {
+		$snapshot = $this->snapshotSelectedOptions( [ 'enable_google_authenticator' ] );
+		try {
+			$this->requireController()->opts->optSet( 'enable_google_authenticator', 'Y' )->store();
+			$user = \get_user_by( 'id', $this->createAdministratorUser() );
+			$this->seedLegacyPasskey( $user );
+			$secret = 'JBSWY3DPEHPK3PXP';
+			TestDataFactory::insertMfaRecord( $user->ID, GoogleAuth::ProviderSlug(), [], [ 'unique_id' => $secret ] );
+
+			$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->registerPasskey( $user ) );
+			$this->assertCount( 2, $this->passkeyRecords( $user ) );
+
+			$provider = $this->assertPasskeyProviderActiveFor( $user );
+			if ( $removeSecondKey ) {
+				$this->assertTrue( $provider->deleteSource( PasskeyFixtureLoader::registrationCredentialUniqueId() ) );
+				$this->assertCount( 1, $this->passkeyRecords( $user ) );
+				$this->assertSame( PasskeyFixtureLoader::userHandleRaw(), $this->persistedPasskeys( $user )[ 'user_key' ] );
+			}
+			$this->seedLoginIntent( $user, 'legacy-passkey-login' );
+			$options = $provider->startNewAuth();
+			$this->assertCount( $removeSecondKey ? 1 : 2, $options[ 'allowCredentials' ] );
+			$options[ 'challenge' ] = PasskeyFixtureLoader::authenticationOptions()[ 'challenge' ];
+			$this->mergePasskeyMeta( $user, [ 'auth_challenge' => $options ] );
+			$submitted = $this->passkeyLoginSubmission( $provider, PasskeyFixtureLoader::authenticationResponse() );
+			$validatedSlug = ( new LoginIntentRequestValidate() )->setWpUser( $user )->run( 'legacy-passkey-login', $submitted );
+			$this->assertSame( Passkey::ProviderSlug(), $validatedSlug );
+			$this->assertSame( [], $this->requireController()->user_metas->for( $user )->login_intents );
+
+			$this->seedLoginIntent( $user, 'totp-login' );
+			$submitted = [
+				( new GoogleAuth( $user ) )->getLoginIntentFormParameter() => ( new GoogleAuthenticator() )->calculateCode( $secret ),
+			];
+			$validatedSlug = ( new LoginIntentRequestValidate() )->setWpUser( $user )->run( 'totp-login', $submitted );
+			$this->assertSame( GoogleAuth::ProviderSlug(), $validatedSlug );
+			$this->assertSame( [], $this->requireController()->user_metas->for( $user )->login_intents );
+		}
+		finally {
+			$this->restoreSelectedOptions( $snapshot );
+		}
 	}
 
 	public function test_registration_verification_rejects_wrong_challenge() :void {
@@ -97,6 +210,7 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$result = $provider->verifyRegistrationResponse( '{"id":"broken"}', 'Desk Key' );
 
 		$this->assertFalse( $result->success );
+		$this->assertSame( $provider->getJavascriptVars()[ 'strings' ][ 'failed' ], $result->error_text );
 		$this->assertEmpty(
 			$this->requireController()->db_con->mfa->getQuerySelector()->filterByUserID( $user->ID )->queryWithResult()
 		);
@@ -236,7 +350,17 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( PasskeyFixtureLoader::legacyRecordCounter(), (int)( $record->data[ 'counter' ] ?? 0 ) );
 	}
 
-	public function test_login_intent_validation_succeeds_for_existing_passkey_record() :void {
+	public static function loginLayoutProvider() :array {
+		return [
+			'Shield'     => [ MfaController::LOGIN_INTENT_PAGE_FORMAT_SHIELD ],
+			'WP replica' => [ MfaController::LOGIN_INTENT_PAGE_FORMAT_WP ],
+		];
+	}
+
+	/**
+	 * @dataProvider loginLayoutProvider
+	 */
+	public function test_render_preserves_pending_passkey_challenge_and_login_succeeds( string $format ) :void {
 		$this->captureShieldEvents();
 
 		$userId = $this->createAdministratorUser();
@@ -246,6 +370,10 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 		$this->seedLoginIntent( $user, 'fixture-passkey-login' );
 
 		$provider = $this->assertPasskeyProviderActiveFor( $user );
+		$field = $provider->renderLoginIntentFormField( $format );
+		$this->assertStringContainsString( $provider->getLoginIntentFormParameter(), $field );
+		$this->assertSame( PasskeyFixtureLoader::authenticationOptions(), $this->persistedPasskeys( $user )[ 'auth_challenge' ] );
+
 		$submitted = $this->passkeyLoginSubmission( $provider, PasskeyFixtureLoader::authenticationResponse() );
 
 		$validatedSlug = ( new LoginIntentRequestValidate() )
@@ -416,6 +544,42 @@ class PasskeyProviderFlowIntegrationTest extends ShieldIntegrationTestCase {
 			$this->assertNotEmpty( $this->getCapturedEventsByKey( '2fa_verify_fail' ) );
 			$this->assertNotEmpty( $this->requireController()->user_metas->for( $user )->login_intents );
 		}
+	}
+
+	private function persistedPasskeys( \WP_User $user ) :array {
+		return \get_user_meta( $user->ID, $this->requireController()->prefix().'-meta', true )[ 'passkeys' ] ?? [];
+	}
+
+	private function passkeyRecords( \WP_User $user ) :array {
+		return $this->requireController()->db_con->mfa->getQuerySelector()
+			->filterByUserID( $user->ID )
+			->filterBySlug( Passkey::ProviderSlug() )
+			->queryWithResult();
+	}
+
+	private function registerPasskey( \WP_User $user ) :string {
+		$provider = $this->assertPasskeyProviderAvailableFor( $user );
+		$options = $provider->startNewRegistration();
+		$handle = \base64_decode( $options[ 'user' ][ 'id' ], true );
+		$this->assertNotEmpty( $handle );
+		$stored = $this->persistedPasskeys( $user );
+		$this->assertSame( $handle, $stored[ 'user_key' ] ?? null );
+		$this->assertSame( $options, $stored[ 'reg_start' ] );
+
+		// Replay only the fixture challenge so verification uses the generated user and handle.
+		$options[ 'challenge' ] = PasskeyFixtureLoader::registrationOptions()[ 'challenge' ];
+		$this->mergePasskeyMeta( $user, [ 'reg_start' => $options ] );
+		$result = $provider->verifyRegistrationResponse( PasskeyFixtureLoader::registrationResponse(), 'Desk Key' );
+		$this->assertTrue( $result->success );
+		$this->assertSame( $handle, $this->persistedPasskeys( $user )[ 'user_key' ] ?? null );
+
+		$records = $this->requireController()->db_con->mfa->getQuerySelector()
+			->filterByUserID( $user->ID )
+			->filterByUniqueID( PasskeyFixtureLoader::registrationCredentialUniqueId() )
+			->queryWithResult();
+		$this->assertCount( 1, $records );
+		$this->assertSame( $handle, Base64Url::decode( $records[ 0 ]->data[ 'userHandle' ] ) );
+		return $handle;
 	}
 
 	private function randomBase64Url( int $length = 32 ) :string {

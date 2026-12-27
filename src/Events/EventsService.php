@@ -41,27 +41,34 @@ class EventsService {
 	 */
 	private function verifyAuditParams( string $event, array $meta ) :array {
 		$def = $this->getEventDef( $event )[ 'audit_params' ] ?? [];
-		$metaParams = \array_keys( $meta[ 'audit_params' ] ?? [] );
 
-		if ( empty( $def ) && !empty( $metaParams ) ) {
+		if ( empty( $def ) && !empty( $meta[ 'audit_params' ] ) ) {
 			/* translators: %s: event name */
 			ErrorLog::write( sprintf( __( 'WARNING: Event (%s) receives params but none are defined.', 'wp-simple-firewall' ), $event ) );
 		}
 		elseif ( !empty( $def ) ) {
 
+			// Built-in user events can still describe an unresolved account (for example, a failed reset).
+			if ( \in_array( 'subject_user_id', $def, true ) && !\str_starts_with( $event, 'custom_' ) ) {
+				$subject = $meta[ 'audit_params' ][ 'subject_user_id' ] ?? null;
+				if ( !\is_int( $subject ) || $subject <= 0 ) {
+					unset( $meta[ 'audit_params' ][ 'subject_user_id' ] );
+					$def = \array_diff( $def, [ 'subject_user_id' ] );
+				}
+			}
+
+			$metaParams = \array_keys( $meta[ 'audit_params' ] ?? [] );
 			$missingParams = \array_diff( $def, $metaParams );
 			if ( !empty( $missingParams ) ) {
 				/* translators: %1$s: event, %2$s: missing parameters */
 				throw new \Exception( sprintf( __( 'Event (%1$s) definition has audit parameters that are not present: %2$s', 'wp-simple-firewall' ), $event, \implode( ', ', $missingParams ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: verifyAuditParams() is only called by fireEvent(), which swallows it; never shown.
 			}
 
-			$extraMetaParams = \array_diff(
-				$metaParams,
-				\array_merge( $def, [ 'snapshot_discovery' ] ) // "dynamic" allowable meta params
-			);
+			$allowedParams = \array_merge( $def, [ 'snapshot_discovery' ] );
+			$extraMetaParams = \array_diff( $metaParams, $allowedParams );
 			if ( !empty( $extraMetaParams ) ) {
 				// Previously we threw an exception. Now we just clean out the unwanted params.
-				$meta[ 'audit_params' ] = \array_intersect_key( $meta[ 'audit_params' ], \array_flip( $def ) );
+				$meta[ 'audit_params' ] = \array_intersect_key( $meta[ 'audit_params' ], \array_flip( $allowedParams ) );
 			}
 		}
 		return $meta;

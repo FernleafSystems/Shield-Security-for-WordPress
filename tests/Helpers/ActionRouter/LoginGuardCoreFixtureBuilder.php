@@ -47,6 +47,7 @@ class LoginGuardCoreFixtureBuilder {
 		'enable_email_auto_login',
 		'enable_email_authentication',
 		'enable_google_authenticator',
+		'enable_passkeys',
 		'enable_user_login_email_notification',
 		'global_enable_plugin_features',
 		'instant_alert_admin_login',
@@ -121,12 +122,14 @@ class LoginGuardCoreFixtureBuilder {
 					$contract = $this->seedHideLoginDisabled();
 					break;
 
+				case 'passkey-only':
 				case 'remember-me':
-					$contract = $this->seedRememberMe( $state, MfaController::LOGIN_INTENT_PAGE_FORMAT_SHIELD );
+					$contract = $this->seedMfaLogin( $state, MfaController::LOGIN_INTENT_PAGE_FORMAT_SHIELD );
 					break;
 
+				case 'passkey-plus-ga-wp-login':
 				case 'remember-me-wp-login':
-					$contract = $this->seedRememberMe( $state, MfaController::LOGIN_INTENT_PAGE_FORMAT_WP );
+					$contract = $this->seedMfaLogin( $state, MfaController::LOGIN_INTENT_PAGE_FORMAT_WP );
 					break;
 
 				case 'email-auth-login':
@@ -334,7 +337,7 @@ class LoginGuardCoreFixtureBuilder {
 	 * @phpstan-param FixtureState $state
 	 * @return array<string,mixed>
 	 */
-	private function seedRememberMe( array &$state, string $mfaVerifyPage ) :array {
+	private function seedMfaLogin( array &$state, string $mfaVerifyPage ) :array {
 		$user = $this->createFixtureUser( 'remember' );
 		$state[ 'user_id' ] = $user->ID;
 		$state[ 'created_user_ids' ][] = $user->ID;
@@ -342,10 +345,10 @@ class LoginGuardCoreFixtureBuilder {
 		$state[ 'user_pass' ] = 'shield-browser-pass';
 		$state[ 'ga_secret' ] = 'JBSWY3DPEHPK3PXP';
 
-		RuntimeTestState::applyPremiumCapabilities( [
-			'2fa_remember_me',
-		] );
+		$passkey = \in_array( $state[ 'scenario' ], [ 'passkey-only', 'passkey-plus-ga-wp-login' ], true );
+		RuntimeTestState::applyPremiumCapabilities( $passkey ? [ '2fa_webauthn' ] : [ '2fa_remember_me' ] );
 		RuntimeTestState::controller()->opts
+			->optSet( 'enable_passkeys', $passkey ? 'Y' : 'N' )
 			->optSet( 'enable_google_authenticator', 'Y' )
 			->optSet( 'enable_email_authentication', 'N' )
 			->optSet( 'allow_backupcodes', 'N' )
@@ -353,16 +356,22 @@ class LoginGuardCoreFixtureBuilder {
 			->optSet( 'mfa_verify_page', $mfaVerifyPage )
 			->store();
 		RuntimeTestState::forcePersistOptions( [
+			'enable_passkeys'             => $passkey ? 'Y' : 'N',
 			'enable_google_authenticator' => 'Y',
 			'enable_email_authentication' => 'N',
 			'allow_backupcodes'           => 'N',
 			'mfa_skip'                    => 1,
 			'mfa_verify_page'             => $mfaVerifyPage,
 		] );
-		$state[ 'mfa_record_ids' ][] = TestDataFactory::insertMfaRecord( $user->ID, GoogleAuth::ProviderSlug(), [], [
-			'label'     => 'Browser GA',
-			'unique_id' => $state[ 'ga_secret' ],
-		] );
+		if ( $passkey ) {
+			$state[ 'mfa_record_ids' ][] = TestDataFactory::insertMfaRecord( $user->ID, 'passkey', [], [ 'label' => 'Desk Key' ] );
+		}
+		if ( $state[ 'scenario' ] !== 'passkey-only' ) {
+			$state[ 'mfa_record_ids' ][] = TestDataFactory::insertMfaRecord( $user->ID, GoogleAuth::ProviderSlug(), [], [
+				'label'     => 'Browser GA',
+				'unique_id' => $state[ 'ga_secret' ],
+			] );
+		}
 		$this->clearMfaCache( $user );
 		RuntimeTestState::resetMfaProviderCache();
 

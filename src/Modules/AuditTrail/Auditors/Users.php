@@ -1,11 +1,10 @@
-<?php
+<?php declare( strict_types=1 );
 
 namespace FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Auditors;
 
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Report\Changes\ZoneReportUsers;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\DiffVO;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\AuditTrail\Lib\Snapshots\Snapper\SnapUsers;
-use FernleafSystems\Wordpress\Plugin\Shield\Utilities\Consumer\WpLoginCapture;
 use FernleafSystems\Wordpress\Services\Services;
 use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
 
@@ -13,8 +12,6 @@ use FernleafSystems\Wordpress\Plugin\Shield\Utilities\ErrorLog;
  * There are a few pathways to updating User passwords, so we try to capture them all, but not duplicate logs.
  */
 class Users extends Base {
-
-	use WpLoginCapture;
 
 	private array $passwordUpdatedUserIDs = [];
 
@@ -25,8 +22,8 @@ class Users extends Base {
 	private array $activePasswordResetRequests = [];
 
 	protected function initAuditHooks() :void {
-		$this->setupLoginCaptureHooks();
-		$this->setToCaptureApplicationLogin();
+		// The initial WordPress cookie may still be revoked by an MFA challenge.
+		add_action( 'shield/login_success', [ $this, 'auditUserLoginSuccess' ] );
 
 		add_action( 'user_register', [ $this, 'auditNewUserRegistered' ] );
 		add_action( 'delete_user', [ $this, 'auditDeleteUser' ], 30, 2 );
@@ -40,7 +37,7 @@ class Users extends Base {
 			} );
 			add_action( 'application_password_did_authenticate', function ( $user ) {
 				if ( $user instanceof \WP_User ) {
-					$this->auditSuccessAppPassword( $user );
+					$this->fireUserEvent( 'user_login_app', $user );
 				}
 			} );
 		}
@@ -61,37 +58,21 @@ class Users extends Base {
 
 	public function auditAppPasswordNew( $userID, $appPassItem = [] ) {
 		if ( \is_numeric( $userID ) && !empty( $appPassItem ) && !empty( $appPassItem[ 'name' ] ) ) {
-			self::con()->comps->events->fireEvent(
-				'app_pass_created',
-				[
-					'audit_params' => [
-						'user_login'    => Services::WpUsers()->getUserById( $userID )->user_login,
-						'app_pass_name' => $appPassItem[ 'name' ],
-					]
-				]
-			);
+			$user = Services::WpUsers()->getUserById( $userID );
+			if ( $user instanceof \WP_User ) {
+				$this->fireUserEvent( 'app_pass_created', $user, [ 'app_pass_name' => $appPassItem[ 'name' ] ] );
+			}
 		}
 	}
 
-	protected function captureLogin( \WP_User $user ) {
-		$this->auditUserLoginSuccess( $user );
-	}
-
 	public function auditUserLoginSuccess( \WP_User $user ) {
-		self::con()->comps->events->fireEvent(
-			Services::WpUsers()->isAppPasswordAuth() ? 'user_login_app' : 'user_login',
-			[
-				'audit_params' => [
-					'user_login' => $user->user_login,
-				]
-			]
-		);
+		$this->fireUserEvent( 'user_login', $user );
 	}
 
 	public function auditNewUserRegistered( int $userID ) {
 		$user = empty( $userID ) ? null : Services::WpUsers()->getUserById( $userID );
 		if ( $user instanceof \WP_User ) {
-			$this->fireAuditEvent( 'user_registered', [
+			$this->fireUserEvent( 'user_registered', $user, [
 				'user_login' => sanitize_user( $user->user_login ),
 				'email'      => $user->user_email,
 			] );
@@ -108,7 +89,7 @@ class Users extends Base {
 
 		$user = empty( $userID ) ? null : Services::WpUsers()->getUserById( $userID );
 		if ( $user instanceof \WP_User ) {
-			$this->fireAuditEvent( 'user_deleted', [
+			$this->fireUserEvent( 'user_deleted', $user, [
 				'user_login' => sanitize_user( $user->user_login ),
 				'email'      => $user->user_email,
 			] );
@@ -118,26 +99,17 @@ class Users extends Base {
 
 		$reassigned = empty( $reassignedID ) ? null : Services::WpUsers()->getUserById( $reassignedID );
 		if ( $reassigned instanceof \WP_User ) {
-			self::con()->comps->events->fireEvent(
-				'user_deleted_reassigned',
-				[
-					'audit_params' => [
-						'user_login' => sanitize_user( $reassigned->user_login ),
-					]
-				]
-			);
+			$this->fireUserEvent( 'user_deleted_reassigned', $reassigned, [
+				'user_login' => sanitize_user( $reassigned->user_login ),
+			] );
 		}
 	}
 
-	private function auditSuccessAppPassword( \WP_User $user ) {
-		self::con()->comps->events->fireEvent(
-			'user_login_app',
-			[
-				'audit_params' => [
-					'user_login' => $user->user_login,
-				]
-			]
-		);
+	private function fireUserEvent( string $event, \WP_User $user, array $params = [] ) :void {
+		$this->fireAuditEvent( $event, $params + [
+			'user_login'      => $user->user_login,
+			'subject_user_id' => $user->ID,
+		] );
 	}
 
 	private function auditFailedAppPassword( \WP_Error $error ) {
@@ -198,7 +170,8 @@ class Users extends Base {
 			if ( $errors->has_errors() ) {
 				$this->firePasswordResetRequestFailedEvent(
 					$this->getPasswordResetRequestedLogin(),
-					$this->getPasswordResetFailureReason( $errors )
+					$this->getPasswordResetFailureReason( $errors ),
+					$userData instanceof \WP_User ? (int)$userData->ID : 0
 				);
 			}
 			elseif ( $userData instanceof \WP_User ) {
@@ -220,7 +193,8 @@ class Users extends Base {
 			 && ( $allow === false || is_wp_error( $allow ) ) ) {
 			$this->firePasswordResetRequestFailedEvent(
 				$this->activePasswordResetRequests[ $userID ],
-				is_wp_error( $allow ) ? $this->getPasswordResetFailureReason( $allow ) : 'no_password_reset'
+				is_wp_error( $allow ) ? $this->getPasswordResetFailureReason( $allow ) : 'no_password_reset',
+				$userID
 			);
 			unset( $this->activePasswordResetRequests[ $userID ] );
 		}
@@ -232,9 +206,7 @@ class Users extends Base {
 
 		if ( $userData instanceof \WP_User ) {
 			unset( $this->activePasswordResetRequests[ (int)$userData->ID ] );
-			$this->fireAuditEvent( 'user_password_reset_requested', [
-				'user_login' => $userData->user_login,
-			] );
+			$this->fireUserEvent( 'user_password_reset_requested', $userData );
 		}
 		return $message;
 	}
@@ -250,23 +222,17 @@ class Users extends Base {
 			}
 
 			if ( $oldUser->user_email !== $user->user_email ) {
-				$this->fireAuditEvent( 'user_email_updated', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_email_updated', $user );
 			}
 			if ( $oldUser->user_pass !== $user->user_pass ) {
 				$this->fireEventUserPasswordUpdated( $user );
 			}
 
 			if ( !\in_array( 'administrator', $oldUser->roles ) && \in_array( 'administrator', $user->roles ) ) {
-				$this->fireAuditEvent( 'user_promoted', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_promoted', $user );
 			}
 			elseif ( \in_array( 'administrator', $oldUser->roles ) && !\in_array( 'administrator', $user->roles ) ) {
-				$this->fireAuditEvent( 'user_demoted', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_demoted', $user );
 			}
 
 			$this->updateSnapshotItem( $user );
@@ -276,9 +242,7 @@ class Users extends Base {
 	private function fireEventUserPasswordUpdated( \WP_User $user ) {
 		if ( !$this->isPasswordResetActive( $user ) && !isset( $this->passwordUpdatedUserIDs[ (int)$user->ID ] ) ) {
 			$this->passwordUpdatedUserIDs[ (int)$user->ID ] = true;
-			$this->fireAuditEvent( 'user_password_updated', [
-				'user_login' => $user->user_login,
-			] );
+			$this->fireUserEvent( 'user_password_updated', $user );
 
 			$this->updateSnapshotItem( $user );
 		}
@@ -287,9 +251,7 @@ class Users extends Base {
 	private function fireEventUserPasswordReset( \WP_User $user ) {
 		if ( !isset( $this->passwordResetUserIDs[ (int)$user->ID ] ) ) {
 			$this->passwordResetUserIDs[ (int)$user->ID ] = true;
-			$this->fireAuditEvent( 'user_password_reset', [
-				'user_login' => $user->user_login,
-			] );
+			$this->fireUserEvent( 'user_password_reset', $user );
 
 			$this->updateSnapshotItem( $user );
 		}
@@ -299,11 +261,15 @@ class Users extends Base {
 		return isset( $this->activePasswordResetUserIDs[ (int)$user->ID ] );
 	}
 
-	private function firePasswordResetRequestFailedEvent( string $requestedLogin, string $reason ) :void {
-		$this->fireAuditEvent( 'user_password_reset_request_failed', [
+	private function firePasswordResetRequestFailedEvent( string $requestedLogin, string $reason, int $userID = 0 ) :void {
+		$params = [
 			'requested_login' => $requestedLogin,
 			'reason'          => $reason,
-		] );
+		];
+		if ( $userID > 0 ) {
+			$params[ 'subject_user_id' ] = $userID;
+		}
+		$this->fireAuditEvent( 'user_password_reset_request_failed', $params );
 	}
 
 	private function getPasswordResetRequestedLogin( ?\WP_User $user = null ) :string {
@@ -329,17 +295,14 @@ class Users extends Base {
 	public function snapshotDiffForUsers( DiffVO $diff ) {
 
 		foreach ( $diff->added as $added ) {
-			$user = Services::WpUsers()->getUserById( $added[ 'uniq' ] );
-			$this->fireAuditEvent( 'user_registered', [
-				'user_login' => sanitize_user( $user->user_login ),
-				'email'      => $user->user_email,
-			] );
+			$this->auditNewUserRegistered( (int)$added[ 'uniq' ] );
 		}
 
 		foreach ( $diff->removed as $removed ) {
 			$this->fireAuditEvent( 'user_deleted', [
-				'user_login' => sanitize_user( $removed[ 'user_login' ] ),
-				'email'      => 'unavailable',
+				'user_login'      => sanitize_user( $removed[ 'user_login' ] ),
+				'email'           => 'unavailable',
+				'subject_user_id' => $removed[ 'uniq' ] ?? null,
 			] );
 		}
 
@@ -347,25 +310,22 @@ class Users extends Base {
 			$old = $changed[ 'old' ];
 			$new = $changed[ 'new' ];
 			$user = Services::WpUsers()->getUserById( $old[ 'uniq' ] );
+			if ( !$user instanceof \WP_User ) {
+				continue;
+			}
 
 			if ( !$old[ 'is_admin' ] && $new[ 'is_admin' ] ) {
-				$this->fireAuditEvent( 'user_promoted', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_promoted', $user );
 			}
 			elseif ( $old[ 'is_admin' ] && !$new[ 'is_admin' ] ) {
-				$this->fireAuditEvent( 'user_demoted', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_demoted', $user );
 			}
 
 			if ( $old[ 'user_pass' ] !== $new[ 'user_pass' ] ) {
 				$this->fireEventUserPasswordUpdated( $user );
 			}
 			if ( $old[ 'user_email' ] !== $new[ 'user_email' ] ) {
-				$this->fireAuditEvent( 'user_email_updated', [
-					'user_login' => $user->user_login,
-				] );
+				$this->fireUserEvent( 'user_email_updated', $user );
 			}
 		}
 	}

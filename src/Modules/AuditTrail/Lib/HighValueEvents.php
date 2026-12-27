@@ -22,8 +22,8 @@ class HighValueEvents {
 	}
 
 	/**
-	 * Changes to the site itself, kept for the longest retention. Blocks and offences come in volume on an attacked
-	 * site, so they keep their level's retention instead.
+	 * Site changes share a retention period. Blocks and offences can be frequent on an attacked site,
+	 * so they keep their level's retention instead.
 	 * @return string[]
 	 */
 	public function forRetention() :array {

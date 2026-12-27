@@ -237,10 +237,10 @@ class FileScanner {
 
 		if ( !$skipMalwareScan && $canRunMalwareScan ) {
 			try {
-				( new Scans\MalwareFile( $fullPath ) )
-					->setScanActionVO( $action )
-					->isFileValid();
-				$malwareScanClean = true;
+				$malwareScan = new Scans\MalwareFile( $fullPath );
+				$malwareScan->setScanActionVO( $action )->isFileValid();
+				// Content-only verdicts must never carry a config-specific exception to a copy.
+				$malwareScanClean = !$malwareScan->isPathSpecific();
 			}
 			catch ( Exceptions\MalwareFileException $mfe ) {
 				if ( $item === null ) {

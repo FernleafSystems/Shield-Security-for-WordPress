@@ -284,7 +284,8 @@ class MfaController {
 		if ( !$valid ) {
 			self::con()->comps->events->fireEvent( '2fa_nonce_verify_fail', [
 				'audit_params' => [
-					'user_login' => $user->user_login,
+					'user_login'      => $user->user_login,
+					'subject_user_id' => $user->ID,
 				]
 			] );
 		}

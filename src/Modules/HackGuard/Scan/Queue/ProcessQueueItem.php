@@ -41,17 +41,14 @@ class ProcessQueueItem {
 			if ( $itemFinished ) {
 				$runState->clearQueueItemExceptionForFinishedItem( $item );
 			}
+			else {
+				QueueLog::attempt( static fn() => QueueLog::itemFailure( $item, null ) );
+			}
 
 			( new SetScanCompleted() )->runForQueueItem( $item );
 		}
 		catch ( \Throwable $e ) {
-			ErrorLog::write( \sprintf(
-				'Shield scan processing exception: scan_id=%d qitem_id=%d scan=%s message=%s',
-				$item->scan_id,
-				$item->qitem_id,
-				$item->scan,
-				$e->getMessage()
-			) );
+			QueueLog::attempt( static fn() => QueueLog::itemFailure( $item, $e ) );
 			$runState->recordQueueItemException( $item, $e );
 		}
 	}

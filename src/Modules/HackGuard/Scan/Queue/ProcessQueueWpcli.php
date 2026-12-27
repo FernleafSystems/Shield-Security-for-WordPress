@@ -70,7 +70,7 @@ class ProcessQueueWpcli {
 			}
 			catch ( \Throwable $e ) {
 				if ( !empty( $queuedScan ) ) {
-					( new RunState() )->markFailed( (int)$queuedScan->id, $e->getMessage() );
+					( new RunState() )->markFailed( (int)$queuedScan->id, $e->getMessage(), QueueLog::exceptionDetails( $e ) );
 				}
 				else {
 					WP_CLI::warning( $e->getMessage() );

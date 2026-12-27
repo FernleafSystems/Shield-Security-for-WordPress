@@ -15,6 +15,7 @@ use FernleafSystems\Wordpress\Plugin\Shield\Tests\Helpers\{
 	TestDataFactory
 };
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\ShieldIntegrationTestCase;
+use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\ActivityLogCapture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\CurrentRequestFixture;
 use FernleafSystems\Wordpress\Plugin\Shield\Tests\Integration\Support\LoginSuccessFixture;
 
@@ -49,6 +50,7 @@ class MfaInitialLoginRequestBoundaryIntegrationTest extends ShieldIntegrationTes
 
 	public function test_real_wp_login_normalizes_hostile_initial_render_values() :void {
 		$user = $this->createMfaUser();
+		$logger = new ActivityLogCapture();
 
 		$calls = $this->captureInitialLogin( $user, [
 			'interim-login' => [ '1' ],
@@ -71,6 +73,43 @@ class MfaInitialLoginRequestBoundaryIntegrationTest extends ShieldIntegrationTes
 		$this->assertCanonicalRenderData( $renderData );
 		$this->assertSame( 0, \get_current_user_id() );
 		$this->assertNotEmpty( $this->requireController()->user_metas->for( $user )->login_intents );
+		$logs = $logger->flushAndRead();
+		foreach ( [ 'login_success', 'user_login', '2fa_success' ] as $event ) {
+			$this->assertArrayNotHasKey( $event, $logs );
+		}
+	}
+
+	/**
+	 * @dataProvider priorLoginIntentProvider
+	 */
+	public function test_new_login_keeps_passkey_challenge_only_with_an_active_intent( ?int $age, bool $keepChallenge ) :void {
+		$user = $this->createMfaUser();
+		$con = $this->requireController();
+		$meta = $con->user_metas->for( $user );
+		$otherData = [
+			'user_key'  => 'existing-handle',
+			'reg_start' => [ 'challenge' => 'registration' ],
+		];
+		$passkeys = $otherData + [ 'auth_challenge' => [ 'challenge' => 'pending' ] ];
+		$meta->passkeys = $passkeys;
+		if ( $age !== null ) {
+			$hash = \wp_hash_password( 'previous-login'.$user->ID );
+			$meta->login_intents = [
+				$hash => [ 'hash' => $hash, 'start' => \time() - $age, 'attempts' => 0 ],
+			];
+		}
+
+		$this->assertCount( 1, $this->captureInitialLogin( $user, [] ) );
+		$saved = \get_user_meta( $user->ID, $con->prefix().'-meta', true );
+		$this->assertSame( $keepChallenge ? $passkeys : $otherData, $saved[ 'passkeys' ] );
+	}
+
+	public static function priorLoginIntentProvider() :array {
+		return [
+			'no prior intent' => [ null, false ],
+			'expired intent'  => [ DAY_IN_SECONDS, false ],
+			'active intent'   => [ 0, true ],
+		];
 	}
 
 	public function test_real_wp_login_preserves_exact_initial_render_tokens() :void {
@@ -178,6 +217,7 @@ class MfaInitialLoginRequestBoundaryIntegrationTest extends ShieldIntegrationTes
 			\wp_set_auth_cookie( $user->ID, false, '', $token );
 			$this->assertLoginSuccessCount( 0 );
 			\do_action( 'wp_login', $user->user_login, $user );
+			\do_action( $con->prefix( 'pre_plugin_shutdown' ) );
 			$this->assertLoginSuccessCount( $calls === [] ? 1 : 0 );
 			$this->assertSame( $calls === [], \WP_Session_Tokens::get_instance( $user->ID )->verify( $token ) );
 		}
