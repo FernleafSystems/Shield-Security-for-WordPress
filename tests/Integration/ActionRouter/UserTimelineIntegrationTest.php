@@ -22,7 +22,7 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 			$this->requireDb( $db );
 		}
 		$this->admin = $this->loginAsSecurityAdmin();
-		$this->user = self::factory()->user->create();
+		$this->user = self::factory()->user->create( [ 'user_registered' => '2020-01-01 00:00:00' ] );
 	}
 
 	public function test_returns_only_current_site_events_with_recorded_parties_and_no_raw_metadata() :void {
@@ -39,7 +39,7 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		$this->log( 'user_registered', [ 'subject_user_id' => $user, 'uid' => $user ], $user, \get_current_blog_id() + 1 );
 		$this->log( 'user_login', [ 'subject_user_id' => $admin, 'uid' => $admin ], $user );
 		$this->log( 'user_login', [ 'subject_user_id' => $user.' ', 'uid' => $user.'e0' ] );
-		$this->log( 'user_login', [ 'user_login' => \get_userdata( $user )->user_login ], $user );
+		$this->log( 'user_login', [], $user );
 
 		$page = $this->page();
 		$this->assertSame( [ $former, $unknown, $both, $change, $actor ], \array_column( $page[ 'entries' ], 'id' ) );
@@ -51,15 +51,59 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertContains( $change, \array_column( $this->page( [ 'subject_id' => $admin ] )[ 'entries' ], 'id' ) );
 	}
 
+	public function test_matches_signed_out_history_by_exact_account_login_without_claiming_a_numeric_subject() :void {
+		$login = \get_userdata( $this->user )->user_login;
+		$name = [ 'user_login' => $login ];
+		$reset = $this->log( 'user_password_reset_requested', $name );
+		$change = $this->log( 'user_email_updated', $name + [ 'uid' => $this->admin ] );
+		$this->log( 'user_password_reset_request_failed', [ 'requested_login' => $login ] );
+		$this->log( 'user_password_reset_request_failed', $name );
+		$this->log( 'user_password_reset', [] );
+		$this->log( 'user_password_reset', [ 'user_login' => \strtoupper( $login ) ] );
+		$this->log( 'user_password_reset', [ 'user_login' => $login.' ' ] );
+		$this->log( 'user_password_reset', $name, 0, \get_current_blog_id() + 1 );
+		$this->log( 'post_updated', $name );
+		$this->log( 'bottrack_loginfailed', $name );
+
+		$page = $this->page();
+		$this->assertSame( [ $change, $reset ], \array_column( $page[ 'entries' ], 'id' ) );
+		$this->assertSame( [ $this->admin, null ], \array_column( $page[ 'entries' ], 'actor_user_id' ) );
+		$this->assertSame( [ null, null ], \array_column( $page[ 'entries' ], 'subject_user_id' ) );
+		$this->assertSame( [ 'user_login', 'user_login' ], \array_column( $page[ 'entries' ], 'subject_match' ) );
+		$this->assertTrue( $page[ 'legacy_available' ] );
+		$this->assertStringNotContainsString( $login, \wp_json_encode( $page ) );
+		$this->assertSame( $page, $this->page() );
+	}
+
+	public function test_reused_names_and_contradictory_history_do_not_override_recorded_ids() :void {
+		$name = [ 'user_login' => \get_userdata( $this->user )->user_login ];
+		$old = $this->log( 'user_password_reset', $name );
+		$this->requireDb( 'activity_logs' )->getQueryUpdater()->updateById( $old, [ 'created_at' => 1 ] );
+		$this->log( 'user_deleted', $name );
+		$this->log( 'user_login', $name + [ 'subject_user_id' => $this->admin ] );
+		$this->log( 'user_login', $name + [ 'subject_user_id' => 'invalid' ] );
+		$ambiguous = $this->log( 'user_login', $name );
+		TestDataFactory::insertActivityLogMeta( $ambiguous, 'user_login', 'another-account' );
+		$this->log( 'user_login', [ 'user_login' => 'former-name' ] );
+		$renamed = $this->log( 'user_login', [ 'user_login' => 'former-name', 'subject_user_id' => $this->user ] );
+		$actor = $this->log( 'user_promoted', $name + [ 'subject_user_id' => $this->admin, 'uid' => $this->user ] );
+		$both = $this->log( 'user_login', $name + [ 'uid' => $this->user ] );
+		$entries = $this->page()[ 'entries' ];
+		$this->assertSame( [ $both, $actor, $renamed ], \array_column( $entries, 'id' ) );
+		$this->assertSame( [ 'user_login', null, 'subject_user_id' ], \array_column( $entries, 'subject_match' ) );
+		$this->assertSame( [ null, $this->admin, $this->user ], \array_column( $entries, 'subject_user_id' ) );
+	}
+
 	public function test_pages_by_time_and_id_in_both_directions_and_filters_before_paging() :void {
 		$meta = [ 'subject_user_id' => $this->user, 'uid' => $this->user ];
 		$login = $this->log( 'user_login', $meta );
-		$app = $this->log( 'user_login_app', $meta );
-		$recent = $this->log( 'user_login', $meta );
+		$legacy = [ 'user_login' => \get_userdata( $this->user )->user_login ];
+		$app = $this->log( 'user_login_app', $legacy + [ 'uid' => $this->user ] );
+		$recent = $this->log( 'user_login', $legacy );
 		$this->requireDb( 'activity_logs' )->getQueryUpdater()->updateById( $recent, [ 'updated_at' => \time() + 60 ] );
-		$twoFactor = $this->log( '2fa_success', $meta );
+		$twoFactor = $this->log( '2fa_verify_success', $legacy );
 		$password = $this->log( 'user_password_reset', $meta );
-		$account = $this->log( 'user_registered', $meta );
+		$account = $this->log( 'user_registered', $legacy );
 		$ids = [ $recent, $account, $password, $twoFactor, $app, $login ];
 		foreach ( [ 'DESC' => $ids, 'ASC' => \array_reverse( $ids ) ] as $order => $expected ) {
 			$options = [ 'order_dir' => $order, 'limit' => '2' ];
@@ -101,11 +145,12 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
-	public function test_failed_page_or_metadata_read_does_not_return_empty_or_partial_success() :void {
+	public function test_failed_legacy_reads_preserve_numeric_matches_but_failed_numeric_reads_fail_the_page() :void {
 		global $wpdb;
-		$this->log( 'user_login', [ 'subject_user_id' => $this->user ] );
+		$modern = $this->log( 'user_login', [ 'subject_user_id' => $this->user ] );
+		$this->log( 'user_password_reset', [ 'user_login' => \get_userdata( $this->user )->user_login ] );
 		$table = $this->requireDb( 'activity_logs_meta' )->getTable();
-		foreach ( [ 1, 2 ] as $failOn ) {
+		foreach ( [ 1, 2, 3, 4 ] as $failOn ) {
 			$reads = 0;
 			$failRead = static function ( string $sql ) use ( $table, $failOn, &$reads ) :string {
 				return \strpos( $sql, $table ) !== false && ++$reads === $failOn ? 'SELECT missing_timeline_column' : $sql;
@@ -119,10 +164,42 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 				\remove_filter( 'query', $failRead );
 				$wpdb->suppress_errors( $suppressed );
 			}
-			$this->assertFalse( $payload[ 'success' ] );
-			$this->assertArrayNotHasKey( 'entries', $payload );
+			if ( $failOn <= 2 ) {
+				$this->assertFalse( $payload[ 'success' ] );
+				$this->assertArrayNotHasKey( 'entries', $payload );
+			}
+			else {
+				$this->assertTrue( $payload[ 'success' ] );
+				$this->assertFalse( $payload[ 'legacy_available' ] );
+				$this->assertSame( [ $modern ], \array_column( $payload[ 'entries' ], 'id' ) );
+			}
 			$this->assertStringNotContainsString( 'missing_timeline_column', \wp_json_encode( $payload ) );
 		}
+	}
+
+	public function test_distinguishes_empty_history_from_unavailable_history_without_any_numeric_matches() :void {
+		$empty = $this->page();
+		$this->assertSame( [], $empty[ 'entries' ] );
+		$this->assertTrue( $empty[ 'legacy_available' ] );
+
+		$table = $this->requireDb( 'activity_logs_meta' )->getTable();
+		$reads = 0;
+		$failRead = static function ( string $sql ) use ( $table, &$reads ) :string {
+			if ( \strpos( $sql, $table ) !== false && ++$reads === 2 ) {
+				throw new \RuntimeException( 'Legacy activity unavailable.' );
+			}
+			return $sql;
+		};
+		\add_filter( 'query', $failRead );
+		try {
+			$page = $this->page();
+		}
+		finally {
+			\remove_filter( 'query', $failRead );
+		}
+		$this->assertFalse( $page[ 'legacy_available' ] );
+		$this->assertSame( [], $page[ 'entries' ] );
+		$this->assertFalse( $page[ 'has_more' ] );
 	}
 
 	public function test_direct_call_requires_security_admin() :void {
