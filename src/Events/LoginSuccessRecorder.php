@@ -3,6 +3,7 @@
 namespace FernleafSystems\Wordpress\Plugin\Shield\Events;
 
 use FernleafSystems\Utilities\Logic\ExecOnce;
+use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\RequestFields;
 use FernleafSystems\Wordpress\Plugin\Shield\Modules\PluginControllerConsumer;
 use FernleafSystems\Wordpress\Services\Services;
 
@@ -26,7 +27,8 @@ class LoginSuccessRecorder {
 
 	public function onSetLoggedInCookie( $cookie, $expire, $expiration, $userID, $scheme, $token ) :void {
 		$this->candidate = null;
-		if ( \is_int( $userID ) && $userID > 0 && \is_string( $token ) && $token !== '' ) {
+		$userID = RequestFields::PositiveIntFrom( $userID );
+		if ( $userID !== null && \is_string( $token ) && $token !== '' ) {
 			// During rotation Shield still holds the original session, whose token has already been destroyed.
 			$session = self::con()->this_req->session;
 			$this->candidate = [

@@ -80,6 +80,43 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		return [ 'cookie only' => [ false ], 'wp_login before cookie' => [ true ] ];
 	}
 
+	/** @dataProvider stringIdLoginProvider */
+	public function test_decimal_string_cookie_id_records_one_login( bool $withWpLogin ) :void {
+		$this->startLoginSuccessFixture();
+		$user = self::factory()->user->create_and_get();
+		$this->captureShieldEvents();
+		\wp_set_auth_cookie( (string)$user->ID );
+		if ( $withWpLogin ) {
+			\do_action( 'wp_login', $user->user_login, $user );
+		}
+		$this->assertCount( $withWpLogin ? 1 : 0, $this->getCapturedEventsByKey( 'user_login' ) );
+		$this->runPreShutdown();
+		$this->runPreShutdown();
+
+		$this->assertLoginSuccessCount( $withWpLogin ? 1 : 0 );
+		$audits = $this->getCapturedEventsByKey( 'user_login' );
+		$this->assertCount( 1, $audits );
+		$this->assertSame( $user->ID, $audits[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+	}
+
+	public static function stringIdLoginProvider() :array {
+		return [ 'cookie only' => [ false ], 'cookie followed by wp_login' => [ true ] ];
+	}
+
+	public function test_malformed_cookie_user_ids_cannot_claim_a_valid_token() :void {
+		$recorder = $this->startLoginSuccessFixture();
+		$user = self::factory()->user->create_and_get();
+		$this->captureShieldEvents();
+		foreach ( [ $user->ID + 0.5, $user->ID.'.5', $user->ID.'e0', $user->ID.'x', \PHP_INT_MAX.'0' ] as $invalidID ) {
+			$token = $this->issueCookie( $user );
+			$recorder->onSetLoggedInCookie( '', 0, 0, $invalidID, 'logged_in', $token );
+			$recorder->recordSuccessfulLogin( $user );
+			$this->runPreShutdown();
+			$this->assertLoginSuccessCount( 0 );
+			$this->assertSame( [], $this->getCapturedEventsByKey( 'user_login' ) );
+		}
+	}
+
 	public function test_refresh_of_an_incoming_session_does_not_audit_a_new_login() :void {
 		$this->startLoginSuccessFixture();
 		$con = $this->requireController();
