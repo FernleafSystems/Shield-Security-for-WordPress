@@ -8,18 +8,28 @@
 			<option value="ASC">{{ strings.oldest|e }}</option>
 		</select>
 	</div>
-	<div class="alert alert-warning" role="alert" hidden>{{ strings.partial|e }}</div>
-	<div class="user-timeline__days"></div>
-	<div role="status">
-		<div class="user-timeline__loading" hidden>{{ strings.loading|e }}</div>
-		<div class="user-timeline__failed" hidden>{{ strings.failed|e }}</div>
-		<div class="user-timeline__empty" hidden>{{ strings.empty|e }}</div>
+	<div class="user-timeline__body">
+		<div class="user-timeline__filters" role="group" aria-label="{{ strings.filter|e('html_attr') }}">
+			{% for group, label in groups %}
+				<button type="button" value="{{ group|e('html_attr') }}"
+						aria-pressed="{{ group == 'all' ? 'true' : 'false' }}">{{ label|e }}</button>
+			{% endfor %}
+		</div>
+		<div>
+			<div class="alert alert-warning" role="alert" hidden>{{ strings.partial|e }}</div>
+			<div class="user-timeline__days"></div>
+			<div role="status">
+				<div class="user-timeline__loading" hidden>{{ strings.loading|e }}</div>
+				<div class="user-timeline__failed" hidden>{{ strings.failed|e }}</div>
+				<div class="user-timeline__empty" hidden>{{ strings.empty|e }}</div>
+			</div>
+			<button type="button" class="user-timeline__more btn btn-sm btn-outline-secondary mt-2" hidden>
+				<span>{{ strings.more|e }}</span>
+				<span hidden>{{ strings.retry|e }}</span>
+			</button>
+			<p class="small text-muted mt-2 mb-0">{{ strings.expiry|e }}</p>
+		</div>
 	</div>
-	<button type="button" class="btn btn-sm btn-outline-secondary mt-2" hidden>
-		<span>{{ strings.more|e }}</span>
-		<span hidden>{{ strings.retry|e }}</span>
-	</button>
-	<p class="small text-muted mt-2 mb-0">{{ strings.expiry|e }}</p>
 	<template>
 		<details>
 			<summary>

@@ -24,11 +24,22 @@ export class InvestigateUserTimeline {
 		root.removeAttribute( 'data-user-timeline' );
 		this.days = root.querySelector( '.user-timeline__days' );
 		this.order = root.querySelector( 'select' );
-		this.more = root.querySelector( 'button' );
+		this.more = root.querySelector( '.user-timeline__more' );
 		this.warning = root.querySelector( '[role="alert"]' );
 		this.loading = root.querySelector( '.user-timeline__loading' );
 		this.failed = root.querySelector( '.user-timeline__failed' );
 		this.empty = root.querySelector( '.user-timeline__empty' );
+		this.filter = root.querySelector( '[aria-pressed="true"]' );
+		for ( const button of root.querySelectorAll( '.user-timeline__filters button' ) ) {
+			button.addEventListener( 'click', () => {
+				if ( button !== this.filter ) {
+					this.filter.setAttribute( 'aria-pressed', 'false' );
+					this.filter = button;
+					this.filter.setAttribute( 'aria-pressed', 'true' );
+					this.load();
+				}
+			} );
+		}
 		this.order.addEventListener( 'change', () => this.load() );
 		this.more.addEventListener( 'click', () => {
 			if ( this.loading.hidden ) {
@@ -50,6 +61,7 @@ export class InvestigateUserTimeline {
 		this.more.setAttribute( 'aria-disabled', 'true' );
 		const request = new AjaxService().bg( {
 			...this.action,
+			group: this.filter.value,
 			order_dir: this.order.value,
 			...cursor,
 		} );

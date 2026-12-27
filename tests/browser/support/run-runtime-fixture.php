@@ -22,6 +22,7 @@ require_once '/app/tests/Helpers/ActionRouter/PublicBlockRecoveryFixtureBuilder.
 require_once '/app/tests/Helpers/ActionRouter/SecurityAdminFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/SecurityHeadersFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/UnlicensedFixtureBuilder.php';
+require_once '/app/tests/Helpers/ActionRouter/UserTimelineFixtureBuilder.php';
 require_once '/app/tests/Helpers/ActionRouter/CustomRulesTerminalFinalizationRuntime.php';
 require_once '/app/tests/Helpers/ActionRouter/CustomRulesTerminalFinalizationFixtureBuilder.php';
 

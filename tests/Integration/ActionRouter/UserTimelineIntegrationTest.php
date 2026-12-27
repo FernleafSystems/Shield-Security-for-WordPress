@@ -207,6 +207,61 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
+	public function test_logins_reach_beyond_the_first_page_and_preserve_every_matching_entry_once() :void {
+		$both = [ 'uid' => $this->user, 'subject_user_id' => $this->user ];
+		$login = $this->log( 'user_login', $both );
+		$legacy = $this->log( 'user_login', [ 'user_login' => \get_userdata( $this->user )->user_login ] );
+		foreach ( [
+			'user_login_app', 'app_pass_created', 'bottrack_loginfailed', 'login_block',
+			'login_success', '2fa_verify_success', '2fa_verify_fail',
+		] as $event ) {
+			$this->log( $event, $both );
+		}
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->log( 'post_updated', [ 'uid' => $this->user ] );
+		}
+
+		$first = $this->page();
+		$this->assertTrue( $first[ 'has_more' ] );
+		$this->assertNotContains( 'user_login', \array_column( $first[ 'entries' ], 'event_slug' ) );
+		$last = \end( $first[ 'entries' ] );
+		$next = $this->page( [ 'cursor_time' => $last[ 'updated_at' ], 'cursor_id' => $last[ 'id' ] ] );
+		$logins = \array_values( \array_filter( $next[ 'entries' ], static fn( $row ) => $row[ 'event_slug' ] === 'user_login' ) );
+		$this->assertSame( [ $legacy, $login ], \array_column( $logins, 'id' ) );
+		$this->assertSame( [ 'user_login', 'subject_user_id' ], \array_column( $logins, 'subject_match' ) );
+		foreach ( [ 'DESC' => $logins, 'ASC' => \array_reverse( $logins ) ] as $order => $expected ) {
+			$options = [ 'group' => 'logins', 'limit' => 1, 'order_dir' => $order ];
+			foreach ( $expected as $index => $row ) {
+				$page = $this->page( $options );
+				$this->assertSame( [ $row ], $page[ 'entries' ] );
+				$this->assertSame( $index === 0, $page[ 'has_more' ] );
+				$options[ 'cursor_time' ] = $row[ 'updated_at' ];
+				$options[ 'cursor_id' ] = $row[ 'id' ];
+			}
+		}
+	}
+
+	public function test_filters_preserve_attribution_and_separate_passwords_from_application_passwords() :void {
+		$account = [ 'subject_user_id' => $this->user ];
+		$reset = $this->log( 'user_password_reset_requested', $account );
+		$completed = $this->log( 'user_password_reset', $account );
+		$change = $this->log( 'user_email_updated', $account + [ 'uid' => $this->admin ] );
+		$created = $this->log( 'app_pass_created', $account );
+		$used = $this->log( 'user_login_app', $account );
+		$failed = $this->log( '2fa_verify_fail', $account );
+		$passed = $this->log( '2fa_verify_success', $account );
+		$all = \array_column( $this->page()[ 'entries' ], null, 'id' );
+		foreach ( [
+			'logins'                => [],
+			'passwords'             => [ $all[ $completed ], $all[ $reset ] ],
+			'account_changes'       => [ $all[ $change ] ],
+			'two_factor'            => [ $all[ $passed ], $all[ $failed ] ],
+			'application_passwords' => [ $all[ $used ], $all[ $created ] ],
+		] as $group => $entries ) {
+			$this->assertSame( $entries, $this->page( [ 'group' => $group ] )[ 'entries' ], $group );
+		}
+	}
+
 	public function test_invalid_subject_site_filters_and_pagination_cannot_return_entries() :void {
 		$this->log( 'user_login', [ 'subject_user_id' => $this->user ] );
 		foreach ( [

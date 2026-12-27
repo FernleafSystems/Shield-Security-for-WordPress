@@ -192,7 +192,16 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 				'subject_id'   => $userId,
 				'site_id'      => $siteId,
 			] ),
+			'groups'      => [
+				'all'                   => __( 'All events', 'wp-simple-firewall' ),
+				'logins'                => __( 'Logins', 'wp-simple-firewall' ),
+				'passwords'             => __( 'Passwords', 'wp-simple-firewall' ),
+				'account_changes'       => __( 'Account changes', 'wp-simple-firewall' ),
+				'two_factor'            => __( 'Two-factor authentication', 'wp-simple-firewall' ),
+				'application_passwords' => __( 'Application passwords', 'wp-simple-firewall' ),
+			],
 			'strings'     => [
+				'filter'  => __( 'Filter by event', 'wp-simple-firewall' ),
 				'scope'   => \is_multisite()
 					? \sprintf( __( 'Current site only (%s)', 'wp-simple-firewall' ), \html_entity_decode( \get_bloginfo( 'name' ), \ENT_QUOTES, 'UTF-8' ) )
 					: '',
