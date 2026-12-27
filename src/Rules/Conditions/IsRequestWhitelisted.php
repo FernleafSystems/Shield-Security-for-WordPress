@@ -14,6 +14,16 @@ class IsRequestWhitelisted extends Base {
 		return __( "Is the request whitelisted?", 'wp-simple-firewall' );
 	}
 
+	protected function execConditionCheck() :bool {
+		// A forwarded address can identify a provider without proving the request came from it.
+		$request = $this->req->request;
+		$visitor = $request->getIpDetector()->getPublicRequestIPData();
+		return $visitor[ 'source' ] === 'REMOTE_ADDR'
+			   && $visitor[ 'ip' ] === $request->server( 'REMOTE_ADDR' )
+			   && $visitor[ 'ip' ] === $this->req->ip
+			   && $visitor[ 'ip_id' ] === $this->req->ip_id;
+	}
+
 	protected function getSubConditions() :array {
 		return [
 			'logic'      => EnumLogic::LOGIC_OR,
@@ -23,7 +33,11 @@ class IsRequestWhitelisted extends Base {
 					'logic'      => EnumLogic::LOGIC_INVERT,
 				],
 				[
-					'conditions' => IsTrustedBot::class,
+					'logic'      => EnumLogic::LOGIC_AND,
+					'conditions' => [
+						[ 'conditions' => $this->getDefaultConditionCheckCallable() ],
+						[ 'conditions' => IsTrustedBot::class ],
+					],
 				],
 				[
 					'conditions' => RequestIsPathWhitelisted::class,

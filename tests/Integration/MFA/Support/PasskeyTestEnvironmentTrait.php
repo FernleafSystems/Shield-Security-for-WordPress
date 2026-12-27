@@ -157,9 +157,6 @@ trait PasskeyTestEnvironmentTrait {
 
 	private function mergePasskeyMeta( \WP_User $user, array $data ) :void {
 		$meta = $this->requireController()->user_metas->for( $user );
-		$meta->passkeys = \array_merge(
-			\is_array( $meta->passkeys ) ? $meta->passkeys : [],
-			$data
-		);
+		$meta->passkeys = \array_merge( $meta->passkeys, $data );
 	}
 }

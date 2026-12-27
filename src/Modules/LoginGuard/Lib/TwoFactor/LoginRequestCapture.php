@@ -37,13 +37,21 @@ class LoginRequestCapture {
 				$loginNonceHashed = wp_hash_password( $loginNonce.$user->ID );
 
 				$intents = $mfaCon->getActiveLoginIntents( $user );
+				$meta = $con->user_metas->for( $user );
+				$passkeys = $meta->passkeys;
+				// A pending challenge can still be needed by another active login.
+				if ( empty( $intents ) && isset( $passkeys[ 'auth_challenge' ] ) ) {
+					unset( $passkeys[ 'auth_challenge' ] );
+					$meta->passkeys = $passkeys;
+				}
+
 				$intents[ $loginNonceHashed ] = [
 					'hash'     => $loginNonceHashed,
 					'start'    => Services::Request()->ts(),
 					'attempts' => 0,
 				];
 
-				$con->user_metas->for( $user )->login_intents = $intents;
+				$meta->login_intents = $intents;
 
 				$loggedInCookie = $this->getLoggedInCookie();
 				if ( !empty( $loggedInCookie ) ) {

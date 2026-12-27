@@ -43,7 +43,11 @@ class QueueRecovery {
 		$itemIDs = [];
 		foreach ( $items as $item ) {
 			if ( $item[ 'attempts' ] >= self::MAX_ITEM_ATTEMPTS ) {
-				( new RunState() )->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT );
+				( new RunState() )->markFailed( $scanID, ReconcileQueue::MESSAGE_TIMED_OUT, [
+					'reason'        => 'Queue item still unfinished after final attempt',
+					'qitem_id'      => $item[ 'id' ],
+					'item_attempts' => $item[ 'attempts' ],
+				] );
 				return;
 			}
 
@@ -90,7 +94,11 @@ class QueueRecovery {
 			return false;
 		}
 		if ( $recovery[ 'should_fail' ] ) {
-			( new RunState() )->markFailed( (int)$scan->id, ReconcileQueue::MESSAGE_TIMED_OUT );
+			( new RunState() )->markFailed( (int)$scan->id, ReconcileQueue::MESSAGE_TIMED_OUT, [
+				'reason'              => 'Queue item still pending after processor recovery limit reached',
+				'qitem_id'            => $unstartedItemID,
+				'recorded_recoveries' => $recovery[ 'recorded_recoveries' ],
+			] );
 			return true;
 		}
 		if ( $recovery[ 'should_dispatch' ] ) {
