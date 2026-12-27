@@ -51,7 +51,7 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
 		Functions\when( 'get_current_blog_id' )->justReturn( 7 );
 		Functions\when( 'is_multisite' )->justReturn( true );
-		Functions\when( 'get_bloginfo' )->justReturn( 'Example site' );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Books &amp; Maps' );
 		Functions\when( 'wp_timezone_string' )->justReturn( 'Europe/London' );
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
@@ -241,7 +241,7 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		$this->assertSame( 'user', $action[ 'subject_type' ] );
 		$this->assertSame( 42, $action[ 'subject_id' ] );
 		$this->assertSame( 7, $action[ 'site_id' ] );
-		$this->assertStringContainsString( 'Example site', $timeline[ 'strings' ][ 'scope' ] );
+		$this->assertStringContainsString( 'Books & Maps', $timeline[ 'strings' ][ 'scope' ] );
 		$this->assertStringContainsString( 'Europe/London', $timeline[ 'strings' ][ 'time' ] );
 		$this->assertSame(
 			[

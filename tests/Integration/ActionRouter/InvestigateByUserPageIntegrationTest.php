@@ -108,11 +108,11 @@ class InvestigateByUserPageIntegrationTest extends ShieldIntegrationTestCase {
 		$userId = self::factory()->user->create( [ 'user_login' => 'delivery-editor', 'user_registered' => '2020-01-01 00:00:00' ] );
 		$admin = \wp_get_current_user();
 		$events = [
-			'post_updated'                  => [ 'uid' => $userId, 'title' => 'Delivery options', 'type' => 'page' ],
+			'post_updated'                  => [ 'uid' => $userId, 'title' => 'Delivery &amp; returns', 'type' => 'page' ],
 			'user_email_updated'            => [ 'uid' => $admin->ID, 'subject_user_id' => $userId, 'email' => 'excluded@example.org' ],
 			'plugin_upgraded'               => [ 'uid' => $userId, 'plugin' => 'delivery/options.php', 'from' => 'excluded@example.org' ],
 			'theme_file_edited'             => [ 'uid' => $userId, 'theme' => 'shopfront', 'file' => 'excluded@example.org' ],
-			'plugin_activated'              => [ 'uid' => $userId, 'name' => 'Order manager', 'plugin' => 'excluded@example.org' ],
+			'plugin_activated'              => [ 'uid' => $userId, 'name' => 'Orders &amp; stock', 'plugin' => 'excluded@example.org' ],
 			'user_password_reset_requested' => [ 'subject_user_id' => $userId, 'requested_login' => 'excluded@example.org' ],
 			'user_password_reset'           => [ 'subject_user_id' => $userId ],
 			'user_login'                    => [ 'user_login' => 'delivery-editor', 'uid' => $userId ],
@@ -139,10 +139,10 @@ class InvestigateByUserPageIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( '00:00', $rows[ 'post_updated' ][ 'time' ] );
 		$this->assertSame( '23:59', $rows[ 'user_email_updated' ][ 'time' ] );
 		$this->assertNotSame( $rows[ 'post_updated' ][ 'day' ], $rows[ 'user_email_updated' ][ 'day' ] );
-		$this->assertStringContainsString( 'Delivery options', $rows[ 'post_updated' ][ 'action' ] );
+		$this->assertStringContainsString( 'Delivery & returns', $rows[ 'post_updated' ][ 'action' ] );
 		$this->assertStringContainsString( 'delivery/options.php', $rows[ 'plugin_upgraded' ][ 'action' ] );
 		$this->assertStringContainsString( 'shopfront', $rows[ 'theme_file_edited' ][ 'action' ] );
-		$this->assertStringContainsString( 'Order manager', $rows[ 'plugin_activated' ][ 'action' ] );
+		$this->assertStringContainsString( 'Orders & stock', $rows[ 'plugin_activated' ][ 'action' ] );
 		$this->assertStringContainsString( $admin->user_login, $rows[ 'user_email_updated' ][ 'context' ] );
 		$this->assertStringContainsString( 'delivery-editor', $rows[ 'user_email_updated' ][ 'affected' ] );
 		$this->assertStringContainsString( 'Requester unknown', $rows[ 'user_password_reset_requested' ][ 'context' ] );

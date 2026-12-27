@@ -58,10 +58,16 @@ class UserTimelineEntries {
 	private function attribution( array $entry, LogRecord $log, array $names, int $selected ) :array {
 		$actor = $entry[ 'actor_user_id' ];
 		$subject = $entry[ 'subject_user_id' ];
+		$recordsLogin = $log->event_slug === 'user_deleted' || \in_array( $log->event_slug, UserTimeline::LEGACY_SUBJECT_EVENTS, true );
+		$login = $recordsLogin ? ( $log->meta_data[ 'user_login' ] ?? '' ) : '';
 		$by = $actor === null ? '' : ( $names[ $actor ] ?? \sprintf( __( 'User #%d', 'wp-simple-firewall' ), $actor ) );
-		$affected = $subject === null ? '' : ( $names[ $subject ] ?? \sprintf( __( 'User #%d', 'wp-simple-firewall' ), $subject ) );
+		$affected = $subject === null ? '' : ( $names[ $subject ] ?? '' );
 		$context = [];
 		if ( $subject !== null && $subject !== $selected ) {
+			if ( $affected === '' ) {
+				$affected = $login === '' ? \sprintf( __( 'User #%d', 'wp-simple-firewall' ), $subject )
+					: \sprintf( __( '%1$s (User #%2$d)', 'wp-simple-firewall' ), $login, $subject );
+			}
 			$context[] = \sprintf( __( 'For %s', 'wp-simple-firewall' ), $affected );
 		}
 		if ( !empty( $log->meta_data[ 'snapshot_discovery' ] ) ) {
@@ -77,10 +83,8 @@ class UserTimelineEntries {
 			$context[] = __( 'Matched by username', 'wp-simple-firewall' );
 			$affected = __( 'Matching username only. The affected user ID was not recorded.', 'wp-simple-firewall' );
 		}
-		elseif ( $subject === null && $actor === $selected
-				 && ( $log->event_slug === 'user_deleted' || \in_array( $log->event_slug, UserTimeline::LEGACY_SUBJECT_EVENTS, true ) ) ) {
+		elseif ( $subject === null && $actor === $selected && $recordsLogin ) {
 			// A historical name can describe the action, but cannot identify a current account.
-			$login = $log->meta_data[ 'user_login' ] ?? '';
 			if ( !isset( $log->meta_data[ 'subject_user_id' ] ) && $login !== '' && $login !== $names[ $selected ] ) {
 				$affected = \sprintf( __( '%s (recorded username only)', 'wp-simple-firewall' ), $login );
 				$context[] = \sprintf( __( 'For %s', 'wp-simple-firewall' ), $affected );
@@ -140,6 +144,10 @@ class UserTimelineEntries {
 				$title = \trim( (string)( $log->meta_data[ $key ] ?? '' ) );
 			}
 		}
-		return $title === '' ? $label : \sprintf( __( '%1$s “%2$s”', 'wp-simple-firewall' ), $label, \wp_html_excerpt( $title, 100, '…' ) );
+		return $title === '' ? $label : \sprintf(
+			__( '%1$s “%2$s”', 'wp-simple-firewall' ),
+			$label,
+			\html_entity_decode( \wp_html_excerpt( $title, 100, '…' ), \ENT_QUOTES, 'UTF-8' )
+		);
 	}
 }

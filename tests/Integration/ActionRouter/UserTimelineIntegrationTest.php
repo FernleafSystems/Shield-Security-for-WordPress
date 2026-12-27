@@ -96,6 +96,10 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		$change = $this->log( 'user_email_updated', $actor + [ 'user_login' => 'historical-editor' ] );
 		TestDataFactory::insertActivityLogMeta( $change, 'user_login', 'historical-editor' );
 		$deleted = $this->log( 'user_deleted', $actor + [ 'user_login' => 'former-editor' ] );
+		$removed = $actor + [ 'subject_user_id' => 987654321 ];
+		$identified = $this->log( 'user_deleted', $removed + [ 'user_login' => 'removed-editor' ] );
+		$prior = $this->log( 'user_email_updated', $removed + [ 'user_login' => 'removed-editor' ] );
+		$this->log( 'user_password_reset_request_failed', $removed + [ 'user_login' => 'excluded-submission' ] );
 		$missing = $this->log( 'user_password_updated', $actor );
 		$conflict = $this->log( 'user_promoted', $actor + [ 'user_login' => 'excluded-one' ] );
 		TestDataFactory::insertActivityLogMeta( $conflict, 'user_login', 'excluded-two' );
@@ -105,6 +109,12 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		$this->log( 'post_updated', $actor + [ 'user_login' => 'excluded-post' ] );
 
 		$rows = \array_column( $this->page()[ 'entries' ], null, 'id' );
+		foreach ( [ $identified, $prior ] as $id ) {
+			$this->assertSame( $removed[ 'subject_user_id' ], $rows[ $id ][ 'subject_user_id' ] );
+			$this->assertStringContainsString( 'removed-editor', $rows[ $id ][ 'context' ] );
+			$this->assertStringContainsString( 'removed-editor', $rows[ $id ][ 'affected' ] );
+			$this->assertStringContainsString( (string)$removed[ 'subject_user_id' ], $rows[ $id ][ 'affected' ] );
+		}
 		foreach ( [ $change => 'historical-editor', $deleted => 'former-editor' ] as $id => $name ) {
 			$this->assertNull( $rows[ $id ][ 'subject_user_id' ] );
 			$this->assertNull( $rows[ $id ][ 'subject_match' ] );

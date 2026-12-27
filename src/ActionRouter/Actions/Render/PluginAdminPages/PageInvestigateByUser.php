@@ -194,7 +194,7 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 			] ),
 			'strings'     => [
 				'scope'   => \is_multisite()
-					? \sprintf( __( 'Current site only (%s)', 'wp-simple-firewall' ), \get_bloginfo( 'name' ) )
+					? \sprintf( __( 'Current site only (%s)', 'wp-simple-firewall' ), \html_entity_decode( \get_bloginfo( 'name' ), \ENT_QUOTES, 'UTF-8' ) )
 					: '',
 				'time'    => \sprintf( __( 'Site time (%s)', 'wp-simple-firewall' ), \wp_timezone_string() ),
 				'order'   => __( 'Timeline order', 'wp-simple-firewall' ),
