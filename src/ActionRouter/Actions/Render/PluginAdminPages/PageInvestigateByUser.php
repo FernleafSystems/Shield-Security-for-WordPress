@@ -56,8 +56,11 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 		$tables = [];
 		$relatedIps = [];
 		$subjectHeader = [];
+		$timeline = [];
 
 		if ( $hasSubject ) {
+			$tableAction = ActionData::Build( InvestigationTableAction::class );
+			$timeline = $this->buildTimeline( (int)$subject->ID, $tableAction );
 			$sessions = $this->buildSessions( $subject );
 			$activityLogs = $this->buildActivityLogs( $subject );
 			$requestLogs = $this->buildRequestLogs( $subject );
@@ -68,7 +71,7 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 				$this->buildOverviewContext( $subject, $sessions, $relatedIps )
 			);
 			$railNavItems = $this->buildRailNavItemsFromTabs( $tabs );
-			$tables = $this->buildTableContractsForUser( $subject->ID );
+			$tables = $this->buildTableContractsForUser( $subject->ID, $tableAction );
 			$subjectHeader = $this->buildSubjectHeaderContract(
 				(string)$subject->user_login,
 				empty( $subject->user_email ) ? '' : (string)$subject->user_email
@@ -108,6 +111,7 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 				'offcanvas_history_mode' => '',
 				'subject_header'   => $subjectHeader,
 				'tabs'             => $tabs,
+				'timeline'         => $timeline,
 				'overview_rows'    => $overviewRows,
 				'rail_nav_items'   => $railNavItems,
 				'tables'           => $tables,
@@ -179,14 +183,51 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 		];
 	}
 
+	private function buildTimeline( int $userId, array $tableAction ) :array {
+		$siteId = \get_current_blog_id();
+		return [
+			'action_attr' => $this->buildJsonAttrValue( $tableAction + [
+				'sub_action'   => InvestigationTableContract::SUB_ACTION_USER_TIMELINE,
+				'subject_type' => InvestigationTableContract::SUBJECT_TYPE_USER,
+				'subject_id'   => $userId,
+				'site_id'      => $siteId,
+			] ),
+			'strings'     => [
+				'scope'   => \is_multisite()
+					? \sprintf( __( 'Current site only (%s)', 'wp-simple-firewall' ), \get_bloginfo( 'name' ) )
+					: '',
+				'time'    => \sprintf( __( 'Site time (%s)', 'wp-simple-firewall' ), \wp_timezone_string() ),
+				'order'   => __( 'Timeline order', 'wp-simple-firewall' ),
+				'newest'  => __( 'Newest first', 'wp-simple-firewall' ),
+				'oldest'  => __( 'Oldest first', 'wp-simple-firewall' ),
+				'more'    => __( 'Load more', 'wp-simple-firewall' ),
+				'retry'   => __( 'Try again', 'wp-simple-firewall' ),
+				'loading' => __( 'Loading timeline…', 'wp-simple-firewall' ),
+				'failed'  => __( 'Could not load the user timeline.', 'wp-simple-firewall' ),
+				'empty'   => __( 'No matching activity was found in the retained logs.', 'wp-simple-firewall' ),
+				'expiry'  => __( 'Older activity may have expired from the logs.', 'wp-simple-firewall' ),
+				'partial' => __( 'Some older activity could not be checked by username. This timeline may be incomplete.', 'wp-simple-firewall' ),
+				'ip'      => __( 'Investigate IP', 'wp-simple-firewall' ),
+				'request' => __( 'Request ID', 'wp-simple-firewall' ),
+			],
+		];
+	}
+
 	protected function buildUserTabsPayload() :array {
 		$tabs = [
+			'timeline' => [
+				'pane_id'   => 'tabInvestigateUserTimeline',
+				'nav_id'    => 'tab-navlink-user-timeline',
+				'label'     => __( 'Timeline', 'wp-simple-firewall' ),
+				'count'     => null,
+				'is_active' => true,
+			],
 			'overview' => [
 				'pane_id'   => 'tabInvestigateUserOverview',
 				'nav_id'    => 'tab-navlink-user-overview',
 				'label'     => __( 'Overview', 'wp-simple-firewall' ),
 				'count'     => null,
-				'is_active' => true,
+				'is_active' => false,
 			],
 			'sessions' => [
 				'pane_id'   => 'tabInvestigateUserSessions',
@@ -226,9 +267,8 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 		return $tabs;
 	}
 
-	protected function buildTableContractsForUser( int $uid ) :array {
+	protected function buildTableContractsForUser( int $uid, array $tableAction ) :array {
 		$subjectType = InvestigationTableContract::SUBJECT_TYPE_USER;
-		$tableAction = ActionData::Build( InvestigationTableAction::class );
 
 		$specs = [
 			'sessions' => [
@@ -322,7 +362,7 @@ class PageInvestigateByUser extends BasePluginAdminPage {
 				'created_at_ts' => $record->created_at,
 				'ip'            => $record->ip,
 			],
-			$loader->run()
+			$loader->run( false )
 		) );
 	}
 

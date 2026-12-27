@@ -5,6 +5,7 @@ import { AjaxBatchService } from "../services/AjaxBatchService";
 import { LiveTrafficPoller } from "../general/LiveTrafficPoller";
 import { UiContentActivator } from "../ui/UiContentActivator";
 import { InvestigateInlineTabs } from "./InvestigateInlineTabs";
+import { InvestigateUserTimeline } from "./InvestigateUserTimeline";
 import { BootstrapTooltips } from "../ui/BootstrapTooltips";
 import { announceStatus, announceWithin, focusElement, setElementBusy } from "../ui/ShieldA11y";
 import {
@@ -96,6 +97,7 @@ export class InvestigateLandingController extends BaseAutoExecComponent {
 			);
 			this.syncLivePanelPolling();
 			this.activatePanelHash( window.location.hash );
+			InvestigateUserTimeline.initializeWithin( this.panelEl );
 			return;
 		}
 
@@ -853,6 +855,7 @@ export class InvestigateLandingController extends BaseAutoExecComponent {
 			historyUrl
 		);
 		this.activatePanelHash( hash );
+		InvestigateUserTimeline.initializeWithin( panel );
 		return true;
 	}
 

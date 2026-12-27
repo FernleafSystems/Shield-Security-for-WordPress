@@ -254,6 +254,76 @@
 	padding: 0;
 }
 
+.user-timeline {
+	max-width: 880px;
+	overflow-wrap: anywhere;
+
+	&__days:not(:empty) {
+		background: #fff;
+		border: 1px solid $border-color-neutral-subtle;
+		border-radius: 8px;
+		overflow: hidden;
+	}
+
+	h3 {
+		background: #f6f7f7;
+		border-bottom: 1px solid $border-color-neutral-subtle;
+		color: #50575e;
+		font-size: 13px;
+		font-weight: 600;
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+	}
+
+	details {
+		font-size: 13.5px;
+
+		&:not(:last-child) {
+			border-bottom: 1px solid $border-color-neutral-subtle;
+		}
+	}
+
+	summary {
+		align-items: baseline;
+		color: #1d2327;
+		display: grid;
+		gap: 0.5rem;
+		grid-template-columns: 3rem minmax(0, 1fr) auto;
+		padding: 0.6rem 0.75rem;
+
+		&:hover, &:focus-visible {
+			background: #f0f6fc;
+		}
+
+		&:focus-visible {
+			@include shield-focus-ring();
+			outline-offset: -2px;
+		}
+	}
+
+	details[open] summary i {
+		transform: rotate(180deg);
+	}
+
+	time {
+		font-variant-numeric: tabular-nums;
+	}
+
+	time, &__context, &__detail {
+		color: #50575e;
+	}
+
+	&__detail {
+		font-size: 13px;
+		padding: 0 0.75rem 0.75rem 4.25rem;
+
+		a {
+			color: $mode-investigate;
+			text-decoration: underline;
+		}
+	}
+}
+
 /* Responsive lookup strip */
 @media (max-width: 575.98px) {
 	.investigate-lookup-strip__form {

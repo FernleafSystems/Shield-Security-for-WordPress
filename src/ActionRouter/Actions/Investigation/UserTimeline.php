@@ -36,7 +36,7 @@ class UserTimeline {
 
 	// Only match events that historically recorded a resolved account's login.
 	// A name alone cannot reliably identify a deleted account or verify a submitted login.
-	private const LEGACY_SUBJECT_EVENTS = [
+	public const LEGACY_SUBJECT_EVENTS = [
 		'user_login', 'user_login_app', 'app_pass_created',
 		'user_password_reset_requested', 'user_password_reset', 'user_password_updated',
 		'password_expired', 'password_policy_force_change',
@@ -78,12 +78,16 @@ class UserTimeline {
 				"(log.updated_at $op %d OR (log.updated_at = %d AND log.id $op %d))", $time, $time, $id
 			);
 		}
-		$loader = new LoadLogs();
-		// Only the activity's UID identifies its recorded actor. The request UID can change across writes.
+		$loader = new UserTimelineLogs();
+		// A discovery's UID belongs to the request that noticed the change. Exclude it before
+		// paging, but keep the affected account eligible through its own ID or legacy login.
 		$loader->wheres = \array_merge( $wheres, [
 			$wpdb->prepare(
-				"log.id IN (SELECT log_ref FROM `{$meta}`
-					WHERE meta_value = CAST(%s AS BINARY) AND meta_key IN ('uid', 'subject_user_id'))",
+				"log.id IN (SELECT party.log_ref FROM `{$meta}` AS party
+					WHERE party.meta_value = CAST(%s AS BINARY) AND party.meta_key IN ('uid', 'subject_user_id')
+					AND (party.meta_key = 'subject_user_id' OR NOT EXISTS (
+						SELECT 1 FROM `{$meta}` WHERE log_ref = party.log_ref AND meta_key = 'snapshot_discovery' AND meta_value = '1'
+					)))",
 				(string)$userId
 			),
 		] );
@@ -115,21 +119,9 @@ class UserTimeline {
 				$direction*( [ $a->updated_at, $a->id ] <=> [ $b->updated_at, $b->id ] )
 			);
 		}
-		$entries = [];
-		foreach ( \array_slice( $logs, 0, $limit ) as $log ) {
-			$subject = RequestFields::PositiveIntFrom( $log->meta_data[ 'subject_user_id' ] ?? null );
-			$entries[] = [
-				'id'              => $log->id,
-				'updated_at'      => $log->updated_at,
-				'event_slug'      => $log->event_slug,
-				'actor_user_id'   => RequestFields::PositiveIntFrom( $log->meta_data[ 'uid' ] ?? null ),
-				'subject_user_id' => $subject,
-				'subject_match'   => $subject === $userId ? 'subject_user_id' : ( isset( $legacy[ $log->id ] ) ? 'user_login' : null ),
-			];
-		}
 		return [
 			'success'          => true,
-			'entries'          => $entries,
+			'entries'          => ( new UserTimelineEntries() )->build( \array_slice( $logs, 0, $limit ), $legacy ?? [], $user ),
 			'has_more'         => \count( $logs ) > $limit,
 			'legacy_available' => $legacy !== null,
 		];

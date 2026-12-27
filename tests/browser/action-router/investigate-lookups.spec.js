@@ -1,8 +1,10 @@
 const { test, expect } = require( './support/shield-test' );
 const { expectNoAxeViolations } = require( './support/accessibility' );
 const {
+	buildShieldUrl,
 	openShieldRoute,
 	selectSelect2Option,
+	waitForShieldPage,
 } = require( './support/shield-browser' );
 const {
 	expectActiveInlineTabState,
@@ -24,6 +26,8 @@ const {
 } = require( './support/security-assertions' );
 
 const panelSelector = '[data-investigate-panel="1"]';
+const isUserTimeline = ( request ) => isAdminAjaxRequest( request )
+	&& new URLSearchParams( request.postData() ).get( 'sub_action' ) === 'user_timeline';
 
 const parseWrappedAjaxJson = ( raw ) => {
 	const openJsonTag = '##APTO_OPEN##';
@@ -148,6 +152,7 @@ test( 'the lookup stays above an open subject, and a new search puts the subject
 	} );
 	await expect( panel.locator( '[data-investigate-panel-header="1"] [data-investigate-subject-header="1"]' ) ).toBeVisible();
 	await expect( results ).toBeHidden();
+	await expectActiveInlineTabState( panel, panel.getByRole( 'tab', { name: 'Timeline' } ) );
 	await expect( page.locator( '[data-lookup-input="1"]' ) ).toBeVisible();
 	await expectTrailAtInvestigate( page );
 
@@ -161,6 +166,145 @@ test( 'the lookup stays above an open subject, and a new search puts the subject
 	} );
 	await expect( results ).toBeHidden();
 	await expectTrailAtInvestigate( page );
+} );
+
+test( 'user timeline respects an explicit tab, loads once and leaves other tabs accessible', async ( { page } ) => {
+	const requests = [];
+	page.on( 'request', ( request ) => {
+		if ( request.postData()?.includes( 'investigationtable_action' ) ) {
+			requests.push( new URLSearchParams( request.postData() ).get( 'sub_action' ) );
+		}
+	} );
+	const url = buildShieldUrl( { nav: 'activity', nav_sub: 'overview', subject: 'user', user_lookup: 'admin' } );
+	await page.goto( url + '#tab-navlink-user-overview' );
+	await waitForShieldPage( page );
+	const panel = page.locator( panelSelector );
+	const timeline = panel.getByRole( 'tab', { name: 'Timeline' } );
+	const overview = panel.getByRole( 'tab', { name: 'Overview' } );
+	await expectInlineTabsContract( panel, 6 );
+	await expectActiveInlineTabState( panel, overview );
+	expect( requests ).toEqual( [] );
+	const response = page.waitForResponse( candidate => isUserTimeline( candidate.request() ) );
+	await expectKeyboardTabActivation( page, panel, overview, 'Home', timeline );
+	const payload = parseShieldAjaxJson( await ( await response ).text() );
+	expect( payload.success ).toBe( true );
+	expect( payload.data.entries.length ).toBeLessThanOrEqual( 25 );
+	const rows = panel.locator( 'details' );
+	await expect( rows ).toHaveCount( payload.data.entries.length );
+	await expectKeyboardTabActivation( page, panel, timeline, 'End', panel.getByRole( 'tab', { name: 'IP Addresses' } ) );
+	await timeline.click();
+	expect( requests ).toEqual( [ 'user_timeline' ] );
+	for ( const type of [ 'sessions', 'activity', 'traffic' ] ) {
+		const tab = await getInlineTabByTableType( panel, type );
+		await Promise.all( [ page.waitForResponse( investigationTableResponseMatcher( type ) ), tab.click() ] );
+		await expectActiveInlineTabState( panel, tab );
+		await expectInvestigationTableInitialized( panel, type );
+	}
+} );
+
+test( 'user timeline groups pages, preserves partial history warnings and recovers from failed reads', async ( { page } ) => {
+	const entry = {
+		id: 5, updated_at: 1704067200, day: 'Mon, 1 Jan 2024', time: '00:00',
+		action: 'Updated page “<Delivery options>”', actor: 'Action by admin',
+		context: '', affected: '', rid: 'timeline-5',
+		ip: '203.0.113.88', ip_href: buildShieldUrl( { nav: 'activity', nav_sub: 'overview', subject: 'ip', analyse_ip: '203.0.113.88' } ),
+	};
+	const pages = [
+		{ entries: [ entry ], has_more: true, legacy_available: false },
+		{ entries: [
+			{ ...entry, id: 4, action: 'Logged in', affected: 'Affected account: admin', ip: '', ip_href: '', rid: '' },
+			{ ...entry, id: 3, updated_at: entry.updated_at - 1, day: 'Sun, 31 Dec 2023', time: '23:59' },
+		], has_more: false, legacy_available: true },
+		null,
+		{ entries: [], has_more: false, legacy_available: false },
+		{ entries: [ entry ], has_more: false, legacy_available: true },
+	];
+	const requests = [];
+	await page.route( '**/admin-ajax.php**', async ( route ) => {
+		if ( !isUserTimeline( route.request() ) ) {
+			return route.continue();
+		}
+		requests.push( Object.fromEntries( new URLSearchParams( route.request().postData() ) ) );
+		const data = pages.shift();
+		await route.fulfill( { json: { success: !!data, data } } );
+	} );
+	await page.setViewportSize( { width: 390, height: 900 } );
+	await openShieldRoute( page, { nav: 'activity', nav_sub: 'overview', subject: 'user', user_lookup: 'admin' } );
+	const panel = page.locator( panelSelector );
+	await expectActiveInlineTabState( panel, panel.getByRole( 'tab', { name: 'Timeline' } ) );
+	const stream = panel.getByRole( 'tabpanel', { name: 'Timeline' } );
+	const summaries = stream.locator( 'summary' );
+	await expect( summaries.first() ).toContainText( '<Delivery options>' );
+	await expect( stream.getByRole( 'alert' ) ).toBeVisible();
+	await summaries.first().press( 'Enter' );
+	await expect( stream.getByText( entry.actor ) ).toBeVisible();
+	await expect( stream.getByText( entry.rid ) ).toBeVisible();
+	await expect( stream.getByRole( 'link' ) ).toHaveAttribute( 'href', entry.ip_href );
+	expect( await stream.evaluate( el => el.scrollWidth <= el.clientWidth ) ).toBe( true );
+	await expectNoAxeViolations( page, '#tabInvestigateUserTimeline' );
+	await stream.getByRole( 'button', { name: 'Load more' } ).press( 'Enter' );
+	await expect( summaries.nth( 1 ) ).toBeFocused();
+	await expect( stream.getByRole( 'heading' ) ).toHaveCount( 2 );
+	await expect( stream.getByRole( 'alert' ) ).toBeVisible();
+	await summaries.nth( 1 ).press( 'Space' );
+	await expect( stream.getByText( 'Affected account: admin' ) ).toBeVisible();
+	await expect( stream.getByRole( 'link' ) ).toHaveCount( 1 );
+	expect( requests[ 0 ].order_dir ).toBe( 'DESC' );
+	expect( requests[ 1 ] ).toMatchObject( { cursor_time: String( entry.updated_at ), cursor_id: '5' } );
+	const order = stream.getByRole( 'combobox' );
+	await order.selectOption( 'ASC' );
+	await expect( stream.getByRole( 'alert' ) ).toBeHidden();
+	await expect( summaries ).toHaveCount( 0 );
+	await stream.getByRole( 'button', { name: 'Try again' } ).click();
+	await expect( stream.getByRole( 'alert' ) ).toBeVisible();
+	await expect( stream.getByText( /retained logs/ ) ).toBeHidden();
+	expect( requests[ 2 ].order_dir ).toBe( 'ASC' );
+	expect( requests[ 2 ] ).not.toHaveProperty( 'cursor_id' );
+	await order.selectOption( 'DESC' );
+	await expect( summaries ).toHaveCount( 1 );
+	await expect( stream.getByRole( 'alert' ) ).toBeHidden();
+	await summaries.first().click();
+	await stream.getByRole( 'link' ).click();
+	await expectPanelState( page, panel, { subject: 'ip', isLoaded: true } );
+} );
+
+test( 'switching users opens a fresh timeline even when the previous response arrives late', async ( { page, fixtureApi } ) => {
+	await fixtureApi.withLoginGuardCoreFixture( 'silentcaptcha-login', async ( fixture ) => {
+		let releaseFirst;
+		const hold = new Promise( resolve => { releaseFirst = resolve; } );
+		const ids = [];
+		await page.route( '**/admin-ajax.php**', async ( route ) => {
+			if ( !isUserTimeline( route.request() ) ) {
+				return route.continue();
+			}
+			const id = new URLSearchParams( route.request().postData() ).get( 'subject_id' );
+			ids.push( id );
+			if ( ids.length === 1 ) {
+				await hold;
+			}
+			await route.fulfill( { json: { success: true, data: {
+				legacy_available: id !== ids[ 0 ], entries: [], has_more: false,
+			} } } );
+		} );
+		await openShieldRoute( page, { nav: 'activity', nav_sub: 'overview', subject: 'user', user_lookup: 'admin' } );
+		const panel = page.locator( panelSelector );
+		await expect.poll( () => ids.length ).toBe( 1 );
+		await panel.getByRole( 'tab', { name: 'Overview' } ).click();
+		await page.locator( '[data-lookup-kind="user"]' ).click();
+		await page.locator( '[data-lookup-input="1"]' ).fill( fixture.user_login );
+		await page.locator( '.investigate-lookup__row[data-investigate-subject="user"]' )
+			.filter( { hasText: fixture.user_login } ).click();
+		await expectActiveInlineTabState( panel, panel.getByRole( 'tab', { name: 'Timeline' } ) );
+		const stream = panel.getByRole( 'tabpanel', { name: 'Timeline' } );
+		await expect( stream.getByRole( 'status' ).getByText( /retained logs/ ) ).toBeVisible();
+		expect( ids ).toHaveLength( 2 );
+		expect( ids[ 1 ] ).not.toBe( ids[ 0 ] );
+		await expect( panel.locator( '[data-investigate-subject-header="1"]' ) ).toContainText( fixture.user_login );
+		const late = page.waitForResponse( candidate => isUserTimeline( candidate.request() ) );
+		releaseFirst();
+		await ( await late ).finished();
+		await expect( stream.getByRole( 'alert' ) ).toBeHidden();
+	} );
 } );
 
 test( 'investigate lookup opens each kind of subject into the shared panel', async ( { page } ) => {

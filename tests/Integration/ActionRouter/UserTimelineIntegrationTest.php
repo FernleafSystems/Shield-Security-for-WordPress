@@ -51,6 +51,74 @@ class UserTimelineIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertContains( $change, \array_column( $this->page( [ 'subject_id' => $admin ] )[ 'entries' ], 'id' ) );
 	}
 
+	public function test_discovery_requests_never_identify_the_actor_or_consume_a_page() :void {
+		$discovery = [ 'uid' => $this->user, 'snapshot_discovery' => '1' ];
+		$older = $this->log( 'post_updated', [ 'uid' => $this->user ] );
+		$explicit = $this->log( 'user_promoted', $discovery + [ 'subject_user_id' => $this->admin ], $this->user );
+		$newer = $this->log( 'post_updated', [ 'uid' => $this->user ] );
+		$legacy = $this->log( 'user_email_updated', $discovery + [ 'user_login' => \get_userdata( $this->admin )->user_login ], $this->user );
+		$this->log( 'plugin_installed', $discovery, $this->user );
+
+		$first = $this->page( [ 'limit' => 1 ] );
+		$this->assertSame( [ $newer ], \array_column( $first[ 'entries' ], 'id' ) );
+		$this->assertTrue( $first[ 'has_more' ] );
+		$second = $this->page( [ 'limit' => 1, 'cursor_id' => $newer, 'cursor_time' => $first[ 'entries' ][ 0 ][ 'updated_at' ] ] );
+		$this->assertSame( [ $older ], \array_column( $second[ 'entries' ], 'id' ) );
+		$this->assertFalse( $second[ 'has_more' ] );
+
+		$entries = $this->page( [ 'subject_id' => $this->admin ] )[ 'entries' ];
+		$this->assertSame( [ $legacy, $explicit ], \array_column( $entries, 'id' ) );
+		$this->assertSame( [ 'user_login', 'subject_user_id' ], \array_column( $entries, 'subject_match' ) );
+		foreach ( $entries as $entry ) {
+			$this->assertNull( $entry[ 'actor_user_id' ] );
+			$this->assertStringContainsString( 'Discovered', $entry[ 'context' ] );
+			$this->assertStringContainsString( 'unknown', $entry[ 'actor' ] );
+			$this->assertSame( '', $entry[ 'ip' ] );
+			$this->assertSame( '', $entry[ 'ip_href' ] );
+			$this->assertSame( '', $entry[ 'rid' ] );
+		}
+	}
+
+	public function test_resolves_recorded_parties_without_current_site_membership() :void {
+		global $wpdb;
+		$former = self::factory()->user->create( [ 'user_login' => 'former-editor' ] );
+		$this->log( 'user_email_updated', [ 'uid' => $former, 'subject_user_id' => $this->user ] );
+		$this->log( 'user_promoted', [ 'uid' => $this->user, 'subject_user_id' => $former ] );
+		\delete_user_meta( $former, $wpdb->get_blog_prefix().'capabilities' );
+
+		$entries = $this->page()[ 'entries' ];
+		$this->assertStringContainsString( 'former-editor', $entries[ 0 ][ 'affected' ] );
+		$this->assertStringContainsString( 'former-editor', $entries[ 1 ][ 'actor' ] );
+	}
+
+	public function test_historical_actor_actions_distinguish_recorded_names_from_identified_accounts() :void {
+		$actor = [ 'uid' => $this->user ];
+		$change = $this->log( 'user_email_updated', $actor + [ 'user_login' => 'historical-editor' ] );
+		TestDataFactory::insertActivityLogMeta( $change, 'user_login', 'historical-editor' );
+		$deleted = $this->log( 'user_deleted', $actor + [ 'user_login' => 'former-editor' ] );
+		$missing = $this->log( 'user_password_updated', $actor );
+		$conflict = $this->log( 'user_promoted', $actor + [ 'user_login' => 'excluded-one' ] );
+		TestDataFactory::insertActivityLogMeta( $conflict, 'user_login', 'excluded-two' );
+		$invalid = $this->log( 'user_demoted', $actor + [ 'subject_user_id' => 'invalid', 'user_login' => 'excluded-three' ] );
+		$known = $this->log( 'user_registered', $actor + [ 'subject_user_id' => $this->admin, 'user_login' => 'excluded-old' ] );
+		$this->log( 'user_password_reset_request_failed', $actor + [ 'requested_login' => 'excluded-request', 'user_login' => 'excluded-input' ] );
+		$this->log( 'post_updated', $actor + [ 'user_login' => 'excluded-post' ] );
+
+		$rows = \array_column( $this->page()[ 'entries' ], null, 'id' );
+		foreach ( [ $change => 'historical-editor', $deleted => 'former-editor' ] as $id => $name ) {
+			$this->assertNull( $rows[ $id ][ 'subject_user_id' ] );
+			$this->assertNull( $rows[ $id ][ 'subject_match' ] );
+			$this->assertStringContainsString( $name, $rows[ $id ][ 'context' ] );
+			$this->assertStringContainsString( 'username only', $rows[ $id ][ 'context' ] );
+			$this->assertStringContainsString( $name, $rows[ $id ][ 'affected' ] );
+		}
+		foreach ( [ $missing, $conflict, $invalid ] as $id ) {
+			$this->assertStringContainsString( 'account not recorded', $rows[ $id ][ 'context' ] );
+		}
+		$this->assertStringContainsString( \get_userdata( $this->admin )->user_login, $rows[ $known ][ 'affected' ] );
+		$this->assertStringNotContainsString( 'excluded-', \wp_json_encode( $rows ) );
+	}
+
 	public function test_matches_signed_out_history_by_exact_account_login_without_claiming_a_numeric_subject() :void {
 		$login = \get_userdata( $this->user )->user_login;
 		$name = [ 'user_login' => $login ];

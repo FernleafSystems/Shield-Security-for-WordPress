@@ -49,6 +49,10 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		Functions\when( 'sanitize_text_field' )->alias( static fn( $text ) => \is_string( $text ) ? \trim( $text ) : '' );
 		Functions\when( 'sanitize_key' )->alias( static fn( $text ) => \is_string( $text ) ? \strtolower( \trim( $text ) ) : '' );
 		Functions\when( '__' )->alias( static fn( string $text ) :string => $text );
+		Functions\when( 'get_current_blog_id' )->justReturn( 7 );
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Example site' );
+		Functions\when( 'wp_timezone_string' )->justReturn( 'Europe/London' );
 		Functions\when( '_n' )->alias(
 			static fn( string $single, string $plural, int $count, ...$unused ) :string => $count === 1 ? $single : $plural
 		);
@@ -110,6 +114,7 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		$this->assertArrayNotHasKey( 'back_to_investigate', $renderData[ 'hrefs' ] ?? [] );
 		$this->assertArrayNotHasKey( 'back_to_investigate', $renderData[ 'strings' ] ?? [] );
 		$this->assertSame( [], $renderData[ 'vars' ][ 'tables' ] ?? [] );
+		$this->assertSame( [], $renderData[ 'vars' ][ 'timeline' ] );
 		$this->assertSame(
 			[
 				'page'    => 'icwp-wpsf-plugin',
@@ -160,6 +165,7 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		$this->assertTrue( (bool)( $renderData[ 'flags' ][ 'has_lookup' ] ?? false ) );
 		$this->assertFalse( (bool)( $renderData[ 'flags' ][ 'has_subject' ] ?? true ) );
 		$this->assertTrue( (bool)( $renderData[ 'flags' ][ 'subject_not_found' ] ?? false ) );
+		$this->assertSame( [], $renderData[ 'vars' ][ 'timeline' ] );
 	}
 
 	public function test_valid_lookup_returns_subject_summary_tables_and_ip_card_contract() :void {
@@ -226,10 +232,20 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 		$this->assertArrayHasKey( 'tabs', $vars );
 		$this->assertArrayHasKey( 'rail_nav_items', $vars );
 		$this->assertArrayHasKey( 'overview_rows', $vars );
-		$this->assertSame( 'tab-navlink-user-overview', (string)( $railNavItems[ 0 ][ 'id' ] ?? '' ) );
-		$this->assertTrue( (bool)( $railNavItems[ 0 ][ 'is_focus' ] ?? false ) );
+		$this->assertSame( [ 0 ], \array_keys( \array_column( $railNavItems, 'is_focus' ), true, true ) );
+		$this->assertSame( [ 'timeline' ], \array_keys( \array_filter( $vars[ 'tabs' ], static fn( $tab ) => $tab[ 'is_active' ] ) ) );
+		$timeline = $vars[ 'timeline' ];
+		$action = $this->decodedJsonAttr( $timeline[ 'action_attr' ] );
+		$this->assertSame( InvestigationTableAction::SLUG, $action[ ActionData::FIELD_EXECUTE ] );
+		$this->assertSame( 'user_timeline', $action[ 'sub_action' ] );
+		$this->assertSame( 'user', $action[ 'subject_type' ] );
+		$this->assertSame( 42, $action[ 'subject_id' ] );
+		$this->assertSame( 7, $action[ 'site_id' ] );
+		$this->assertStringContainsString( 'Example site', $timeline[ 'strings' ][ 'scope' ] );
+		$this->assertStringContainsString( 'Europe/London', $timeline[ 'strings' ][ 'time' ] );
 		$this->assertSame(
 			[
+				'tab-navlink-user-timeline',
 				'tab-navlink-user-overview',
 				'tab-navlink-user-sessions',
 				'tab-navlink-user-activity',
@@ -239,7 +255,7 @@ class PageInvestigateByUserBehaviorTest extends BaseUnitTest {
 			\array_column( $railNavItems, 'id' )
 		);
 		$this->assertSame(
-			[ 'overview', 'sessions', 'activity', 'requests', 'ips' ],
+			[ 'timeline', 'overview', 'sessions', 'activity', 'requests', 'ips' ],
 			\array_keys( $vars[ 'tabs' ] ?? [] )
 		);
 		$this->assertArrayHasKey( 'sessions', $tables );
