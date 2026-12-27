@@ -6,7 +6,8 @@ use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Utility\ExternalEntryGu
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Actions\Investigation\{
 	InvestigationTableContract,
 	InvestigationSubjectResolver,
-	InvestigationTableRegistry
+	InvestigationTableRegistry,
+	UserTimeline
 };
 use FernleafSystems\Wordpress\Plugin\Shield\ActionRouter\Exceptions\{
 	InvalidInvestigationSubjectIdentifierException,
@@ -45,6 +46,7 @@ class InvestigationTableAction extends TableActionBase {
 		return [
 			InvestigationTableContract::SUB_ACTION_RETRIEVE_TABLE_DATA => fn() => $this->retrieveTableData(),
 			InvestigationTableContract::SUB_ACTION_GET_REQUEST_META    => fn() => $this->getRequestMeta(),
+			InvestigationTableContract::SUB_ACTION_USER_TIMELINE       => fn() => ( new UserTimeline() )->page( $this->fields() ),
 		];
 	}
 
@@ -52,6 +54,10 @@ class InvestigationTableAction extends TableActionBase {
 		return [
 			InvestigationTableContract::SUB_ACTION_RETRIEVE_TABLE_DATA => [
 				InvestigationTableContract::REQ_KEY_TABLE_TYPE,
+				InvestigationTableContract::REQ_KEY_SUBJECT_TYPE,
+				InvestigationTableContract::REQ_KEY_SUBJECT_ID,
+			],
+			InvestigationTableContract::SUB_ACTION_USER_TIMELINE       => [
 				InvestigationTableContract::REQ_KEY_SUBJECT_TYPE,
 				InvestigationTableContract::REQ_KEY_SUBJECT_ID,
 			],
