@@ -52,6 +52,32 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->assertSame( $before + 1, $this->storedCount() );
 	}
 
+	public function test_cookie_reissue_after_signon_does_not_duplicate_login_audit() :void {
+		$this->startLoginSuccessFixture();
+		$this->captureShieldEvents();
+		$user = $this->passwordLogin();
+		$this->issueCookie( $user );
+		$this->runPreShutdown();
+
+		$this->assertLoginSuccessCount( 1 );
+		$this->assertCount( 1, $this->getCapturedEventsByKey( 'user_login' ) );
+	}
+
+	public function test_cookie_for_another_user_after_signon_is_still_audited() :void {
+		$this->startLoginSuccessFixture();
+		$this->captureShieldEvents();
+		$user = $this->passwordLogin();
+		$other = self::factory()->user->create_and_get();
+		$this->issueCookie( $other );
+		$this->runPreShutdown();
+
+		$this->assertLoginSuccessCount( 1 );
+		$audits = $this->getCapturedEventsByKey( 'user_login' );
+		$this->assertCount( 2, $audits );
+		$this->assertSame( $user->ID, $audits[ 0 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+		$this->assertSame( $other->ID, $audits[ 1 ][ 'meta' ][ 'audit_params' ][ 'subject_user_id' ] );
+	}
+
 	/** @dataProvider cookieOnlyProvider */
 	public function test_cookie_only_sign_in_is_audited_once_at_shutdown_without_counting( bool $loginFirst ) :void {
 		$this->startLoginSuccessFixture();
@@ -209,6 +235,7 @@ class LoginSuccessRecorderIntegrationTest extends ShieldIntegrationTestCase {
 		$this->issueCookie( $user );
 		$recorder->recordSuccessfulLogin( $user );
 		$this->assertLoginSuccessCount( 2 );
+		$this->assertCount( 2, $this->getCapturedEventsByKey( 'user_login' ) );
 	}
 
 	/** @dataProvider disabledRecordingProvider */

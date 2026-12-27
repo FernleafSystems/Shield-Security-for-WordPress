@@ -68,7 +68,7 @@ class LoginSuccessRecorder {
 		}
 
 		$userID = $this->candidate[ 'user_id' ];
-		if ( !$this->claimCandidate() || Services::WpUsers()->isProfilePage() ) {
+		if ( isset( $this->recorded[ $userID ] ) || !$this->claimCandidate() || Services::WpUsers()->isProfilePage() ) {
 			return;
 		}
 
