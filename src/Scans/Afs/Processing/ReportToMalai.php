@@ -31,7 +31,7 @@ class ReportToMalai {
 				break;
 			}
 			try {
-				$encoded = \base64_encode( $malware->file_content );
+				$encoded = $this->encodeVerifiedContent( $malware );
 			}
 			catch ( MalwareDB\StorageFailure $e ) {
 				ErrorLog::write( 'Shield malware reporting: '.$e->getMessage() );
@@ -62,5 +62,15 @@ class ReportToMalai {
 			);
 		}
 		return $reports;
+	}
+
+	private function encodeVerifiedContent( MalwareDB\Record $malware ) :string {
+		// Legacy inline Base64 can decode to a prefix of the original sample.
+		$content = $malware->file_content;
+		$hash = $malware->getRawData()[ 'hash_sha256' ] ?? null;
+		if ( !\is_string( $content ) || !\is_string( $hash ) || !\hash_equals( $hash, \hash( 'sha256', $content, true ) ) ) {
+			throw new MalwareDB\StorageFailure( \sprintf( 'Incomplete or corrupt malware file_content for record %d.', $malware->id ) );
+		}
+		return \base64_encode( $content );
 	}
 }
