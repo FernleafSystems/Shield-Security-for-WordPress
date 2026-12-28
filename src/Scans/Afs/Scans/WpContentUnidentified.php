@@ -18,7 +18,7 @@ class WpContentUnidentified extends BaseScan {
 		$this->noiseRules = $noiseRules;
 	}
 
-	private function isExpectedLog() :bool {
+	private function isExpectedWpContentFile() :bool {
 		$expected = false;
 		if ( \str_ends_with( $this->pathFull, '.php' ) ) {
 			try {
@@ -36,7 +36,7 @@ class WpContentUnidentified extends BaseScan {
 	 * @throws Exceptions\WpContentFileUnidentifiedException
 	 */
 	protected function runScan() :bool {
-		if ( Services::WpFs()->isAccessibleFile( $this->pathFull ) && $this->inWpContentDir() && !$this->isExpectedLog() ) {
+		if ( Services::WpFs()->isAccessibleFile( $this->pathFull ) && $this->inWpContentDir() && !$this->isExpectedWpContentFile() ) {
 			throw new Exceptions\WpContentFileUnidentifiedException( $this->pathFull ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Internal: FileScanner catches it to flag the file; the message is never shown.
 		}
 		return false;

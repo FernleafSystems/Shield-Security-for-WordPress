@@ -128,6 +128,23 @@ class NoiseRulesTest extends BaseUnitTest {
 			$rules->refresh( 'test' );
 			$this->assertSame( $original, get_option( NoiseRulesFixture::OPTION ) );
 		}
+		$cache = \array_column( NoiseRulesFixture::publishedRules(), null, 'id' )[ 'wp_content_cache' ];
+		foreach ( [
+			[ 'unidentified' => [] ],
+			[ 'unidentified' => [ '.*' => '~\Adata\z~' ] ],
+			[ 'unidentified' => [ '~\Afile\z~' => '.*' ] ],
+			[ 'unidentified' => [ '~\Afile\z~' => [] ] ],
+			[ 'unidentified' => [ '~\Afile\z~' => [ 'bad' ] ] ],
+			[ 'unidentified' => [ '~\Afile\z~' => \array_fill( 0, 9, \str_repeat( 'a', 64 ) ) ] ],
+			[ 'maxBytes' => 65537 ],
+			[ 'files' => [] ],
+			[ 'regex' => '~\Aany\z~' ],
+			[ 'signatures' => [ 'Nob3' ] ],
+		] as $change ) {
+			$body = $fixture->signed( $new + [ 'rules' => [ $change + $cache ] ] );
+			$rules->refresh( 'test' );
+			$this->assertSame( $original, get_option( NoiseRulesFixture::OPTION ) );
+		}
 		$logs = \array_column( NoiseRulesFixture::publishedRules(), null, 'id' )[ 'wp_content_unidentified' ];
 		foreach ( [
 			[ 'id' => 'unknown' ],
