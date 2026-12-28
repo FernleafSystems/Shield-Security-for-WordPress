@@ -51,11 +51,13 @@ $excludedPatterns = [
 $safetyResetPatterns = [
 	'/admin_access|rename_wplogin|hide_login|sec_admin|security_admin/i',
 ];
-// Legacy settings primed switched off, so the update runs the migrations that carry that state over.
-$legacyOffValues = [
+// Prime the alert choices checked after upgrade using the options exposed by the installed version.
+$primedValues = [
 	'enable_upgrade_admin_notice' => 'N',
 	'frequency_alert' => 'disabled',
 	'instant_alert_vulnerabilities' => 'disabled',
+	'scan_alert_malware' => 'disabled',
+	'scan_alert_vulnerabilities' => 'disabled',
 	'instant_alert_hidden_plugins' => 'disabled',
 	'instant_alert_admin_login' => 'email',
 ];
@@ -87,7 +89,7 @@ foreach ( $options as $key => $definition ) {
 			continue;
 		}
 
-		$value = $legacyOffValues[ $optionKey ] ?? shield_upgrade_test_value_for_option( $definition );
+		$value = $primedValues[ $optionKey ] ?? shield_upgrade_test_value_for_option( $definition );
 		if ( $value === null ) {
 			$report[ 'skipped' ][] = $optionKey;
 			continue;
