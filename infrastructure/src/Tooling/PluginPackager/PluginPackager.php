@@ -366,15 +366,11 @@ class PluginPackager {
 	private function installComposerDependencies( string $targetDir ) :void {
 		$this->log( 'Installing composer dependencies in package...' );
 
-		if ( !\file_exists( Path::join( $targetDir, 'composer.json' ) ) ) {
-			throw new \RuntimeException(
-				sprintf(
-					'Composer install failed: composer.json does not exist in package directory. '.
-					'Expected file: %s. '.
-					'This usually means the file copy step did not complete successfully.',
-					Path::join( $targetDir, 'composer.json' )
-				)
-			);
+		foreach ( [ 'composer.json', 'composer.lock' ] as $file ) {
+			$path = Path::join( $targetDir, $file );
+			if ( !\is_file( $path ) ) {
+				throw new \RuntimeException( sprintf( 'Cannot install dependencies. Missing package file: %s', $path ) );
+			}
 		}
 
 		$composerCommand = $this->commandRunner->getComposerCommand();
@@ -393,7 +389,7 @@ class PluginPackager {
 				'--no-dev',
 				'--no-interaction',
 				'--prefer-dist',
-				'--quiet'
+				'--no-progress'
 			] ),
 			$targetDir
 		);
@@ -416,7 +412,9 @@ class PluginPackager {
 		foreach ( $files as $file ) {
 			$path = Path::join( $targetDir, $file );
 			if ( \file_exists( $path ) ) {
-				\unlink( $path );
+				if ( !@\unlink( $path ) ) {
+					throw new \RuntimeException( sprintf( 'Failed to remove packaging-only file: %s', $path ) );
+				}
 				$this->log( \sprintf( '  Removed %s from package', $file ) );
 			}
 		}
