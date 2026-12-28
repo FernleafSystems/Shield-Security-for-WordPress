@@ -62,8 +62,12 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		$now = Services::Request()->ts();
 		$this->seedFinding( 'overdue.php', $now - 601 );
 		$this->seedFinding( 'future.php', $now - 60 );
+		$beforeSchedule = Services::Request()->ts();
 		$this->scheduler->schedule();
-		$this->assertSame( $now + 5, \wp_next_scheduled( $this->scheduler->hook() ) );
+		$scheduled = \wp_next_scheduled( $this->scheduler->hook() );
+		$this->assertIsInt( $scheduled );
+		$this->assertGreaterThanOrEqual( $beforeSchedule + 5, $scheduled );
+		$this->assertLessThanOrEqual( Services::Request()->ts() + 5, $scheduled );
 
 		\wp_clear_scheduled_hook( $this->scheduler->hook() );
 		$this->scheduler->schedule( false );
@@ -91,9 +95,9 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_a_check_before_the_due_time_does_not_consume_followup() :void {
 		$now = Services::Request()->ts();
-		$this->seedFinding( 'not-due.php', $now - 599, [ 'last_malai_status_at' => $now ] );
+		$this->seedFinding( 'not-due.php', $now - 540, [ 'last_malai_status_at' => $now ] );
 		$this->scheduler->schedule();
-		$this->assertSame( $now + 1, \wp_next_scheduled( $this->scheduler->hook() ) );
+		$this->assertSame( $now + 60, \wp_next_scheduled( $this->scheduler->hook() ) );
 	}
 
 	public function test_capability_loss_prevents_scheduling_and_attempt_writes() :void {
