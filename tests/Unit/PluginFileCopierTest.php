@@ -184,6 +184,8 @@ class PluginFileCopierTest extends TestCase {
 		}
 
 		$mustInclude = [
+			'composer.json',
+			'composer.lock',
 			'src/Controller/Controller.php',
 			'icwp-wpsf.php',
 			'cl.json',
