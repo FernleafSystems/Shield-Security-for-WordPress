@@ -165,6 +165,15 @@ class PluginPackagerTest extends TestCase {
 		$this->invokePrivateMethod( $packager, 'updatePackageFiles', [ $tempDir ] );
 	}
 
+	public function testComposerInstallRequiresTheCopiedLockfile() :void {
+		$tempDir = $this->createTrackedTempDir( 'shield-packager-test-' );
+		file_put_contents( Path::join( $tempDir, 'composer.json' ), '{}' );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'composer.lock' );
+		$this->invokePrivateMethod( $this->createPackager(), 'installComposerDependencies', [ $tempDir ] );
+	}
+
 	public function testRemovePackagingOnlyFilesKeepsRuntimeFiles() :void {
 		$packager = $this->createPackager();
 		$tempDir = $this->createTrackedTempDir( 'shield-packager-test-' );
@@ -183,6 +192,15 @@ class PluginPackagerTest extends TestCase {
 		$this->assertFileDoesNotExist( Path::join( $tempDir, 'bin', 'patch-plugin-core-api-exception.php' ) );
 		$this->assertFileExists( Path::join( $tempDir, 'bin', 'runtime-helper.php' ) );
 		$this->assertFileExists( Path::join( $tempDir, 'icwp-wpsf.php' ) );
+	}
+
+	public function testCleanupFailsWhenTheLockfileCannotBeRemoved() :void {
+		$tempDir = $this->createTrackedTempDir( 'shield-packager-test-' );
+		mkdir( Path::join( $tempDir, 'composer.lock' ) );
+
+		$this->expectException( \RuntimeException::class );
+		$this->expectExceptionMessage( 'composer.lock' );
+		$this->invokePrivateMethod( $this->createPackager(), 'removePackagingOnlyFiles', [ $tempDir ] );
 	}
 
 	public function testReadRequiredStraussPackagesParsesComposerConfig() :void {
