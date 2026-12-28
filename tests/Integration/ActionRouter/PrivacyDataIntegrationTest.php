@@ -18,7 +18,7 @@ class PrivacyDataIntegrationTest extends ShieldIntegrationTestCase {
 		parent::set_up();
 		$this->loginAsSecurityAdmin();
 		$this->snapshot = $this->snapshotSelectedOptions( [
-			'enable_tracking', 'global_enable_plugin_features', 'enable_password_policies', 'pass_prevent_pwned',
+			'file_scan_areas', 'enable_core_file_integrity_scan', 'enable_tracking', 'global_enable_plugin_features', 'enable_password_policies', 'pass_prevent_pwned',
 			'cs_block', 'cs_enroll_id', 'importexport_enable', 'importexport_masterurl', 'enable_comments_human_spam_filter',
 			'enable_email_authentication', 'email_can_send_verified_at', 'suresend_emails',
 		] );
@@ -28,6 +28,19 @@ class PrivacyDataIntegrationTest extends ShieldIntegrationTestCase {
 		$this->disablePremiumCapabilities();
 		$this->restoreSelectedOptions( $this->snapshot );
 		parent::tear_down();
+	}
+
+	public function test_malware_privacy_row_tracks_automatic_reporting() :void {
+		$this->enablePremiumCapabilities( [ 'scan_pluginsthemes_local', 'scan_malware_local', 'scan_malware_malai' ] );
+		$opts = $this->requireController()->opts;
+		$opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [ 'plugins' ] );
+		$manual = $this->sections()[ 'active' ][ 'rows' ][ 'malware' ];
+		$this->assertSame( 'Status checks and files you submit manually', $manual[ 'trigger' ] );
+		$opts->optSet( 'file_scan_areas', [ 'plugins', 'malware_php' ] );
+		$automatic = $this->sections()[ 'active' ][ 'rows' ][ 'malware' ];
+		$this->assertSame( 'After a scan or when you submit a file', $automatic[ 'trigger' ] );
+		$opts->optSet( 'global_enable_plugin_features', 'N' );
+		$this->assertSame( $manual[ 'trigger' ], $this->sections()[ 'active' ][ 'rows' ][ 'malware' ][ 'trigger' ] );
 	}
 
 	public function test_pro_telemetry_follows_consent_and_can_be_vetoed() :void {

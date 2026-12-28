@@ -125,18 +125,18 @@ class PrivacyData extends BaseRender {
 			$contributesHashes ? __( 'Shield saves file names, folders and fingerprints to recognise matching copies of the same file.', 'wp-simple-firewall' ) : $noLog,
 			$areas, $snapshots ? __( 'Automatic background checks', 'wp-simple-firewall' ) : __( 'During a file scan', 'wp-simple-firewall' )
 		);
-		$automatic = $enabled && $afs->isEnabledMalwareScanPHP() && $pro;
+		$automatic = $afs->isAutomaticMalwareReportingEnabled();
 		$canSubmit = $con->caps->canScanMalwareMalai() && !$afs->isRestricted();
 		$manualOnly = $canSubmit && !$automatic;
 		$sample = __( 'File name, type and full contents of each submitted file', 'wp-simple-firewall' );
 		$rows[ 'malware' ] = $this->row(
 			$automatic || $canSubmit, __( 'WordPress File Scanner · PHP Malware', 'wp-simple-firewall' ), __( 'Suspicious files', 'wp-simple-firewall' ),
-			$manualOnly ? [ $sample ] : [ __( 'Digital fingerprints of suspicious files', 'wp-simple-firewall' ), $sample ],
-			$manualOnly ? __( 'When you select MAL{ai} in Scan Results, Shield needs the file contents to check the code for malware.', 'wp-simple-firewall' )
+			[ __( 'Digital fingerprints of suspicious files', 'wp-simple-firewall' ), $sample ],
+			$manualOnly ? __( 'Shield checks existing findings using their fingerprints. It sends file contents only when you choose MAL{ai} in Scan Results.', 'wp-simple-firewall' )
 				: __( 'Shield uses the fingerprint to check for known malware. If it needs a closer look, it requests the full file to examine the code.', 'wp-simple-firewall' ),
 			__( 'Shield may save the file, its name, fingerprint and result. It doesn’t link the sample to your website.', 'wp-simple-firewall' ),
 			$areas,
-			$manualOnly ? __( 'Only when you submit a file', 'wp-simple-firewall' ) : ( $canSubmit ? __( 'After a scan or when you submit a file', 'wp-simple-firewall' ) : __( 'After a malware scan', 'wp-simple-firewall' ) )
+			$manualOnly ? __( 'Status checks and files you submit manually', 'wp-simple-firewall' ) : ( $canSubmit ? __( 'After a scan or when you submit a file', 'wp-simple-firewall' ) : __( 'After a malware scan', 'wp-simple-firewall' ) )
 		);
 		$rows[ 'telemetry' ] = $this->row(
 			( new PluginTelemetry() )->isEnabled(), __( 'Usage Statistics (telemetry)', 'wp-simple-firewall' ), __( 'Website and usage data', 'wp-simple-firewall' ),

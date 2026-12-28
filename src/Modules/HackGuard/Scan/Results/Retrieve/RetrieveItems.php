@@ -298,14 +298,7 @@ class RetrieveItems extends RetrieveBase {
 
 		$recordsByID = [];
 		foreach ( \array_chunk( \array_values( $recordIDs ), self::HYDRATION_BATCH_SIZE ) as $recordIDChunk ) {
-			/** @var MalwareRecord[] $records */
-			$records = self::con()->db_con->malware
-				->getQuerySelector()
-				->addWhereIn( 'id', $recordIDChunk )
-				->queryWithResult();
-			foreach ( $records as $record ) {
-				$recordsByID[ (int)$record->id ] = $record;
-			}
+			$recordsByID += self::con()->db_con->malware->getQuerySelector()->forResults( $recordIDChunk );
 		}
 		return $recordsByID;
 	}
