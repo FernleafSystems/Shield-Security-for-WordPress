@@ -735,6 +735,10 @@
                     "default": "''",
                     "comment": "The status of the file from malai"
                 },
+                "sample_corrupt": {
+                    "macro_type": "bool",
+                    "comment": "Exclude damaged content from reporting until a matching scan repairs it"
+                },
                 "malai_status_context": {
                     "macro_type": "varchar",
                     "length": 24,
