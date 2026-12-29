@@ -797,6 +797,49 @@ class AssetCoordinatorTest extends BaseUnitTest {
 		$this->assertSame( [], $this->cronEvents( 'icwp-wpsf-asset_coordinator' ) );
 	}
 
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'provideWakeupErrors' )]
+	public function test_wakeup_error_logging( string $code, bool $debug, ?int $otherWakeup, bool $logged ) :void {
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
+		$general = $this->createStub( General::class );
+		$general->method( 'isDebug' )->willReturn( $debug );
+		ServicesState::mergeItems( [ 'service_wpgeneral' => $general ] );
+		Functions\when( 'wp_schedule_single_event' )->alias( function (
+			int $timestamp, string $hook, array $args, bool $wpError = false
+		) use ( $code, $otherWakeup ) {
+			if ( $otherWakeup !== null ) {
+				$this->addCron( $otherWakeup, $hook, [ $otherWakeup ] );
+			}
+			return $wpError ? new \WP_Error( $code, 'Private scheduler details' ) : false;
+		} );
+
+		$this->assertTrue( ( new AssetCoordinator() )->enqueueWpv( 10 ) );
+		$this->assertSame( [ 'attempts' => 0, 'due_at' => 1700000010 ], $this->state()[ 'wpv' ] );
+		$messages = $this->errorLog->messages();
+		$this->assertCount( $logged ? 1 : 0, $messages );
+		if ( $logged ) {
+			$this->assertStringContainsString( $code, $messages[ 0 ] );
+			$this->assertStringContainsString( 'icwp-wpsf-asset_coordinator', $messages[ 0 ] );
+			$this->assertStringContainsString( 'due_at=1700000010', $messages[ 0 ] );
+			$this->assertStringContainsString( 'visible_wakeup_at='.( $otherWakeup ?? 'unknown' ), $messages[ 0 ] );
+			$this->assertStringNotContainsString( 'Private scheduler details', $messages[ 0 ] );
+		}
+	}
+
+	public static function provideWakeupErrors() :array {
+		return [
+			'core duplicate'         => [ 'duplicate_event', true, null, false ],
+			'Cron Control duplicate' => [ 'cron-control:wp:duplicate-event', true, null, false ],
+			'visible earlier wakeup' => [ 'could_not_set', true, 1700000009, false ],
+			'no visible wakeup'      => [ 'could_not_set', true, null, true ],
+			'later wakeup'           => [ 'could_not_set', true, 1700000020, true ],
+			'production save error'  => [ 'could_not_set', false, null, false ],
+			'production veto'        => [ 'pre_schedule_event_false', false, null, false ],
+			'debug veto'             => [ 'schedule_event_false', true, null, true ],
+			'custom scheduler'       => [ 'scheduler_error', true, null, true ],
+			'invalid input'          => [ 'invalid_timestamp', false, null, true ],
+		];
+	}
+
 	public function test_wakeup_keeps_earlier_event_and_adds_earlier_than_later_event() :void {
 		$this->options[ $this->optionKey() ] = [
 			'assets' => [

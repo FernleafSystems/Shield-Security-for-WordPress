@@ -392,15 +392,37 @@ class AssetCoordinator {
 		}
 
 		$nextDue = \max( $now + 1, $nextDue );
-		foreach ( $this->cronInstances( $this->cronHook() ) as $event ) {
-			if ( $event[ 'timestamp' ] <= $nextDue ) {
-				return;
-			}
+		$hook = $this->cronHook();
+		$scheduled = $this->nextWakeupAt( $hook );
+		if ( $scheduled !== null && $scheduled <= $nextDue ) {
+			return;
 		}
 
-		if ( \wp_schedule_single_event( $nextDue, $this->cronHook(), [ $nextDue ] ) === false ) {
-			ErrorLog::write( 'Shield asset coordinator could not schedule its wakeup.' );
+		$result = \wp_schedule_single_event( $nextDue, $hook, [ $nextDue ], true );
+		if ( !$result instanceof \WP_Error ) {
+			return;
 		}
+
+		$code = $result->get_error_code();
+		if ( \in_array( $code, [ 'duplicate_event', 'cron-control:wp:duplicate-event' ], true )
+			 || ( $code !== 'invalid_timestamp' && !Services::WpGeneral()->isDebug() ) ) {
+			return;
+		}
+
+		// A visible wakeup covers the work. A cache miss cannot rule out a concurrent save.
+		$scheduled = $this->nextWakeupAt( $hook );
+		if ( $scheduled !== null && $scheduled <= $nextDue ) {
+			return;
+		}
+
+		$context = [
+			'code'              => $code,
+			'hook'              => $hook,
+			'site_id'           => \get_current_blog_id(),
+			'due_at'            => $nextDue,
+			'visible_wakeup_at' => $scheduled ?? 'unknown',
+		];
+		ErrorLog::write( 'Shield asset coordinator wakeup scheduling returned an error: '.ErrorLog::context( $context, \array_keys( $context ) ) );
 	}
 
 	public function deleteState() :void {
@@ -818,17 +840,14 @@ class AssetCoordinator {
 		return $state;
 	}
 
-	private function cronInstances( string $hook ) :array {
-		$instances = [];
+	private function nextWakeupAt( string $hook ) :?int {
+		$next = null;
 		foreach ( Services::WpCron()->getCrons() as $timestamp => $scheduledHooks ) {
-			foreach ( (array)( $scheduledHooks[ $hook ] ?? [] ) as $instance ) {
-				$instances[] = [
-					'timestamp' => (int)$timestamp,
-					'args'      => \is_array( $instance[ 'args' ] ?? null ) ? $instance[ 'args' ] : [],
-				];
+			if ( !empty( $scheduledHooks[ $hook ] ) ) {
+				$next = $next === null ? (int)$timestamp : \min( $next, (int)$timestamp );
 			}
 		}
-		return $instances;
+		return $next;
 	}
 
 	private function optionKey() :string {

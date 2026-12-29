@@ -292,22 +292,15 @@ class RetrieveItemsFindingsQueryTest extends BaseUnitTest {
 					return new class( $this->records, $this->batches ) {
 						private array $records;
 						private array $batches;
-						private array $ids = [];
 
 						public function __construct( array $records, array &$batches ) {
 							$this->records = $records;
 							$this->batches = &$batches;
 						}
 
-						public function addWhereIn( string $column, array $ids ) {
-							unset( $column );
-							$this->ids = $ids;
+						public function forResults( array $ids ) :array {
 							$this->batches[] = $ids;
-							return $this;
-						}
-
-						public function queryWithResult() :array {
-							return \array_values( \array_intersect_key( $this->records, \array_flip( $this->ids ) ) );
+							return \array_intersect_key( $this->records, \array_flip( $ids ) );
 						}
 					};
 				}
