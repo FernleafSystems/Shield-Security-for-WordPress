@@ -177,6 +177,12 @@ class Afs extends Base {
 		return $this->isEnabled() && \in_array( 'malware_php', $this->getFileScanAreas() );
 	}
 
+	public function isAutomaticMalwareReportingEnabled() :bool {
+		$con = self::con();
+		return $con->comps->opts_lookup->isPluginEnabled() && !$con->this_req->is_force_off
+			   && $this->isEnabledMalwareScanPHP() && $con->isPremiumActive();
+	}
+
 	public function isScanEnabledPlugins() :bool {
 		return $this->isEnabled()
 			   && \in_array( 'plugins', $this->getFileScanAreas() )

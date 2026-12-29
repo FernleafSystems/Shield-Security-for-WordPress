@@ -62,8 +62,12 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		$now = Services::Request()->ts();
 		$this->seedFinding( 'overdue.php', $now - 601 );
 		$this->seedFinding( 'future.php', $now - 60 );
+		$beforeSchedule = Services::Request()->ts();
 		$this->scheduler->schedule();
-		$this->assertSame( $now + 5, \wp_next_scheduled( $this->scheduler->hook() ) );
+		$scheduled = \wp_next_scheduled( $this->scheduler->hook() );
+		$this->assertIsInt( $scheduled );
+		$this->assertGreaterThanOrEqual( $beforeSchedule + 5, $scheduled );
+		$this->assertLessThanOrEqual( Services::Request()->ts() + 5, $scheduled );
 
 		\wp_clear_scheduled_hook( $this->scheduler->hook() );
 		$this->scheduler->schedule( false );
@@ -91,9 +95,9 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 
 	public function test_a_check_before_the_due_time_does_not_consume_followup() :void {
 		$now = Services::Request()->ts();
-		$this->seedFinding( 'not-due.php', $now - 599, [ 'last_malai_status_at' => $now ] );
+		$this->seedFinding( 'not-due.php', $now - 540, [ 'last_malai_status_at' => $now ] );
 		$this->scheduler->schedule();
-		$this->assertSame( $now + 1, \wp_next_scheduled( $this->scheduler->hook() ) );
+		$this->assertSame( $now + 60, \wp_next_scheduled( $this->scheduler->hook() ) );
 	}
 
 	public function test_capability_loss_prevents_scheduling_and_attempt_writes() :void {
@@ -222,6 +226,44 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		}
 	}
 
+	public function test_malformed_acceptance_does_not_interrupt_status_reconciliation() :void {
+		$con = self::con();
+		$sample = $this->seedFinding( 'queued.php', 0 );
+		$id = $sample[ 'malware_record_id' ];
+		$hash = \hash( 'sha256', 'queued.php' );
+		$options = $this->snapshotSelectedOptions( [ 'enable_core_file_integrity_scan', 'file_scan_areas', 'wphashes_api_token' ] );
+		$token = new \ReflectionProperty( ApiBase::class, 'API_TOKEN' );
+		$token->setAccessible( true );
+		$previous = $token->getValue();
+		$con->opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [ 'malware_php' ] )
+			->optSet( 'wphashes_api_token', [ 'token' => \str_repeat( 'a', 40 ), 'expires_at' => \time() + \DAY_IN_SECONDS ] );
+		Services::WpGeneral()->setTransient( 'apto-wphashes-api-available-routes', '#^malai/malware/#', 300 );
+		$requests = [];
+		$stub = static function ( $pre, array $args, string $url ) use ( &$requests, $hash ) {
+			$route = \basename( \wp_parse_url( $url, PHP_URL_PATH ) );
+			$requests[] = $route;
+			$body = $route === 'statuses' ? [ 'statuses' => [ $hash => 'unclassified' ] ] : [ 'acceptable_hashes' => 'invalid' ];
+			return [
+				'headers' => [], 'cookies' => [], 'response' => [ 'code' => 200, 'message' => '' ],
+				'body' => \wp_json_encode( [ 'error_code' => 0 ] + $body ),
+			];
+		};
+		\add_filter( 'pre_http_request', $stub, 10, 3 );
+		try {
+			$con->comps->scans->execute();
+			\do_action( $con->prefix( ScansController::HOOK_POST_SCAN_MALAI ) );
+		}
+		finally {
+			\remove_filter( 'pre_http_request', $stub );
+			$token->setValue( null, $previous );
+			$this->restoreSelectedOptions( $options );
+		}
+		$this->assertSame( [ 'acceptable_hashes', 'statuses' ], $requests );
+		$record = $con->db_con->malware->getQuerySelector()->byId( $id );
+		$this->assertGreaterThan( 0, $record->reported_at );
+		$this->assertSame( MalwareStatus::STATUS_UNCLASSIFIED, $record->malai_status );
+	}
+
 	public function test_postscan_reporting_exception_still_schedules_existing_candidates() :void {
 		$now = Services::Request()->ts();
 		$this->seedFinding( 'future.php', $now );
@@ -229,11 +271,13 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		$hook = self::con()->prefix( ScansController::HOOK_POST_SCAN_MALAI );
 		$this->assertNotFalse( \has_action( $hook ) );
 		$table = self::con()->db_con->malware->getTable();
+		$options = $this->snapshotSelectedOptions( [ 'enable_core_file_integrity_scan', 'file_scan_areas' ] );
+		self::con()->opts->optSet( 'enable_core_file_integrity_scan', 'Y' )->optSet( 'file_scan_areas', [ 'malware_php' ] );
 		$failure = new \RuntimeException( 'Reporting read failed.' );
 		$filter = static function ( string $query ) use ( $table, $failure ) :string {
 			if ( \stripos( $query, 'SELECT' ) === 0
 				 && \strpos( $query, $table ) !== false
-				 && \strpos( $query, 'reported_at' ) !== false ) {
+				 && \strpos( $query, 'reported_at', (int)\strpos( $query, 'WHERE' ) ) !== false ) {
 				throw $failure;
 			}
 			return $query;
@@ -248,6 +292,7 @@ class MalaiEarlyRecheckIntegrationTest extends ShieldIntegrationTestCase {
 		}
 		finally {
 			\remove_filter( 'query', $filter );
+			$this->restoreSelectedOptions( $options );
 		}
 		$this->assertSame( $failure, $caught );
 		$this->assertSame( [ $now + 600 ], $this->scheduledTimes() );

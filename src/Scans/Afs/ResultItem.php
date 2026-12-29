@@ -113,11 +113,8 @@ class ResultItem extends \FernleafSystems\Wordpress\Plugin\Shield\Scans\Base\Fil
 			$this->recordLoaded = true;
 			$this->record = null;
 			if ( $this->malware_record_id > 0 ) {
-				$this->record = self::con()
-					->db_con
-					->malware
-					->getQuerySelector()
-					->byId( $this->malware_record_id );
+				$id = (int)$this->malware_record_id;
+				$this->record = self::con()->db_con->malware->getQuerySelector()->forResults( [ $id ] )[ $id ] ?? null;
 			}
 		}
 		return $this->record;
