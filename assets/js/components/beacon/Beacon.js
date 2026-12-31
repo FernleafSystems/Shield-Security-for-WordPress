@@ -25,28 +25,21 @@
 import '../../../css/shield/markdesk.scss';
 import { h, render } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { MessageCircle, X } from 'lucide-preact';
+import mark from '../../../images/shield/shield-mark.svg';
+import { icon } from './BeaconIcon';
 import { focusElement } from '../ui/ShieldA11y';
 import { BeaconSearch } from './BeaconSearch';
 import { BeaconArticle } from './BeaconArticle';
 import { BeaconContact } from './BeaconContact';
 import { docsOrigin } from './Docs';
 
-function BeaconButton( { isOpen, label, onClick } ) {
-	return h( 'div', { class: isOpen ? 'mdb-button-wrap' : 'mdb-button-wrap mdb-launcher' },
-		h( 'button', { type: 'button', class: 'mdb-button', onClick, 'aria-label': label, 'aria-haspopup': isOpen ? undefined : 'dialog' },
-			h( isOpen ? X : MessageCircle, { size: 24, color: '#ffffff' } )
-		)
-	);
-}
-
-function BeaconPanel( { origin, strings, contact, ajax, initialArticle, onClose } ) {
-	const [ article, setArticle ] = useState( initialArticle );
+function BeaconPanel( { origin, strings, suggestions, contact, ajax, initialArticle, onClose } ) {
+	const [ trail, setTrail ] = useState( initialArticle ? [ initialArticle ] : [] );
 	const [ contacting, setContacting ] = useState( false );
 	const dialog = useRef();
 	const input = useRef();
-	const back = useRef();
-	const result = useRef();
+	const support = useRef();
+	const restore = useRef();
 	const close = shieldStrings.string( 'close' );
 
 	useLayoutEffect( () => {
@@ -56,20 +49,24 @@ function BeaconPanel( { origin, strings, contact, ajax, initialArticle, onClose 
 	}, [] );
 
 	useLayoutEffect( () => {
-		if ( contacting ) {
-			return;
+		if ( !contacting ) {
+			if ( restore.current?.isConnected ) {
+				restore.current.focus( { preventScroll: true } );
+			}
+			else {
+				focusElement( trail.length ? dialog.current.querySelector( '.mdb-reader:not([hidden]) .mdb-article-back' ) : input.current );
+			}
+			restore.current = null;
 		}
-		if ( article ) {
-			focusElement( back.current );
-		}
-		else if ( !focusElement( result.current ) ) {
-			focusElement( input.current );
-		}
-	}, [ article, contacting ] );
+	}, [ trail, contacting ] );
 
-	function viewResult( route, button ) {
-		result.current = button;
-		setArticle( route );
+	function viewArticle( route, opener ) {
+		setTrail( [ ...trail, { ...route, opener } ] );
+	}
+
+	function back() {
+		restore.current = trail.at( -1 ).opener;
+		setTrail( trail.slice( 0, -1 ) );
 	}
 
 	return h( 'dialog', {
@@ -82,33 +79,32 @@ function BeaconPanel( { origin, strings, contact, ajax, initialArticle, onClose 
 	},
 	h( 'div', { class: 'mdb-panel' },
 		h( 'div', { class: 'mdb-header' },
-			h( 'span', { class: 'mdb-header-title' }, strings.title ),
-			h( 'button', { type: 'button', class: 'mdb-close', onClick: onClose, 'aria-label': close }, h( X, { size: 18 } ) )
+			h( 'img', { src: mark, alt: '' } ),
+			h( 'span', null, 'Shield', h( 'em', null, 'Security' ) ),
+			h( 'small', null, strings.help ),
+			h( 'button', { type: 'button', class: 'mdb-icon mdb-close', onClick: onClose, 'aria-label': close }, icon( 'close', 19 ) )
 		),
-		h( 'div', { class: 'mdb-tabs' },
-			h( 'button', { type: 'button', class: 'mdb-tab', 'aria-pressed': !contacting, onClick: () => {
-				if ( contacting ) {
-					setContacting( false );
-					return;
-				}
-				result.current = null;
-				setArticle( null );
-				focusElement( input.current );
-			} }, strings.answers ),
-			ajax ? h( 'button', {
-				type: 'button', class: 'mdb-tab', 'aria-pressed': contacting, onClick: () => setContacting( true )
-			}, strings.contact ) :
-				h( 'a', { class: 'mdb-tab', href: contact, target: '_blank', rel: 'noopener noreferrer' }, strings.contact + ' ↗' )
-		),
-		// Keep results, reader position and the draft mounted across tab changes.
-		h( BeaconSearch, { origin, strings, input, hidden: contacting || !!article, onViewArticle: viewResult } ),
-		article && h( BeaconArticle, {
-			key: article.href || article.id, origin, strings, route: article, back, hidden: contacting,
-			onBack: () => setArticle( null ), onViewArticle: setArticle
+		// Each visited reader stays mounted until Back so its scroll and link focus survive navigation.
+		h( BeaconSearch, { origin, strings, suggestions, input, hidden: contacting || !!trail.length, onViewArticle: viewArticle } ),
+		trail.map( ( route, index ) => h( BeaconArticle, {
+			key: index, origin, strings, route, hidden: contacting || index !== trail.length - 1,
+			onBack: back, onViewArticle: viewArticle
+		} ) ),
+		ajax && h( BeaconContact, {
+			strings, ajax, contact, hidden: !contacting, reading: !!trail.length,
+			onBack: () => {
+				restore.current = support.current;
+				setContacting( false );
+			}
 		} ),
-		ajax && h( BeaconContact, { strings, ajax, contact, hidden: !contacting } )
-	),
-	h( BeaconButton, { isOpen: true, label: close, onClick: onClose } ) );
+		h( 'div', { class: 'mdb-dock', hidden: contacting },
+			ajax ? h( 'button', { type: 'button', ref: support, onClick: () => setContacting( true ) },
+				icon( 'mail', 18 ), strings.contact, icon( 'arrow', 16 )
+			) : h( 'a', { href: contact, target: '_blank', rel: 'noopener noreferrer' },
+				icon( 'chat', 18 ), strings.contact, icon( 'out', 16 )
+			)
+		)
+	) );
 }
 
 export function mountBeacon( config ) {
@@ -128,14 +124,10 @@ export function mountBeacon( config ) {
 	}
 
 	const panel = document.createElement( 'div' );
-	render( h( 'div', null,
-		h( 'svg', { width: 0, height: 0, style: { position: 'absolute' }, 'aria-hidden': true },
-			h( 'defs', null, h( 'clipPath', { id: 'mdb-squircle', clipPathUnits: 'objectBoundingBox' },
-				h( 'path', { d: 'M 0.5 0 C 0.67 0, 0.8 0.03, 0.89 0.11 C 0.97 0.2, 1 0.33, 1 0.5 C 1 0.67, 0.97 0.8, 0.89 0.89 C 0.8 0.97, 0.67 1, 0.5 1 C 0.33 1, 0.2 0.97, 0.11 0.89 C 0.03 0.8, 0 0.67, 0 0.5 C 0 0.33, 0.03 0.2, 0.11 0.11 C 0.2 0.03, 0.33 0, 0.5 0 Z' } )
-			) )
-		),
-		h( BeaconButton, { label: config.strings.title, onClick: event => open( event.currentTarget ) } )
-	), root );
+	render( h( 'button', {
+		type: 'button', class: 'mdb-button', 'aria-haspopup': 'dialog', 'aria-label': config.strings.title,
+		onClick: event => open( event.currentTarget )
+	}, icon( 'chat', 21 ), config.strings.help ), root );
 	root.appendChild( panel );
 	shieldEventsHandler_Main.add_Click( '.beacon-article[data-beacon_article_id]', button => {
 		open( button, { id: button.dataset.beacon_article_id } );

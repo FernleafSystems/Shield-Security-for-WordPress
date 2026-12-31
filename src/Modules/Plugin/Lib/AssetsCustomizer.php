@@ -237,13 +237,26 @@ class AssetsCustomizer {
 				'required' => $useLocalBeacon && $con->isPluginAdminPageRequest() && !$con->labels->is_whitelabelled,
 				'data'     => fn() => [
 					'origin'  => \constant( 'SHIELD_BEACON_DOCS_ORIGIN' ),
+					'suggestions' => $this->beaconSuggestions(),
 					'ajax'    => $con->isPremiumActive() && $con->getMeetsBasePermissions()
 						? ActionData::Build( Actions\BeaconContact::class ) : null,
 					'contact' => $con->isPremiumActive() ? 'https://getshieldsecurity.com/support/' : 'https://wordpress.org/support/plugin/wp-simple-firewall/',
 					'strings' => [
 						'title'       => __( 'Shield Security Help', 'wp-simple-firewall' ),
-						'answers'     => __( 'Answers', 'wp-simple-firewall' ),
-						'contact'     => $con->isPremiumActive() ? __( 'Contact ShieldPRO', 'wp-simple-firewall' ) : __( 'Support forum', 'wp-simple-firewall' ),
+						'help'        => __( 'Help', 'wp-simple-firewall' ),
+						'question'    => __( 'How can we help?', 'wp-simple-firewall' ),
+						'clear'       => __( 'Clear search', 'wp-simple-firewall' ),
+						'results'     => __( 'Search results', 'wp-simple-firewall' ),
+						'open_docs'   => __( 'Open in docs', 'wp-simple-firewall' ),
+						'enlarge'     => __( 'Enlarge', 'wp-simple-firewall' ),
+						'fit'         => __( 'Fit image', 'wp-simple-firewall' ),
+						'close_image' => __( 'Close image', 'wp-simple-firewall' ),
+						'contact'     => $con->isPremiumActive() ? __( 'Contact ShieldPRO', 'wp-simple-firewall' ) : __( 'WordPress support forum', 'wp-simple-firewall' ),
+						'back_article' => __( 'Back to article', 'wp-simple-firewall' ),
+						'back_answers' => __( 'Back to answers', 'wp-simple-firewall' ),
+						'describe'    => __( 'Describe what you expected, what happened and how to reproduce it.', 'wp-simple-firewall' ),
+						'subject_hint' => __( 'What do you need help with?', 'wp-simple-firewall' ),
+						'message_hint' => __( 'Include the steps you tried.', 'wp-simple-firewall' ),
 						'email'       => __( 'Registered ShieldPRO email', 'wp-simple-firewall' ),
 						'subject'     => __( 'Subject', 'wp-simple-firewall' ),
 						'message'     => __( 'Message', 'wp-simple-firewall' ),
@@ -254,8 +267,7 @@ class AssetsCustomizer {
 						'send_error'  => __( 'We couldn’t confirm sending. Check your details and try again, or contact support on our website.', 'wp-simple-firewall' ),
 						'session_error' => __( 'Your WordPress session changed or expired. Your message wasn’t sent. Copy it before reloading the page and signing in again.', 'wp-simple-firewall' ),
 						'support'     => __( 'Open ShieldPRO support', 'wp-simple-firewall' ),
-						'search'      => __( 'Search for answers...', 'wp-simple-firewall' ),
-						'pin'         => __( 'Recover a forgotten Security Admin PIN', 'wp-simple-firewall' ),
+						'search'      => __( 'Search Shield docs', 'wp-simple-firewall' ),
 						'loading'     => __( 'Loading...', 'wp-simple-firewall' ),
 						'no_results'  => __( 'No matching articles. Try fewer words.', 'wp-simple-firewall' ),
 						'unavailable' => __( 'Help is temporarily unavailable. Please try again.', 'wp-simple-firewall' ),
@@ -663,6 +675,52 @@ class AssetsCustomizer {
 		], $this->hook, $this->handles );
 
 		return $this->normalizeComponents( $components );
+	}
+
+	// Local shortcuts keep opening Help independent of the full-text index.
+	private function beaconSuggestions() :array {
+		if ( self::con()->this_req->is_security_admin && PluginNavs::IsNavs( PluginNavs::NAV_TOOLS, PluginNavs::SUBNAV_TOOLS_IMPORT ) ) {
+			return [
+				'heading' => __( 'Help with Import/Export', 'wp-simple-firewall' ),
+				'links'   => [
+					[
+						'href'    => '/guides/import-export/back-up-settings/',
+						'label'   => __( 'Back up settings to a file', 'wp-simple-firewall' ),
+						'excerpt' => __( 'Download a copy of your ShieldPRO configuration and restore it from the Import/Export File tab.', 'wp-simple-firewall' ),
+					],
+					[
+						'href'    => '/guides/import-export/staging-to-live/',
+						'label'   => __( 'Copy settings from staging to live', 'wp-simple-firewall' ),
+						'excerpt' => __( 'Apply a tested ShieldPRO configuration to your live WordPress site with a one-time file transfer.', 'wp-simple-firewall' ),
+					],
+					[
+						'href'    => '/guides/import-export/network-sync/',
+						'label'   => __( 'Set up automatic network sync', 'wp-simple-firewall' ),
+						'excerpt' => __( 'Share a sync profile with connected sites. The profile has its own values.', 'wp-simple-firewall' ),
+					],
+				],
+			];
+		}
+		return [
+			'heading' => __( 'Suggested guides', 'wp-simple-firewall' ),
+			'links'   => [
+				[
+					'href'    => '/guides/regain-access/recover-a-forgotten-security-admin-pin/',
+					'label'   => __( 'Recover a forgotten Security Admin PIN', 'wp-simple-firewall' ),
+					'excerpt' => __( 'Regain access to your Shield settings if you have forgotten your PIN.', 'wp-simple-firewall' ),
+				],
+				[
+					'href'    => '/start-here/basics/find-your-way-around-the-dashboard/',
+					'label'   => __( 'Find your way around the dashboard', 'wp-simple-firewall' ),
+					'excerpt' => __( 'Review your site’s security and find the settings you need.', 'wp-simple-firewall' ),
+				],
+				[
+					'href'    => '/components/2fa/',
+					'label'   => __( 'Two-factor authentication', 'wp-simple-firewall' ),
+					'excerpt' => __( 'Choose how users confirm their identity when signing in.', 'wp-simple-firewall' ),
+				],
+			],
+		];
 	}
 
 	private function buildComponentData( array $components ) :array {

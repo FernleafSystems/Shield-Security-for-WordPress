@@ -4,6 +4,18 @@ import { options } from './SearchPages';
 
 const canonical = /^\/(?:[a-z0-9-]+\/)*$/;
 
+// Direct article links do not need to download the search index for a breadcrumb.
+export function articleTopic( href, index ) {
+	const [ , group, slug, article ] = href.split( '#' )[ 0 ].split( '/' );
+	const section = { components: 'Components', guides: 'Guides', 'start-here': 'Start Here' }[ group ] || 'Docs';
+	const path = '/' + group + '/' + slug + '/';
+	const pro = path === '/guides/import-export/';
+	const names = { 'import-export': 'Import/Export', '2fa': 'Two-factor authentication', 'security-admin': 'Security Admin',
+		shieldbackups: 'ShieldBACKUPS', shieldpro: 'ShieldPRO', 'http-headers': 'HTTP headers', 'ip-blocking': 'IP blocking', 'wordpress-apis': 'APIs and WordPress settings' };
+	const name = article && ( index?.getStoredFields( path )?.title || names[ slug ] || ( slug[ 0 ].toUpperCase() + slug.slice( 1 ).replaceAll( '-', ' ' ) ) );
+	return { section, path, name, pro };
+}
+
 export function docsOrigin( value ) {
 	const url = new URL( value );
 	if ( ![ 'https:', 'http:' ].includes( url.protocol ) || url.href !== url.origin + '/' ) {

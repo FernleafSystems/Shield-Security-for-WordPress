@@ -1,490 +1,431 @@
 // Adapted from Markdesk 6ced30f6, MIT. See Beacon.js for the full notice.
-#markdesk-beacon {
-	all: initial;
-	font-family: 'Noto Sans Display', system-ui, -apple-system, sans-serif;
-	font-size: 14px;
-	line-height: 1.5;
-	color: #1d1d28;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
+@font-face {
+	font-family: ShieldBeaconInter;
+	src: url('../../fonts/inter-latin.woff2') format('woff2');
+	font-weight: 100 900;
+	font-display: swap;
 }
 
-/* Reset ALL descendants EXCEPT SVG internals to prevent host page style bleed */
-#markdesk-beacon *:not(svg):not(svg *),
-#markdesk-beacon *::before,
-#markdesk-beacon *::after {
-	all: unset;
-	box-sizing: border-box;
-	font-family: inherit;
-	font-size: inherit;
-	line-height: inherit;
-	color: inherit;
-	-webkit-font-smoothing: inherit;
-}
+$ink: #142723;
+$sub: #52635f;
+$accent: #007551;
+$pale: #ecf7f0;
+$nav: #f7faf8;
+$line: #e0e8e3;
+$button: #057554;
+$field: 1px solid rgba($sub, .42);
 
-
-// Hide the floating launcher so it can't cover Apply or take focus from a drawer. Keep contextual help available.
-body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
+body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-button {
 	display: none;
 }
 
-/* Floating button */
-#markdesk-beacon .mdb-button-wrap {
-	position: fixed;
-	bottom: 24px;
-	right: 24px;
-	z-index: 2147483646;
-	overflow: visible;
-	filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.25)) drop-shadow(0 6px 20px rgba(0, 0, 0, 0.15));
-	transition: transform 0.2s, filter 0.2s;
-}
-
-#markdesk-beacon .mdb-button-wrap:hover {
-	transform: scale(1.05);
-	filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.2));
-}
-
-#markdesk-beacon .mdb-button {
-	width: 56px;
-	height: 56px;
-	background: #000;
-	color: white;
-	border: none;
-	cursor: pointer;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	clip-path: url(#mdb-squircle);
-}
-
-#markdesk-beacon .mdb-button svg {
-	display: block;
-}
-
-/* Panel */
-#markdesk-beacon .mdb-panel {
-	position: fixed;
-	bottom: 92px;
-	right: 24px;
-	width: 380px;
-	height: min(600px, calc(100vh - 120px));
-	background: white;
-	border-radius: 16px;
-	box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-	z-index: 2147483646;
-	animation: mdb-slide-up 0.2s ease-out;
-	color: #1d1d28;
-	font-size: 14px;
-	line-height: 1.5;
-}
-
-@keyframes mdb-slide-up {
-	from {
-	  opacity: 0;
-	  transform: translateY(10px);
+@media (max-width: 782px) {
+	body:has(#markdesk-beacon) {
+		// Keep pagination and the guide's sticky actions clear of the floating Help button.
+		.investigate-landing__log,
+		.shield-setup-guide.is-expanded .shield-setup-guide__panes {
+			margin-bottom: 80px;
+		}
 	}
-	to {
-	  opacity: 1;
-	  transform: translateY(0);
+
+	body:has(.shield-setup-guide.is-expanded) #markdesk-beacon .mdb-button {
+		bottom: 12px;
 	}
 }
-
-/* Panel header */
-#markdesk-beacon .mdb-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 16px 20px;
-	background: #000;
-	color: white;
-	flex-shrink: 0;
-}
-
-#markdesk-beacon .mdb-header-title {
-	font-size: 16px;
-	font-weight: 600;
-	display: block;
-}
-
-#markdesk-beacon .mdb-close {
-	background: none;
-	border: none;
-	color: white;
-	cursor: pointer;
-	padding: 4px;
-	display: flex;
-	align-items: center;
-	opacity: 0.8;
-	transition: opacity 0.15s;
-}
-
-#markdesk-beacon .mdb-close:hover {
-	opacity: 1;
-}
-
-#markdesk-beacon .mdb-close svg {
-	display: block;
-}
-
-/* Tabs */
-#markdesk-beacon .mdb-tabs {
-	display: flex;
-	border-bottom: 1px solid #e5e7eb;
-	background: white;
-	flex-shrink: 0;
-}
-
-#markdesk-beacon .mdb-tab {
-	flex: 1;
-	padding: 10px 0;
-	background: none;
-	border: none;
-	border-bottom: 2px solid transparent;
-	cursor: pointer;
-	font-size: 13px;
-	font-weight: 500;
-	color: #727272;
-	transition: color 0.15s, border-color 0.15s;
-	text-align: center;
-	display: block;
-}
-
-#markdesk-beacon .mdb-tab:hover {
-	color: #1d1d28;
-}
-
-#markdesk-beacon .mdb-tab[aria-pressed="true"] {
-	color: #000;
-	border-bottom-color: #000;
-}
-
-/* Tab content */
-#markdesk-beacon .mdb-content {
-	flex: 1;
-	overflow-y: auto;
-	padding: 16px 20px;
-	display: block;
-}
-
-/* Search */
-#markdesk-beacon .mdb-search-wrap {
-	position: relative;
-	margin-bottom: 12px;
-	display: block;
-}
-
-#markdesk-beacon .mdb-search-input {
-	display: block;
-	width: 100%;
-	padding: 10px 12px 10px 36px;
-	border: 1px solid #e5e7eb;
-	border-radius: 8px;
-	font-size: 13px;
-	outline: none;
-	transition: border-color 0.15s;
-	color: #1d1d28;
-	background: white;
-	appearance: none;
-	-webkit-appearance: none;
-}
-
-#markdesk-beacon .mdb-search-input::placeholder {
-	color: #666;
-}
-
-#markdesk-beacon .mdb-search-input:focus {
-	border-color: #000;
-}
-
-#markdesk-beacon .mdb-search-icon {
-	position: absolute;
-	left: 10px;
-	top: 50%;
-	transform: translateY(-50%);
-	color: #727272;
-	display: block;
-	pointer-events: none;
-}
-
-#markdesk-beacon .mdb-search-icon svg {
-	display: block;
-}
-
-#markdesk-beacon .mdb-search-results {
-	list-style: none;
-	display: block;
-}
-
-#markdesk-beacon .mdb-result-item {
-	display: block;
-	padding: 10px 0;
-	border-bottom: 1px solid #f0f0f0;
-}
-
-#markdesk-beacon .mdb-result-item:last-child {
-	border-bottom: none;
-}
-
-#markdesk-beacon .mdb-result-link {
-	display: block;
-	text-decoration: none;
-	color: #1d1d28;
-	cursor: pointer;
-}
-
-#markdesk-beacon .mdb-result-link:hover .mdb-result-title {
-	color: #000;
-}
-
-#markdesk-beacon .mdb-result-title {
-	display: block;
-	font-size: 13px;
-	font-weight: 500;
-	transition: color 0.15s;
-}
-
-#markdesk-beacon .mdb-result-desc {
-	display: -webkit-box;
-	font-size: 12px;
-	color: #727272;
-	margin-top: 2px;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-
-/* Article viewer */
-#markdesk-beacon .mdb-article-back {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	background: none;
-	border: none;
-	cursor: pointer;
-	font-size: 12px;
-	color: #727272;
-	padding: 0;
-	margin-bottom: 12px;
-	transition: color 0.15s;
-}
-
-#markdesk-beacon .mdb-article-back:hover {
-	color: #1d1d28;
-}
-
-#markdesk-beacon .mdb-article-back svg {
-	display: block;
-}
-
-#markdesk-beacon .mdb-article-title {
-	display: block;
-	font-size: 20px;
-	font-weight: 600;
-	margin-bottom: 12px;
-}
-
-#markdesk-beacon .mdb-article-body {
-	display: block;
-	font-size: 13px;
-	line-height: 1.7;
-	overflow: hidden;
-}
-
-#markdesk-beacon .mdb-article-body h1,
-#markdesk-beacon .mdb-article-body h2,
-#markdesk-beacon .mdb-article-body h3 {
-	display: block;
-	font-weight: 600;
-	margin: 16px 0 8px;
-}
-
-#markdesk-beacon .mdb-article-body h1 { font-size: 18px; }
-#markdesk-beacon .mdb-article-body h2 { font-size: 15px; }
-#markdesk-beacon .mdb-article-body h3 { font-size: 14px; }
-#markdesk-beacon .mdb-article-body p { display: block; margin: 8px 0; }
-#markdesk-beacon .mdb-article-body ul,
-#markdesk-beacon .mdb-article-body ol { display: block; padding-left: 20px; margin: 8px 0; }
-#markdesk-beacon .mdb-article-body ul { list-style: disc; }
-#markdesk-beacon .mdb-article-body ol { list-style: decimal; }
-#markdesk-beacon .mdb-article-body li { display: list-item; margin: 4px 0; }
-#markdesk-beacon .mdb-article-body a { color: #000; text-decoration: underline; cursor: pointer; }
-#markdesk-beacon .mdb-article-body code { background: #f7f8fa; padding: 2px 4px; border-radius: 3px; font-size: 12px; }
-#markdesk-beacon .mdb-article-body strong { font-weight: 600; }
-#markdesk-beacon .mdb-article-body img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; border: 1px solid #d1d5db; overflow: hidden; }
-#markdesk-beacon .mdb-article-body table { display: table; width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; }
-#markdesk-beacon .mdb-article-body th { display: table-cell; text-align: left; font-weight: 600; padding: 6px 8px; border-bottom: 2px solid #e5e7eb; background: #f7f8fa; }
-#markdesk-beacon .mdb-article-body td { display: table-cell; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
-#markdesk-beacon .mdb-article-body tr { display: table-row; }
-#markdesk-beacon .mdb-article-body tr:last-child td { border-bottom: none; }
-#markdesk-beacon .mdb-article-body thead { display: table-header-group; }
-#markdesk-beacon .mdb-article-body tbody { display: table-row-group; }
 
 #markdesk-beacon {
-	.mdb-dialog {
+	all: initial;
+	color-scheme: light;
+	font-family: ShieldBeaconInter, system-ui, sans-serif;
+	font-size: 15px;
+	font-weight: 450;
+	line-height: 1.65;
+	letter-spacing: -.015em;
+	color: $ink;
+
+	// Isolate Beacon from wp-admin and theme styles, preserving SVG presentation attributes.
+	:where(*:not(svg):not(svg *)) {
+		all: revert;
+		box-sizing: border-box;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		scrollbar-width: thin;
+		scrollbar-color: rgba($ink, .2) transparent;
+	}
+	[hidden], dialog:not([open]) { display: none !important; }
+	svg { flex: none; }
+	button, input, textarea { letter-spacing: normal; margin: 0; }
+	button, a { cursor: pointer; touch-action: manipulation; text-decoration: none; }
+	button { background: none; border: 0; padding: 0; text-align: inherit; }
+	:focus-visible { outline: 2px solid #27976d; outline-offset: -2px; }
+	h1, h2, h3, h4, h5, h6 {
+		margin: 0;
+		font-weight: 690;
+		letter-spacing: -.035em;
+		line-height: 1.18;
+		text-wrap: balance;
+	}
+	p { margin: 0; }
+	.mdb-button, .mdb-header, .mdb-field, .mdb-crumb, .mdb-shot span, .mdb-tools,
+	.mdb-backrow, .mdb-backrow > *, .mdb-back, .mdb-dock > *, .mdb-submit {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.mdb-button {
+		position: fixed;
+		bottom: calc(24px + var(--shield-bottom-bar-height, 0px));
+		right: 24px;
+		z-index: 2147483646;
+		padding: 14px 21px;
+		border-radius: 30px;
+		background: $button;
+		color: white;
+		font-weight: 600;
+		box-shadow: 0 5px 16px #13211b33;
+	}
+	.mdb-button:hover, .mdb-submit:hover { filter: brightness(1.1); }
+	.mdb-button:focus-visible, .mdb-submit:focus-visible { outline-color: white; outline-offset: -4px; }
+	dialog {
 		position: fixed;
 		inset: 0;
-		display: block;
-	}
-
-	.mdb-dialog::backdrop {
-		background: transparent;
-	}
-
-	.mdb-panel [hidden], .mdb-dialog:not([open]) {
-		display: none;
-	}
-
-	:focus-visible {
-		outline: 2px solid #2271b1;
-		outline-offset: 2px;
-	}
-
-	.mdb-button:focus-visible, .mdb-close:focus-visible {
-		outline: 2px solid white;
-		outline-offset: -5px;
-	}
-
-	.mdb-content {
-		overflow-wrap: anywhere;
-		overscroll-behavior: contain;
-	}
-
-	.mdb-contact {
-		display: grid;
-		gap: 14px;
-
-		label {
-			display: block;
-			font-weight: 500;
-		}
-
-		input, textarea {
-			display: block;
-			width: 100%;
-			margin-top: 4px;
-			padding: 8px 10px;
-			border: 1px solid #858591;
-			border-radius: 8px;
-			font-weight: 400;
-			cursor: text;
-		}
-
-		textarea {
-			white-space: pre-wrap;
-			overflow-y: auto;
-			resize: vertical;
-		}
-	}
-
-	.mdb-submit {
-		padding: 10px 12px;
-		background: #000;
-		color: white;
-		border-radius: 8px;
-		text-align: center;
-		cursor: pointer;
-
-		&:disabled {
-			background: #595959;
-			cursor: wait;
-		}
-	}
-
-	.mdb-form-error {
-		color: #a32222;
-	}
-
-	.mdb-result-link {
 		width: 100%;
-		text-align: start;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		overflow: hidden;
 	}
-
-	.mdb-reader {
+	.mdb-dialog::backdrop { background: #12232225; }
+	.mdb-panel, .mdb-answers, .mdb-reader {
 		display: flex;
-		flex: 1;
 		flex-direction: column;
 		min-height: 0;
 	}
-
-	.mdb-article-back {
-		align-self: flex-start;
-		margin: 12px 20px 0;
+	.mdb-panel {
+		position: absolute;
+		right: 24px;
+		bottom: 24px;
+		background: white;
+		width: 396px;
+		height: 630px;
+		max-height: calc(100% - 24px - max(24px, var(--wp-admin--admin-bar--height, 0px)));
+		border-radius: 18px;
+		box-shadow: 0 10px 46px #14292430, 0 2px 7px #13282512;
+		overflow: hidden;
 	}
-
+	.mdb-header {
+		padding: 16px 21px 12px;
+		font-size: 16px;
+		font-weight: 730;
+		letter-spacing: -.045em;
+		white-space: nowrap;
+		img { width: 22px; height: 26px; }
+		em { font-weight: 450; }
+		small {
+			color: $sub;
+			font-size: 12px;
+			font-weight: 540;
+			border-left: 1px solid $line;
+			padding-left: 12px;
+			margin-left: 4px;
+			letter-spacing: -.02em;
+		}
+	}
+	.mdb-icon {
+		display: grid;
+		place-items: center;
+		min-width: 32px;
+		height: 32px;
+		border-radius: 6px;
+		&:hover { background: rgba($sub, .1); }
+	}
+	.mdb-close, .mdb-dock svg:last-child { margin-left: auto; }
+	.mdb-answers, .mdb-reader, .mdb-content { flex: 1; }
+	.mdb-content { overflow: auto; overscroll-behavior: contain; padding: 0 21px 20px; }
+	.mdb-search-top {
+		padding: 4px 21px 12px;
+		h2 { font-size: 23px; margin: 7px 0 16px; }
+	}
+	.mdb-field {
+		height: 44px;
+		gap: 9px;
+		border: $field;
+		border-radius: 8px;
+		color: $sub;
+		background: $nav;
+		padding: 0 11px;
+		&:focus-within { border-color: #27976d; box-shadow: 0 0 0 3px rgba($accent, .12); }
+		input {
+			min-width: 0;
+			background: none;
+			outline: none;
+			flex: 1;
+			border: 0;
+			padding: 0;
+			color: $ink;
+			&::placeholder { color: $sub; }
+		}
+	}
+	.mdb-eyebrow {
+		margin-top: 10px;
+		font-size: 11px;
+		line-height: 1.5;
+		letter-spacing: .09em;
+		text-transform: uppercase;
+		font-weight: 650;
+		color: $sub;
+	}
+	.mdb-result-link {
+		display: flex;
+		align-items: flex-start;
+		width: 100%;
+		padding: 14px 2px;
+		gap: 12px;
+		border-bottom: 1px solid $line;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+		&:hover, &:focus-visible { background: $pale; }
+		&:last-child { border: 0; }
+		svg { color: $sub; margin-top: 3px; }
+		> span { flex: 1; min-width: 0; }
+		strong { display: block; font-weight: 630; font-size: 14.5px; letter-spacing: -.02em; }
+		small {
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			-webkit-box-orient: vertical;
+			overflow: hidden;
+			font-size: 13px;
+			margin-top: 4px;
+			color: $sub;
+			line-height: 1.5;
+		}
+	}
+	.mdb-kind { display: block; font-size: 11px; color: $accent; font-weight: 560; letter-spacing: .015em; margin-bottom: 4px; }
+	.mdb-dock {
+		padding: 15px 21px;
+		border-top: 1px solid $line;
+		background: $nav;
+		line-height: 1.5;
+		> * { width: 100%; color: $accent; font-size: 14px; font-weight: 620; gap: 10px; min-height: 29px; }
+	}
+	.mdb-dock > *:hover, .mdb-back:hover, .mdb-backrow > *:hover, .mdb-crumb button:hover { text-decoration: underline; }
+	.mdb-backrow {
+		justify-content: space-between;
+		border-block: 1px solid $line;
+		padding: 6px 21px;
+		> * { color: $accent; font-size: 12.5px; font-weight: 560; min-height: 32px; }
+	}
+	.mdb-crumb {
+		font-size: 11.5px;
+		font-weight: 550;
+		color: $sub;
+		gap: 7px;
+		flex-wrap: wrap;
+		button { color: $accent; }
+		span {
+			color: $accent;
+			background: $pale;
+			border-radius: 5px;
+			padding: 2px 7px;
+			font-size: 11px;
+			font-weight: 630;
+			line-height: 1.5;
+			letter-spacing: -.012em;
+			margin-left: auto;
+		}
+	}
+	article.mdb-content {
+		font-size: 14px;
+		padding: 21px 21px 30px;
+		overflow-wrap: anywhere;
+		h1 { font-size: 25px; margin: 13px 0; letter-spacing: -.048em; }
+		h2 { font-size: 18px; margin: 21px 0 15px; }
+		h3, h4, h5, h6 { font-size: 16px; margin: 18px 0 12px; }
+	}
 	.mdb-article-body {
-		overflow-x: auto;
-
-		h4, h5, h6, blockquote, pre, hr {
-			display: block;
-			margin: 12px 0 6px;
+		> p:first-child { color: $sub; line-height: 1.62; text-wrap: pretty; }
+		p + p { margin-top: 12px; }
+		b, strong { font-weight: 650; color: $ink; }
+		i, em { font-style: italic; }
+		a { color: $accent; font-weight: 570; text-decoration: underline; text-underline-offset: 3px; }
+		code, pre { font-family: Consolas, monospace; background: $nav; }
+		pre, table { display: block; overflow: auto; }
+		th, td { padding: 6px; border: 1px solid $line; }
+		th { font-weight: 650; background: $nav; }
+		ul { padding-left: 20px; }
+		ol {
+			padding: 0;
+			margin: 0 0 16px;
+			list-style: none;
+			counter-reset: step;
+			> li {
+				position: relative;
+				counter-increment: step;
+				padding-left: 33px;
+				min-height: 24px;
+				&:not(:last-child) { padding-bottom: 16px; min-height: 40px; }
+				&:not(:last-child)::after {
+					content: "";
+					position: absolute;
+					top: 28px;
+					bottom: 3px;
+					left: 11px;
+					width: 1px;
+					background: $line;
+				}
+				&::before {
+					content: counter(step);
+					position: absolute;
+					left: 0;
+					top: 1px;
+					width: 23px;
+					background: $pale;
+					color: $accent;
+					border-radius: 50%;
+					font: 660 12px/23px ShieldBeaconInter, sans-serif;
+					text-align: center;
+				}
+			}
 		}
-
-		h4, h5, h6, b {
-			font-weight: 600;
+		blockquote {
+			background: #fff7e9;
+			border-left: 3px solid #d99b3f;
+			padding: 12px 14px 12px 42px;
+			position: relative;
+			color: #684120;
+			font-size: .94em;
+			margin: 14px 0 16px;
+			&::before { content: '⚠'; position: absolute; left: 14px; font-size: 17px; line-height: 1.25; }
 		}
-
-		em, i {
-			font-style: italic;
+		> ul:last-child:has(> li > a:only-child) {
+			margin: 26px 0 0;
+			padding: 0;
+			list-style: none;
+			li { border-top: 1px solid $line; padding: 14px 0; }
+			a:only-child {
+				font-size: .96em;
+				font-weight: 580;
+				&:not(:hover) { text-decoration: none; }
+				&::after { content: '→'; float: right; }
+			}
 		}
-
-		pre {
-			white-space: pre-wrap;
-		}
-
-		hr {
-			border-top: 1px solid #e5e7eb;
-		}
+		img { display: block; max-width: 100%; height: auto; }
 	}
-
-	.mdb-empty {
+	.mdb-shot {
 		display: block;
-		padding: 24px 12px;
-		text-align: center;
-		color: #595959;
+		position: relative;
+		margin: 21px 0 0;
+		max-width: 100%;
+		overflow: hidden;
+		background: #f0f0f1;
+		border-radius: 9px;
+		border: 1px solid $line;
+		cursor: zoom-in;
+		&.mdb-compact span { position: static; width: fit-content; margin: 6px 8px 6px auto; }
+		span {
+			position: absolute;
+			right: 6px;
+			bottom: 6px;
+			background: white;
+			color: #24362e;
+			border-radius: 6px;
+			box-shadow: 0 1px 5px #162d2633;
+			font-size: 11px;
+			font-weight: 580;
+			padding: 6px 9px;
+		}
+		&:hover span { background: #14342e; color: white; }
+	}
+	.mdb-viewer {
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		background: #091514ec;
+		color: white;
+		&::backdrop { backdrop-filter: blur(3px); }
+	}
+	.mdb-tools {
+		margin: 0 auto 10px;
+		width: min(100%, 1200px);
 		font-size: 13px;
+		span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	}
-
-	.mdb-retry {
-		display: block;
-		margin: 8px auto;
-		text-decoration: underline;
-		cursor: pointer;
+	.mdb-pan {
+		overflow: auto;
+		overscroll-behavior: contain;
+		margin: auto;
+		width: 100%;
+		max-width: 1420px;
+		img { display: block; margin: auto; max-width: 100%; max-height: calc(100dvh - 70px); height: auto; user-select: none; }
+		&.mdb-large {
+			--zoom: 1170px;
+			@media (min-width: 1100px) { --zoom: 1550px; }
+			max-width: var(--zoom);
+			cursor: grab;
+			&:active { cursor: grabbing; }
+			img { width: var(--zoom); max-width: var(--zoom-limit, none); max-height: none; }
+		}
 	}
-}
+	.mdb-back { color: $sub; font-size: 13px; font-weight: 560; min-height: 32px; }
+	.mdb-contact {
+		padding-bottom: 24px;
+		h2 { margin: 16px 0 8px; font-size: 23px; }
+		p { font-size: 13px; color: $sub; margin-bottom: 17px; }
+		label { display: block; font-size: 13px; font-weight: 570; margin: 12px 0; }
+		input, textarea {
+			font: 430 14px/1.5 ShieldBeaconInter, system-ui, sans-serif;
+			padding: 9px 11px;
+			outline: 0;
+			background: white;
+			border: $field;
+			border-radius: 7px;
+			width: 100%;
+			margin-top: 5px;
+			display: block;
+			resize: none;
+			&:focus { border-color: $accent; }
+		}
+	}
+	.mdb-submit {
+		width: 100%;
+		background: $button;
+		color: white;
+		font-size: 14px;
+		font-weight: 620;
+		padding: 12px 15px;
+		justify-content: center;
+		border-radius: 7px;
+		&:disabled { cursor: wait; opacity: .75; }
+	}
+	.mdb-empty { padding: 25px 0; color: $sub; font-size: 14px; }
+	.mdb-reader .mdb-empty { padding-inline: 21px; }
+	.mdb-form-error { font-size: 14px; color: #90231d; margin-bottom: 12px; }
+	.mdb-retry { display: block; margin-top: 8px; color: $accent; text-decoration: underline; }
 
-@media (max-width: 440px), (max-height: 480px) {
-	#markdesk-beacon {
+	@media (max-width: 640px) {
 		.mdb-panel {
 			right: 0;
 			bottom: 0;
+			max-height: none;
 			width: 100%;
-			height: 90dvh;
-			border-radius: 16px 16px 0 0;
+			height: calc(100% - var(--wp-admin--admin-bar--height, 35px));
+			border-radius: 14px 14px 0 0;
 		}
-
-		.mdb-button-wrap {
-			bottom: 16px;
-			right: 16px;
-		}
-
-		.mdb-button {
-			width: 40px;
-			height: 40px;
-		}
-
-		.mdb-dialog .mdb-button-wrap {
-			display: none;
-		}
-
-		.mdb-dialog::backdrop {
-			background: rgba(0, 0, 0, 0.4);
-		}
-
-		.mdb-search-input, .mdb-contact input, .mdb-contact textarea {
-			font-size: 16px;
-		}
+		.mdb-field input, .mdb-contact input, .mdb-contact textarea { font-size: 16px; }
+		.mdb-header, .mdb-content, .mdb-search-top, article.mdb-content, .mdb-dock { padding-inline: 16px; }
+		.mdb-tools { font-size: 12px; }
+		.mdb-crumb span { font-size: 10px; }
+	}
+	@media (max-width: 350px) {
+		.mdb-header small { display: none; }
+	}
+	@media (max-height: 390px) {
+		.mdb-panel { height: calc(100% - var(--wp-admin--admin-bar--height, 0px)); max-height: none; bottom: 0; }
+		.mdb-search-top h2 { display: none; }
 	}
 }

@@ -5,18 +5,19 @@ import { Base64 } from 'js-base64';
 import { Forms } from '../../util/Forms';
 import { AjaxService } from '../services/AjaxService';
 import { focusElement } from '../ui/ShieldA11y';
+import { icon } from './BeaconIcon';
 
-export function BeaconContact( { strings, ajax, contact, hidden } ) {
+export function BeaconContact( { strings, ajax, contact, hidden, reading, onBack } ) {
 	const [ status, setStatus ] = useState( 'idle' );
-	const email = useRef();
+	const back = useRef();
 	const notice = useRef();
 	const pending = useRef( false );
 	const sending = status === 'sending';
 	const needsLogin = status === 'session';
 
 	useLayoutEffect( () => {
-		if ( !hidden && !sending ) {
-			focusElement( notice.current || email.current );
+		if ( !hidden ) {
+			focusElement( notice.current || back.current );
 		}
 	}, [ hidden, status ] );
 
@@ -49,23 +50,27 @@ export function BeaconContact( { strings, ajax, contact, hidden } ) {
 		}
 	}
 
-	return h( 'div', { class: 'mdb-content', hidden },
+	return h( 'div', { class: 'mdb-content mdb-contact', hidden },
+		h( 'button', { type: 'button', class: 'mdb-back', ref: back, onClick: onBack },
+			icon( 'back', 16 ), reading ? strings.back_article : strings.back_answers ),
+		h( 'h2', null, strings.contact ),
 		status === 'sent' ? h( 'div', { class: 'mdb-empty' },
 			h( 'p', { ref: notice, tabIndex: -1, role: 'status' }, strings.sent ),
 			h( 'button', { type: 'button', class: 'mdb-retry', onClick: () => setStatus( 'idle' ) }, strings.another )
-		) : h( 'form', { class: 'mdb-contact', onSubmit: submit, 'aria-busy': sending },
+		) : h( 'form', { autoComplete: 'off', onSubmit: submit, 'aria-busy': sending },
+			h( 'p', null, strings.describe ),
 			h( 'label', null, strings.email,
-				h( 'input', { ref: email, name: 'email', type: 'email', required: true, maxLength: 254, readOnly: sending } ) ),
+				h( 'input', { placeholder: 'you@example.com', name: 'email', type: 'email', required: true, maxLength: 254, readOnly: sending } ) ),
 			h( 'label', null, strings.subject,
-				h( 'input', { name: 'subject', type: 'text', required: true, readOnly: sending } ) ),
+				h( 'input', { placeholder: strings.subject_hint, name: 'subject', type: 'text', required: true, readOnly: sending } ) ),
 			h( 'label', null, strings.message,
-				h( 'textarea', { name: 'message', rows: 6, required: true, readOnly: sending } ) ),
+				h( 'textarea', { placeholder: strings.message_hint, name: 'message', rows: 4, required: true, readOnly: sending } ) ),
 			( needsLogin || status === 'error' ) && h( 'div', { class: 'mdb-form-error', ref: notice, tabIndex: -1, role: 'alert' },
 				needsLogin ? strings.session_error : strings.send_error,
 				h( 'a', { class: 'mdb-retry', href: contact, target: '_blank', rel: 'noopener noreferrer' }, strings.support + ' ↗' )
 			),
 			!needsLogin && h( 'button', { class: 'mdb-submit', type: 'submit', disabled: sending },
-				sending ? strings.sending : strings.send )
+				icon( 'mail', 17 ), sending ? strings.sending : strings.send )
 		)
 	);
 }

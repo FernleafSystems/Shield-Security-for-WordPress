@@ -29,7 +29,6 @@
     "jquery": "^3.7.1",
     "js-base64": "^3.7.8",
     "js-loading-overlay": "^1.2.0",
-    "lucide-preact": "0.563.0",
     "mini-css-extract-plugin": "^2.10.2",
     "minisearch": "7.3.0",
     "postcss-loader": "^8.2.1",
