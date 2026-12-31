@@ -237,11 +237,23 @@ class AssetsCustomizer {
 				'required' => $useLocalBeacon && $con->isPluginAdminPageRequest() && !$con->labels->is_whitelabelled,
 				'data'     => fn() => [
 					'origin'  => \constant( 'SHIELD_BEACON_DOCS_ORIGIN' ),
+					'ajax'    => $con->isPremiumActive() && $con->getMeetsBasePermissions()
+						? ActionData::Build( Actions\BeaconContact::class ) : null,
 					'contact' => $con->isPremiumActive() ? 'https://getshieldsecurity.com/support/' : 'https://wordpress.org/support/plugin/wp-simple-firewall/',
 					'strings' => [
 						'title'       => __( 'Shield Security Help', 'wp-simple-firewall' ),
 						'answers'     => __( 'Answers', 'wp-simple-firewall' ),
 						'contact'     => $con->isPremiumActive() ? __( 'Contact ShieldPRO', 'wp-simple-firewall' ) : __( 'Support forum', 'wp-simple-firewall' ),
+						'email'       => __( 'Registered ShieldPRO email', 'wp-simple-firewall' ),
+						'subject'     => __( 'Subject', 'wp-simple-firewall' ),
+						'message'     => __( 'Message', 'wp-simple-firewall' ),
+						'send'        => __( 'Send message', 'wp-simple-firewall' ),
+						'sending'     => __( 'Sending…', 'wp-simple-firewall' ),
+						'sent'        => __( 'Your site’s mailer accepted your message. Delivery to support is still unconfirmed.', 'wp-simple-firewall' ),
+						'another'     => __( 'Send another message', 'wp-simple-firewall' ),
+						'send_error'  => __( 'We couldn’t confirm sending. Check your details and try again, or contact support on our website.', 'wp-simple-firewall' ),
+						'session_error' => __( 'Your WordPress session changed or expired. Your message wasn’t sent. Copy it before reloading the page and signing in again.', 'wp-simple-firewall' ),
+						'support'     => __( 'Open ShieldPRO support', 'wp-simple-firewall' ),
 						'search'      => __( 'Search for answers...', 'wp-simple-firewall' ),
 						'pin'         => __( 'Recover a forgotten Security Admin PIN', 'wp-simple-firewall' ),
 						'loading'     => __( 'Loading...', 'wp-simple-firewall' ),

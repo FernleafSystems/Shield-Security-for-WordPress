@@ -11,6 +11,7 @@ class Constants {
 	 */
 	public const ACTIONS = [
 		Actions\ActivityLogTableAction::class,
+		Actions\BeaconContact::class,
 		Actions\BlockdownDisableFormSubmit::class,
 		Actions\BlockdownFormSubmit::class,
 		Actions\CrowdsecResetEnrollment::class,

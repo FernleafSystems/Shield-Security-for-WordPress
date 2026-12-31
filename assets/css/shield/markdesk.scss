@@ -156,7 +156,7 @@ body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
 	color: #1d1d28;
 }
 
-#markdesk-beacon .mdb-tab.active {
+#markdesk-beacon .mdb-tab[aria-pressed="true"] {
 	color: #000;
 	border-bottom-color: #000;
 }
@@ -333,7 +333,7 @@ body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
 		background: transparent;
 	}
 
-	[hidden], .mdb-dialog:not([open]) {
+	.mdb-panel [hidden], .mdb-dialog:not([open]) {
 		display: none;
 	}
 
@@ -350,6 +350,51 @@ body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
 	.mdb-content {
 		overflow-wrap: anywhere;
 		overscroll-behavior: contain;
+	}
+
+	.mdb-contact {
+		display: grid;
+		gap: 14px;
+
+		label {
+			display: block;
+			font-weight: 500;
+		}
+
+		input, textarea {
+			display: block;
+			width: 100%;
+			margin-top: 4px;
+			padding: 8px 10px;
+			border: 1px solid #858591;
+			border-radius: 8px;
+			font-weight: 400;
+			cursor: text;
+		}
+
+		textarea {
+			white-space: pre-wrap;
+			overflow-y: auto;
+			resize: vertical;
+		}
+	}
+
+	.mdb-submit {
+		padding: 10px 12px;
+		background: #000;
+		color: white;
+		border-radius: 8px;
+		text-align: center;
+		cursor: pointer;
+
+		&:disabled {
+			background: #595959;
+			cursor: wait;
+		}
+	}
+
+	.mdb-form-error {
+		color: #a32222;
 	}
 
 	.mdb-result-link {
@@ -438,7 +483,7 @@ body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
 			background: rgba(0, 0, 0, 0.4);
 		}
 
-		.mdb-search-input {
+		.mdb-search-input, .mdb-contact input, .mdb-contact textarea {
 			font-size: 16px;
 		}
 	}

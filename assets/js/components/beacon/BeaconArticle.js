@@ -28,7 +28,7 @@ function scrollToFragment( body, hash, focus = false ) {
 	}
 }
 
-export function BeaconArticle( { origin, strings, route, onBack, onViewArticle, back } ) {
+export function BeaconArticle( { origin, strings, route, onBack, onViewArticle, back, hidden } ) {
 	const body = useRef();
 	const { data, status } = useDocs( strings, signal => loadArticle( origin, route, signal ) );
 
@@ -53,7 +53,7 @@ export function BeaconArticle( { origin, strings, route, onBack, onViewArticle, 
 		}
 	}
 
-	return h( 'div', { class: 'mdb-reader' },
+	return h( 'div', { class: 'mdb-reader', hidden },
 		h( 'button', { class: 'mdb-article-back', type: 'button', ref: back, onClick: onBack },
 			h( ArrowLeft, { size: 14 } ), shieldStrings.string( 'back' )
 		),
