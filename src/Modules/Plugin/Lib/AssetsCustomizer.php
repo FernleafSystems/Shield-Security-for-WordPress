@@ -99,6 +99,8 @@ class AssetsCustomizer {
 
 	private function components() :array {
 		$con = self::con();
+		// Disposable-site prototype. A configured site must never fall back to loading Help Scout.
+		$useLocalBeacon = \defined( 'SHIELD_BEACON_DOCS_ORIGIN' );
 		$components = apply_filters( 'shield/custom_localisations/components', [
 			'badge'            => [
 				'key'     => 'badge',
@@ -219,13 +221,35 @@ class AssetsCustomizer {
 				],
 			],
 			'helpscout'        => [
-				'key'     => 'helpscout',
-				'handles' => [
+				'key'      => 'helpscout',
+				'required' => !$useLocalBeacon,
+				'handles'  => [
 					'main',
 				],
-				'data'    => [
+				'data'     => [
 					'beacon_id' => $con->isPremiumActive() ? 'db2ff886-2329-4029-9452-44587df92c8c' : 'aded6929-af83-452d-993f-a60c03b46568',
 					'visible'   => $con->isPluginAdminPageRequest()
+				],
+			],
+			'markdesk'         => [
+				'key'      => 'markdesk',
+				'handles'  => [ 'main' ],
+				'required' => $useLocalBeacon && $con->isPluginAdminPageRequest() && !$con->labels->is_whitelabelled,
+				'data'     => fn() => [
+					'origin'  => \constant( 'SHIELD_BEACON_DOCS_ORIGIN' ),
+					'contact' => $con->isPremiumActive() ? 'https://getshieldsecurity.com/support/' : 'https://wordpress.org/support/plugin/wp-simple-firewall/',
+					'strings' => [
+						'title'       => __( 'Shield Security Help', 'wp-simple-firewall' ),
+						'answers'     => __( 'Answers', 'wp-simple-firewall' ),
+						'contact'     => $con->isPremiumActive() ? __( 'Contact ShieldPRO', 'wp-simple-firewall' ) : __( 'Support forum', 'wp-simple-firewall' ),
+						'search'      => __( 'Search for answers...', 'wp-simple-firewall' ),
+						'pin'         => __( 'Recover a forgotten Security Admin PIN', 'wp-simple-firewall' ),
+						'loading'     => __( 'Loading...', 'wp-simple-firewall' ),
+						'no_results'  => __( 'No matching articles. Try fewer words.', 'wp-simple-firewall' ),
+						'unavailable' => __( 'Help is temporarily unavailable. Please try again.', 'wp-simple-firewall' ),
+						'unmapped'    => __( 'No article is linked to this setting. Search for answers instead.', 'wp-simple-firewall' ),
+						'retry'       => __( 'Try again', 'wp-simple-firewall' ),
+					],
 				],
 			],
 			'import'           => [

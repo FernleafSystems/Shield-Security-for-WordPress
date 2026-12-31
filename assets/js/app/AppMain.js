@@ -100,6 +100,13 @@ export class AppMain extends AppBase {
 		this.components.file_locker = ( 'file_locker' in comps ) ? new FileLocker( comps.file_locker ) : null;
 		this.components.firewall_rules = ( 'firewall_rules' in comps ) ? new FirewallRules( comps.firewall_rules ) : null;
 		this.components.helpscout = ( 'helpscout' in comps ) ? new HelpscoutBeacon( comps.helpscout ) : null;
+		if ( 'markdesk' in comps ) {
+			import( /* webpackChunkName: "shield-beacon" */ '../components/beacon/Beacon' )
+			.then( ( { mountBeacon } ) => mountBeacon( comps.markdesk ) )
+			.catch( () => shieldEventsHandler_Main.add_Click( '.beacon-article', launcher => {
+				shieldServices.dialog().message( { launcher, message: comps.markdesk.strings.unavailable } );
+			} ) );
+		}
 		this.components.ip_analyse = ( 'ip_analyse' in comps ) ? new IpAnalyse( comps.ip_analyse ) : null;
 		this.components.ip_detect = ( 'ip_detect' in comps ) ? new IpSourceAutoDetect( comps.ip_detect ) : null;
 		this.components.ip_rules = ( 'ip_rules' in comps ) ? new IpRules( comps.ip_rules ) : null;

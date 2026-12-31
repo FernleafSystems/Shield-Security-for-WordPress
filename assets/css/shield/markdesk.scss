@@ -1,0 +1,445 @@
+// Adapted from Markdesk 6ced30f6, MIT. See Beacon.js for the full notice.
+#markdesk-beacon {
+	all: initial;
+	font-family: 'Noto Sans Display', system-ui, -apple-system, sans-serif;
+	font-size: 14px;
+	line-height: 1.5;
+	color: #1d1d28;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Reset ALL descendants EXCEPT SVG internals to prevent host page style bleed */
+#markdesk-beacon *:not(svg):not(svg *),
+#markdesk-beacon *::before,
+#markdesk-beacon *::after {
+	all: unset;
+	box-sizing: border-box;
+	font-family: inherit;
+	font-size: inherit;
+	line-height: inherit;
+	color: inherit;
+	-webkit-font-smoothing: inherit;
+}
+
+
+// Hide the floating launcher so it can't cover Apply or take focus from a drawer. Keep contextual help available.
+body:has(#AptoOffcanvas.show) #markdesk-beacon .mdb-launcher {
+	display: none;
+}
+
+/* Floating button */
+#markdesk-beacon .mdb-button-wrap {
+	position: fixed;
+	bottom: 24px;
+	right: 24px;
+	z-index: 2147483646;
+	overflow: visible;
+	filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.25)) drop-shadow(0 6px 20px rgba(0, 0, 0, 0.15));
+	transition: transform 0.2s, filter 0.2s;
+}
+
+#markdesk-beacon .mdb-button-wrap:hover {
+	transform: scale(1.05);
+	filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.2));
+}
+
+#markdesk-beacon .mdb-button {
+	width: 56px;
+	height: 56px;
+	background: #000;
+	color: white;
+	border: none;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	clip-path: url(#mdb-squircle);
+}
+
+#markdesk-beacon .mdb-button svg {
+	display: block;
+}
+
+/* Panel */
+#markdesk-beacon .mdb-panel {
+	position: fixed;
+	bottom: 92px;
+	right: 24px;
+	width: 380px;
+	height: min(600px, calc(100vh - 120px));
+	background: white;
+	border-radius: 16px;
+	box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	z-index: 2147483646;
+	animation: mdb-slide-up 0.2s ease-out;
+	color: #1d1d28;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+@keyframes mdb-slide-up {
+	from {
+	  opacity: 0;
+	  transform: translateY(10px);
+	}
+	to {
+	  opacity: 1;
+	  transform: translateY(0);
+	}
+}
+
+/* Panel header */
+#markdesk-beacon .mdb-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 16px 20px;
+	background: #000;
+	color: white;
+	flex-shrink: 0;
+}
+
+#markdesk-beacon .mdb-header-title {
+	font-size: 16px;
+	font-weight: 600;
+	display: block;
+}
+
+#markdesk-beacon .mdb-close {
+	background: none;
+	border: none;
+	color: white;
+	cursor: pointer;
+	padding: 4px;
+	display: flex;
+	align-items: center;
+	opacity: 0.8;
+	transition: opacity 0.15s;
+}
+
+#markdesk-beacon .mdb-close:hover {
+	opacity: 1;
+}
+
+#markdesk-beacon .mdb-close svg {
+	display: block;
+}
+
+/* Tabs */
+#markdesk-beacon .mdb-tabs {
+	display: flex;
+	border-bottom: 1px solid #e5e7eb;
+	background: white;
+	flex-shrink: 0;
+}
+
+#markdesk-beacon .mdb-tab {
+	flex: 1;
+	padding: 10px 0;
+	background: none;
+	border: none;
+	border-bottom: 2px solid transparent;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 500;
+	color: #727272;
+	transition: color 0.15s, border-color 0.15s;
+	text-align: center;
+	display: block;
+}
+
+#markdesk-beacon .mdb-tab:hover {
+	color: #1d1d28;
+}
+
+#markdesk-beacon .mdb-tab.active {
+	color: #000;
+	border-bottom-color: #000;
+}
+
+/* Tab content */
+#markdesk-beacon .mdb-content {
+	flex: 1;
+	overflow-y: auto;
+	padding: 16px 20px;
+	display: block;
+}
+
+/* Search */
+#markdesk-beacon .mdb-search-wrap {
+	position: relative;
+	margin-bottom: 12px;
+	display: block;
+}
+
+#markdesk-beacon .mdb-search-input {
+	display: block;
+	width: 100%;
+	padding: 10px 12px 10px 36px;
+	border: 1px solid #e5e7eb;
+	border-radius: 8px;
+	font-size: 13px;
+	outline: none;
+	transition: border-color 0.15s;
+	color: #1d1d28;
+	background: white;
+	appearance: none;
+	-webkit-appearance: none;
+}
+
+#markdesk-beacon .mdb-search-input::placeholder {
+	color: #666;
+}
+
+#markdesk-beacon .mdb-search-input:focus {
+	border-color: #000;
+}
+
+#markdesk-beacon .mdb-search-icon {
+	position: absolute;
+	left: 10px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: #727272;
+	display: block;
+	pointer-events: none;
+}
+
+#markdesk-beacon .mdb-search-icon svg {
+	display: block;
+}
+
+#markdesk-beacon .mdb-search-results {
+	list-style: none;
+	display: block;
+}
+
+#markdesk-beacon .mdb-result-item {
+	display: block;
+	padding: 10px 0;
+	border-bottom: 1px solid #f0f0f0;
+}
+
+#markdesk-beacon .mdb-result-item:last-child {
+	border-bottom: none;
+}
+
+#markdesk-beacon .mdb-result-link {
+	display: block;
+	text-decoration: none;
+	color: #1d1d28;
+	cursor: pointer;
+}
+
+#markdesk-beacon .mdb-result-link:hover .mdb-result-title {
+	color: #000;
+}
+
+#markdesk-beacon .mdb-result-title {
+	display: block;
+	font-size: 13px;
+	font-weight: 500;
+	transition: color 0.15s;
+}
+
+#markdesk-beacon .mdb-result-desc {
+	display: -webkit-box;
+	font-size: 12px;
+	color: #727272;
+	margin-top: 2px;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+/* Article viewer */
+#markdesk-beacon .mdb-article-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	font-size: 12px;
+	color: #727272;
+	padding: 0;
+	margin-bottom: 12px;
+	transition: color 0.15s;
+}
+
+#markdesk-beacon .mdb-article-back:hover {
+	color: #1d1d28;
+}
+
+#markdesk-beacon .mdb-article-back svg {
+	display: block;
+}
+
+#markdesk-beacon .mdb-article-title {
+	display: block;
+	font-size: 20px;
+	font-weight: 600;
+	margin-bottom: 12px;
+}
+
+#markdesk-beacon .mdb-article-body {
+	display: block;
+	font-size: 13px;
+	line-height: 1.7;
+	overflow: hidden;
+}
+
+#markdesk-beacon .mdb-article-body h1,
+#markdesk-beacon .mdb-article-body h2,
+#markdesk-beacon .mdb-article-body h3 {
+	display: block;
+	font-weight: 600;
+	margin: 16px 0 8px;
+}
+
+#markdesk-beacon .mdb-article-body h1 { font-size: 18px; }
+#markdesk-beacon .mdb-article-body h2 { font-size: 15px; }
+#markdesk-beacon .mdb-article-body h3 { font-size: 14px; }
+#markdesk-beacon .mdb-article-body p { display: block; margin: 8px 0; }
+#markdesk-beacon .mdb-article-body ul,
+#markdesk-beacon .mdb-article-body ol { display: block; padding-left: 20px; margin: 8px 0; }
+#markdesk-beacon .mdb-article-body ul { list-style: disc; }
+#markdesk-beacon .mdb-article-body ol { list-style: decimal; }
+#markdesk-beacon .mdb-article-body li { display: list-item; margin: 4px 0; }
+#markdesk-beacon .mdb-article-body a { color: #000; text-decoration: underline; cursor: pointer; }
+#markdesk-beacon .mdb-article-body code { background: #f7f8fa; padding: 2px 4px; border-radius: 3px; font-size: 12px; }
+#markdesk-beacon .mdb-article-body strong { font-weight: 600; }
+#markdesk-beacon .mdb-article-body img { display: block; max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; border: 1px solid #d1d5db; overflow: hidden; }
+#markdesk-beacon .mdb-article-body table { display: table; width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; }
+#markdesk-beacon .mdb-article-body th { display: table-cell; text-align: left; font-weight: 600; padding: 6px 8px; border-bottom: 2px solid #e5e7eb; background: #f7f8fa; }
+#markdesk-beacon .mdb-article-body td { display: table-cell; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+#markdesk-beacon .mdb-article-body tr { display: table-row; }
+#markdesk-beacon .mdb-article-body tr:last-child td { border-bottom: none; }
+#markdesk-beacon .mdb-article-body thead { display: table-header-group; }
+#markdesk-beacon .mdb-article-body tbody { display: table-row-group; }
+
+#markdesk-beacon {
+	.mdb-dialog {
+		position: fixed;
+		inset: 0;
+		display: block;
+	}
+
+	.mdb-dialog::backdrop {
+		background: transparent;
+	}
+
+	[hidden], .mdb-dialog:not([open]) {
+		display: none;
+	}
+
+	:focus-visible {
+		outline: 2px solid #2271b1;
+		outline-offset: 2px;
+	}
+
+	.mdb-button:focus-visible, .mdb-close:focus-visible {
+		outline: 2px solid white;
+		outline-offset: -5px;
+	}
+
+	.mdb-content {
+		overflow-wrap: anywhere;
+		overscroll-behavior: contain;
+	}
+
+	.mdb-result-link {
+		width: 100%;
+		text-align: start;
+	}
+
+	.mdb-reader {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	.mdb-article-back {
+		align-self: flex-start;
+		margin: 12px 20px 0;
+	}
+
+	.mdb-article-body {
+		overflow-x: auto;
+
+		h4, h5, h6, blockquote, pre, hr {
+			display: block;
+			margin: 12px 0 6px;
+		}
+
+		h4, h5, h6, b {
+			font-weight: 600;
+		}
+
+		em, i {
+			font-style: italic;
+		}
+
+		pre {
+			white-space: pre-wrap;
+		}
+
+		hr {
+			border-top: 1px solid #e5e7eb;
+		}
+	}
+
+	.mdb-empty {
+		display: block;
+		padding: 24px 12px;
+		text-align: center;
+		color: #595959;
+		font-size: 13px;
+	}
+
+	.mdb-retry {
+		display: block;
+		margin: 8px auto;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+}
+
+@media (max-width: 440px), (max-height: 480px) {
+	#markdesk-beacon {
+		.mdb-panel {
+			right: 0;
+			bottom: 0;
+			width: 100%;
+			height: 90dvh;
+			border-radius: 16px 16px 0 0;
+		}
+
+		.mdb-button-wrap {
+			bottom: 16px;
+			right: 16px;
+		}
+
+		.mdb-button {
+			width: 40px;
+			height: 40px;
+		}
+
+		.mdb-dialog .mdb-button-wrap {
+			display: none;
+		}
+
+		.mdb-dialog::backdrop {
+			background: rgba(0, 0, 0, 0.4);
+		}
+
+		.mdb-search-input {
+			font-size: 16px;
+		}
+	}
+}

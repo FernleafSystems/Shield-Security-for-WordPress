@@ -10,6 +10,8 @@ export class BootstrapModals {
 			if ( !BootstrapModals.normalizeModalAccessibility( modalEl ) ) {
 				return false;
 			}
+			// Ctrl+K can open search from help. Restore the help trigger before capturing it and its drawer.
+			modalEl.ownerDocument.querySelector( '#markdesk-beacon dialog[open]' )?.dispatchEvent( new Event( 'cancel' ) );
 			const relatedTarget = BootstrapModals.captureOpener( modalEl );
 			Modal.getOrCreateInstance( modalEl, options ).show( relatedTarget );
 			return true;
